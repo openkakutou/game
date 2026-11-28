@@ -19,3 +19,4 @@ When unblocked, start by deciding whether a `Renderer` interface is introduced i
 - [ ] A Vulkan backend renders every screen and a match, 2D and 3D characters, with the same `-capture` screenshots as OpenGL (within the 071 tolerance)
 - [ ] `video.json` selects the backend; an unavailable Vulkan falls back to OpenGL with a notice
 - [ ] The frame-budget benchmark (item 025) runs on both backends
+- 2026-11-28: the Android trigger was weighed when roadmap decision `051` scheduled Android, and did not fire: Android goes through an OpenGL ES 3 path (item 093). Still blocked on the two other triggers.
