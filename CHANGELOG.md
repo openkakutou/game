@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-11-28
+
 ### Fixed
 - In the desktop game, a missing or unreadable `common/common.snd` (or lifebar sound file) is named in the audio log with its cause, instead of a bare "no such sample" for each sound.
 - In the desktop game, `-capture` with a path that does not end in `.png` is refused before the file is touched; it used to empty the file first.
@@ -250,7 +252,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/mode-quick-versus/compare/v0.26.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.27.0...HEAD
+[0.27.0]: https://github.com/openkakutou/game/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/openkakutou/mode-quick-versus/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/openkakutou/mode-quick-versus/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/openkakutou/mode-quick-versus/compare/v0.23.0...v0.24.0
