@@ -1,5 +1,6 @@
 ---
 status: todo
+depends_on: [051]
 ---
 # Smarter CPU opponent with difficulty levels
 

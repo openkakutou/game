@@ -1,6 +1,6 @@
 ---
 status: todo
-depends_on: []
+depends_on: [023, 024]
 ---
 # Native renderer on OpenGL 3.3 core
 

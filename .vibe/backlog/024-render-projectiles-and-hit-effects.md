@@ -1,5 +1,6 @@
 ---
 status: todo
+depends_on: [051]
 ---
 # Render projectiles and hit reactions
 

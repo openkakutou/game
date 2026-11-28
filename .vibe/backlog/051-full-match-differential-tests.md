@@ -1,5 +1,6 @@
 ---
 status: todo
+depends_on: [054]
 ---
 # Full-match differential tests against Ikemen GO: states and screenshots
 
