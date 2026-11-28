@@ -7,7 +7,7 @@ depends_on: [060]
 ## Description
 Roadmap decision `046`: lifebar parsing moves to `openkakutou/lifebar` (Go, WASM). Replace `native/internal/lifebar` (`ini.go`, `lifebar.go`, `layout.go`, `meter.go`) with the `lifebar` Go module in the shared core (item 060); `discover.go` (folder discovery and selection) stays in `game`. Item 059's remaining elements are then built in `lifebar` (its items 003-005), and drawn here.
 
-Blocked until `lifebar` releases its WASM entrypoint (`lifebar` 007) with the features listed below; pin its exact tag (roadmap decisions `016`, `025`) and add this repo to `lifebar`'s release propagation.
+Blocked until `lifebar` publishes a tagged release with the features listed below (`lifebar` items 003-005); `game` imports it as a Go module in the shared core, which `core.wasm` carries to the web, so `lifebar`'s own WASM entrypoint (`lifebar` 007) is not needed here. Pin its exact tag in `native/go.mod` (roadmap decisions `016`, `025`) and add this repo to `lifebar`'s release propagation.
 
 🔒 MUST: no regression on any lifebar this repo loads today.
 

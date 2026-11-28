@@ -1,0 +1,16 @@
+---
+status: todo
+depends_on: [023, 024, 051]
+---
+# Team select screen and team HUD
+
+## Description
+Roadmap decision `050`. Before a team match, each side picks its team mode (Single, Simul, Turns, Tag, Ratio) and its fighters, as Ikemen GO's select screen does (`external/script/start.lua` at the reference commit); during the match the HUD draws every fighter of a side through the lifebar's team layouts. Built in the shared core (roadmap decision `045`), drawn on native and web.
+
+Needs `engine` item 089 (several fighters per side) and `lifebar` item 004 (team layouts) released.
+
+## Acceptance Criteria
+- [ ] The select screen offers the five team modes and the number of fighters each allows, from the screenpack's select screen
+- [ ] A Simul and a Tag match show every fighter's bars from the selected lifebar's team layouts
+- [ ] Turns and Ratio show who is next and update when a fighter enters
+- [ ] Native and web draw the same screens (item 066's equivalence test)
