@@ -1,8 +1,7 @@
-// Minimal typed mirror of the JSON contract published by the `character`
-// WASM module (`OpenKakutouCharacter.load`/`resolveSprites`) — only the
-// fields this app actually consumes (see `character-viewer-web`'s
-// `src/wasm/types.ts` for the full contract, which this repo does not need
-// to duplicate). Field names match the Go-side `json:"..."` tags exactly.
+// Typed mirror of what the game core replies to `loadCharacter` and
+// `resolveSprites` (`native/internal/core/drawing.go`): the character's
+// name, animations, sprite metadata and sounds, under the field names of
+// the `character`, `air` and `sff` libraries' own JSON tags.
 
 /** A frame's mirroring axis (`air.Flip`): "" none, "H" horizontal, "V" vertical, "HV" both. */
 export type Flip = "" | "H" | "V" | "HV";
@@ -55,9 +54,6 @@ export interface SpriteGroup {
   sprites: Sprite[];
 }
 
-/** An opaque, unevaluated `cns.StateDef` blob: never interpreted client-side (the game core runs the state machine). */
-export type StateDefBlob = Record<string, unknown>;
-
 /**
  * One decoded MUGEN/Ikemen GO sound effect (`character.Sound`), keyed by
  * `(group, sample)` the same way a `.cns` `PlaySnd` controller (and
@@ -85,21 +81,15 @@ export interface SoundGroup {
   sounds: Sound[];
 }
 
-/** The subset of a loaded character's data this app consumes: its name, animations (for match rendering), sprite metadata (for placement/axis lookup), its combat state defs (opaque, unused by the web now that the game core plays the match), and its decoded sound effects (backlog item 013). A character with no sound file legitimately has an empty `sounds` array — not an error. */
+/** A loaded character's data the web draws and plays with: its name, animations (for match rendering), sprite metadata (for placement/axis lookup) and its decoded sound effects (backlog item 013). A character with no sound file legitimately has an empty `sounds` array — not an error. */
 export interface CharacterSummary {
   name: string;
   animations: Animation[];
   sprites: SpriteGroup[];
-  stateDefs: StateDefBlob[];
   sounds: SoundGroup[];
 }
 
-/**
- * Result of the typed bridge wrapper: exactly one of `character`/`error` is
- * ever meaningful, mirroring the WASM module's own `{character, error}`
- * contract one level up in TypeScript, as a discriminated union instead of
- * a thrown exception.
- */
+/** Result of `loadCharacter`: exactly one of `character`/`error` is meaningful, as a discriminated union instead of a thrown exception. */
 export type CharacterResult =
   | { ok: true; character: CharacterSummary }
   | { ok: false; error: string };

@@ -6,15 +6,16 @@
 // 6). One instance per sprite sheet (a fighter's own `.sff`, or the
 // stage's) — never shared across sheets, so a mirror match's two
 // identical characters each get their own cache rather than racing to
-// populate a shared one keyed only by `(group, image)`.
+// populate a shared one keyed only by `(group, image)`. Sheets are named
+// by their name in the core's file system and must be mounted before the
+// first `resolveMissing`: a failed request is never retried.
 import { spriteKey } from "./scene-composition.ts";
 import type { ResolvedSpritePixels } from "./scene-composition.ts";
 
-/** Structural shape both `wasm/bridge.ts`'s and `wasm/stage-bridge.ts`'s own `resolveSprites` already satisfy — this module works with either without importing a specific bridge. */
+/** Structural shape of `wasm/core-bridge.ts`'s `resolveSprites` — this module does not import the bridge, so a test can hand it any function of this shape. */
 export type ResolveSpritesFn = (
-  sffBytes: Uint8Array,
+  sheet: string,
   requests: readonly (readonly [number, number])[],
-  overrideBytes?: Uint8Array | null,
 ) => Promise<
   readonly (
     | { ok: true; pixels: Uint8Array; width: number; height: number }
@@ -36,7 +37,7 @@ export interface SpritePixelCache {
    * whether that is because resolution failed or hasn't happened yet.
    */
   resolveMissing(
-    sffBytes: Uint8Array,
+    sheet: string,
     requests: readonly (readonly [number, number])[],
     resolveFn: ResolveSpritesFn,
   ): Promise<void>;
@@ -49,13 +50,13 @@ export function createSpritePixelCache(): SpritePixelCache {
 
   return {
     resolved,
-    async resolveMissing(sffBytes, requests, resolveFn) {
+    async resolveMissing(sheet, requests, resolveFn) {
       const missing = requests.filter(
         ([group, image]) => !attempted.has(spriteKey(group, image)),
       );
       if (missing.length === 0) return;
 
-      const results = await resolveFn(sffBytes, missing);
+      const results = await resolveFn(sheet, missing);
       missing.forEach(([group, image], i) => {
         const key = spriteKey(group, image);
         attempted.add(key);

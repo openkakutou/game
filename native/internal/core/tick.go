@@ -5,6 +5,8 @@ import (
 
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/round"
+	"github.com/openkakutou/game/native/internal/game"
+	"github.com/openkakutou/stage"
 )
 
 // Tick steps match id by one tick with both players' inputs, as
@@ -91,9 +93,30 @@ func (s *session) snapshot(id int) string {
 		b = appendInt(b, "sample", cue.Sample)
 		b = append(b, '}')
 	}
+	b = append(b, `],"layers":[`...)
+	for i, e := range s.stage.Elements {
+		if i > 0 {
+			b = append(b, ',')
+		}
+		b = appendLayer(b, s.stage, e, m.Ticks())
+	}
 	b = append(b, `]}`...)
 	s.buf = b
 	return string(b)
+}
+
+// appendLayer writes the [group,image] element e shows, [-1,-1] when it shows
+// nothing (the stage library's blank sprite).
+func appendLayer(b []byte, st *stage.Stage, e stage.BGElement, ticks int) []byte {
+	ref, ok := game.LayerSprite(st, e, ticks)
+	if !ok {
+		ref = stage.SpriteRef{Group: -1, Image: -1}
+	}
+	b = append(b, '[')
+	b = strconv.AppendInt(b, int64(ref.Group), 10)
+	b = append(b, ',')
+	b = strconv.AppendInt(b, int64(ref.Image), 10)
+	return append(b, ']')
 }
 
 func (s *session) appendFighter(b []byte, i int) []byte {

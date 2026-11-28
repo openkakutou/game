@@ -1,10 +1,12 @@
 // Turns a validated stage manifest into the actual displayable stage list:
-// for each entry, fetches its `.def` file and validates it through the
-// `stage` WASM bridge, so a corrupt/incomplete stage surfaces as a clear
-// per-entry error instead of crashing the whole screen or being silently
-// dropped from the list. Mirrors `roster/discovery.ts`'s character
-// equivalent — see backlog item 002 and .vibe/decisions/002.
-import type { loadStage } from "../wasm/stage-bridge.ts";
+// for each entry, fetches its `.def` file, mounts it into the game core and
+// validates it by loading it there, so a corrupt/incomplete stage surfaces as
+// a clear per-entry error instead of crashing the whole screen or being
+// silently dropped from the list. Mirrors `roster/discovery.ts`'s character
+// equivalent — see backlog item 002 and .vibe/decisions/002. The stage's
+// sprite sheet and music are not needed to name it: the match mounts them.
+import { coreName } from "../wasm/core-bridge.ts";
+import type { loadStage, mountFiles } from "../wasm/core-bridge.ts";
 import type { StageManifestEntry } from "./manifest.ts";
 
 export type DiscoveredStage =
@@ -14,7 +16,9 @@ export type DiscoveredStage =
 export interface DiscoverStagesDeps {
   /** Fetches one stage file's raw bytes, given its manifest path. */
   fetchBytes: (filePath: string) => Promise<Uint8Array>;
-  /** Same contract as `wasm/stage-bridge.ts`'s `loadStage`. */
+  /** Same contract as `wasm/core-bridge.ts`'s `mountFiles`. */
+  mountFiles: typeof mountFiles;
+  /** Same contract as `wasm/core-bridge.ts`'s `loadStage`. */
   loadStage: typeof loadStage;
 }
 
@@ -47,7 +51,18 @@ async function discoverOne(
     };
   }
 
-  const result = await deps.loadStage(defBytes);
+  const defName = coreName(entry.files.def);
+  const mounted = await deps.mountFiles([{ name: defName, bytes: defBytes }]);
+  if (!mounted.ok) {
+    return {
+      id: entry.id,
+      portrait: entry.portrait,
+      status: "error",
+      message: mounted.error,
+    };
+  }
+
+  const result = await deps.loadStage(defName);
 
   if (!result.ok) {
     return {

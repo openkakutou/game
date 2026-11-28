@@ -53,6 +53,19 @@ describe("prepareVisualFixtures", () => {
     );
   });
 
+  it("copies the game core and its runtime glue by default", async () => {
+    await writeFile(path.join(sourceDir, "core.wasm"), "core-bytes");
+    await writeFile(path.join(sourceDir, "core-wasm_exec.js"), "core-glue");
+    await writeFile(path.join(sourceDir, "character.wasm"), "not wanted");
+
+    await prepareVisualFixtures({ sourceDir, targetDir, log: { log() {} } });
+
+    expect((await readdir(targetDir)).sort()).toEqual([
+      "core-wasm_exec.js",
+      "core.wasm",
+    ]);
+  });
+
   it("clears a stale file already present in targetDir before copying", async () => {
     await writeFile(path.join(sourceDir, "a.wasm"), "new-bytes");
     await mkdir(targetDir, { recursive: true });
@@ -85,6 +98,15 @@ describe("prepareVisualFixtures", () => {
     });
 
     await expect(readdir(targetDir)).rejects.toThrow();
+  });
+
+  it("tells how to build the game core when a default source file is missing", async () => {
+    await expect(
+      prepareVisualFixtures({ sourceDir, targetDir, log: { log() {} } }),
+    ).rejects.toMatchObject({
+      exitCode: EXIT_CODES.MISSING_SOURCE,
+      message: expect.stringContaining("npm run wasm:core"),
+    });
   });
 
   it("rejects with a PrepareVisualFixturesError instance (not a generic Error) on a missing source file", async () => {

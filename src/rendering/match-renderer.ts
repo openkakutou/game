@@ -19,30 +19,22 @@ import {
   createResultOverlay,
 } from "../result/result-screen.ts";
 import type { TimeLimitOption } from "../setup/setup-screen.ts";
-import { resolveSprites as defaultResolveCharacterSprites } from "../wasm/bridge.ts";
 import {
   closeMatch as defaultCloseMatch,
   nextRound as defaultNextRound,
+  resolveSprites as defaultResolveSprites,
   startMatch as defaultStartMatch,
   tick as defaultTick,
 } from "../wasm/core-bridge.ts";
 import type { MatchSnapshot } from "../wasm/core-types.ts";
-import {
-  resolveAnimationFrames as defaultResolveAnimationFrames,
-  resolveSprites as defaultResolveStageSprites,
-} from "../wasm/stage-bridge.ts";
-import type {
-  BGElement,
-  SpriteRef,
-  StageSummary,
-} from "../wasm/stage-types.ts";
+import type { SpriteRef, StageSummary } from "../wasm/stage-types.ts";
 import type { CharacterSummary, Frame, Sound, Sprite } from "../wasm/types.ts";
 // The match scene's canvas/timer orchestration: starts a match in the game
 // core (`wasm/core-bridge.ts`, the same code the native game plays with),
 // steps it with the live inputs at the simulation rate, and draws the
-// snapshot it returns: the fighters and the camera come from the core, the
-// sprites to draw them come from the `character`/`stage` bridges (cached,
-// see `sprite-pixel-cache.ts`; backlog item 067 moves them to the core).
+// snapshot it returns: the fighters, the camera and the sprite each animated
+// stage element shows come from the core, and so do the sprite pixels, decoded
+// from the sheets mounted in it (cached, see `sprite-pixel-cache.ts`).
 // This is the DOM/canvas/timer glue on top of the pure `scene-composition.ts`/
 // `animation-resolution.ts`/`tick-scheduling.ts` logic -- see
 // `.vibe/decisions/004-match-rendering-architecture.md` for the design
@@ -74,14 +66,16 @@ const FALLBACK_CANVAS_HEIGHT = 240;
 
 export interface MatchRendererCharacterInput {
   character: CharacterSummary;
-  sffBytes: Uint8Array;
+  /** The name of this character's `.sff` sprite sheet in the core's file system. */
+  sheetName: string;
   /** The name of this character's `.def` file in the core's file system (mounted before the match, see `main.ts`). */
   defName: string;
 }
 
 export interface MatchRendererStageInput {
   stage: StageSummary;
-  sffBytes: Uint8Array;
+  /** The name of this stage's `.sff` sprite sheet in the core's file system. */
+  sheetName: string;
   /** The name of this stage's `.def` file in the core's file system. */
   defName: string;
   /** This stage's background music file bytes, if it declared one and it fetched successfully -- `null`/`undefined` means no music plays for this match (backlog item 013). */
@@ -122,7 +116,6 @@ type StartMatchFn = typeof defaultStartMatch;
 type TickFn = typeof defaultTick;
 type NextRoundFn = typeof defaultNextRound;
 type CloseMatchFn = typeof defaultCloseMatch;
-type ResolveAnimationFramesFn = typeof defaultResolveAnimationFrames;
 
 export interface MatchRendererOptions {
   startMatch?: StartMatchFn;
@@ -130,9 +123,8 @@ export interface MatchRendererOptions {
   /** Starts the next round once a round result's auto-advance countdown completes. Defaults to the real bridge's `nextRound`. */
   nextRound?: NextRoundFn;
   closeMatch?: CloseMatchFn;
-  resolveCharacterSprites?: ResolveSpritesFn;
-  resolveStageSprites?: ResolveSpritesFn;
-  resolveAnimationFrames?: ResolveAnimationFramesFn;
+  /** Decodes sprites of a mounted sheet, for fighters and stage alike. Defaults to the real bridge's `resolveSprites`. */
+  resolveSprites?: ResolveSpritesFn;
   drawScene?: (canvas: HTMLCanvasElement, commands: DrawCommand[]) => void;
   requestAnimationFrame?: (callback: (timestamp: number) => void) => number;
   cancelAnimationFrame?: (handle: number) => void;
@@ -169,12 +161,7 @@ function resolveOptions(options: MatchRendererOptions) {
     tick: options.tick ?? defaultTick,
     nextRound: options.nextRound ?? defaultNextRound,
     closeMatch: options.closeMatch ?? defaultCloseMatch,
-    resolveCharacterSprites:
-      options.resolveCharacterSprites ?? defaultResolveCharacterSprites,
-    resolveStageSprites:
-      options.resolveStageSprites ?? defaultResolveStageSprites,
-    resolveAnimationFrames:
-      options.resolveAnimationFrames ?? defaultResolveAnimationFrames,
+    resolveSprites: options.resolveSprites ?? defaultResolveSprites,
     drawScene: options.drawScene ?? createCanvasSceneDrawer(),
     requestAnimationFrame:
       options.requestAnimationFrame ??
@@ -269,16 +256,15 @@ export async function renderMatch(
   const stageCache = createSpritePixelCache();
 
   const elements = input.stage.stage.elements;
-  const animAnimations = input.stage.stage.animations;
   let resolvedAnimSpriteByElementIndex = new Map<number, SpriteRef | null>();
 
   const characters = [
     input.player1.character,
     input.player2.character,
   ] as const;
-  const sffBytesBySide = [
-    input.player1.sffBytes,
-    input.player2.sffBytes,
+  const sheetBySide = [
+    input.player1.sheetName,
+    input.player2.sheetName,
   ] as const;
   // Computed once, not per draw: a character's own sprite list never
   // changes mid-match. Kept per-side, never merged into one shared map --
@@ -326,9 +312,9 @@ export async function renderMatch(
         if (frame.group < 0 || frame.image < 0) return Promise.resolve();
         const owner = latest.fighters[side].animOwner;
         return characterCaches[owner].resolveMissing(
-          sffBytesBySide[owner],
+          sheetBySide[owner],
           [[frame.group, frame.image]],
-          deps.resolveCharacterSprites,
+          deps.resolveSprites,
         );
       }),
     );
@@ -336,53 +322,32 @@ export async function renderMatch(
     return frames;
   }
 
+  // One resolve call per frame, for the sprites of the stage's sheet not
+  // decoded yet: the normal and parallax elements' own, and what each animated
+  // element shows in this snapshot's `layers`.
   async function resolveStageSprites(): Promise<void> {
     const requests: [number, number][] = [];
-    for (const element of elements) {
+    const nextResolved = new Map<number, SpriteRef | null>();
+    elements.forEach((element, index) => {
       if (element.type === "normal" || element.type === "parallax") {
         requests.push([element.sprite.group, element.sprite.image]);
       }
-    }
-    if (requests.length > 0) {
-      await stageCache.resolveMissing(
-        input.stage.sffBytes,
-        requests,
-        deps.resolveStageSprites,
-      );
-    }
-
-    const animElements: { element: BGElement; index: number }[] = [];
-    elements.forEach((element, index) => {
-      if (element.type === "anim") animElements.push({ element, index });
-    });
-    if (animElements.length === 0) return;
-
-    // The background animations play with the round's own tick count.
-    const animResult = await deps.resolveAnimationFrames(
-      animElements.map(({ element }) => ({
-        animation: animAnimations[String(element.actionNumber)] ?? null,
-        elapsedTicks: latest.tick,
-      })),
-    );
-    const nextResolved = new Map<number, SpriteRef | null>();
-    if (animResult.ok) {
-      animElements.forEach(({ index }, i) => {
-        nextResolved.set(index, animResult.sprites[i] ?? null);
-      });
-      const animRequests = animResult.sprites
-        .filter((ref) => ref.group >= 0 && ref.image >= 0)
-        .map((ref): [number, number] => [ref.group, ref.image]);
-      if (animRequests.length > 0) {
-        await stageCache.resolveMissing(
-          input.stage.sffBytes,
-          animRequests,
-          deps.resolveStageSprites,
-        );
+      if (element.type === "anim") {
+        const [group, image] = latest.layers[index] ?? [-1, -1];
+        if (group < 0 || image < 0) {
+          nextResolved.set(index, null);
+          return;
+        }
+        nextResolved.set(index, { group, image });
+        requests.push([group, image]);
       }
-    } else {
-      for (const { index } of animElements) nextResolved.set(index, null);
-    }
+    });
     resolvedAnimSpriteByElementIndex = nextResolved;
+    await stageCache.resolveMissing(
+      input.stage.sheetName,
+      requests,
+      deps.resolveSprites,
+    );
   }
 
   function drawCurrentState(frames: readonly [Frame, Frame]): void {

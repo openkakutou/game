@@ -21,9 +21,8 @@ export default defineConfig({
     // Self-contained: prepares the fixture WASM copy and rebuilds the
     // dedicated `vite.visual.config.ts` bundle before serving, so
     // `npm run test:visual` is runnable on its own (given `public/wasm/`
-    // already downloaded via `npm run wasm:download` /
-    // `wasm:download:stage`, the same precondition this repo's own real-WASM
-    // smoke tests already have).
+    // already built via `npm run wasm:core`, the same precondition this
+    // repo's own real-WASM smoke tests already have).
     command:
       "npm run prepare-visual-fixtures && vite build --config vite.visual.config.ts && vite preview --config vite.visual.config.ts --port 4173 --strictPort",
     url: "http://localhost:4173",

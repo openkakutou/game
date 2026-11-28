@@ -65,6 +65,8 @@ export interface MatchSnapshot {
   camX: number;
   fighters: [FighterSnapshot, FighterSnapshot];
   cues: SoundCue[];
+  /** The sprite `[group, image]` each stage element shows, one per element in the stage's `.def` order; `[-1, -1]` is nothing to draw. Only animated elements change from tick to tick. */
+  layers: [number, number][];
 }
 
 /** What `startMatch` returns: the first snapshot plus the match id and the values the HUD needs once. */

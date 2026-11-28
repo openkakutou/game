@@ -29,8 +29,8 @@ The fixed visual fallback drawn in place of a fighter's or a stage layer's sprit
 _Sources: `src/rendering/scene-composition.ts`_
 
 ## In-match HUD
-The heads-up display shown throughout a match: each player's lifebar and power/meter bar, plus the round display (current round number, each player's round wins, and the configured best-of). Driven live by `engine`'s per-tick match state; if that state is ever malformed or unexpected, the HUD shows one clear error message instead of a broken bar or a frozen/crashed match.
-_Sources: `src/hud/hud-view-model.ts`, `src/hud/hud-renderer.ts`_
+The heads-up display shown throughout a match: each player's lifebar and power/meter bar, plus the round display (current round number, each player's round wins, and the configured best-of). Driven live by the game core's per-tick match state; if that state is ever malformed or unexpected, the HUD shows one clear error message instead of a broken bar or a frozen/crashed match.
+_Sources: `src/hud/hud-renderer.ts`_
 
 ## Round result
 Who won the round that just ended — one player, or a draw (a double KO, or a timeout with both fighters at exactly equal health). Shown automatically for a few seconds before the next round starts; not a decision, so no player action is needed to continue.

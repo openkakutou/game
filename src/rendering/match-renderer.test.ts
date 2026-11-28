@@ -54,7 +54,6 @@ function character(): CharacterSummary {
         ],
       },
     ],
-    stateDefs: [{ number: 0, type: "S" }],
     sounds: [],
   };
 }
@@ -75,7 +74,6 @@ function stage(): StageSummary {
     },
     elements: [],
     animations: {},
-    stageBoundaries: { left: -200, right: 200, topBound: 0, bottomBound: 0 },
     musicFile: "",
   };
 }
@@ -121,6 +119,7 @@ function snapshot(overrides: Partial<MatchSnapshot> = {}): MatchSnapshot {
       },
     ],
     cues: [],
+    layers: [],
     ...overrides,
   };
 }
@@ -164,17 +163,17 @@ function baseInput(
   return {
     player1: {
       character: character(),
-      sffBytes: new Uint8Array([1]),
+      sheetName: "chars/a/a.sff",
       defName: "chars/a/a.def",
     },
     player2: {
       character: character(),
-      sffBytes: new Uint8Array([2]),
+      sheetName: "chars/b/b.sff",
       defName: "chars/b/b.def",
     },
     stage: {
       stage: stage(),
-      sffBytes: new Uint8Array([3]),
+      sheetName: "stages/s.sff",
       defName: "stages/s.def",
     },
     config: { rounds: 3, timeLimit: { seconds: 99 } },
@@ -261,19 +260,16 @@ function baseOptions(
     closeMatch: vi.fn(async () => ({ ok: true as const, data: {} })),
     createResultOverlay: resultOverlay.createResultOverlay,
     createAudio: matchAudio.createAudio,
-    resolveCharacterSprites: vi.fn(async (_sff, requests) =>
-      requests.map(() => ({
+    // A fighter's sprite is 40x80, a stage sprite 12x20.
+    resolveSprites: vi.fn(async (sheet, requests) => {
+      const [width, height] = sheet === "stages/s.sff" ? [12, 20] : [40, 80];
+      return requests.map(() => ({
         ok: true as const,
-        pixels: new Uint8Array(40 * 80 * 4),
-        width: 40,
-        height: 80,
-      })),
-    ),
-    resolveStageSprites: vi.fn(async () => []),
-    resolveAnimationFrames: vi.fn(async () => ({
-      ok: true as const,
-      sprites: [],
-    })),
+        pixels: new Uint8Array(width * height * 4),
+        width,
+        height,
+      }));
+    }),
     drawScene: vi.fn(),
     requestAnimationFrame: vi.fn((cb: (ts: number) => void) => {
       rafCallbacks.push(cb);
@@ -340,7 +336,7 @@ describe("renderMatch", () => {
   it("degrades to a placeholder draw command instead of crashing when a fighter's sprite fails to resolve", async () => {
     const root = document.createElement("div");
     const options = baseOptions({
-      resolveCharacterSprites: vi.fn(async (_sff, requests) =>
+      resolveSprites: vi.fn(async (_sheet, requests) =>
         requests.map(() => ({ ok: false as const, error: "sprite not found" })),
       ),
     });
@@ -879,8 +875,12 @@ describe("renderMatch", () => {
       const [, p2] = plan(options, 0);
       expect(p2.kind).toBe("sprite");
       expect(p2.axisX).toBe(15); // the thrower's sprite 9,0, not P2's 0,0 (20)
-      expect(options.resolveCharacterSprites).toHaveBeenCalledWith(
-        input.player1.sffBytes,
+      expect(options.resolveSprites).toHaveBeenCalledWith(
+        input.player1.sheetName,
+        [[9, 0]],
+      );
+      expect(options.resolveSprites).not.toHaveBeenCalledWith(
+        input.player2.sheetName,
         [[9, 0]],
       );
     });
@@ -905,13 +905,10 @@ describe("renderMatch", () => {
       expect(plan(options, 1)[0].canvasX).toBe(200 - 20 - 10);
     });
 
-    it("plays the stage's background animations at the snapshot's tick count", async () => {
-      const root = document.createElement("div");
-      let currentTime = 0;
-      const input = baseInput();
-      input.stage.stage.elements = [
-        {
-          name: "water",
+    describe("the stage's animated elements", () => {
+      function animElement(index: number) {
+        return {
+          name: `water${index}`,
           type: "anim",
           sprite: { group: 0, image: 0 },
           actionNumber: 7,
@@ -924,24 +921,105 @@ describe("renderMatch", () => {
           tileY: 0,
           tileSpacingX: 0,
           tileSpacingY: 0,
-        },
-      ];
-      const options = baseOptions({
-        now: vi.fn(() => currentTime),
-        tick: vi.fn(async () => tickResponse({ tick: 42 })),
+        };
+      }
+
+      it("draws the sprite the snapshot's layer names for each animated element, decoded from the stage's own sheet, and follows it as the layer changes", async () => {
+        const root = document.createElement("div");
+        let currentTime = 0;
+        const input = baseInput();
+        input.stage.stage.elements = [animElement(0)];
+        const options = baseOptions({
+          now: vi.fn(() => currentTime),
+          startMatch: vi.fn(async () => startResponse(1, { layers: [[2, 0]] })),
+          tick: vi.fn(async () => tickResponse({ tick: 42, layers: [[2, 1]] })),
+        });
+
+        await renderMatch(root, input, options);
+        currentTime = 1000 / 60 + 1;
+        options.rafCallbacks[0](currentTime);
+        await vi.waitFor(() => {
+          expect(options.drawScene).toHaveBeenCalledTimes(2);
+        });
+
+        expect(options.resolveSprites).toHaveBeenCalledWith("stages/s.sff", [
+          [2, 0],
+        ]);
+        expect(options.resolveSprites).toHaveBeenCalledWith("stages/s.sff", [
+          [2, 1],
+        ]);
+        // Each frame shows its own layer's sprite (12x20) beside the two fighters (40x80).
+        for (const call of [0, 1]) {
+          const sprites = plan(options, call).filter(
+            (c) => c.kind === "sprite",
+          );
+          expect(sprites.map((c) => c.width).sort()).toEqual([12, 40, 40]);
+        }
       });
 
-      await renderMatch(root, input, options);
-      currentTime = 1000 / 60 + 1;
-      options.rafCallbacks[0](currentTime);
-      await vi.waitFor(() => {
-        expect(options.resolveAnimationFrames).toHaveBeenCalledTimes(2);
+      it("draws nothing for an animated element whose layer is [-1, -1], and asks for no sprite", async () => {
+        const root = document.createElement("div");
+        const input = baseInput();
+        input.stage.stage.elements = [animElement(0)];
+        const options = baseOptions({
+          startMatch: vi.fn(async () =>
+            startResponse(1, { layers: [[-1, -1]] }),
+          ),
+        });
+
+        await renderMatch(root, input, options);
+
+        expect(plan(options, 0)).toHaveLength(2);
+        expect(options.resolveSprites).not.toHaveBeenCalledWith(
+          "stages/s.sff",
+          expect.anything(),
+        );
       });
 
-      const calls = (options.resolveAnimationFrames as ReturnType<typeof vi.fn>)
-        .mock.calls;
-      expect(calls[0][0][0].elapsedTicks).toBe(0);
-      expect(calls[1][0][0].elapsedTicks).toBe(42);
+      it("draws nothing for an animated element the snapshot has no layer for", async () => {
+        const root = document.createElement("div");
+        const input = baseInput();
+        input.stage.stage.elements = [animElement(0)];
+        const options = baseOptions();
+
+        await renderMatch(root, input, options);
+
+        expect(plan(options, 0)).toHaveLength(2);
+      });
+
+      it("decodes the stage's sprites in one call per frame: its normal elements' and its animated elements' layers together", async () => {
+        const root = document.createElement("div");
+        const input = baseInput();
+        input.stage.stage.elements = [
+          { ...animElement(0), type: "normal", sprite: { group: 0, image: 0 } },
+          animElement(1),
+        ];
+        const options = baseOptions({
+          startMatch: vi.fn(async () =>
+            startResponse(1, {
+              layers: [
+                [0, 0],
+                [2, 0],
+              ],
+            }),
+          ),
+        });
+
+        await renderMatch(root, input, options);
+
+        const stageCalls = (
+          options.resolveSprites as ReturnType<typeof vi.fn>
+        ).mock.calls.filter((call) => call[0] === "stages/s.sff");
+        expect(stageCalls).toEqual([
+          [
+            "stages/s.sff",
+            [
+              [0, 0],
+              [2, 0],
+            ],
+          ],
+        ]);
+      });
     });
   });
 

@@ -41,22 +41,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Pinned exact release tags, one download per WASM dependency this app
-      # actually loads client-side — see this repo's own CLAUDE.md (the game core is built below, not downloaded). `sff` is
-      # deliberately not downloaded here: this app never loads a separate
-      # `sff.wasm` module of its own, `.sff` sprite-sheet bytes are only ever
-      # forwarded as plain data to the `character`/`stage` bridges' own
-      # calls (see `.vibe/decisions/011`). Bumped as a follow-up of each
-      # producer's own `/vibe:release`, per roadmap's
-      # `.vibe/decisions/016-wasm-version-pinning-push-based-propagation.md`
-      # — kept identical to `ci.yml`'s own character/stage pins so the two
-      # workflows never test/deploy a different WASM combination.
-      - name: Download character WASM release
-        run: npm run wasm:download -- v0.10.0
-
-      - name: Download stage WASM release
-        run: npm run wasm:download:stage -- v0.13.0
-
       # The game core, built from native/ so the web build uses the same
       # library versions as the native one (pinned by native/go.mod).
       - name: Set up Go

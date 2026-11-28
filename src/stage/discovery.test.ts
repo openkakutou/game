@@ -1,67 +1,91 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { CoreFile } from "../wasm/core-bridge.ts";
+import type { StageResult } from "../wasm/stage-types.ts";
 import { discoverStages } from "./discovery.ts";
 import type { StageManifestEntry } from "./manifest.ts";
 
 const entry = (id: string): StageManifestEntry => ({
   id,
-  files: { def: `stages/${id}.def` },
+  files: { def: `./stages/${id}.def` },
   portrait: `stages/${id}.png`,
 });
 
+function stageNamed(name: string): StageResult {
+  return {
+    ok: true,
+    stage: {
+      name,
+      bgDef: {
+        spriteFile: "",
+        localCoordWidth: 320,
+        localCoordHeight: 240,
+        zOffset: 0,
+        zoomOut: 0,
+        zoomIn: 0,
+        modelFile: "",
+        xScale: 1,
+        yScale: 1,
+      },
+      elements: [],
+      animations: {},
+      musicFile: "",
+    },
+  };
+}
+
+const mountOk = async () => ({ ok: true as const, data: {} });
+
 describe("discoverStages", () => {
-  it("resolves every entry to an ok result with its loaded name", async () => {
+  it("mounts each stage's .def under its core name before loading it, and resolves to its loaded name", async () => {
     const entries = [entry("training-room"), entry("harbor")];
     const fetchBytes = async (filePath: string) =>
       new TextEncoder().encode(`bytes:${filePath}`);
-    const loadStage = async (defBytes: Uint8Array) => ({
-      ok: true as const,
-      stage: {
-        name: `Loaded ${new TextDecoder().decode(defBytes)}`,
-        bgDef: {
-          spriteFile: "",
-          localCoordWidth: 0,
-          localCoordHeight: 0,
-          zOffset: 0,
-          zoomOut: 0,
-          zoomIn: 0,
-          modelFile: "",
-          xScale: 1,
-          yScale: 1,
-        },
-        elements: [],
-        animations: {},
-        stageBoundaries: { left: 0, right: 0, topBound: 0, bottomBound: 0 },
-        musicFile: "",
-      },
-    });
+    const mounted: CoreFile[] = [];
+    const mountFiles = async (files: readonly CoreFile[]) => {
+      mounted.push(...files);
+      return { ok: true as const, data: {} };
+    };
+    const loadStage = async (def: string) => {
+      const file = mounted.find((f) => f.name === def);
+      if (!file) return { ok: false as const, error: `${def} not mounted` };
+      return stageNamed(`Loaded ${new TextDecoder().decode(file.bytes)}`);
+    };
 
-    const discovered = await discoverStages(entries, { fetchBytes, loadStage });
+    const discovered = await discoverStages(entries, {
+      fetchBytes,
+      mountFiles,
+      loadStage,
+    });
 
     expect(discovered).toEqual([
       {
         id: "training-room",
         portrait: "stages/training-room.png",
         status: "ok",
-        name: "Loaded bytes:stages/training-room.def",
+        name: "Loaded bytes:./stages/training-room.def",
       },
       {
         id: "harbor",
         portrait: "stages/harbor.png",
         status: "ok",
-        name: "Loaded bytes:stages/harbor.def",
+        name: "Loaded bytes:./stages/harbor.def",
       },
+    ]);
+    expect(mounted.map((f) => f.name)).toEqual([
+      "stages/training-room.def",
+      "stages/harbor.def",
     ]);
   });
 
   it("resolves an entry independently to an error result when its def fails to load", async () => {
-    const entries = [entry("corrupt-stage")];
-    const fetchBytes = async () => new Uint8Array();
-    const loadStage = async () => ({
-      ok: false as const,
-      error: "malformed section header",
+    const discovered = await discoverStages([entry("corrupt-stage")], {
+      fetchBytes: async () => new Uint8Array(),
+      mountFiles: mountOk,
+      loadStage: async () => ({
+        ok: false as const,
+        error: "malformed section header",
+      }),
     });
-
-    const discovered = await discoverStages(entries, { fetchBytes, loadStage });
 
     expect(discovered).toEqual([
       {
@@ -73,74 +97,56 @@ describe("discoverStages", () => {
     ]);
   });
 
-  it("resolves an entry independently to an error result when its file fails to fetch", async () => {
-    const entries = [entry("missing-file")];
-    const fetchBytes = async () => {
-      throw new Error("404 not found");
-    };
-    const loadStage = async () => ({
-      ok: true as const,
-      stage: {
-        name: "unused",
-        bgDef: {
-          spriteFile: "",
-          localCoordWidth: 0,
-          localCoordHeight: 0,
-          zOffset: 0,
-          zoomOut: 0,
-          zoomIn: 0,
-          modelFile: "",
-          xScale: 1,
-          yScale: 1,
-        },
-        elements: [],
-        animations: {},
-        stageBoundaries: { left: 0, right: 0, topBound: 0, bottomBound: 0 },
-        musicFile: "",
-      },
+  it("resolves an entry to an error result with the core's reason when its def cannot be mounted, without loading it", async () => {
+    const loadStage = vi.fn(async () => stageNamed("never"));
+
+    const discovered = await discoverStages([entry("odd")], {
+      fetchBytes: async () => new Uint8Array(),
+      mountFiles: async () => ({
+        ok: false as const,
+        error: "invalid file name",
+      }),
+      loadStage,
     });
 
-    const discovered = await discoverStages(entries, { fetchBytes, loadStage });
+    expect(discovered[0]).toMatchObject({
+      status: "error",
+      message: "invalid file name",
+    });
+    expect(loadStage).not.toHaveBeenCalled();
+  });
+
+  it("resolves an entry independently to an error result when its file fails to fetch", async () => {
+    const mountFiles = vi.fn(mountOk);
+
+    const discovered = await discoverStages([entry("missing-file")], {
+      fetchBytes: async () => {
+        throw new Error("404 not found");
+      },
+      mountFiles,
+      loadStage: async () => stageNamed("unused"),
+    });
 
     expect(discovered).toEqual([
       {
         id: "missing-file",
         portrait: "stages/missing-file.png",
         status: "error",
-        message: expect.stringContaining("404 not found"),
+        message: "could not fetch stage file: 404 not found",
       },
     ]);
+    expect(mountFiles).not.toHaveBeenCalled();
   });
 
   it("resolves every entry independently — one failure never affects another", async () => {
-    const entries = [entry("good"), entry("bad")];
-    const fetchBytes = async (filePath: string) => {
-      if (filePath.includes("bad")) throw new Error("boom");
-      return new Uint8Array();
-    };
-    const loadStage = async () => ({
-      ok: true as const,
-      stage: {
-        name: "Good Stage",
-        bgDef: {
-          spriteFile: "",
-          localCoordWidth: 0,
-          localCoordHeight: 0,
-          zOffset: 0,
-          zoomOut: 0,
-          zoomIn: 0,
-          modelFile: "",
-          xScale: 1,
-          yScale: 1,
-        },
-        elements: [],
-        animations: {},
-        stageBoundaries: { left: 0, right: 0, topBound: 0, bottomBound: 0 },
-        musicFile: "",
+    const discovered = await discoverStages([entry("good"), entry("bad")], {
+      fetchBytes: async (filePath: string) => {
+        if (filePath.includes("bad")) throw new Error("boom");
+        return new Uint8Array();
       },
+      mountFiles: mountOk,
+      loadStage: async () => stageNamed("Good Stage"),
     });
-
-    const discovered = await discoverStages(entries, { fetchBytes, loadStage });
 
     expect(discovered[0]).toEqual({
       id: "good",
@@ -154,27 +160,8 @@ describe("discoverStages", () => {
   it("resolves an empty entry list to an empty array", async () => {
     const discovered = await discoverStages([], {
       fetchBytes: async () => new Uint8Array(),
-      loadStage: async () => ({
-        ok: true as const,
-        stage: {
-          name: "x",
-          bgDef: {
-            spriteFile: "",
-            localCoordWidth: 0,
-            localCoordHeight: 0,
-            zOffset: 0,
-            zoomOut: 0,
-            zoomIn: 0,
-            modelFile: "",
-            xScale: 1,
-            yScale: 1,
-          },
-          elements: [],
-          animations: {},
-          stageBoundaries: { left: 0, right: 0, topBound: 0, bottomBound: 0 },
-          musicFile: "",
-        },
-      }),
+      mountFiles: mountOk,
+      loadStage: async () => stageNamed("x"),
     });
 
     expect(discovered).toEqual([]);

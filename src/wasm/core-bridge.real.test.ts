@@ -3,14 +3,19 @@
 // (`native/testdata/content`): proves the JSON contract the bridge validates
 // is the one the Go side really writes, not just the one the fake core in
 // `core-bridge.test.ts` replays.
+import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
+  characterName,
   closeMatch,
+  loadCharacter,
+  loadStage,
   mountFiles,
   nextRound,
   resetCoreBridgeForTests,
+  resolveSprites,
   startMatch,
   tick,
 } from "./core-bridge.ts";
@@ -209,5 +214,173 @@ describe("the real game core through the bridge", () => {
     const stepped = await tick(started.data.id, idle, realCore);
 
     expect(stepped.ok).toBe(false);
+  });
+});
+
+describe("the real game core's drawing data through the bridge", () => {
+  it("reads a mounted character's name without loading its sounds", async () => {
+    expect(await characterName("chars/fighter/fighter.def", realCore)).toEqual({
+      ok: true,
+      name: "fighter",
+    });
+  });
+
+  it("refuses the name of a character that was never mounted, naming it", async () => {
+    const result = await characterName("chars/nobody/nobody.def", realCore);
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toContain("chars/nobody/nobody.def");
+  });
+
+  it("loads a character's animations and sprite metadata as the fixture's own files declare them", async () => {
+    const loaded = await loadCharacter("chars/fighter/fighter.def", realCore);
+
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+    const { character } = loaded;
+    expect(character.name).toBe("fighter");
+    // fighter.air: action 0 (one frame held forever) and action 200 (one frame, 100 ticks).
+    expect(character.animations.map((a) => a.number)).toEqual([0, 200]);
+    expect(character.animations[1].frames[0]).toMatchObject({
+      group: 0,
+      image: 0,
+      time: 100,
+    });
+    expect(character.animations[0].frames[0].clsn1).toEqual([]);
+    // The sprite file's own header: 57x103, axis (25, 99).
+    expect(character.sprites[0].sprites[0]).toMatchObject({
+      width: 57,
+      height: 103,
+      axisX: 25,
+      axisY: 99,
+    });
+    expect(character.sounds).toEqual([]);
+  });
+
+  it("loads a character's decoded sounds with numeric format fields and a PCM array", async () => {
+    const kfmDir = path.resolve(contentRoot, "..", "reference", "chars", "kfm");
+    await mountFiles(contentFiles(kfmDir, "chars/kfm/"), realCore);
+
+    const loaded = await loadCharacter("chars/kfm/kfm.def", realCore);
+
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+    const sound = loaded.character.sounds[1].sounds[0];
+    expect(sound).toMatchObject({
+      group: 1,
+      sample: 1,
+      sampleRate: 11025,
+      channels: 1,
+      bitsPerSample: 8,
+    });
+    expect(Array.isArray(sound.pcm)).toBe(true);
+    expect(sound.pcm).toHaveLength(2733);
+    expect(sound.pcm.slice(1000, 1004)).toEqual([-3072, -4096, -768, -512]);
+  });
+
+  it("loads a stage's name, music file, settings, elements in .def order and animation blocks keyed by action number", async () => {
+    const loaded = await loadStage("stages/arena.def", realCore);
+
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+    const { stage } = loaded;
+    expect(stage.name).toBe("Training Room");
+    expect(stage.musicFile).toBe("arena.wav");
+    expect(stage.bgDef).toMatchObject({
+      spriteFile: "stage0.sff",
+      localCoordWidth: 320,
+      localCoordHeight: 240,
+      zOffset: 220,
+    });
+    expect(stage.elements.map((e) => [e.name, e.type])).toEqual([
+      ["sky", "normal"],
+      ["cloud", "parallax"],
+      ["torch", "anim"],
+    ]);
+    expect(stage.animations["200"].frames.map((f) => f.time)).toEqual([10, 5]);
+  });
+
+  it("refuses a stage that was never mounted, naming it", async () => {
+    const result = await loadStage("stages/ghost.def", realCore);
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toContain("stages/ghost.def");
+  });
+
+  it("decodes a fighter's sprite to its size and straight-alpha RGBA pixels", async () => {
+    const [sprite] = await resolveSprites(
+      "chars/fighter/fighter.sff",
+      [[0, 0]],
+      realCore,
+    );
+
+    expect(sprite.ok).toBe(true);
+    if (!sprite.ok) return;
+    expect([sprite.width, sprite.height]).toEqual([57, 103]);
+    expect(sprite.pixels).toHaveLength(57 * 103 * 4);
+    // Pinned from the previous character WASM build on the same file.
+    expect(createHash("sha256").update(sprite.pixels).digest("hex")).toBe(
+      "447230c4ca030fbb13bada85a3266391ff6cc5989c02097a1dfe9c158f52740c",
+    );
+    const at = (10 * 57 + 10) * 4;
+    expect([...sprite.pixels.slice(at, at + 4)]).toEqual([128, 128, 104, 255]);
+    expect(sprite.pixels[3]).toBe(0);
+  });
+
+  it("decodes the stage's sprites in request order, and reports a sprite the sheet lacks for that request only", async () => {
+    const results = await resolveSprites(
+      "stages/stage0.sff",
+      [
+        [2, 0],
+        [9, 9],
+        [0, 0],
+      ],
+      realCore,
+    );
+
+    expect(results.map((r) => r.ok)).toEqual([true, false, true]);
+    const [torch, , sky] = results;
+    if (!torch.ok || !sky.ok) return;
+    expect([torch.width, torch.height]).toEqual([12, 20]);
+    expect([...torch.pixels.slice(0, 3)]).toEqual([240, 130, 30]);
+    expect([sky.width, sky.height]).toEqual([320, 160]);
+    expect([...sky.pixels.slice(0, 3)]).toEqual([90, 150, 230]);
+  });
+
+  it("makes every request an error naming the sheet when it was never mounted", async () => {
+    const results = await resolveSprites(
+      "chars/nobody/nobody.sff",
+      [
+        [0, 0],
+        [0, 1],
+      ],
+      realCore,
+    );
+
+    expect(results.map((r) => r.ok)).toEqual([false, false]);
+    for (const r of results) {
+      if (!r.ok) expect(r.error).toContain("chars/nobody/nobody.sff");
+    }
+  });
+
+  it("carries, in every snapshot, the sprite each stage element shows: the animated element follows its animation as the ticks pass", async () => {
+    const started = await startMatch(request, realCore);
+    if (!started.ok) throw new Error(started.error);
+
+    // arena.def: sky and cloud are static, the torch plays action 200:
+    // sprite 2,0 for 10 ticks, then 2,1 for 5 ticks, looping.
+    expect(started.data.layers).toHaveLength(3);
+    expect(started.data.layers[2]).toEqual([2, 0]);
+    let last = started.data;
+    for (let i = 0; i < 12; i++) {
+      const stepped = await tick(started.data.id, idle, realCore);
+      if (!stepped.ok) throw new Error(stepped.error);
+      last = { ...started.data, ...stepped.data };
+    }
+    expect(last.tick).toBe(12);
+    expect(last.layers[2]).toEqual([2, 1]);
+    await closeMatch(started.data.id, realCore);
   });
 });

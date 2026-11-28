@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { spriteKey } from "./scene-composition.ts";
 import { createSpritePixelCache } from "./sprite-pixel-cache.ts";
 
-const sffBytes = new Uint8Array([1, 2, 3]);
+const sheet = "chars/a/a.sff";
 
 function okResult(width: number, height: number) {
   return {
@@ -21,7 +21,7 @@ describe("createSpritePixelCache", () => {
     const cache = createSpritePixelCache();
     const resolveFn = vi.fn(async () => [okResult(10, 20)]);
 
-    await cache.resolveMissing(sffBytes, [[0, 0]], resolveFn);
+    await cache.resolveMissing(sheet, [[0, 0]], resolveFn);
 
     expect(resolveFn).toHaveBeenCalledTimes(1);
     expect(cache.resolved.get(spriteKey(0, 0))).toEqual({
@@ -35,8 +35,8 @@ describe("createSpritePixelCache", () => {
     const cache = createSpritePixelCache();
     const resolveFn = vi.fn(async () => [okResult(10, 20)]);
 
-    await cache.resolveMissing(sffBytes, [[0, 0]], resolveFn);
-    await cache.resolveMissing(sffBytes, [[0, 0]], resolveFn);
+    await cache.resolveMissing(sheet, [[0, 0]], resolveFn);
+    await cache.resolveMissing(sheet, [[0, 0]], resolveFn);
 
     expect(resolveFn).toHaveBeenCalledTimes(1);
   });
@@ -45,8 +45,8 @@ describe("createSpritePixelCache", () => {
     const cache = createSpritePixelCache();
     const resolveFn = vi.fn(async () => [errResult("sprite not found: 9,9")]);
 
-    await cache.resolveMissing(sffBytes, [[9, 9]], resolveFn);
-    await cache.resolveMissing(sffBytes, [[9, 9]], resolveFn);
+    await cache.resolveMissing(sheet, [[9, 9]], resolveFn);
+    await cache.resolveMissing(sheet, [[9, 9]], resolveFn);
 
     expect(resolveFn).toHaveBeenCalledTimes(1);
     expect(cache.resolved.has(spriteKey(9, 9))).toBe(false);
@@ -55,10 +55,10 @@ describe("createSpritePixelCache", () => {
   it("makes no call at all when every requested sprite is already known (hit or prior failure)", async () => {
     const cache = createSpritePixelCache();
     const resolveFn = vi.fn(async () => [okResult(1, 1)]);
-    await cache.resolveMissing(sffBytes, [[0, 0]], resolveFn);
+    await cache.resolveMissing(sheet, [[0, 0]], resolveFn);
 
     resolveFn.mockClear();
-    await cache.resolveMissing(sffBytes, [[0, 0]], resolveFn);
+    await cache.resolveMissing(sheet, [[0, 0]], resolveFn);
 
     expect(resolveFn).not.toHaveBeenCalled();
   });
@@ -66,16 +66,16 @@ describe("createSpritePixelCache", () => {
   it("batches only the genuinely new requests in one call, alongside already-known ones", async () => {
     const cache = createSpritePixelCache();
     const firstResolve = vi.fn(async () => [okResult(1, 1)]);
-    await cache.resolveMissing(sffBytes, [[0, 0]], firstResolve);
+    await cache.resolveMissing(sheet, [[0, 0]], firstResolve);
 
     const secondResolve = vi.fn(
       async (
-        _sff: Uint8Array,
+        _sheet: string,
         requests: readonly (readonly [number, number])[],
       ) => requests.map(() => okResult(2, 2)),
     );
     await cache.resolveMissing(
-      sffBytes,
+      sheet,
       [
         [0, 0],
         [1, 1],
@@ -83,14 +83,23 @@ describe("createSpritePixelCache", () => {
       secondResolve,
     );
 
-    expect(secondResolve).toHaveBeenCalledWith(sffBytes, [[1, 1]]);
+    expect(secondResolve).toHaveBeenCalledWith(sheet, [[1, 1]]);
+  });
+
+  it("hands the resolver the sheet name it was given", async () => {
+    const cache = createSpritePixelCache();
+    const resolveFn = vi.fn(async () => [okResult(1, 1)]);
+
+    await cache.resolveMissing("stages/s.sff", [[0, 0]], resolveFn);
+
+    expect(resolveFn).toHaveBeenCalledWith("stages/s.sff", [[0, 0]]);
   });
 
   it("resolves an empty request list without calling the resolver", async () => {
     const cache = createSpritePixelCache();
     const resolveFn = vi.fn(async () => []);
 
-    await cache.resolveMissing(sffBytes, [], resolveFn);
+    await cache.resolveMissing(sheet, [], resolveFn);
 
     expect(resolveFn).not.toHaveBeenCalled();
   });

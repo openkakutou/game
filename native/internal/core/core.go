@@ -3,6 +3,8 @@
 // matches kept here in a registry and stepped one tick at a time. Every call
 // takes and returns JSON strings (or plain values) and never panics or
 // returns an error: a failure is the envelope {"ok":false,"error":{"reason"}}.
+// The one exception is ResolveSprites, whose sprite pixels are bytes, with a
+// per-sprite error string.
 // It has no syscall/js dependency, so it is testable natively.
 package core
 
@@ -15,6 +17,7 @@ import (
 
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/game/native/internal/game"
+	"github.com/openkakutou/stage"
 )
 
 // Core holds the mounted content and the running matches.
@@ -27,6 +30,8 @@ type Core struct {
 // session is one running match and the buffers its ticks reuse.
 type session struct {
 	match *game.Match
+	// stage is the match's stage; its elements give the layers of each tick.
+	stage *stage.Stage
 	// scale converts the match camera's stage units to view pixels.
 	scale float64
 	camX  float64
@@ -116,7 +121,7 @@ func (c *Core) StartMatch(req string) string {
 	if err != nil {
 		return fail("cannot start the match: %v", err)
 	}
-	s := &session{match: m, buf: make([]byte, 0, 1024)}
+	s := &session{match: m, stage: st, buf: make([]byte, 0, 1024)}
 	s.scale = game.StageScale(st, r.ViewWidth)
 	s.roundTimerTicks, s.roundsToWin = setup.RoundTimerTicks(), m.Progress.RoundsToWin()
 	if r.P2CPU {

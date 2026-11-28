@@ -1,9 +1,7 @@
-// Minimal typed mirror of the JSON contract published by the `stage`
-// WASM module (`OpenKakutouStage.load`/`resolveSprites`/
-// `resolveAnimationFrames`) — only the fields this app actually consumes
-// (see `stage-viewer-web`'s `src/wasm/types.ts` for the full contract,
-// which this repo does not need to duplicate). Field name matches the
-// Go-side `json:"..."` tag exactly. 3D stage fields (`model`, `scaling`,
+// Typed mirror of what the game core replies to `loadStage`
+// (`native/internal/core/drawing.go`): the stage's name, music, stage-level
+// settings, BG elements and animation blocks, under the field names of the
+// `stage` library's own JSON tags. 3D stage fields (`model`, `scaling`,
 // `playerStartZ`) are out of scope — this app only composes 2D
 // sprite-based stages (see `.vibe/decisions/004`).
 
@@ -52,48 +50,23 @@ export interface BGAnimFrame {
   time: number;
 }
 
-/** A stage BG animation action (`stage.BGAnimation`), resolved by `resolveAnimationFrames` against elapsed playback ticks. */
+/** A stage BG animation action (`stage.BGAnimation`); the core resolves which frame an animated element shows and sends it in each tick's `layers`. */
 export interface BGAnimation {
   frames: BGAnimFrame[];
   loopStart: number;
 }
 
-/** The x-range characters may move within on this stage (`stage.StageBoundaries`). */
-export interface StageBoundaries {
-  left: number;
-  right: number;
-  topBound: number;
-  bottomBound: number;
-}
-
-/** The subset of a loaded stage's data this app consumes: its name, stage-level settings, BG elements/layers, animation blocks, character movement boundaries, and background music path. 3D-only fields are out of scope (see module doc comment). */
+/** The subset of a loaded stage's data this app consumes: its name, stage-level settings, BG elements/layers, animation blocks and background music path. 3D-only fields are out of scope (see module doc comment). */
 export interface StageSummary {
   name: string;
   bgDef: BGdef;
   elements: BGElement[];
   animations: Record<string, BGAnimation>;
-  stageBoundaries: StageBoundaries;
   /** This stage's background music file path (`.def`'s `[Music]` "bgmusic"), relative to the stage's own folder — resolved the same way `bgDef.spriteFile` is (see `main.ts`'s `resolveStageAssetPath`). Empty when the `.def` declares no `[Music]` section (backlog item 013). */
   musicFile: string;
 }
 
-/**
- * Result of the typed bridge wrapper: exactly one of `stage`/`error` is
- * ever meaningful, mirroring the WASM module's own `{stage, error}`
- * contract one level up in TypeScript, as a discriminated union instead of
- * a thrown exception.
- */
+/** Result of `loadStage`: exactly one of `stage`/`error` is meaningful, as a discriminated union instead of a thrown exception. */
 export type StageResult =
   | { ok: true; stage: StageSummary }
   | { ok: false; error: string };
-
-/** One `resolveSprites` request result: exactly one of `pixels`/`error` is non-null. `pixels` is a flat, row-major RGBA buffer (`width * height * 4` bytes, straight/non-premultiplied alpha). */
-export type StageSpritePixelResult =
-  | { ok: true; pixels: Uint8Array; width: number; height: number }
-  | { ok: false; error: string };
-
-/** One `resolveAnimationFrames` request: which BG animation block to resolve, and how far into playback it currently is. `animation` is `null` when the element's `actionNumber` has no matching parsed block. */
-export interface ResolveAnimationFrameRequest {
-  animation: BGAnimation | null;
-  elapsedTicks: number;
-}

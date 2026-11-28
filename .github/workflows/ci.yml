@@ -50,15 +50,6 @@ jobs:
       - name: Lint
         run: npx biome check .
 
-      # Pinned exact release tags — bumped as a follow-up of each
-      # producer's own /vibe:release, per roadmap's
-      # .vibe/decisions/016-wasm-version-pinning-push-based-propagation.md.
-      - name: Download character WASM release
-        run: npm run wasm:download -- v0.10.0
-
-      - name: Download stage WASM release
-        run: npm run wasm:download:stage -- v0.13.0
-
       # The game core, built from native/ so the web build uses the same
       # library versions as the native one (pinned by native/go.mod).
       - name: Set up Go

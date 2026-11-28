@@ -7,8 +7,8 @@ import { expect, test } from "@playwright/test";
  * player, and the stage grid with a stage selected. Driven through the
  * app's own real click interactions against real, committed fixture
  * character/stage data (`tests/visual/fixtures/`, see its README and
- * `.vibe/decisions/008`) — the actual `character`/`stage` WASM bridges
- * parse this data for real, the same way the production app does.
+ * `.vibe/decisions/008`) — the real game core
+ * parses this data for real, the same way the production app does.
  */
 
 test.beforeEach(async ({ page }) => {

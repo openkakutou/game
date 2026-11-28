@@ -1,7 +1,6 @@
 #!/usr/bin/env node
-// Copies the already-downloaded `character`/`stage` WASM release assets
-// (`public/wasm/`, gitignored, fetched via `npm run wasm:download` /
-// `wasm:download:stage`) into `tests/visual/fixtures/wasm/` — the visual
+// Copies the already-built game core (`core.wasm` and its `core-wasm_exec.js`,
+// in `public/wasm/`, gitignored, built via `npm run wasm:core`) into `tests/visual/fixtures/wasm/` — the visual
 // test suite's own dedicated Vite config (`vite.visual.config.ts`) points
 // its `publicDir` at `tests/visual/fixtures/` instead of the app's real
 // `public/`, since Vite only supports one `publicDir` per config, and the
@@ -22,12 +21,7 @@ export const EXIT_CODES = Object.freeze({
 
 const DEFAULT_SOURCE_DIR = "public/wasm";
 const DEFAULT_TARGET_DIR = "tests/visual/fixtures/wasm";
-const DEFAULT_FILES = Object.freeze([
-  "wasm_exec.js",
-  "character.wasm",
-  "stage-wasm_exec.js",
-  "stage.wasm",
-]);
+const DEFAULT_FILES = Object.freeze(["core-wasm_exec.js", "core.wasm"]);
 
 export class PrepareVisualFixturesError extends Error {
   constructor(message, exitCode) {
@@ -39,11 +33,11 @@ export class PrepareVisualFixturesError extends Error {
 
 /**
  * Copies every file in `files` from `sourceDir` to `targetDir`, clearing
- * `targetDir` first so a stale file from a previously-downloaded WASM
+ * `targetDir` first so a stale file from a previously-built WASM
  * version can never linger and be served instead of the current one. Every
  * source file is checked to exist before any copy starts — a missing asset
  * fails the whole call with no partial copy left behind, naming exactly
- * which file is missing and how to fetch it.
+ * which file is missing and how to build it.
  */
 export async function prepareVisualFixtures({
   sourceDir = DEFAULT_SOURCE_DIR,
@@ -57,7 +51,7 @@ export async function prepareVisualFixtures({
       await stat(sourcePath);
     } catch {
       throw new PrepareVisualFixturesError(
-        `Missing ${sourcePath} — run "npm run wasm:download" and "npm run wasm:download:stage" first.`,
+        `Missing ${sourcePath} — run "npm run wasm:core" first.`,
         EXIT_CODES.MISSING_SOURCE,
       );
     }

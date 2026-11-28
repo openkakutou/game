@@ -1,6 +1,6 @@
 # game
 
-The first complete, standalone, playable [OpenKakutou](https://github.com/openkakutou) game: a standard two-player, one-character-each versus match. It consumes the WebAssembly builds of the `character`, `stage`, `sff`, and `engine` libraries, plus its own lifebar-rendering logic (mirroring `lifebar-viewer-web`'s in-app parsing approach), and owns its own character-selection, match, and result flow. Not a component meant to be embedded — a finished game on its own.
+The first complete, standalone, playable [OpenKakutou](https://github.com/openkakutou) game: a standard two-player, one-character-each versus match. It consumes the `character`, `stage`, `sff`, and `engine` libraries (on web through the game core, `core.wasm`, built from `native/` on them), plus its own lifebar-rendering logic (mirroring `lifebar-viewer-web`'s in-app parsing approach), and owns its own character-selection, match, and result flow. Not a component meant to be embedded — a finished game on its own.
 
 <!-- vibe:begin:features -->
 This project is in early-stage development. Available now:
@@ -17,7 +17,7 @@ This project is in early-stage development. Available now:
 - Stage background art in the native desktop game: a match shows the stage's background behind and in front of the fighters, including animated elements and distant layers that scroll more slowly than the fighters, like the web build.
 - Match audio: a stage's background music plays on loop for the whole match, and each fighter's hit/voice/taunt sound effects play the moment they happen during combat. Missing or unplayable audio for one stage or character never interrupts the match — it just plays silently instead. In the web build, switching away from the browser tab and back doesn't cause audio to glitch or pile up. The native desktop game does the same: the music keeps playing across rounds and on the result screen, stops when you return to character selection, and starts again on a rematch; with no sound device it stays silent.
 - Portable game folder in the native desktop game: characters and stages are found in the folder that holds the program (on macOS, the folder holding the app), so the same unzipped folder plays as is on Windows, macOS and Linux. Community characters and stages work whatever the letter case of their file names, and a missing characters or stages folder is named on screen instead of crashing.
-- Automatic web publishing: every update to the main line is tested, checked, built, and published live once everything passes, with no manual step. If a character, stage, or match engine module fails to load at runtime, the affected screen shows a clear message instead of a blank page.
+- Automatic web publishing: every update to the main line is tested, checked, built, and published live once everything passes, with no manual step. If the game core fails to load at runtime, the affected screen shows a clear message instead of a blank page.
 
 Planned:
 
@@ -43,19 +43,7 @@ To update dependencies to their latest allowed versions:
 npm update
 ```
 
-Download a specific version of the `character` library's WebAssembly build (needed to load a character):
-
-```sh
-npm run wasm:download -- v0.10.0
-```
-
-Download a specific version of the `stage` library's WebAssembly build (needed to load a stage):
-
-```sh
-npm run wasm:download:stage -- v0.13.0
-```
-
-Build the game core's WebAssembly module (needed to run a match; uses Go on the PATH, else the native toolchain container):
+Build the game core's WebAssembly module (needed to load characters and stages, draw them, and to run a match; uses Go on the PATH, else the native toolchain container):
 
 ```sh
 npm run wasm:core
@@ -93,7 +81,7 @@ Run the linter/formatter (auto-fixes issues in place):
 npm run lint
 ```
 
-Run the visual regression suite (requires the `character`/`stage` WASM builds already downloaded — see Installation above):
+Run the visual regression suite (requires the game core built with `npm run wasm:core` — see Installation above):
 
 ```sh
 npm run test:visual

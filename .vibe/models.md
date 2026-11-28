@@ -15,7 +15,7 @@ Defined in: `src/roster/manifest.ts`
 | id | string | Same as the source `RosterManifestEntry.id` |
 | portrait | string | Same as the source `RosterManifestEntry.portrait` |
 | status | `"ok" \| "error"` | Discriminant |
-| name | string | Present only when `status: "ok"` — the character's loaded name |
+| name | string | Present only when `status: "ok"` — the character's name, read by the game core from its mounted `.def` (`characterName`) |
 | message | string | Present only when `status: "error"` — why the character failed to load |
 Defined in: `src/roster/discovery.ts`
 
@@ -25,10 +25,9 @@ Defined in: `src/roster/discovery.ts`
 | name | string | The loaded character's name |
 | animations | `Animation[]` | Every `.air` action: its number, frames (sprite ref, position, time, flip, blend, Clsn boxes), and loop-start index |
 | sprites | `SpriteGroup[]` | Sprite metadata (dimensions, axis/pivot) per `(group, image)` — no pixel data; see `resolveSprites` |
-| stateDefs | `StateDefBlob[]` | Opaque combat state defs — never interpreted client-side (the game core runs the state machine) |
 | sounds | `SoundGroup[]` | The character's decoded sound effects (backlog item 013) — empty for a character with no sound file, never an error |
-| ok / character / error | `true` + `CharacterSummary`, or `false` + string | `CharacterResult` discriminated union — mirrors the WASM module's own `{character, error}` contract, never throws |
-Defined in: `src/wasm/types.ts`
+| ok / character / error | `true` + `CharacterSummary`, or `false` + string | `CharacterResult` discriminated union — what `core-bridge.ts`'s `loadCharacter` returns, never throws |
+Defined in: `src/wasm/types.ts`; mirrors the core's `loadCharacter` reply (`native/internal/core/drawing.go`).
 
 ## Sound / SoundGroup (character sound effects)
 | Field | Type | Notes |
@@ -37,13 +36,13 @@ Defined in: `src/wasm/types.ts`
 | sampleRate, channels, bitsPerSample | number | The decoded sample's own audio format |
 | pcm | `number[]` | Interleaved by `channels`, normalized to signed 16-bit — a plain JSON number array, not a `Uint8Array` (unlike every other binary payload this app's bridges expose) |
 | index | number | `SoundGroup` only — the group index shared by every `Sound` in `sounds` |
-Defined in: `src/wasm/types.ts`; converted to Web Audio `Float32Array` channels by `src/audio/pcm-conversion.ts`, resolved from a triggered `SoundEvent` by `src/audio/sound-lookup.ts`.
+Defined in: `src/wasm/types.ts`; converted to Web Audio `Float32Array` channels by `src/audio/pcm-conversion.ts`, resolved from a tick's `SoundCue` by `src/audio/sound-lookup.ts`.
 
 ## SpritePixelResult
 | Field | Type | Notes |
 |---|---|---|
-| ok / pixels / width / height / error | `true` + decoded RGBA pixels + dimensions, or `false` + string | One `resolveSprites` request's result — flat, row-major, straight (non-premultiplied) alpha |
-Defined in: `src/wasm/types.ts` (character), `src/wasm/stage-types.ts` (stage, as `StageSpritePixelResult`)
+| ok / pixels / width / height / error | `true` + decoded RGBA pixels + dimensions, or `false` + string | One `resolveSprites` request's result for a mounted sheet (fighter or stage alike) — flat, row-major, straight (non-premultiplied) alpha |
+Defined in: `src/wasm/types.ts`
 
 ## StageManifestEntry
 | Field | Type | Notes |
@@ -59,7 +58,7 @@ Defined in: `src/stage/manifest.ts`
 | id | string | Same as the source `StageManifestEntry.id` |
 | portrait | string | Same as the source `StageManifestEntry.portrait` |
 | status | `"ok" \| "error"` | Discriminant |
-| name | string | Present only when `status: "ok"` — the stage's loaded name |
+| name | string | Present only when `status: "ok"` — the stage's name, from the game core's `loadStage` of its mounted `.def` |
 | message | string | Present only when `status: "error"` — why the stage failed to load |
 Defined in: `src/stage/discovery.ts`
 
@@ -84,11 +83,10 @@ Defined in: `src/setup/setup-screen.ts`
 | name | string | The loaded stage's name |
 | bgDef | `BGdef` | Stage-level settings: sprite sheet path, local coordinate space, ground level (`zOffset`), zoom range |
 | elements | `BGElement[]` | BG layers: type (normal/parallax/anim), sprite/action reference, layer number, position, parallax delta, tiling |
-| animations | `Record<string, BGAnimation>` | Every `[Begin Action N]` block, keyed by action number as a string, resolved via `resolveAnimationFrames` |
-| stageBoundaries | `StageBoundaries` | The x-range characters may move within on this stage |
+| animations | `Record<string, BGAnimation>` | Every `[Begin Action N]` block, keyed by action number as a string; the frame an animated element shows comes from each tick's `MatchSnapshot.layers` |
 | musicFile | string | The stage's background music file path (backlog item 013) — empty when the `.def` declares no `[Music]` section |
-| ok / stage / error | `true` + `StageSummary`, or `false` + string | `StageResult` discriminated union — mirrors the WASM module's own `{stage, error}` contract, never throws |
-Defined in: `src/wasm/stage-types.ts`
+| ok / stage / error | `true` + `StageSummary`, or `false` + string | `StageResult` discriminated union — what `core-bridge.ts`'s `loadStage` returns, never throws |
+Defined in: `src/wasm/stage-types.ts`; mirrors the core's `loadStage` reply (`native/internal/core/drawing.go`); a missing `elements`/`animations`/`musicFile` becomes an empty list/table/string.
 
 ## StartMatchRequest / MatchSnapshot (game core bridge)
 | Field | Type | Notes |
@@ -101,8 +99,9 @@ Defined in: `src/wasm/stage-types.ts`
 | over, winner, roundWinner | boolean / `-1 \| 0 \| 1` | The match is decided and by whom; who won the round that ended (-1 for a draw or while fighting) |
 | wins | `[number, number]` | Rounds won by each side |
 | camX | number | The camera's position (middle of the view), in stage pixels |
-| fighters | `[FighterSnapshot, FighterSnapshot]` | `{x, y, facing (1 right / -1 left), anim, animTime, stateNo, health, power}`; y is up, 0 the ground |
+| fighters | `[FighterSnapshot, FighterSnapshot]` | `{x, y, facing (1 right / -1 left), anim, animTime, animOwner, stateNo, health, power, lifeMax, powerMax}`; `animOwner` is the side whose animations and sprites the fighter shows (its opponent's when thrown); `lifeMax`/`powerMax` are the full-bar caps; y is up, 0 the ground |
 | cues | `SoundCue[]` | `{side, group, sample}` sounds triggered this tick, drained once |
+| layers | `[number, number][]` | The sprite `[group, image]` each stage element shows, one per element in `.def` order; `[-1, -1]` draws nothing; only animated elements change tick to tick (`.vibe/decisions/032`) |
 Defined in: `src/wasm/core-types.ts`; produced by the Go side (`native/internal/core`) and validated, whole or not at all, by `src/wasm/core-bridge.ts`.
 
 ## RoundEndView / MatchEndView (result screen)

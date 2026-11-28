@@ -19,9 +19,8 @@ deploy-specific (currently empty) `public/roster-manifest.json`/
 Two fixture characters (`fighter-a.def` / `fighter-b.def`, distinct names and
 portraits so the roster grid baseline visibly shows two different players'
 picks) sharing one minimal `.air`/`.cns`/`.sff`/`.cmd` fixture set copied
-from this repo's own `src/wasm/testdata/` — the same fixture bytes already
-proven against the real `character` WASM module by
-`src/roster/discovery.smoke.test.ts`. `portrait-a.png`/`portrait-b.png` are
+from this repo's own `src/wasm/testdata/` — the same fixture bytes the real
+game core loads for these screens. `portrait-a.png`/`portrait-b.png` are
 small real PNGs (not placeholders/broken-image references).
 
 ## `stage/`
@@ -34,13 +33,13 @@ loads the stage's own sprite sheet) plus its own real portrait PNG.
 
 **Not committed** (gitignored, mirroring `public/wasm/`). Prepared fresh
 before each `test:visual` run by `scripts/prepare-visual-fixtures.mjs`,
-which copies the already-downloaded `character`/`stage` WASM release assets
-from `public/wasm/` — run `npm run wasm:download` and
-`npm run wasm:download:stage` first if they are not already present.
+which copies the already-built game core (`core.wasm` and
+`core-wasm_exec.js`) from `public/wasm/` — run `npm run wasm:core` first if
+they are not already present.
 
 ## Regenerating
 
 Hand-edit the `.def`/JSON files directly for small changes. To replace
 `fighter.air`/`fighter.cns`/`fighter.sff`/`fighter.cmd` or the portrait PNGs,
 copy from `src/wasm/testdata/` or regenerate small real PNGs — never
-fabricate bytes for a format an app's own WASM bridge actually parses.
+fabricate bytes for a format the game core actually parses.

@@ -9,14 +9,13 @@ This project ships two entirely separate release targets (roadmap `.vibe/decisio
 `.github/workflows/deploy-pages.yml` runs on every push to `main` (and can be triggered manually via `workflow_dispatch`):
 
 1. Checks out the repo and installs dependencies inside a pinned `mcr.microsoft.com/playwright` container image (the same image `ci.yml`'s visual regression job uses, so a screenshot baseline captured through one always matches what the other renders).
-2. Downloads the pinned `character` and `stage` WASM release assets into `public/wasm/` (drawing data, until backlog item 067 moves it to the core; see `docs/architecture.md`; `sff` is not a separate module here).
-   It also builds the game core (`native/cmd/core-wasm`) with Go (`actions/setup-go`, version from `native/go.mod`) through `npm run wasm:core`, producing `public/wasm/core.wasm` and its `core-wasm_exec.js`, so the web build plays matches with the same library versions, and the same code, as the native one. Locally the same script runs inside the native toolchain container when no Go is installed. The web loads it to run every match (`src/wasm/core-bridge.ts`); the `engine` WASM is no longer downloaded or loaded.
+2. Builds the game core (`native/cmd/core-wasm`) with Go (`actions/setup-go`, version from `native/go.mod`) through `npm run wasm:core`, producing `public/wasm/core.wasm` and its `core-wasm_exec.js`, so the web build plays matches, and gets their drawing data (characters, stages, sprite pixels), with the same library versions, and the same code, as the native one. Locally the same script runs inside the native toolchain container when no Go is installed. The web loads it to run every match and to read what it draws (`src/wasm/core-bridge.ts`); no `character`, `stage` or `engine` WASM is downloaded or loaded.
 3. Runs the full test suite (`npm test`), lint (`biome check`), the production build (`npm run build`), and the visual regression suite (`npm run test:visual`) — any failure stops the pipeline before anything is published.
 4. Uploads `dist/` as a Pages artifact and deploys it.
 
 The live app is reachable at `https://openkakutou.github.io/game/` once this pipeline has run successfully at least once against `main`. `dist/` is a fully static bundle — `vite.config.ts`'s `base: "./"` and every WASM bridge's default fetch URL (`./wasm/...`) are relative, so the build works unmodified whether served from a domain root or a GitHub Pages project subpath.
 
-A missing or version-mismatched WASM asset at runtime (the pipeline's own download step used the wrong tag, or a CDN/cache served a stale file) no longer produces a blank page: the affected screen shows a clear, visible error message instead (see `docs/architecture.md`'s "never throw" bridge note).
+A missing or version-mismatched WASM asset at runtime (a CDN/cache served a stale file, or the core was not built) no longer produces a blank page: the affected screen shows a clear, visible error message instead (see `docs/architecture.md`'s "never throw" bridge note).
 
 ## Native: Windows / Mac / Linux
 

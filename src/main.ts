@@ -3,7 +3,7 @@ import "@openkakutou/web-ui-kit";
 import type { WuikLocaleSwitcherElement } from "@openkakutou/web-ui-kit";
 import { getI18n, initAppI18n, onLocaleChange, t } from "./i18n/i18n.ts";
 import { renderMatch as renderMatchDefault } from "./rendering/match-renderer.ts";
-import { discoverRoster } from "./roster/discovery.ts";
+import { discoverRoster, fetchCharacterFiles } from "./roster/discovery.ts";
 import {
   type FetchRosterManifestOptions,
   type RosterManifestEntry,
@@ -22,13 +22,15 @@ import {
   fetchStageManifest,
 } from "./stage/manifest.ts";
 import { appVersion } from "./version.ts";
-import { type WasmBridgeOptions, loadCharacter } from "./wasm/bridge.ts";
 import {
   type CoreFile,
   type CoreWasmBridgeOptions,
+  characterName as characterNameDefault,
+  coreName,
+  loadCharacter as loadCharacterDefault,
+  loadStage as loadStageDefault,
   mountFiles as mountFilesDefault,
 } from "./wasm/core-bridge.ts";
-import { type StageWasmBridgeOptions, loadStage } from "./wasm/stage-bridge.ts";
 import type { StageSummary } from "./wasm/stage-types.ts";
 
 const APP_TITLE = "Quick Versus";
@@ -38,33 +40,23 @@ export interface RenderAppOptions {
   manifestOptions?: FetchRosterManifestOptions;
   /** Fetches one character or stage file's raw bytes. Defaults to `fetch()`; injectable for testing. */
   fetchBytes?: (filePath: string) => Promise<Uint8Array>;
-  /**
-   * Overrides the character loader used during roster discovery, bypassing
-   * the real WASM bridge entirely — the composition/wiring this module
-   * owns is tested against a fake here; the real bridge is exercised for
-   * real by `wasm/bridge.test.ts` and `roster/discovery.smoke.test.ts`.
-   * Defaults to the real bridge's `loadCharacter`, driven by `bridgeOptions`.
-   */
-  loadCharacter?: typeof loadCharacter;
-  /** Forwarded to the real bridge's `loadCharacter` when it is not overridden. */
-  bridgeOptions?: WasmBridgeOptions;
   /** Forwarded to `fetchStageManifest`; injectable for testing. */
   stageManifestOptions?: FetchStageManifestOptions;
   /**
-   * Overrides the stage loader used during stage discovery, same rationale
-   * as `loadCharacter` above. Defaults to the real bridge's `loadStage`,
-   * driven by `stageBridgeOptions`.
-   */
-  loadStage?: typeof loadStage;
-  /** Forwarded to the real bridge's `loadStage` when `loadStage` is not overridden. */
-  stageBridgeOptions?: StageWasmBridgeOptions;
-  /**
-   * Overrides how a match's files are mounted into the game core, same
-   * rationale as `loadCharacter` above. Defaults to the real bridge's
-   * `mountFiles`, driven by `coreBridgeOptions`.
+   * Overrides how files are mounted into the game core (roster and stage
+   * discovery, then match start), bypassing the real WASM bridge entirely --
+   * the composition/wiring this module owns is tested against fakes here; the
+   * real bridge is exercised for real by `wasm/core-bridge.real.test.ts`.
+   * Defaults to the real bridge's `mountFiles`, driven by `coreBridgeOptions`.
    */
   mountFiles?: typeof mountFilesDefault;
-  /** Forwarded to the real bridge's `mountFiles` when it is not overridden. */
+  /** Overrides the character name read during roster discovery, same rationale as `mountFiles`. Defaults to the real bridge's `characterName`. */
+  characterName?: typeof characterNameDefault;
+  /** Overrides the character loader used at match start, same rationale as `mountFiles`. Defaults to the real bridge's `loadCharacter`. */
+  loadCharacter?: typeof loadCharacterDefault;
+  /** Overrides the stage loader used during stage discovery and at match start, same rationale as `mountFiles`. Defaults to the real bridge's `loadStage`. */
+  loadStage?: typeof loadStageDefault;
+  /** Forwarded to the real bridge's calls when they are not overridden. */
   coreBridgeOptions?: CoreWasmBridgeOptions;
   /**
    * Overrides the match renderer used once match setup completes,
@@ -186,26 +178,10 @@ async function showRosterSelection(
     return;
   }
 
-  const resolveCharacter =
-    options.loadCharacter ??
-    ((
-      defBytes: Uint8Array,
-      airBytes: Uint8Array,
-      sffBytes: Uint8Array,
-      cnsBytes: Uint8Array,
-    ) =>
-      loadCharacter(
-        defBytes,
-        airBytes,
-        sffBytes,
-        cnsBytes,
-        null,
-        options.bridgeOptions,
-      ));
-
   const discovered = await discoverRoster(manifestResult.entries, {
     fetchBytes: options.fetchBytes ?? defaultFetchBytes,
-    loadCharacter: resolveCharacter,
+    mountFiles: coreMountFiles(options),
+    characterName: coreCharacterName(options),
   });
 
   main.replaceChildren();
@@ -253,13 +229,10 @@ async function showStageSelection(
     return;
   }
 
-  const resolveStage =
-    options.loadStage ??
-    ((defBytes: Uint8Array) => loadStage(defBytes, options.stageBridgeOptions));
-
   const discoveredStages = await discoverStages(stageManifestResult.entries, {
     fetchBytes: options.fetchBytes ?? defaultFetchBytes,
-    loadStage: resolveStage,
+    mountFiles: coreMountFiles(options),
+    loadStage: coreLoadStage(options),
   });
 
   main.replaceChildren();
@@ -337,30 +310,9 @@ async function startMatch(
   main.appendChild(status);
 
   const fetchBytes = options.fetchBytes ?? defaultFetchBytes;
-  const resolveCharacter =
-    options.loadCharacter ??
-    ((
-      defBytes: Uint8Array,
-      airBytes: Uint8Array,
-      sffBytes: Uint8Array,
-      cnsBytes: Uint8Array,
-      sndBytes?: Uint8Array | null,
-    ) =>
-      loadCharacter(
-        defBytes,
-        airBytes,
-        sffBytes,
-        cnsBytes,
-        sndBytes,
-        options.bridgeOptions,
-      ));
-  const resolveStage =
-    options.loadStage ??
-    ((defBytes: Uint8Array) => loadStage(defBytes, options.stageBridgeOptions));
-  const mountFiles =
-    options.mountFiles ??
-    ((files: readonly CoreFile[]) =>
-      mountFilesDefault(files, options.coreBridgeOptions));
+  const loadCharacter = coreLoadCharacter(options);
+  const loadStage = coreLoadStage(options);
+  const mountFiles = coreMountFiles(options);
   const renderMatch = options.renderMatch ?? renderMatchDefault;
 
   const player1Entry = rosterEntries.find((e) => e.id === player1Id);
@@ -374,110 +326,64 @@ async function startMatch(
     return;
   }
 
-  async function loadFighter(entry: RosterManifestEntry) {
-    const [defBytes, airBytes, sffBytes, cnsBytes] = await Promise.all([
-      fetchBytes(entry.files.def),
-      fetchBytes(entry.files.air),
-      fetchBytes(entry.files.sff),
-      fetchBytes(entry.files.cns),
-    ]);
-    const sndBytes = await fetchOptionalBytes(entry.files.snd);
-    const cmdBytes = await fetchOptionalBytes(entry.files.cmd);
-    const result = await resolveCharacter(
-      defBytes,
-      airBytes,
-      sffBytes,
-      cnsBytes,
-      sndBytes,
-    );
-    // Shortcut: only the files the roster manifest lists are mounted, so a
-    // character whose `.def` points at other files (extra `stN` state files,
-    // a `stcommon`) loads without them; upgrade when content is mounted by
-    // folder (backlog item 067).
-    const files: CoreFile[] = [
-      { name: coreName(entry.files.def), bytes: defBytes },
-      { name: coreName(entry.files.air), bytes: airBytes },
-      { name: coreName(entry.files.sff), bytes: sffBytes },
-      { name: coreName(entry.files.cns), bytes: cnsBytes },
-    ];
-    if (sndBytes && entry.files.snd) {
-      files.push({ name: coreName(entry.files.snd), bytes: sndBytes });
-    }
-    if (cmdBytes) {
-      files.push({ name: coreName(entry.files.cmd), bytes: cmdBytes });
-    }
-    return { result, sffBytes, files };
-  }
-
-  /**
-   * Fetches a file that is legitimately optional, so a missing one degrades
-   * rather than blocks the match: a fighter's `.snd` (many characters have no
-   * sound file, backlog item 013) or `.cmd` (the core plays the fighter with
-   * no commands). A path that is not listed, or whose fetch fails, resolves
-   * to `null`.
-   */
-  async function fetchOptionalBytes(
-    filePath: string | undefined,
-  ): Promise<Uint8Array | null> {
-    if (!filePath) return null;
-    try {
-      return await fetchBytes(filePath);
-    } catch {
-      return null;
-    }
-  }
-
-  let player1Loaded: Awaited<ReturnType<typeof loadFighter>>;
-  let player2Loaded: Awaited<ReturnType<typeof loadFighter>>;
-  let stageLoaded: Awaited<ReturnType<typeof resolveStage>>;
-  let stageSffBytes: Uint8Array;
-  let stageDefBytes: Uint8Array;
-  try {
-    [player1Loaded, player2Loaded, stageDefBytes] = await Promise.all([
-      loadFighter(player1Entry),
-      loadFighter(player2Entry),
-      fetchBytes(stageEntry.files.def),
-    ]);
-    stageLoaded = await resolveStage(stageDefBytes);
-    // The stage manifest lists only the .def path (unlike the roster
-    // manifest, which lists every character file explicitly) -- a
-    // stage's own .sff sprite sheet path is instead embedded inside its
-    // .def ([BGDef] "spr"), resolved by basename against the .def's own
-    // directory, mirroring the org-wide "resolve a referenced asset by
-    // basename in the same folder" convention (see character's own item
-    // 050 precedent).
-    stageSffBytes = stageLoaded.ok
-      ? await fetchBytes(
-          resolveStageAssetPath(
-            stageEntry.files.def,
-            stageLoaded.stage.bgDef.spriteFile,
-          ),
-        )
-      : new Uint8Array();
-  } catch (err: unknown) {
+  function showFetchError(err: unknown): void {
     const message = err instanceof Error ? err.message : String(err);
     status.textContent = t(
       "status.matchStartFetchError",
       "Could not start the match: could not fetch match files: {{message}}",
       { message },
     );
+  }
+
+  function showStartError(error: string): void {
+    status.textContent = t(
+      "status.matchStartCharacterError",
+      "Could not start the match: {{error}}",
+      { error },
+    );
+  }
+
+  // The core plays the match, and draws it, from its own copy of the files,
+  // mounted once per page: both fighters' and the stage's `.def` first, so
+  // they can be loaded, then what the stage names.
+  const stageDefName = coreName(stageEntry.files.def);
+  let fighterFiles: [CoreFile[], CoreFile[]];
+  let stageDefBytes: Uint8Array;
+  try {
+    [fighterFiles, stageDefBytes] = await Promise.all([
+      Promise.all([
+        fetchCharacterFiles(player1Entry, fetchBytes),
+        fetchCharacterFiles(player2Entry, fetchBytes),
+      ]),
+      fetchBytes(stageEntry.files.def),
+    ]);
+  } catch (err: unknown) {
+    showFetchError(err);
+    return;
+  }
+  const mountedDefs = await mountFiles([
+    ...fighterFiles[0],
+    ...fighterFiles[1],
+    { name: stageDefName, bytes: stageDefBytes },
+  ]);
+  if (!mountedDefs.ok) {
+    showStartError(mountedDefs.error);
     return;
   }
 
-  if (!player1Loaded.result.ok) {
-    status.textContent = t(
-      "status.matchStartCharacterError",
-      "Could not start the match: {{error}}",
-      { error: player1Loaded.result.error },
-    );
+  const defName1 = coreName(player1Entry.files.def);
+  const defName2 = coreName(player2Entry.files.def);
+  const [player1Loaded, player2Loaded, stageLoaded] = await Promise.all([
+    loadCharacter(defName1),
+    loadCharacter(defName2),
+    loadStage(stageDefName),
+  ]);
+  if (!player1Loaded.ok) {
+    showStartError(player1Loaded.error);
     return;
   }
-  if (!player2Loaded.result.ok) {
-    status.textContent = t(
-      "status.matchStartCharacterError",
-      "Could not start the match: {{error}}",
-      { error: player2Loaded.result.error },
-    );
+  if (!player2Loaded.ok) {
+    showStartError(player2Loaded.error);
     return;
   }
   if (!stageLoaded.ok) {
@@ -489,23 +395,35 @@ async function startMatch(
     return;
   }
 
-  const musicBytes = await loadStageMusicBytes(stageEntry, stageLoaded.stage);
-
-  // The core plays the match from its own copy of the files, mounted once
-  // per page; a stage's sprite sheet and music sit beside its `.def` under
+  // The stage manifest lists only the .def path (unlike the roster
+  // manifest, which lists every character file explicitly) -- a
+  // stage's own .sff sprite sheet path is instead embedded inside its
+  // .def ([BGDef] "spr"), resolved by basename against the .def's own
+  // directory, mirroring the org-wide "resolve a referenced asset by
+  // basename in the same folder" convention (see character's own item
+  // 050 precedent). The sheet and the music sit beside the `.def` under
   // their basename, where the core looks first.
-  const stageDefName = coreName(stageEntry.files.def);
-  const stageFiles: CoreFile[] = [
-    { name: stageDefName, bytes: stageDefBytes },
-    {
-      name: coreName(
-        resolveStageAssetPath(
-          stageEntry.files.def,
-          stageLoaded.stage.bgDef.spriteFile,
-        ),
+  const stageSheetName = coreName(
+    resolveStageAssetPath(
+      stageEntry.files.def,
+      stageLoaded.stage.bgDef.spriteFile,
+    ),
+  );
+  let stageSffBytes: Uint8Array;
+  try {
+    stageSffBytes = await fetchBytes(
+      resolveStageAssetPath(
+        stageEntry.files.def,
+        stageLoaded.stage.bgDef.spriteFile,
       ),
-      bytes: stageSffBytes,
-    },
+    );
+  } catch (err: unknown) {
+    showFetchError(err);
+    return;
+  }
+  const musicBytes = await loadStageMusicBytes(stageEntry, stageLoaded.stage);
+  const stageFiles: CoreFile[] = [
+    { name: stageSheetName, bytes: stageSffBytes },
   ];
   if (musicBytes) {
     stageFiles.push({
@@ -518,34 +436,26 @@ async function startMatch(
       bytes: musicBytes,
     });
   }
-  const mounted = await mountFiles([
-    ...player1Loaded.files,
-    ...player2Loaded.files,
-    ...stageFiles,
-  ]);
-  if (!mounted.ok) {
-    status.textContent = t(
-      "status.matchStartCharacterError",
-      "Could not start the match: {{error}}",
-      { error: mounted.error },
-    );
+  const mountedStage = await mountFiles(stageFiles);
+  if (!mountedStage.ok) {
+    showStartError(mountedStage.error);
     return;
   }
 
   await renderMatch(main, {
     player1: {
-      character: player1Loaded.result.character,
-      sffBytes: player1Loaded.sffBytes,
-      defName: coreName(player1Entry.files.def),
+      character: player1Loaded.character,
+      sheetName: coreName(player1Entry.files.sff),
+      defName: defName1,
     },
     player2: {
-      character: player2Loaded.result.character,
-      sffBytes: player2Loaded.sffBytes,
-      defName: coreName(player2Entry.files.def),
+      character: player2Loaded.character,
+      sheetName: coreName(player2Entry.files.sff),
+      defName: defName2,
     },
     stage: {
       stage: stageLoaded.stage,
-      sffBytes: stageSffBytes,
+      sheetName: stageSheetName,
       defName: stageDefName,
       musicBytes,
     },
@@ -563,7 +473,7 @@ async function startMatch(
    * `resolveStageAssetPath` below. A stage with no `[Music]` section, or a
    * fetch failure for a declared path, degrades to no background music
    * (`null`) rather than blocking match start -- same "degrade, don't
-   * block" precedent as a fighter's own optional `.snd` file above.
+   * block" precedent as a fighter's own optional `.snd` file.
    */
   async function loadStageMusicBytes(
     entry: StageManifestEntry,
@@ -580,12 +490,36 @@ async function startMatch(
   }
 }
 
-/**
- * A manifest file path as a name in the core's file system: slash-separated
- * from the game root, without the `./` or `/` a URL path may start with.
- */
-function coreName(filePath: string): string {
-  return filePath.replace(/^(\.\/|\/)+/, "");
+function coreMountFiles(options: RenderAppOptions): typeof mountFilesDefault {
+  return (
+    options.mountFiles ??
+    ((files) => mountFilesDefault(files, options.coreBridgeOptions))
+  );
+}
+
+function coreCharacterName(
+  options: RenderAppOptions,
+): typeof characterNameDefault {
+  return (
+    options.characterName ??
+    ((def) => characterNameDefault(def, options.coreBridgeOptions))
+  );
+}
+
+function coreLoadCharacter(
+  options: RenderAppOptions,
+): typeof loadCharacterDefault {
+  return (
+    options.loadCharacter ??
+    ((def) => loadCharacterDefault(def, options.coreBridgeOptions))
+  );
+}
+
+function coreLoadStage(options: RenderAppOptions): typeof loadStageDefault {
+  return (
+    options.loadStage ??
+    ((def) => loadStageDefault(def, options.coreBridgeOptions))
+  );
 }
 
 /**

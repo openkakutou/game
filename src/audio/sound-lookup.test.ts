@@ -7,7 +7,6 @@ function character(sounds: CharacterSummary["sounds"]): CharacterSummary {
     name: "Fighter",
     animations: [],
     sprites: [],
-    stateDefs: [],
     sounds,
   };
 }

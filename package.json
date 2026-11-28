@@ -17,8 +17,6 @@
     "test:visual:update": "playwright test --update-snapshots",
     "prepare-visual-fixtures": "node scripts/prepare-visual-fixtures.mjs",
     "lint": "biome check --write .",
-    "wasm:download": "node scripts/download-wasm.mjs",
-    "wasm:download:stage": "node scripts/download-wasm.mjs stage",
     "wasm:core": "bash scripts/build-core-wasm.sh"
   },
   "devDependencies": {

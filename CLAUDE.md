@@ -5,14 +5,14 @@
 
 ## Project overview
 
-The first complete, standalone, playable [OpenKakutou](https://github.com/openkakutou) game: a standard two-player, one-character-each versus match. It consumes the `character`, `stage`, `sff`, and `engine` sibling libraries — as WebAssembly builds on web, as native Go package imports on Windows/Mac/Linux/Android — plus its own lifebar-rendering logic (mirroring `lifebar-viewer-web`'s in-app parsing approach — no separate `lifebar` library exists), and owns its own character-selection, match, and result flow end-to-end. It is not a component meant to be embedded elsewhere — a finished game on its own (see `roadmap`'s `.vibe/decisions/006` and `010`).
+The first complete, standalone, playable [OpenKakutou](https://github.com/openkakutou) game: a standard two-player, one-character-each versus match. It consumes the `character`, `stage`, `sff`, and `engine` sibling libraries — on web through the game core (`core.wasm`, built from `native/` on those libraries), as native Go package imports on Windows/Mac/Linux/Android — plus its own lifebar-rendering logic (mirroring `lifebar-viewer-web`'s in-app parsing approach — no separate `lifebar` library exists), and owns its own character-selection, match, and result flow end-to-end. It is not a component meant to be embedded elsewhere — a finished game on its own (see `roadmap`'s `.vibe/decisions/006` and `010`).
 
 **Two separate UI implementations, not one shared frontend** (see roadmap `.vibe/decisions/022`): a browser can't run native Go, and the native build deliberately avoids a webview, so there is no single codebase spanning both.
 - **Web**: TypeScript/Vite, adopting `web-ui-kit` for non-match UI (selection/setup/result screens) same as every other viewer/editor/mode app (roadmap `.vibe/decisions/011`) — only the in-match HUD/rendering are custom, exempt as real-time game UI (decision `011`'s 2026-08-09 amendment).
 - **Windows/Mac/Linux/Android**: native Go, `go-gl` (raw OpenGL bindings) + SDL2 (`veandco/go-sdl2`) for windowing/input/context — the same stack [Ikemen GO](https://github.com/ikemen-engine/Ikemen-GO) itself uses, no game-framework abstraction (Ebiten considered and rejected — see decision `022`). Every screen (selection, setup, HUD, result) is drawn by this app's own code; `web-ui-kit` doesn't apply here at all.
 
 **Stack:** Web: TypeScript / Vite (static build) / Vitest / Biome. Native: Go, `go-gl`, `veandco/go-sdl2`.
-**Type:** two targets, two codebases sharing only the `character`/`stage`/`sff`/`engine` Go libraries underneath (WASM on web, native Go import elsewhere). No webview anywhere — decision `022` dropped the earlier Wails choice (`.vibe/decisions/021`, itself superseding Tauri, decision `020`) once the Product Owner prioritized raw rendering control over one shared frontend. Android's desktop-OpenGL-vs-OpenGL-ES gap is not yet resolved — tracked as roadmap backlog `010`.
+**Type:** two targets, two codebases sharing only the `character`/`stage`/`sff`/`engine` Go libraries underneath (the game core `core.wasm` built on them for web, native Go import elsewhere). No webview anywhere — decision `022` dropped the earlier Wails choice (`.vibe/decisions/021`, itself superseding Tauri, decision `020`) once the Product Owner prioritized raw rendering control over one shared frontend. Android's desktop-OpenGL-vs-OpenGL-ES gap is not yet resolved — tracked as roadmap backlog `010`.
 
 ## Project language
 
@@ -20,7 +20,7 @@ English — all documentation, backlog items, code comments, and other generated
 
 ## WASM dependencies on `character`, `stage`, `sff`, and `engine` <!-- keep -->
 
-Character, stage, and sprite data are parsed by the `character`, `stage`, and `sff` Go libraries (github.com/openkakutou), not reimplemented here; combat simulation (CNS/state-machine execution, physics, hit detection, round flow) runs in the `engine` Go library, also not reimplemented here. On the web, `character` and `stage` are WebAssembly modules supplying drawing data, and matches run in the game core (`native/internal/core`, built to `core.wasm`), the same Go code the native game plays with — all loaded client-side, no server, keeping this project a static site (building `core.wasm` needs Go or Docker, `npm run wasm:core`). `public/wasm/` holds the downloaded/built `.wasm` artifacts and stays gitignored — never committed.
+Character, stage, and sprite data are parsed by the `character`, `stage`, and `sff` Go libraries (github.com/openkakutou), not reimplemented here; combat simulation (CNS/state-machine execution, physics, hit detection, round flow) runs in the `engine` Go library, also not reimplemented here. On the web, the game core (`native/internal/core`, built to `core.wasm`) — the same Go code the native game plays with, linking those libraries at the versions `native/go.mod` pins — plays the matches and supplies the drawing data (names, animations, sprite pixels, stage layers, sounds); there is no separate `character` or `stage` WASM download. It loads client-side, no server, keeping this project a static site (building `core.wasm` needs Go or Docker, `npm run wasm:core`). `public/wasm/` holds the built `.wasm` artifacts and stays gitignored — never committed.
 
 Lifebar (health/power bar, round display) rendering has no separate parsing library org-wide — this repo implements its own in-app lifebar parsing, mirroring the approach already used by `lifebar-viewer-web`, rather than depending on a `lifebar` package that does not exist.
 
@@ -61,14 +61,14 @@ game/
 Native target: `native/` is a separate Go module (own `go.mod`); build and test it only through `native/scripts/*.sh` (Docker). See `docs/deployment.md`.
 
 Planned, as features land (not yet present):
-- `src/wasm/` — bridges to the `character` and `stage` WASM modules (drawing data) and to the game core (`core.wasm`, built from `native/`), which plays the web match, CPU opponent included
+- `src/wasm/` — the bridge to the game core (`core.wasm`, built from `native/`), which plays the web match, CPU opponent included, and supplies its drawing data (characters, stages, sprite pixels)
 - `src/selection/` — character roster discovery/selection and stage selection screens
 - `src/setup/` — match setup screen (round count, time limit)
 - `src/hud/` — in-match HUD: lifebar/power bar/round display, driven by the game core's snapshot
 - `src/rendering/` — character sprite and stage composition rendering, driven by the game core's state snapshots
 - `src/input/` — keyboard/gamepad input handling sent to the game core
 - `src/result/` — round/match result screen, rematch/back-to-select flow
-- `public/wasm/` — the built/downloaded `.wasm` + loader glue for `character`, `stage` and the game core (gitignored, see above)
+- `public/wasm/` — the built `.wasm` + loader glue of the game core (gitignored, see above)
 
 <!-- The import below loads the compact codebase map into every session. It is maintained by /vibe:sync; details (modules/, models.md, glossary.md) stay on-demand. -->
 @.vibe/index.md
@@ -143,7 +143,7 @@ Agents active for `/vibe:review` on this project:
 |---|---|---|
 | `vibe:review-tests` | ✅ | always active |
 | `vibe:review-naming` | ✅ | always active |
-| `vibe:review-complexity` | ✅ | always active |
+| `vibe:review-complexity` | ❌ | inactive: the plugin no longer ships this agent; complexity is covered by `vibe:review-simplicity` |
 | `vibe:review-security` | ✅ | always active |
 | `vibe:review-dependencies` | ✅ | always active |
 | `vibe:review-robustness` | ✅ | always active |

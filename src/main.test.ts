@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { initAppI18n } from "./i18n/i18n.ts";
 import { renderApp } from "./main.ts";
 import type { MatchRendererHandle } from "./rendering/match-renderer.ts";
+import type { CoreFile } from "./wasm/core-bridge.ts";
 import type { StageResult } from "./wasm/stage-types.ts";
 import type { CharacterResult } from "./wasm/types.ts";
 
@@ -30,28 +31,51 @@ const stageManifestSource = JSON.stringify([
 
 function okLoadCharacter(name: string) {
   return vi.fn(
-    async (
-      _defBytes: Uint8Array,
-      _airBytes: Uint8Array,
-      _sffBytes: Uint8Array,
-      _cnsBytes: Uint8Array,
-      _sndBytes?: Uint8Array | null,
-    ): Promise<CharacterResult> => ({
+    async (_def: string): Promise<CharacterResult> => ({
       ok: true,
-      character: {
-        name,
-        animations: [],
-        sprites: [],
-        stateDefs: [],
-        sounds: [],
-      },
+      character: { name, animations: [], sprites: [], sounds: [] },
     }),
   );
 }
 
+function okMountFiles() {
+  return vi.fn(async (_files: readonly CoreFile[]) => ({
+    ok: true as const,
+    data: {} as Record<string, never>,
+  }));
+}
+
+/** The game core's calls, faked: every mount succeeds, every character is named `name` and loads empty. */
+function coreFakes(name: string) {
+  return {
+    mountFiles: okMountFiles(),
+    characterName: vi.fn(async (_def: string) => ({
+      ok: true as const,
+      name,
+    })),
+    loadCharacter: okLoadCharacter(name),
+  };
+}
+
+/** The names of every file mounted over all of a `mountFiles` spy's calls. */
+function mountedNames(mountFiles: ReturnType<typeof vi.fn>): string[] {
+  return mountFiles.mock.calls.flatMap((call) =>
+    (call[0] as CoreFile[]).map((file) => file.name),
+  );
+}
+
+function mountedFile(
+  mountFiles: ReturnType<typeof vi.fn>,
+  name: string,
+): CoreFile | undefined {
+  return mountFiles.mock.calls
+    .flatMap((call) => call[0] as CoreFile[])
+    .find((file) => file.name === name);
+}
+
 function okLoadStage(name: string, musicFile = "", spriteFile = "") {
   return vi.fn(
-    async (): Promise<StageResult> => ({
+    async (_def: string): Promise<StageResult> => ({
       ok: true,
       stage: {
         name,
@@ -68,7 +92,6 @@ function okLoadStage(name: string, musicFile = "", spriteFile = "") {
         },
         elements: [],
         animations: {},
-        stageBoundaries: { left: 0, right: 0, topBound: 0, bottomBound: 0 },
         musicFile,
       },
     }),
@@ -83,7 +106,7 @@ async function renderAndPickCharacters(
   await renderApp(root, "0.1.0", {
     manifestOptions: { fetchManifestSource: async () => manifestSource },
     fetchBytes: async () => new Uint8Array(),
-    loadCharacter: okLoadCharacter("Ryu"),
+    ...coreFakes("Ryu"),
     stageManifestOptions: {
       fetchManifestSource: async () => stageManifestSource,
     },
@@ -115,7 +138,7 @@ describe("renderApp", () => {
     await renderApp(root, "0.1.0", {
       manifestOptions: { fetchManifestSource: async () => "[]" },
       fetchBytes: async () => new Uint8Array(),
-      loadCharacter: okLoadCharacter("unused"),
+      ...coreFakes("unused"),
     });
 
     const shell = root.querySelector("wuik-app-shell");
@@ -131,7 +154,7 @@ describe("renderApp", () => {
     await renderApp(root, "0.1.0", {
       manifestOptions: { fetchManifestSource: async () => "[]" },
       fetchBytes: async () => new Uint8Array(),
-      loadCharacter: okLoadCharacter("unused"),
+      ...coreFakes("unused"),
     });
 
     const toolbar = root.querySelector('[slot="toolbar"]');
@@ -145,7 +168,7 @@ describe("renderApp", () => {
     await renderApp(root, "0.1.0", {
       manifestOptions: { fetchManifestSource: async () => manifestSource },
       fetchBytes: async () => new Uint8Array(),
-      loadCharacter: okLoadCharacter("Ryu"),
+      ...coreFakes("Ryu"),
     });
 
     const main = root.querySelector("main");
@@ -162,7 +185,7 @@ describe("renderApp", () => {
         },
       },
       fetchBytes: async () => new Uint8Array(),
-      loadCharacter: okLoadCharacter("unused"),
+      ...coreFakes("unused"),
     });
 
     expect(root.querySelector("main")?.textContent).toContain(
@@ -184,7 +207,7 @@ describe("renderApp", () => {
     await renderApp(root, "0.1.0", {
       manifestOptions: { fetchManifestSource: async () => manifestSource },
       fetchBytes: async () => new Uint8Array(),
-      loadCharacter: okLoadCharacter("Ryu"),
+      ...coreFakes("Ryu"),
       stageManifestOptions: {
         fetchManifestSource: async () => {
           throw new Error("network down");
@@ -277,7 +300,9 @@ describe("renderApp", () => {
   it("starts match rendering with both players' loaded characters, the chosen stage, and the configured rounds/time limit once match setup's Continue is activated", async () => {
     const root = document.createElement("div");
 
-    const { main, renderMatch } = await renderAndStartMatch(root);
+    const { main, renderMatch } = await renderAndStartMatch(root, {
+      loadStage: okLoadStage("Training Room", "", "stage.sff"),
+    });
 
     expect(renderMatch).toHaveBeenCalledTimes(1);
     const [renderRoot, input] = renderMatch.mock.calls[0];
@@ -294,6 +319,10 @@ describe("renderApp", () => {
     expect(input.player1.defName).toBe("roster/ryu/character.def");
     expect(input.player2.defName).toBe("roster/ryu/character.def");
     expect(input.stage.defName).toBe("stages/training-room/stage.def");
+    // Names of the mounted sprite sheets, which the core decodes sprites from.
+    expect(input.player1.sheetName).toBe("roster/ryu/character.sff");
+    expect(input.player2.sheetName).toBe("roster/ryu/character.sff");
+    expect(input.stage.sheetName).toBe("stages/training-room/stage.sff");
   });
 
   it("threads the CPU opponent choice from the setup screen into match rendering (backlog item 007)", async () => {
@@ -337,23 +366,56 @@ describe("renderApp", () => {
       loadStage: okLoadStage("Training Room", "bgm.ogg", "stage.sff"),
     });
 
-    expect(mountFiles).toHaveBeenCalledTimes(1);
-    const mounted = (
-      mountFiles.mock.calls[0][0] as { name: string; bytes: Uint8Array }[]
-    ).map((file) => file.name);
+    const mounted = mountedNames(mountFiles);
     for (const fighterFile of ["def", "air", "sff", "cns", "cmd"]) {
       expect(mounted).toContain(`roster/ryu/character.${fighterFile}`);
     }
     expect(mounted).toContain("stages/training-room/stage.def");
     expect(mounted).toContain("stages/training-room/stage.sff");
     expect(mounted).toContain("stages/training-room/bgm.ogg");
-    const files = mountFiles.mock.calls[0][0] as {
-      name: string;
-      bytes: Uint8Array;
-    }[];
-    const cmdFile = files.find((f) => f.name === "roster/ryu/character.cmd");
-    expect(cmdFile?.bytes).toEqual(fileBytes("roster/ryu/character.cmd"));
+    expect(mountedFile(mountFiles, "roster/ryu/character.cmd")?.bytes).toEqual(
+      fileBytes("roster/ryu/character.cmd"),
+    );
     expect(renderMatch).toHaveBeenCalledTimes(1);
+    // Everything is in the core before the renderer asks it for sprites.
+    expect(Math.max(...mountFiles.mock.invocationCallOrder)).toBeLessThan(
+      renderMatch.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("loads the fighters and the stage from the core only once their .def files are mounted there", async () => {
+    const root = document.createElement("div");
+    const mounted = new Set<string>();
+    const mountFiles = vi.fn(async (files: readonly CoreFile[]) => {
+      for (const file of files) mounted.add(file.name);
+      return { ok: true as const, data: {} as Record<string, never> };
+    });
+    const loadCharacter = vi.fn(
+      async (def: string): Promise<CharacterResult> => {
+        if (!mounted.has(def))
+          return { ok: false, error: `${def} not mounted` };
+        return {
+          ok: true,
+          character: { name: "Ryu", animations: [], sprites: [], sounds: [] },
+        };
+      },
+    );
+    const loadStage = okLoadStage("Training Room");
+    const stageLoads: boolean[] = [];
+    const loadStageChecked = vi.fn(async (def: string) => {
+      stageLoads.push(mounted.has(def));
+      return loadStage(def);
+    });
+
+    const { renderMatch } = await renderAndStartMatch(root, {
+      mountFiles,
+      loadCharacter,
+      loadStage: loadStageChecked,
+    });
+
+    expect(renderMatch).toHaveBeenCalledTimes(1);
+    expect(loadCharacter).toHaveBeenCalledWith("roster/ryu/character.def");
+    expect(stageLoads).toEqual([true, true]);
   });
 
   it("names a mounted file without the ./ or / a manifest path may start with", async () => {
@@ -364,9 +426,7 @@ describe("renderApp", () => {
       manifestOptions: { fetchManifestSource: async () => dottedManifest },
     });
 
-    const mounted = (mountFiles.mock.calls[0][0] as { name: string }[]).map(
-      (file) => file.name,
-    );
+    const mounted = mountedNames(mountFiles);
     expect(mounted).toContain("roster/ryu/character.def");
     expect(mounted.some((name) => name.startsWith("."))).toBe(false);
     const [, input] = renderMatch.mock.calls[0];
@@ -388,19 +448,22 @@ describe("renderApp", () => {
 
     expect(renderMatch).toHaveBeenCalledTimes(1);
     expect(main.textContent).not.toContain("404 not found");
-    const mounted = (mountFiles.mock.calls[0][0] as { name: string }[]).map(
-      (file) => file.name,
-    );
+    const mounted = mountedNames(mountFiles);
     expect(mounted).not.toContain("roster/ryu/character.cmd");
     expect(mounted).toContain("roster/ryu/character.def");
   });
 
   it("shows the core's refusal instead of starting the match when mounting the files fails", async () => {
     const root = document.createElement("div");
-    const mountFiles = vi.fn(async () => ({
-      ok: false as const,
-      error: "game core WASM module failed to load: 404",
-    }));
+    // The first two mounts are the roster's and the stage list's discovery.
+    const mountFiles = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, data: {} })
+      .mockResolvedValueOnce({ ok: true, data: {} })
+      .mockResolvedValue({
+        ok: false,
+        error: "game core WASM module failed to load: 404",
+      });
     const renderMatchSpy = vi.fn(async () => ({ stop() {} }));
 
     const main = await renderAndPickCharacters(root, {
@@ -432,7 +495,7 @@ describe("renderApp", () => {
     expect(renderMatchSpy).not.toHaveBeenCalled();
   });
 
-  it("fetches and forwards a fighter's own .snd file to loadCharacter when the manifest declares one (backlog item 013)", async () => {
+  it("mounts a fighter's own .snd file when the manifest declares one (backlog item 013)", async () => {
     const root = document.createElement("div");
     const soundManifestSource = JSON.stringify([
       {
@@ -452,31 +515,27 @@ describe("renderApp", () => {
     const fetchBytes = vi.fn(async (filePath: string) =>
       filePath === "roster/ryu/character.snd" ? sndFileBytes : new Uint8Array(),
     );
-    const loadCharacter = okLoadCharacter("Ryu");
 
-    const { renderMatch } = await renderAndStartMatch(root, {
+    const { renderMatch, mountFiles } = await renderAndStartMatch(root, {
       manifestOptions: { fetchManifestSource: async () => soundManifestSource },
       fetchBytes,
-      loadCharacter,
     });
 
     expect(renderMatch).toHaveBeenCalledTimes(1);
-    // Call 0 is roster discovery's own load (no sndBytes, 4-arg call);
-    // calls 1 and 2 are match assembly's own loadFighter for player 1/2.
-    expect(loadCharacter.mock.calls[1][4]).toEqual(sndFileBytes);
-    expect(loadCharacter.mock.calls[2][4]).toEqual(sndFileBytes);
-    expect(fetchBytes).toHaveBeenCalledWith("roster/ryu/character.snd");
+    expect(mountedFile(mountFiles, "roster/ryu/character.snd")?.bytes).toEqual(
+      sndFileBytes,
+    );
   });
 
-  it("starts the match with no sound data for a fighter whose manifest entry declares no .snd path", async () => {
+  it("starts the match with no sound file mounted for a fighter whose manifest entry declares no .snd path", async () => {
     const root = document.createElement("div");
-    const loadCharacter = okLoadCharacter("Ryu");
 
-    const { renderMatch } = await renderAndStartMatch(root, { loadCharacter });
+    const { renderMatch, mountFiles } = await renderAndStartMatch(root);
 
     expect(renderMatch).toHaveBeenCalledTimes(1);
-    expect(loadCharacter.mock.calls[1][4]).toBeNull();
-    expect(loadCharacter.mock.calls[2][4]).toBeNull();
+    expect(mountedNames(mountFiles).some((name) => name.endsWith(".snd"))).toBe(
+      false,
+    );
   });
 
   it("still starts the match, degrading to no sound for that fighter, when a declared .snd file fails to fetch", async () => {
@@ -501,17 +560,15 @@ describe("renderApp", () => {
       }
       return new Uint8Array();
     });
-    const loadCharacter = okLoadCharacter("Ryu");
 
-    const { main, renderMatch } = await renderAndStartMatch(root, {
+    const { main, renderMatch, mountFiles } = await renderAndStartMatch(root, {
       manifestOptions: { fetchManifestSource: async () => soundManifestSource },
       fetchBytes,
-      loadCharacter,
     });
 
     expect(renderMatch).toHaveBeenCalledTimes(1);
     expect(main.textContent).not.toContain("404 not found");
-    expect(loadCharacter.mock.calls[1][4]).toBeNull();
+    expect(mountedNames(mountFiles)).not.toContain("roster/ryu/character.snd");
   });
 
   it("fetches and forwards the stage's background music file to match rendering when its .def declares one (backlog item 013)", async () => {
@@ -562,30 +619,11 @@ describe("renderApp", () => {
     expect(input.stage.musicBytes).toBeNull();
   });
 
-  it("shows a clear error message instead of a blank screen when a match asset fails to (re)load", async () => {
-    const root = document.createElement("div");
-    let callCount = 0;
-
-    const main = await renderAndPickCharacters(root, {
-      // The 3rd loadCharacter call happens during match assembly (after
-      // the 2 initial roster-discovery calls) -- fail only that one.
-      loadCharacter: vi.fn(async () => {
-        callCount += 1;
-        if (callCount <= 2) {
-          return {
-            ok: true as const,
-            character: {
-              name: "Ryu",
-              animations: [],
-              sprites: [],
-              stateDefs: [],
-              sounds: [],
-            },
-          };
-        }
-        return { ok: false as const, error: "corrupt .cns file" };
-      }),
-    });
+  async function startMatchFromSetup(
+    root: HTMLElement,
+    overrides: Parameters<typeof renderApp>[2],
+  ): Promise<HTMLElement> {
+    const main = await renderAndPickCharacters(root, overrides);
     main.querySelector<HTMLElement>(".stage-screen__select")?.click();
     const stageContinueEl = Array.from(
       main.querySelectorAll("wuik-button"),
@@ -603,12 +641,72 @@ describe("renderApp", () => {
       main.querySelectorAll("wuik-button"),
     ).find((el) => el.textContent === "Continue") as HTMLElement;
     setupContinueEl.click();
+    return main;
+  }
+
+  it("shows the core's reason instead of a blank screen when a character fails to load for the match", async () => {
+    const root = document.createElement("div");
+    const renderMatch = vi.fn(async () => ({ stop() {} }));
+
+    const main = await startMatchFromSetup(root, {
+      // Roster discovery only reads the name; the full load happens at match start.
+      loadCharacter: vi.fn(async () => ({
+        ok: false as const,
+        error: "corrupt .cns file",
+      })),
+      renderMatch,
+    });
 
     await vi.waitFor(() => {
       if (!main.textContent?.includes("corrupt .cns file")) {
         throw new Error("error message not shown yet");
       }
     });
+    expect(renderMatch).not.toHaveBeenCalled();
+  });
+
+  it("shows the core's reason instead of a blank screen when the stage fails to load for the match", async () => {
+    const root = document.createElement("div");
+    const renderMatch = vi.fn(async () => ({ stop() {} }));
+    // Discovery's load (the first call) names the stage; the match's load fails.
+    const loadStage = vi
+      .fn()
+      .mockImplementationOnce(okLoadStage("Training Room"))
+      .mockResolvedValue({ ok: false, error: "stage def gone bad" });
+
+    const main = await startMatchFromSetup(root, { loadStage, renderMatch });
+
+    await vi.waitFor(() => {
+      if (!main.textContent?.includes("stage def gone bad")) {
+        throw new Error("error message not shown yet");
+      }
+    });
+    expect(renderMatch).not.toHaveBeenCalled();
+  });
+
+  it("shows a clear error message instead of starting the match when the stage's sprite sheet fails to fetch", async () => {
+    const root = document.createElement("div");
+    const renderMatch = vi.fn(async () => ({ stop() {} }));
+    const fetchBytes = vi.fn(async (filePath: string) => {
+      if (filePath === "stages/training-room/stage.sff") {
+        throw new Error("404 not found");
+      }
+      return new Uint8Array();
+    });
+
+    const main = await startMatchFromSetup(root, {
+      fetchBytes,
+      loadStage: okLoadStage("Training Room", "", "stage.sff"),
+      renderMatch,
+    });
+
+    await vi.waitFor(() => {
+      if (!main.textContent?.includes("404 not found")) {
+        throw new Error("error message not shown yet");
+      }
+    });
+    expect(main.textContent).toContain("could not fetch match files");
+    expect(renderMatch).not.toHaveBeenCalled();
   });
 
   it("replaces previous content instead of appending on repeated renders", async () => {
@@ -617,12 +715,12 @@ describe("renderApp", () => {
     await renderApp(root, "0.1.0", {
       manifestOptions: { fetchManifestSource: async () => "[]" },
       fetchBytes: async () => new Uint8Array(),
-      loadCharacter: okLoadCharacter("unused"),
+      ...coreFakes("unused"),
     });
     await renderApp(root, "0.2.0", {
       manifestOptions: { fetchManifestSource: async () => "[]" },
       fetchBytes: async () => new Uint8Array(),
-      loadCharacter: okLoadCharacter("unused"),
+      ...coreFakes("unused"),
     });
 
     expect(root.querySelectorAll("wuik-app-shell")).toHaveLength(1);
@@ -646,7 +744,7 @@ describe("renderApp", () => {
       await renderApp(root, "0.1.0", {
         manifestOptions: { fetchManifestSource: async () => "[]" },
         fetchBytes: async () => new Uint8Array(),
-        loadCharacter: okLoadCharacter("unused"),
+        ...coreFakes("unused"),
       });
 
       const switcher = root.querySelector("wuik-locale-switcher");

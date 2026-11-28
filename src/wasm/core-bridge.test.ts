@@ -1,9 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  characterName,
   closeMatch,
+  coreName,
+  loadCharacter,
+  loadStage,
   mountFiles,
   nextRound,
   resetCoreBridgeForTests,
+  resolveSprites,
   startMatch,
   tick,
 } from "./core-bridge.ts";
@@ -27,6 +32,10 @@ interface FakeCore {
   tick: ReturnType<typeof vi.fn>;
   nextRound: ReturnType<typeof vi.fn>;
   closeMatch: ReturnType<typeof vi.fn>;
+  loadCharacter: ReturnType<typeof vi.fn>;
+  characterName: ReturnType<typeof vi.fn>;
+  loadStage: ReturnType<typeof vi.fn>;
+  resolveSprites: ReturnType<typeof vi.fn>;
 }
 
 function installFakeCore(): FakeCore {
@@ -36,6 +45,10 @@ function installFakeCore(): FakeCore {
     tick: vi.fn(),
     nextRound: vi.fn(),
     closeMatch: vi.fn(() => '{"ok":true}'),
+    loadCharacter: vi.fn(),
+    characterName: vi.fn(),
+    loadStage: vi.fn(),
+    resolveSprites: vi.fn(),
   };
   (globalThis as unknown as { __fakeCore: FakeCore }).__fakeCore = fake;
   return fake;
@@ -88,6 +101,10 @@ function snapshotJSON(overrides: Record<string, unknown> = {}): string {
       },
     ],
     cues: [{ side: 1, group: 5, sample: 0 }],
+    layers: [
+      [-1, -1],
+      [2, 1],
+    ],
     ...overrides,
   });
 }
@@ -123,6 +140,10 @@ describe("startMatch", () => {
     expect(result.data.roundTimerTicks).toBe(5940);
     expect(result.data.fighters[1].health).toBe(900);
     expect(result.data.cues).toEqual([{ side: 1, group: 5, sample: 0 }]);
+    expect(result.data.layers).toEqual([
+      [-1, -1],
+      [2, 1],
+    ]);
   });
 
   it("returns the core's reason as the error when the core refuses the match", async () => {
@@ -207,6 +228,10 @@ describe("tick", () => {
       { cues: [{ side: 2, group: 0, sample: 0 }] },
     ],
     ["the winner is not a side or -1", { winner: 5 }],
+    ["the layers are missing", { layers: undefined }],
+    ["a layer is not a pair", { layers: [[1]] }],
+    ["a layer holds a non-integer", { layers: [[1.5, 0]] }],
+    ["a layer holds a string", { layers: [["2", 0]] }],
   ])(
     "returns an error instead of a snapshot when %s",
     async (_name, overrides) => {
@@ -396,4 +421,257 @@ describe("loading the core", () => {
 
     expect(fetchWasmBytes).toHaveBeenCalledTimes(1);
   });
+});
+
+describe("loadCharacter", () => {
+  const character = {
+    name: "Kung Fu Man",
+    animations: [{ number: 0, frames: [], loopStart: 0 }],
+    sprites: [{ index: 0, sprites: [] }],
+    sounds: [],
+  };
+
+  it("asks the core for the mounted .def and returns the character it drew", async () => {
+    core.loadCharacter.mockReturnValue(JSON.stringify({ ok: true, character }));
+
+    const result = await loadCharacter("chars/kfm/kfm.def", loadOptions);
+
+    expect(core.loadCharacter).toHaveBeenCalledWith("chars/kfm/kfm.def");
+    expect(result).toEqual({ ok: true, character });
+  });
+
+  it("returns the core's reason when the character cannot be loaded", async () => {
+    core.loadCharacter.mockReturnValue(
+      '{"ok":false,"error":{"reason":"cannot load character \\"x\\": gone"}}',
+    );
+
+    const result = await loadCharacter("x", loadOptions);
+
+    expect(result).toEqual({
+      ok: false,
+      error: 'cannot load character "x": gone',
+    });
+  });
+
+  it("returns an error when a success reply carries no character", async () => {
+    core.loadCharacter.mockReturnValue('{"ok":true}');
+
+    const result = await loadCharacter("x", loadOptions);
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toContain("character");
+  });
+
+  it("returns an error instead of throwing when the core call throws", async () => {
+    core.loadCharacter.mockImplementation(() => {
+      throw new Error("runtime exited");
+    });
+
+    const result = await loadCharacter("x", loadOptions);
+
+    expect(result).toEqual({
+      ok: false,
+      error: "game core loadCharacter failed: runtime exited",
+    });
+  });
+});
+
+describe("characterName", () => {
+  it("returns the name the core read from the mounted .def", async () => {
+    core.characterName.mockReturnValue('{"ok":true,"name":"Kung Fu Man"}');
+
+    const result = await characterName("chars/kfm/kfm.def", loadOptions);
+
+    expect(core.characterName).toHaveBeenCalledWith("chars/kfm/kfm.def");
+    expect(result).toEqual({ ok: true, name: "Kung Fu Man" });
+  });
+
+  it("returns the core's reason when the character is broken", async () => {
+    core.characterName.mockReturnValue(
+      '{"ok":false,"error":{"reason":"cannot load character"}}',
+    );
+
+    expect(await characterName("x", loadOptions)).toEqual({
+      ok: false,
+      error: "cannot load character",
+    });
+  });
+
+  it("returns an error when the reply carries no string name", async () => {
+    core.characterName.mockReturnValue('{"ok":true,"name":3}');
+
+    const result = await characterName("x", loadOptions);
+
+    expect(result.ok).toBe(false);
+  });
+});
+
+describe("loadStage", () => {
+  const stageReply = {
+    name: "Training Room",
+    musicFile: "arena.wav",
+    bgDef: {
+      spriteFile: "stage0.sff",
+      localCoordWidth: 320,
+      localCoordHeight: 240,
+    },
+    elements: [{ name: "sky", type: "normal" }],
+    animations: { "200": { frames: [], loopStart: 0 } },
+  };
+
+  it("returns the stage the core drew, with its animations keyed by action number", async () => {
+    core.loadStage.mockReturnValue(
+      JSON.stringify({ ok: true, stage: stageReply }),
+    );
+
+    const result = await loadStage("stages/arena.def", loadOptions);
+
+    expect(core.loadStage).toHaveBeenCalledWith("stages/arena.def");
+    expect(result).toEqual({ ok: true, stage: stageReply });
+  });
+
+  it("turns a null element list, a null animation table and a missing music file into empty ones", async () => {
+    const { musicFile: _music, ...bare } = stageReply;
+    core.loadStage.mockReturnValue(
+      JSON.stringify({
+        ok: true,
+        stage: { ...bare, elements: null, animations: null },
+      }),
+    );
+
+    const result = await loadStage("stages/quiet.def", loadOptions);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.stage.elements).toEqual([]);
+    expect(result.stage.animations).toEqual({});
+    expect(result.stage.musicFile).toBe("");
+  });
+
+  it("returns the core's reason when the stage cannot be loaded", async () => {
+    core.loadStage.mockReturnValue(
+      '{"ok":false,"error":{"reason":"cannot load stage \\"s\\""}}',
+    );
+
+    expect(await loadStage("s", loadOptions)).toEqual({
+      ok: false,
+      error: 'cannot load stage "s"',
+    });
+  });
+
+  it("returns an error when a success reply carries no stage", async () => {
+    core.loadStage.mockReturnValue('{"ok":true}');
+
+    const result = await loadStage("s", loadOptions);
+
+    expect(result.ok).toBe(false);
+  });
+});
+
+describe("resolveSprites", () => {
+  const pixels = new Uint8Array([1, 2, 3, 4]);
+
+  it("asks for each [group, image] of a sheet by name and returns one result per request, in order", async () => {
+    core.resolveSprites.mockReturnValue([
+      { pixels, width: 1, height: 1, error: null },
+      { pixels: null, width: 0, height: 0, error: "no sprite 9,9" },
+    ]);
+
+    const results = await resolveSprites(
+      "chars/a/a.sff",
+      [
+        [0, 0],
+        [9, 9],
+      ],
+      loadOptions,
+    );
+
+    expect(core.resolveSprites).toHaveBeenCalledWith("chars/a/a.sff", [
+      [0, 0],
+      [9, 9],
+    ]);
+    expect(results).toEqual([
+      { ok: true, pixels, width: 1, height: 1 },
+      { ok: false, error: "no sprite 9,9" },
+    ]);
+  });
+
+  it("turns a result with neither pixels nor an error into an error for that request only", async () => {
+    core.resolveSprites.mockReturnValue([
+      { pixels: null, width: 0, height: 0, error: null },
+      { pixels, width: 1, height: 1, error: null },
+    ]);
+
+    const results = await resolveSprites(
+      "a.sff",
+      [
+        [0, 0],
+        [0, 1],
+      ],
+      loadOptions,
+    );
+
+    expect(results[0].ok).toBe(false);
+    expect(results[1].ok).toBe(true);
+  });
+
+  it.each([
+    ["null", null],
+    ["a list shorter than the requests", []],
+  ])(
+    "makes every request an error when the core returns %s",
+    async (_n, reply) => {
+      core.resolveSprites.mockReturnValue(reply);
+
+      const results = await resolveSprites(
+        "a.sff",
+        [
+          [0, 0],
+          [0, 1],
+        ],
+        loadOptions,
+      );
+
+      expect(results.map((r) => r.ok)).toEqual([false, false]);
+    },
+  );
+
+  it("makes every request an error instead of throwing when the core call throws", async () => {
+    core.resolveSprites.mockImplementation(() => {
+      throw new Error("runtime exited");
+    });
+
+    const results = await resolveSprites("a.sff", [[0, 0]], loadOptions);
+
+    expect(results).toEqual([
+      { ok: false, error: "game core resolveSprites failed: runtime exited" },
+    ]);
+  });
+
+  it("makes every request an error when the module cannot be loaded", async () => {
+    const results = await resolveSprites("a.sff", [[0, 0]], {
+      fetchWasmExecSource: async () => {
+        throw new Error("404");
+      },
+      fetchWasmBytes: async () => emptyWasmModule,
+    });
+
+    expect(results).toEqual([
+      { ok: false, error: "game core WASM module failed to load: 404" },
+    ]);
+  });
+});
+
+describe("coreName", () => {
+  it.each([
+    ["./chars/a/a.def", "chars/a/a.def"],
+    ["/chars/a/a.def", "chars/a/a.def"],
+    ["chars/a/a.def", "chars/a/a.def"],
+  ])(
+    "turns the manifest path %s into the core's file name %s",
+    (path, name) => {
+      expect(coreName(path)).toBe(name);
+    },
+  );
 });
