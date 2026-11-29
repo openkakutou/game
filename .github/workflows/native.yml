@@ -96,13 +96,17 @@ jobs:
           go-version-file: native/go.mod
       - name: Install SDL2 and GL headers
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pkg-config libsdl2-dev libsdl2-mixer-dev libgl1-mesa-dev
+      # Installed for the runner, not run with `go run`: under GOOS=js the
+      # tool itself would be built for WebAssembly.
+      - name: Install govulncheck
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
       - name: Scan the native program
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+        run: govulncheck ./...
       - name: Scan the WebAssembly builds
         env:
           GOOS: js
           GOARCH: wasm
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./cmd/core-wasm ./cmd/mode-wasm
+        run: govulncheck ./cmd/core-wasm ./cmd/mode-wasm
 
   # UNVERIFIED LOCALLY: macOS cannot be built or run from Linux/Docker, so
   # this job has never been executed by the author -- its first real run on
