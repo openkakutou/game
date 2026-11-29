@@ -3,7 +3,9 @@ package core
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"maps"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -95,9 +97,63 @@ func fixture(t *testing.T, name, got string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.TrimSpace(string(want)) != got {
-		t.Errorf("%s differs from the frame:\n got %s\nwant %s\n(UPDATE_FIXTURES=1 rewrites it, then the web's tests need to follow)", name, got, want)
+	if err := sameFrame(strings.TrimSpace(string(want)), got); err != nil {
+		t.Errorf("%s differs from the frame (%v):\n got %s\nwant %s\n(UPDATE_FIXTURES=1 rewrites it, then the web's tests need to follow)", name, err, got, want)
 	}
+}
+
+// floatTolerance absorbs the last digits a float32 layout can differ by
+// between CPUs (arm64 fuses multiply-adds), far below a pixel.
+const floatTolerance = 1e-3
+
+// sameFrame reports how two JSON replies differ, numbers compared within
+// floatTolerance.
+func sameFrame(want, got string) error {
+	var w, g any
+	if err := json.Unmarshal([]byte(want), &w); err != nil {
+		return fmt.Errorf("want: %w", err)
+	}
+	if err := json.Unmarshal([]byte(got), &g); err != nil {
+		return fmt.Errorf("got: %w", err)
+	}
+	return sameValue("$", w, g)
+}
+
+func sameValue(at string, w, g any) error {
+	switch wv := w.(type) {
+	case float64:
+		gv, ok := g.(float64)
+		if !ok || math.Abs(wv-gv) > floatTolerance {
+			return fmt.Errorf("%s: %v, want %v", at, g, w)
+		}
+		return nil
+	case []any:
+		gv, ok := g.([]any)
+		if !ok || len(gv) != len(wv) {
+			return fmt.Errorf("%s: %v, want %d items", at, g, len(wv))
+		}
+		for i := range wv {
+			if err := sameValue(fmt.Sprintf("%s[%d]", at, i), wv[i], gv[i]); err != nil {
+				return err
+			}
+		}
+		return nil
+	case map[string]any:
+		gv, ok := g.(map[string]any)
+		if !ok || len(gv) != len(wv) {
+			return fmt.Errorf("%s: keys %v, want %v", at, slices.Sorted(maps.Keys(gv)), slices.Sorted(maps.Keys(wv)))
+		}
+		for k, item := range wv {
+			if err := sameValue(at+"."+k, item, gv[k]); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if w != g {
+		return fmt.Errorf("%s: %v, want %v", at, g, w)
+	}
+	return nil
 }
 
 func TestFrame_TitleListsThePressStartScreen(t *testing.T) {
@@ -405,5 +461,24 @@ func TestFrame_AllocatesOnlyTheResultString(t *testing.T) {
 	c.Frame(`{"elapsedMs":16.7}`) // grows the buffers
 	if got := testing.AllocsPerRun(50, func() { c.Frame(`{"elapsedMs":16.7}`) }); got != 1 {
 		t.Errorf("a menu frame allocates %v times, want 1 (the reply)", got)
+	}
+}
+
+func TestSameFrame_ToleratesTheLastDigitsOfFloatsOnly(t *testing.T) {
+	base := `{"screen":"title","ops":[[1,87.416565,46.29,"images/a.png"]],"glyphs":[80,18.21875]}`
+	if err := sameFrame(base, `{"screen":"title","ops":[[1,87.41657,46.290001,"images/a.png"]],"glyphs":[80,18.218752]}`); err != nil {
+		t.Errorf("a last-digit float difference must pass: %v", err)
+	}
+	for name, other := range map[string]string{
+		"a moved op":      `{"screen":"title","ops":[[1,88.416565,46.29,"images/a.png"]],"glyphs":[80,18.21875]}`,
+		"another screen":  `{"screen":"menu","ops":[[1,87.416565,46.29,"images/a.png"]],"glyphs":[80,18.21875]}`,
+		"another path":    `{"screen":"title","ops":[[1,87.416565,46.29,"images/b.png"]],"glyphs":[80,18.21875]}`,
+		"a missing glyph": `{"screen":"title","ops":[[1,87.416565,46.29,"images/a.png"]],"glyphs":[80]}`,
+		"an extra key":    `{"screen":"title","ops":[[1,87.416565,46.29,"images/a.png"]],"glyphs":[80,18.21875],"x":1}`,
+		"not JSON":        `{"screen":`,
+	} {
+		if err := sameFrame(base, other); err == nil {
+			t.Errorf("%s must differ", name)
+		}
 	}
 }
