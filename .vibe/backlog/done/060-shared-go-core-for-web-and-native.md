@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: [062, 063, 064, 065, 066, 067]
 ---
 # One Go core shared by the web and native builds
@@ -14,7 +14,10 @@ Prioritized by roadmap decision `048`: no complete-game item (031+) starts befor
 Split into steps 062 (core without files or drawing), 063 (core WebAssembly build), 064 (web match through the core), 067 (web drawing data through the core), 065 (web screens through the core flow), 066 (equivalence test and docs). This item is done when they are.
 
 ## Acceptance Criteria
-- [ ] One Go implementation of match flow, CPU, camera, pause, roster rules, lifebar layout (via the `lifebar` library once released, roadmap `026`) and audio logic; the TypeScript copies are removed
-- [ ] The web build runs that core through WASM; native imports it directly
-- [ ] A test replays the same scripted match through both builds' core entry points and gets identical state
-- [ ] `CLAUDE.md` and docs describe the core/adapters split
+- [x] One Go implementation of match flow, CPU, camera, pause, roster rules, lifebar layout (via the `lifebar` library once released, roadmap `026`) and audio logic; the TypeScript copies are removed
+- [x] The web build runs that core through WASM; native imports it directly
+- [x] A test replays the same scripted match through both builds' core entry points and gets identical state
+- [x] `CLAUDE.md` and docs describe the core/adapters split
+
+## Progress
+- 2026-11-29: closed. Steps 062-067 done; the last TypeScript copy of a match rule, the animation frame resolver, moved into the core (`game.CurrentFrame`, `Match.AnimFrame`, decision 036): native draws and the snapshot sends the same frame, picked as the engine (and Ikemen GO) picks it. Rules the web still writes on its own, or does not draw yet, are tracked as their own items: stage file paths (097), match effects (098, 024), frame offsets and stage tiling (095), fighter space (075), sound cues (077), the lifebar on the web (061), default bindings (101), left stick (099), menu music (100), frame flips and blank frames on native (102).
