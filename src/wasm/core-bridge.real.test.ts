@@ -233,6 +233,14 @@ describe("the real game core's screen flow through the bridge", () => {
       health: 1000,
       facing: -1,
     });
+    expect(shown.match?.fighters[0].frame).toEqual({
+      group: 0,
+      image: 0,
+      x: 0,
+      y: 0,
+      flip: "",
+      blend: "",
+    });
     const first = shown.match?.tick ?? -1;
 
     const later = await play({}, 34);
@@ -281,21 +289,13 @@ describe("the real game core's drawing data through the bridge", () => {
     expect(result.error).toContain("chars/nobody/nobody.def");
   });
 
-  it("loads a character's animations and sprite metadata as the fixture's own files declare them", async () => {
+  it("loads a character's sprite metadata as the fixture's own files declare them", async () => {
     const loaded = await loadCharacter("chars/fighter/fighter.def", realCore);
 
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
     const { character } = loaded;
     expect(character.name).toBe("fighter");
-    // fighter.air: action 0 (one frame held forever) and action 200 (one frame, 100 ticks).
-    expect(character.animations.map((a) => a.number)).toEqual([0, 200]);
-    expect(character.animations[1].frames[0]).toMatchObject({
-      group: 0,
-      image: 0,
-      time: 100,
-    });
-    expect(character.animations[0].frames[0].clsn1).toEqual([]);
     // The sprite file's own header: 57x103, axis (25, 99).
     expect(character.sprites[0].sprites[0]).toMatchObject({
       width: 57,

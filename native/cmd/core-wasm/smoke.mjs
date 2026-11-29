@@ -34,7 +34,8 @@ for (const p of files(contentRoot)) {
 const character = JSON.parse(core.loadCharacter("chars/fighter/fighter.def"));
 assert.equal(character.ok, true, JSON.stringify(character));
 assert.equal(character.character.name, "fighter");
-assert.equal(character.character.animations.length, 2);
+assert.equal(character.character.animations, undefined);
+assert.equal(character.character.sprites.length > 0, true);
 assert.equal(character.character.sprites[0].sprites[0].width, 57);
 assert.deepEqual(JSON.parse(core.characterName("chars/rival/rival.def")), {
   ok: true,

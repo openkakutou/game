@@ -60,7 +60,7 @@ func at(t *testing.T, v any, path ...any) any {
 	return v
 }
 
-func TestLoadCharacter_ReturnsTheFixtureNameAnimationsAndSprites(t *testing.T) {
+func TestLoadCharacter_ReturnsTheFixtureNameAndSprites(t *testing.T) {
 	c := loaded(t)
 	out := decode(t, c.LoadCharacter("chars/fighter/fighter.def"))
 	if out["ok"] != true {
@@ -70,32 +70,19 @@ func TestLoadCharacter_ReturnsTheFixtureNameAnimationsAndSprites(t *testing.T) {
 	if char["name"] != "fighter" {
 		t.Errorf("name = %v", char["name"])
 	}
-	// fighter.air declares actions 0 (1 frame, held forever) and 200 (1 frame, 100 ticks).
-	if got := len(char["animations"].([]any)); got != 2 {
-		t.Fatalf("%d animations, want 2", got)
-	}
-	attack := objectAt(t, char, "animations", 1)
-	frame := objectAt(t, attack, "frames", 0)
-	if attack["number"] != 200.0 || frame["time"] != 100.0 || frame["group"] != 0.0 || frame["image"] != 0.0 {
-		t.Errorf("attack animation = %v", attack)
-	}
-	if box := objectAt(t, frame, "clsn1", 0); box["left"] != -8.0 || box["bottom"] != 0.0 {
-		t.Errorf("clsn1 = %v", box)
-	}
 	// 57x103 with its axis at (25,99): the sprite file's own header, also what the old WASM read.
 	spr := objectAt(t, char, "sprites", 0, "sprites", 0)
 	if spr["width"] != 57.0 || spr["height"] != 103.0 || spr["axisX"] != 25.0 || spr["axisY"] != 99.0 {
 		t.Errorf("sprite = %v", spr)
 	}
 	// Lists are [] when empty, never null: the web iterates them.
-	if idle := objectAt(t, char, "animations", 0, "frames", 0); idle["clsn1"] == nil || len(idle["clsn1"].([]any)) != 0 {
-		t.Errorf("clsn1 of a frame with no attack box = %v, want []", idle["clsn1"])
-	}
 	if sounds, ok := char["sounds"].([]any); !ok || len(sounds) != 0 {
 		t.Errorf("sounds of a character with no sound file = %v, want []", char["sounds"])
 	}
-	if _, has := char["stateDefs"]; has {
-		t.Error("the state table is not part of the drawing data")
+	for _, key := range []string{"stateDefs", "animations"} {
+		if _, has := char[key]; has {
+			t.Errorf("%s is not part of the drawing data", key)
+		}
 	}
 }
 
@@ -107,8 +94,8 @@ func TestLoadCharacter_CarriesDecodedSoundsAsNumberArrays(t *testing.T) {
 		t.Fatal(out)
 	}
 	char := objectAt(t, out, "character")
-	if char["name"] != "Kung Fu Man" || len(char["animations"].([]any)) != 117 || len(char["sprites"].([]any)) != 60 {
-		t.Errorf("kfm: %v animations, %v sprites groups", len(char["animations"].([]any)), len(char["sprites"].([]any)))
+	if char["name"] != "Kung Fu Man" || len(char["sprites"].([]any)) != 60 {
+		t.Errorf("kfm: name %v, %v sprites groups", char["name"], len(char["sprites"].([]any)))
 	}
 	groups := char["sounds"].([]any)
 	if len(groups) != 8 {
@@ -412,11 +399,6 @@ func brokenSnd() []byte {
 func TestLoadCharacter_RepliesEmptyListsNotNullForWhatTheLoaderLeavesNil(t *testing.T) {
 	c := New()
 	withKFM(t, c)
-	air, err := os.ReadFile(filepath.Join(kfmDir, "kfm.air"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	c.Mount("chars/kfm/kfm.air", append(air, []byte("\n[Begin Action 9999]\n")...))
 	c.Mount("chars/kfm/kfm.snd", brokenSnd())
 
 	reply := c.LoadCharacter("chars/kfm/kfm.def")
@@ -425,11 +407,6 @@ func TestLoadCharacter_RepliesEmptyListsNotNullForWhatTheLoaderLeavesNil(t *test
 	}
 	out := decode(t, reply)
 	char := objectAt(t, out, "character")
-	anims := char["animations"].([]any)
-	empty := objectAt(t, anims, len(anims)-1)
-	if empty["number"] != 9999.0 || len(empty["frames"].([]any)) != 0 {
-		t.Errorf("empty action = %v", empty)
-	}
 	snd := objectAt(t, char["sounds"], 0, "sounds", 0)
 	if snd["group"] != 1.0 || len(snd["pcm"].([]any)) != 0 {
 		t.Errorf("undecodable sound = %v", snd)

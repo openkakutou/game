@@ -1,4 +1,8 @@
 ; OpenKakutou sample animation set
+; Action 0: standing, the state a match starts in
+[Begin Action 0]
+0,0, 0,0, -1
+
 ; Action 200: walk cycle
 
 [Begin Action 200] ;walking

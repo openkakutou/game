@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The browser and the desktop program now pick the animation frame each fighter shows in one shared place, with the same rules as Ikemen GO, so both always show the same pose; on the desktop, an animation with a held or zero-length frame before its end now plays as in Ikemen GO instead of jumping to that frame.
+
 ## [0.29.0] - 2026-11-29
 
 ### Added

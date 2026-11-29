@@ -5,7 +5,6 @@ import { buildSoundLookup, findSound } from "./sound-lookup.ts";
 function character(sounds: CharacterSummary["sounds"]): CharacterSummary {
   return {
     name: "Fighter",
-    animations: [],
     sprites: [],
     sounds,
   };

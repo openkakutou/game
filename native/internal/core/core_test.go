@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/openkakutou/character/air"
 )
 
 const content = "../../testdata/content"
@@ -142,5 +144,102 @@ func TestSnapshot_CarriesEachFightersLifeAndPowerMaxima(t *testing.T) {
 	p1, p2 := fighterOf(t, f, 0), fighterOf(t, f, 1)
 	if p1["lifeMax"] != 1000.0 || p1["powerMax"] != 3000.0 || p2["lifeMax"] != 1200.0 || p2["powerMax"] != 5000.0 {
 		t.Errorf("maxima = %v/%v, %v/%v; want 1000/3000, 1200/5000", p1["lifeMax"], p1["powerMax"], p2["lifeMax"], p2["powerMax"])
+	}
+}
+
+// Each fighter carries the frame its animation shows, so a build draws it
+// without resolving the animation itself. The fixtures' stand animation (0)
+// is one held frame of sprite 0,0.
+func TestSnapshot_CarriesTheFrameEachFighterShows(t *testing.T) {
+	_, f := matchOn(t, "stages/close.def")
+	for side := 0; side < 2; side++ {
+		got := fighterOf(t, f, side)["frame"].(map[string]any)
+		want := map[string]any{"group": 0.0, "image": 0.0, "x": 0.0, "y": 0.0, "flip": "", "blend": ""}
+		for k, v := range want {
+			if got[k] != v {
+				t.Errorf("side %d frame %s = %v, want %v", side, k, got[k], v)
+			}
+		}
+	}
+}
+
+// A thrown fighter's frame comes from its thrower's animations.
+func TestSnapshot_CarriesTheFrameOfTheAnimationOwner(t *testing.T) {
+	c, _ := matchOn(t, "stages/close.def")
+	fl := c.flow.flow
+	// The match shares the character's animation slice: replace an element in place.
+	fl.Fighters[0].Char.Animations[0] = air.Animation{Number: 7, Frames: []air.Frame{
+		{Group: 30, Image: 3, Time: 3},
+		{Group: 31, Image: 4, X: 2, Y: -3, Time: -1, Flip: "H", Blend: "A"},
+	}}
+	// Three ticks in, the second element shows.
+	fl.Match.Anim[1].No, fl.Match.Anim[1].Time, fl.Match.Anim[1].Owner = 7, 3, 0
+	got := fighterOf(t, frame(t, c, `{}`), 1)["frame"].(map[string]any)
+	want := map[string]any{"group": 31.0, "image": 4.0, "x": 2.0, "y": -3.0, "flip": "H", "blend": "A"}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("frame %s = %v, want %v", k, got[k], v)
+		}
+	}
+}
+
+func TestSnapshot_CarriesNoFrameForAnAnimationTheCharacterLacks(t *testing.T) {
+	c, _ := matchOn(t, "stages/close.def")
+	c.flow.flow.Match.Anim[0].No = 987654
+	f := frame(t, c, `{}`)
+	if frameOf0, present := fighterOf(t, f, 0)["frame"]; !present || frameOf0 != nil {
+		t.Errorf("frame = %v (present %v), want null", frameOf0, present)
+	}
+}
+
+// A frame whose flip or blend holds a control character or invalid UTF-8
+// (a hand-edited .air) still gives a snapshot the web can parse.
+func TestSnapshot_StaysValidJSONWhateverTheFrameFlipAndBlendHold(t *testing.T) {
+	c, _ := matchOn(t, "stages/close.def")
+	c.flow.flow.Fighters[0].Char.Animations[0].Frames[0].Flip = "H\x01\"\\"
+	c.flow.flow.Fighters[0].Char.Animations[0].Frames[0].Blend = "A\xff\xfe"
+	raw := c.Frame(`{}`)
+	if !json.Valid([]byte(raw)) {
+		t.Fatalf("the frame is not valid JSON: %s", raw)
+	}
+}
+
+// The reference Kung Fu Man's stand animation (kfm.air action 0) shows
+// sprite 0,0 for 10 ticks, 0,1 for 7, then 0,2: the snapshot of a started
+// match carries the first element, and the element the animation time has
+// reached once it has run 20 ticks.
+func TestSnapshot_CarriesTheKfmStandFrameAtItsAnimationTime(t *testing.T) {
+	c := loaded(t)
+	withKFM(t, c)
+	for _, name := range []string{"common1.cns.zss", "common.snd", "fightfx.air", "fightfx.sff"} {
+		data, err := os.ReadFile(filepath.Join(commonDir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Mount("common/"+name, data)
+	}
+	req := `{"characters":[{"id":"kfm","files":{"def":"chars/kfm/kfm.def"}}],
+"stages":[{"id":"s","files":{"def":"stages/close.def"}}],"viewWidth":640,"viewHeight":480}`
+	if got := decode(t, c.StartFlow(req)); got["ok"] != true {
+		t.Fatalf("startFlow: %v", got)
+	}
+	press(t, c, "confirm", "confirm", "confirm", "confirm", "confirm", "confirm")
+	f := frame(t, c, `{"elapsedMs":16.7}`)
+	for i := 0; f.Screen == "versus" && i < 600; i++ {
+		f = frame(t, c, `{"elapsedMs":16.7}`)
+	}
+	if f.Screen != "match" {
+		t.Fatalf("screen %q, want the match", f.Screen)
+	}
+	m := c.flow.flow.Match
+	m.Anim[0].No, m.Anim[0].Time = 0, 0
+	first := fighterOf(t, frame(t, c, `{}`), 0)["frame"].(map[string]any)
+	if first["group"] != 0.0 || first["image"] != 0.0 {
+		t.Errorf("first element = %v, want sprite 0,0", first)
+	}
+	m.Anim[0].Time = 20
+	later := fighterOf(t, frame(t, c, `{}`), 0)["frame"].(map[string]any)
+	if later["group"] != 0.0 || later["image"] != 2.0 {
+		t.Errorf("element at tick 20 = %v, want sprite 0,2", later)
 	}
 }

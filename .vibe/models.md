@@ -23,7 +23,6 @@ Defined in: `src/roster/discovery.ts`
 | Field | Type | Notes |
 |---|---|---|
 | name | string | The loaded character's name |
-| animations | `Animation[]` | Every `.air` action: its number, frames (sprite ref, position, time, flip, blend, Clsn boxes), and loop-start index |
 | sprites | `SpriteGroup[]` | Sprite metadata (dimensions, axis/pivot) per `(group, image)` — no pixel data; see `resolveSprites` |
 | sounds | `SoundGroup[]` | The character's decoded sound effects (backlog item 013) — empty for a character with no sound file, never an error |
 | ok / character / error | `true` + `CharacterSummary`, or `false` + string | `CharacterResult` discriminated union — what `core-bridge.ts`'s `loadCharacter` returns, never throws |
@@ -81,7 +80,7 @@ Defined in: `src/wasm/stage-types.ts`; mirrors the core's `loadStage` reply (`na
 | over, winner, roundWinner | boolean / `-1 \| 0 \| 1` | The match is decided and by whom; who won the round that ended (-1 for a draw or while fighting) |
 | wins | `[number, number]` | Rounds won by each side |
 | camX | number | Where the camera looks (middle of the view), in view pixels |
-| fighters | `[FighterSnapshot, FighterSnapshot]` | `{x, y, facing (1 / -1), anim, animTime, animOwner, stateNo, health, power, lifeMax, powerMax}`; `animOwner` is the side whose animations and sprites the fighter shows (its opponent's when thrown); `lifeMax`/`powerMax` are the character's full-bar caps; y is up, 0 the ground |
+| fighters | `[FighterSnapshot, FighterSnapshot]` | `{x, y, facing (1 / -1), animOwner, frame, stateNo, health, power, lifeMax, powerMax}`; `animOwner` is the side whose sprites the fighter shows (its opponent's when thrown); `frame` is the `.air` frame it shows (`FighterFrame`: group, image, x, y, flip, blend), picked by the core's `Match.AnimFrame` (decision 036), or null when the owner has no such animation; `lifeMax`/`powerMax` are the character's full-bar caps; y is up, 0 the ground |
 | cues | `SoundCue[]` | Fighter sounds of the frame: `{side, group, sample, channel, common, stop, lowPriority, lifebar}` |
 | layers | `[number, number][]` | The sprite `[group, image]` each stage element shows, in `.def` order; `[-1, -1]` draws nothing (`.vibe/decisions/032`) |
 | roundTimerTicks, roundsToWin | number | `FlowMatch` only: the HUD's once-per-match values |

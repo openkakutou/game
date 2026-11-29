@@ -5,7 +5,7 @@
 // globalThis.OpenKakutouCore with:
 //
 //	mount(name, bytes)    add a file (Uint8Array) under a slash name from the game root
-//	loadCharacter(def)    {name, animations, sprites, sounds} of a mounted character .def
+//	loadCharacter(def)    {name, sprites, sounds} of a mounted character .def
 //	characterName(def)    {name} only, for the roster
 //	loadStage(def)        {name, musicFile, bgDef, elements, animations} of a mounted stage .def
 //	startFlow(json)       {characters:[{id,files:{def}}], stages:[...], viewWidth, viewHeight}: the game's screen flow

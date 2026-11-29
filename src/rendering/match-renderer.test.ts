@@ -9,42 +9,29 @@ import {
 import type { MatchRendererOptions, MatchView } from "./match-renderer.ts";
 import type { DrawCommand } from "./scene-composition.ts";
 
-function character(sounds: CharacterSummary["sounds"] = []): CharacterSummary {
+function sprite(group: number, image: number) {
+  return {
+    group,
+    image,
+    width: 40,
+    height: 80,
+    axisX: 20,
+    axisY: 79,
+    palette: 0,
+  };
+}
+
+/** `extraSprites` are sprites the character has besides 0,0. */
+function character(
+  sounds: CharacterSummary["sounds"] = [],
+  extraSprites: [number, number][] = [],
+): CharacterSummary {
   return {
     name: "Fighter",
-    animations: [
-      {
-        number: 0,
-        frames: [
-          {
-            group: 0,
-            image: 0,
-            x: 0,
-            y: 0,
-            time: -1,
-            flip: "",
-            blend: "",
-            clsn1: [],
-            clsn2: [],
-          },
-        ],
-        loopStart: 0,
-      },
-    ],
     sprites: [
       {
         index: 0,
-        sprites: [
-          {
-            group: 0,
-            image: 0,
-            width: 40,
-            height: 80,
-            axisX: 20,
-            axisY: 79,
-            palette: 0,
-          },
-        ],
+        sprites: [sprite(0, 0), ...extraSprites.map(([g, i]) => sprite(g, i))],
       },
     ],
     sounds,
@@ -97,9 +84,8 @@ function match(overrides: Partial<FlowMatch> = {}): FlowMatch {
         x: -70,
         y: 0,
         facing: 1,
-        anim: 0,
-        animTime: 0,
         animOwner: 0,
+        frame: { group: 0, image: 0, x: 0, y: 0, flip: "", blend: "" },
         stateNo: 0,
         health: 1000,
         power: 0,
@@ -110,9 +96,8 @@ function match(overrides: Partial<FlowMatch> = {}): FlowMatch {
         x: 70,
         y: 0,
         facing: -1,
-        anim: 0,
-        animTime: 0,
         animOwner: 1,
+        frame: { group: 0, image: 0, x: 0, y: 0, flip: "", blend: "" },
         stateNo: 0,
         health: 1000,
         power: 0,
@@ -549,21 +534,70 @@ describe("drawing a frame", () => {
     expect(ctx.calls.filter(([name]) => name === "fillRect")).toEqual([]);
   });
 
-  it("draws a fighter thrown by the other from the thrower's animation and sprites", async () => {
-    const thrower = character();
-    thrower.animations[0].number = 5;
+  it("draws a fighter thrown by the other from the thrower's sprite and sheet, not its own", async () => {
+    // A.sff is 40x80 and holds sprite 5,2; B.sff is 50x90 and has no such sprite.
     const h = harness({
       loadCharacter: vi.fn(async (def: string) => ({
         ok: true as const,
-        character: def === "chars/a/a.def" ? thrower : character(),
+        character: character([], def === "chars/a/a.def" ? [[5, 2]] : []),
       })),
+      resolveSprites: vi.fn(async (sheet: string, requests) => {
+        const [width, height] = sheet === "chars/a/a.sff" ? [40, 80] : [50, 90];
+        return requests.map(() => ({
+          ok: true as const,
+          pixels: new Uint8Array(width * height * 4),
+          width,
+          height,
+        }));
+      }),
     });
+    const renderer = createMatchRenderer(h.options);
+    const thrown = {
+      ...match().fighters[1],
+      facing: 1 as const,
+      animOwner: 0 as const,
+      frame: {
+        group: 5,
+        image: 2,
+        x: 0,
+        y: 0,
+        flip: "H" as const,
+        blend: "" as const,
+      },
+    };
+    const view = viewOf({
+      match: match({ fighters: [match().fighters[0], thrown] }),
+    });
+    await renderer.draw(asContext(ctx), view);
+    await settle();
+
+    await renderer.draw(asContext(ctx), view);
+
+    const [own, drawnThrown] = plansOf(h)[0];
+    expect(own).toMatchObject({ kind: "sprite", width: 40, height: 80 });
+    expect(drawnThrown).toMatchObject({
+      kind: "sprite",
+      width: 40,
+      height: 80,
+      flipH: true,
+    });
+    const resolveSprites = h.options.resolveSprites as ReturnType<typeof vi.fn>;
+    const requested = (sheet: string) =>
+      resolveSprites.mock.calls
+        .filter(([name]) => name === sheet)
+        .flatMap(([, refs]) => refs);
+    expect(requested("chars/a/a.sff")).toContainEqual([5, 2]);
+    expect(requested("chars/b/b.sff")).toEqual([]);
+  });
+
+  it("draws a placeholder for a fighter whose animation the core has no frame for", async () => {
+    const h = harness();
     const renderer = createMatchRenderer(h.options);
     const view = viewOf({
       match: match({
         fighters: [
-          { ...match().fighters[0], anim: 5, animOwner: 0 },
-          { ...match().fighters[1], anim: 5, animOwner: 0 },
+          { ...match().fighters[0], frame: null },
+          match().fighters[1],
         ],
       }),
     });
@@ -572,9 +606,8 @@ describe("drawing a frame", () => {
 
     await renderer.draw(asContext(ctx), view);
 
-    // Fighter 2 has no animation 5: only the thrower's frame can draw it.
-    expect(plansOf(h)[0]).toHaveLength(2);
-    expect(h.options.resolveSprites).toHaveBeenCalledWith("chars/a/a.sff", [
+    expect(plansOf(h)[0].map((c) => c.kind)).toEqual(["placeholder", "sprite"]);
+    expect(h.options.resolveSprites).not.toHaveBeenCalledWith("chars/a/a.sff", [
       [0, 0],
     ]);
   });

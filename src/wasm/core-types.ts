@@ -3,6 +3,8 @@
 // bridge sends and the frame each call returns. Field names match
 // the Go side's JSON exactly.
 
+import type { BlendMode, Flip } from "./types.ts";
+
 /** Which way a fighter faces: 1 right, -1 left. */
 export type Facing = 1 | -1;
 
@@ -22,15 +24,25 @@ export interface TickInput {
 /** How the round just played ended; "none" while it is still being fought. */
 export type RoundOutcome = "none" | "ko" | "doubleKo" | "timeout" | "draw";
 
-/** One fighter's state to draw: position in stage pixels (y up, 0 is the ground), animation to play, its elapsed ticks and the side whose animations and sprites it comes from, health and power. */
+/** The frame a fighter's animation shows. A negative `group` or `image` is MUGEN's "no sprite shown" sentinel. */
+export interface FighterFrame {
+  group: number;
+  image: number;
+  x: number;
+  y: number;
+  flip: Flip;
+  blend: BlendMode;
+}
+
+/** One fighter's state to draw: position in stage pixels (y up, 0 is the ground), the side whose animations and sprites it is drawn from, health and power. */
 export interface FighterSnapshot {
   x: number;
   y: number;
   facing: Facing;
-  anim: number;
-  animTime: number;
   /** The fighter's own side, or its opponent's when it shows the thrower's animation (a thrown fighter, ChangeAnim2). */
   animOwner: Side;
+  /** The frame its animation shows now, resolved by the core from the owner's animations; null when the owner has no such animation. */
+  frame: FighterFrame | null;
   stateNo: number;
   health: number;
   power: number;

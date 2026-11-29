@@ -116,14 +116,34 @@ func (s *session) appendFighter(b []byte, i int) []byte {
 	b = append(b, `,"y":`...)
 	b = appendFloat(b, f.Position.Y)
 	b = appendInt(b, "facing", facing)
-	b = appendInt(b, "anim", s.match.Anim[i].No)
-	b = appendInt(b, "animTime", s.match.Anim[i].Time)
 	b = appendInt(b, "animOwner", int(s.match.Anim[i].Owner))
+	b = s.appendAnimFrame(b, i)
 	b = appendInt(b, "stateNo", f.StateNo)
 	b = appendInt(b, "health", f.Health)
 	b = appendInt(b, "power", f.Power)
 	b = appendInt(b, "lifeMax", s.match.LifeMax[i])
 	b = appendInt(b, "powerMax", s.match.PowerMax[i])
+	return append(b, '}')
+}
+
+// appendAnimFrame writes `,"frame":{...}`: the frame the fighter's animation shows,
+// from its owner's animations (a thrown fighter may show its thrower's), or
+// null when the owner has no such animation.
+func (s *session) appendAnimFrame(b []byte, i int) []byte {
+	fr, ok := s.match.AnimFrame(s.match.Anim[i])
+	b = append(b, `,"frame":`...)
+	if !ok {
+		return append(b, `null`...)
+	}
+	b = append(b, `{"group":`...)
+	b = strconv.AppendInt(b, int64(fr.Group), 10)
+	b = appendInt(b, "image", fr.Image)
+	b = appendInt(b, "x", fr.X)
+	b = appendInt(b, "y", fr.Y)
+	b = append(b, `,"flip":`...)
+	b = appendString(b, string(fr.Flip))
+	b = append(b, `,"blend":`...)
+	b = appendString(b, string(fr.Blend))
 	return append(b, '}')
 }
 

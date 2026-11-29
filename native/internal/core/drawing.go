@@ -6,7 +6,6 @@ import (
 	"image/color"
 
 	"github.com/openkakutou/character"
-	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/sff"
 	"github.com/openkakutou/stage"
@@ -15,10 +14,9 @@ import (
 // drawnCharacter is the part of a loaded character the web draws with; the
 // field names are character.Character's own JSON names.
 type drawnCharacter struct {
-	Name       string                 `json:"name"`
-	Animations []air.Animation        `json:"animations"`
-	Sprites    []sff.SpriteGroup      `json:"sprites"`
-	Sounds     []character.SoundGroup `json:"sounds"`
+	Name    string                 `json:"name"`
+	Sprites []sff.SpriteGroup      `json:"sprites"`
+	Sounds  []character.SoundGroup `json:"sounds"`
 }
 
 // drawnStage is the part of a loaded stage the web draws with, under
@@ -31,37 +29,19 @@ type drawnStage struct {
 	Animations map[int]stage.BGAnimation `json:"animations"`
 }
 
-// LoadCharacter replies {"ok":true,"character":{name, animations, sprites,
-// sounds}} for a character .def mounted earlier, read through the same
-// loader as a match. Sound samples are JSON number arrays.
+// LoadCharacter replies {"ok":true,"character":{name, sprites, sounds}} for a
+// character .def mounted earlier, read through the same loader as a match. Sound samples are JSON number arrays.
 func (c *Core) LoadCharacter(def string) string {
 	ch, err := character.LoadFS(c.files, def)
 	if err != nil {
 		return fail("cannot load character %q: %v", def, err)
 	}
 	emptyListsForJSON(ch)
-	return reply("character", drawnCharacter{ch.Name, ch.Animations, ch.Sprites, ch.Sounds})
+	return reply("character", drawnCharacter{ch.Name, ch.Sprites, ch.Sounds})
 }
 
 // emptyListsForJSON turns every nil list the web reads into an empty one: its types have no null.
 func emptyListsForJSON(ch *character.Character) {
-	if ch.Animations == nil {
-		ch.Animations = []air.Animation{}
-	}
-	for i := range ch.Animations {
-		if ch.Animations[i].Frames == nil {
-			ch.Animations[i].Frames = []air.Frame{}
-		}
-		frames := ch.Animations[i].Frames
-		for j := range frames {
-			if frames[j].Clsn1 == nil {
-				frames[j].Clsn1 = []air.ClsnBox{}
-			}
-			if frames[j].Clsn2 == nil {
-				frames[j].Clsn2 = []air.ClsnBox{}
-			}
-		}
-	}
 	if ch.Sprites == nil {
 		ch.Sprites = []sff.SpriteGroup{}
 	}

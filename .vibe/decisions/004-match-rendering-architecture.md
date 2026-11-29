@@ -1,6 +1,6 @@
 ---
 date: 2026-09-07
-status: superseded by 034 (points 1, 7, 8)
+status: superseded by 034 (points 1, 7, 8) and 036 (point 2)
 ---
 # Match rendering architecture: engine bridge scope, coordinate mapping, compositing, and starting-match defaults
 

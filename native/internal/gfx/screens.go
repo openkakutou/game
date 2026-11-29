@@ -291,7 +291,7 @@ func (r *Renderer) drawSparks(f *game.Flow, groundY, camX float32) {
 		if sp.Own {
 			anims, sheet = f.Fighters[sp.Side].Char.Animations, int(sp.Side)
 		}
-		fr, ok := currentFrame(anims, sp.Anim, sp.Age)
+		fr, ok := game.CurrentFrame(anims, sp.Anim, sp.Age)
 		if !ok || fr.IsBlank() {
 			continue
 		}
@@ -344,7 +344,7 @@ func (r *Renderer) drawGhosts(f *game.Flow, side int, groundY, camX float32) {
 		// animations and sprites, as the fighter is.
 		owner := int(g.Anim.Owner)
 		fighter := f.Fighters[owner]
-		fr, ok := currentFrame(fighter.Char.Animations, g.Anim.No, g.Anim.Time)
+		fr, ok := f.Match.AnimFrame(g.Anim)
 		if !ok || fr.IsBlank() {
 			continue
 		}
@@ -410,7 +410,7 @@ func (r *Renderer) drawExplods(f *game.Flow, layer explodLayer, groundY, camX fl
 // drawCommonAnim draws the common fightfx animation anim, animTime ticks
 // in, at a world position and facing.
 func (r *Renderer) drawCommonAnim(f *game.Flow, anim, animTime int, at placed, groundY, camX float32) {
-	fr, ok := currentFrame(f.Match.CommonAnimations(), anim, animTime)
+	fr, ok := game.CurrentFrame(f.Match.CommonAnimations(), anim, animTime)
 	if !ok || fr.IsBlank() {
 		return
 	}
@@ -502,7 +502,7 @@ func spriteBlend(trans string, alpha [2]int, frameBlend string) (Blend, float32)
 // position and facing, with side's sprites.
 func (r *Renderer) drawOwnAnim(f *game.Flow, side, anim, animTime int, at placed, groundY, camX float32) {
 	fighter := f.Fighters[side]
-	fr, ok := currentFrame(fighter.Char.Animations, anim, animTime)
+	fr, ok := game.CurrentFrame(fighter.Char.Animations, anim, animTime)
 	if !ok || fr.IsBlank() {
 		return
 	}
@@ -606,43 +606,6 @@ func (r *Renderer) drawLayers(f *game.Flow, idx []int, ticks int, camX float64) 
 	}
 }
 
-// currentFrame resolves which frame of the fighter's animation is showing.
-func currentFrame(anims []air.Animation, animNo, animTime int) (air.Frame, bool) {
-	for _, a := range anims {
-		if a.Number != animNo || len(a.Frames) == 0 {
-			continue
-		}
-		total := 0
-		for _, fr := range a.Frames {
-			if fr.Time < 0 {
-				return fr, true
-			}
-			total += fr.Time
-		}
-		t := animTime
-		if t >= total {
-			loopLen := 0
-			for _, fr := range a.Frames[a.LoopStart:] {
-				loopLen += fr.Time
-			}
-			if loopLen <= 0 {
-				return a.Frames[len(a.Frames)-1], true
-			}
-			start := total - loopLen
-			t = start + (t-start)%loopLen
-		}
-		acc := 0
-		for _, fr := range a.Frames {
-			acc += fr.Time
-			if t < acc {
-				return fr, true
-			}
-		}
-		return a.Frames[len(a.Frames)-1], true
-	}
-	return air.Frame{}, false
-}
-
 func (r *Renderer) drawMatch(f *game.Flow) {
 	w := r.win
 	m := f.Match
@@ -691,7 +654,7 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 		// thrower's sprites.
 		anim := m.Anim[i]
 		owner := int(anim.Owner)
-		if fr, ok := currentFrame(f.Fighters[owner].Char.Animations, anim.No, anim.Time); ok && !fr.IsBlank() {
+		if fr, ok := m.AnimFrame(anim); ok && !fr.IsBlank() {
 			if t := r.sprites[spriteKey{owner, fr.Group, fr.Image}]; t != nil {
 				if sp, ok := spriteMeta(f.Fighters[owner], fr); ok {
 					ox := spriteOffsetX(fr.X, sp.Width, sp.AxisX, flip)

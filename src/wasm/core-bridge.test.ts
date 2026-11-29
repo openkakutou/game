@@ -93,9 +93,8 @@ function snapshotObject(
         x: -70,
         y: 0,
         facing: 1,
-        anim: 0,
-        animTime: 3,
         animOwner: 0,
+        frame: { group: 0, image: 0, x: 0, y: 0, flip: "", blend: "" },
         stateNo: 0,
         health: 1000,
         power: 0,
@@ -106,9 +105,8 @@ function snapshotObject(
         x: 70,
         y: 0,
         facing: -1,
-        anim: 0,
-        animTime: 3,
         animOwner: 1,
+        frame: { group: 0, image: 0, x: 0, y: 0, flip: "", blend: "" },
         stateNo: 0,
         health: 900,
         power: 150,
@@ -381,6 +379,43 @@ describe("frame", () => {
       expect(refused.ok).toBe(false);
       if (refused.ok) return;
       expect(refused.error).toContain("animOwner");
+    }
+  });
+
+  it("returns the frame each fighter shows, null for an animation the character lacks, and refuses a malformed one", async () => {
+    const withFrame = (frameValue: unknown) => {
+      const match = snapshotObject(hudValues);
+      const fighters = match.fighters as Record<string, unknown>[];
+      fighters[1].frame = frameValue;
+      return JSON.stringify(frameObject({ match }));
+    };
+    const shown = { group: 5, image: 2, x: -3, y: 4, flip: "H", blend: "A" };
+    core.frame.mockReturnValue(withFrame(shown));
+    const accepted = await frame(frameRequest, loadOptions);
+    expect(accepted.ok).toBe(true);
+    if (!accepted.ok) return;
+    expect(accepted.data.match?.fighters[1].frame).toEqual(shown);
+
+    core.frame.mockReturnValue(withFrame(null));
+    const unknown = await frame(frameRequest, loadOptions);
+    expect(unknown.ok).toBe(true);
+    if (!unknown.ok) return;
+    expect(unknown.data.match?.fighters[1].frame).toBeNull();
+
+    const malformed = [
+      undefined,
+      "frame",
+      { ...shown, group: "5" },
+      { ...shown, y: undefined },
+      { ...shown, flip: 1 },
+      { ...shown, blend: null },
+    ];
+    for (const value of malformed) {
+      core.frame.mockReturnValue(withFrame(value));
+      const refused = await frame(frameRequest, loadOptions);
+      expect(refused.ok).toBe(false);
+      if (refused.ok) return;
+      expect(refused.error).toContain("fighter 1 has a malformed frame");
     }
   });
 
@@ -797,7 +832,6 @@ describe("loading the core", () => {
 describe("loadCharacter", () => {
   const character = {
     name: "Kung Fu Man",
-    animations: [{ number: 0, frames: [], loopStart: 0 }],
     sprites: [{ index: 0, sprites: [] }],
     sounds: [],
   };

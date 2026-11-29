@@ -10,7 +10,7 @@ import {
 } from "../wasm/core-bridge.ts";
 import type { AudioVolumes, FlowMatch, MatchDefs } from "../wasm/core-types.ts";
 import type { SpriteRef, StageSummary } from "../wasm/stage-types.ts";
-import type { CharacterSummary, Frame, Sound, Sprite } from "../wasm/types.ts";
+import type { CharacterSummary, Sound, Sprite } from "../wasm/types.ts";
 // The match scene on the canvas: draws the match the core's frame carries --
 // the stage layers and both fighters -- and keeps the HUD, the music and the
 // sounds of the match going. The match itself (rounds, results, pause, the
@@ -20,10 +20,6 @@ import type { CharacterSummary, Frame, Sound, Sprite } from "../wasm/types.ts";
 // match (pause, result) are the frame's draw list, painted by `draw-list.ts`.
 // See `.vibe/decisions/004-match-rendering-architecture.md` for the drawing
 // decisions and `.vibe/decisions/034-web-screens-follow-the-core-flow.md`.
-import {
-  findAnimationByNumber,
-  resolveCurrentFrame,
-} from "./animation-resolution.ts";
 import {
   type DrawCommand,
   type FighterRenderInput,
@@ -92,7 +88,6 @@ export interface MatchRenderer {
 
 /** What a match needs once, loaded when it starts. */
 interface PreparedMatch {
-  characters: readonly [CharacterSummary, CharacterSummary];
   sheets: readonly [string, string];
   stage: StageSummary;
   stageSheet: string;
@@ -151,7 +146,6 @@ export function createMatchRenderer(
     const stage = loadedStage.stage;
     const characters = [first.character, second.character] as const;
     return {
-      characters,
       sheets: [sheet1, sheet2],
       stage,
       stageSheet: coreName(
@@ -229,37 +223,24 @@ export function createMatchRenderer(
   }
 
   // A thrown fighter may show its thrower's animation (ChangeAnim2): its
-  // frame, sprite sheet, cache and sprite metadata are the owner's.
+  // sprite sheet, cache and sprite metadata are the owner's.
   async function resolveFighterSprites(
     prepared: PreparedMatch,
     match: FlowMatch,
-  ): Promise<[Frame, Frame]> {
-    const frames = match.fighters.map((fighter) => {
-      const animation = findAnimationByNumber(
-        prepared.characters[fighter.animOwner].animations,
-        fighter.anim,
-      );
-      return animation
-        ? resolveCurrentFrame(
-            animation.frames,
-            animation.loopStart,
-            fighter.animTime,
-          )
-        : resolveCurrentFrame([], 0, 0);
-    }) as [Frame, Frame];
-
+  ): Promise<void> {
     await Promise.all(
-      frames.map((frame, side) => {
-        if (frame.group < 0 || frame.image < 0) return Promise.resolve();
-        const owner = match.fighters[side].animOwner;
-        return prepared.characterCaches[owner].resolveMissing(
-          prepared.sheets[owner],
+      match.fighters.map((fighter) => {
+        const { frame, animOwner } = fighter;
+        if (frame === null || frame.group < 0 || frame.image < 0) {
+          return Promise.resolve();
+        }
+        return prepared.characterCaches[animOwner].resolveMissing(
+          prepared.sheets[animOwner],
           [[frame.group, frame.image]],
           resolveSprites,
         );
       }),
     );
-    return frames;
   }
 
   // One resolve call per frame, for the sprites of the stage's sheet not
@@ -308,12 +289,12 @@ export function createMatchRenderer(
     view: MatchView,
   ): Promise<void> {
     const { match } = view;
-    const frames = await resolveFighterSprites(prepared, match);
+    await resolveFighterSprites(prepared, match);
     const animSprites = await resolveStageSprites(prepared, match);
-    const fighters = match.fighters.map((fighter, side) => ({
+    const fighters = match.fighters.map((fighter) => ({
       position: { x: fighter.x, y: fighter.y },
       facing: fighter.facing,
-      frame: frames[side],
+      frame: fighter.frame,
       owner: fighter.animOwner,
     })) as [FighterRenderInput, FighterRenderInput];
     const plan = buildMatchDrawPlan({

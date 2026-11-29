@@ -247,13 +247,24 @@ function isSide(value: unknown): value is 0 | 1 {
   return value === 0 || value === 1;
 }
 
+function isFighterFrame(value: unknown): boolean {
+  if (value === null) return true;
+  if (!isRecord(value)) return false;
+  return (
+    isFiniteNumber(value.group) &&
+    isFiniteNumber(value.image) &&
+    isFiniteNumber(value.x) &&
+    isFiniteNumber(value.y) &&
+    typeof value.flip === "string" &&
+    typeof value.blend === "string"
+  );
+}
+
 function parseFighter(value: unknown, index: number): FighterSnapshot | string {
   if (!isRecord(value)) return `fighter ${index} is not an object`;
   const numbers = [
     "x",
     "y",
-    "anim",
-    "animTime",
     "stateNo",
     "health",
     "power",
@@ -270,6 +281,9 @@ function parseFighter(value: unknown, index: number): FighterSnapshot | string {
   }
   if (!isSide(value.animOwner)) {
     return `fighter ${index} has no animOwner of 0 or 1`;
+  }
+  if (!isFighterFrame(value.frame)) {
+    return `fighter ${index} has a malformed frame`;
   }
   if ((value.health as number) < 0 || (value.power as number) < 0) {
     return `fighter ${index} has a negative health or power`;
@@ -774,8 +788,8 @@ function replyObject(
 }
 
 /**
- * Loads a character from its `.def` mounted earlier, for the animations,
- * sprite metadata and sounds the match is drawn and heard with.
+ * Loads a character from its `.def` mounted earlier, for the sprite
+ * metadata and sounds the match is drawn and heard with.
  */
 export async function loadCharacter(
   def: string,

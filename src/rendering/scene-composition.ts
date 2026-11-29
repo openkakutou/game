@@ -1,4 +1,4 @@
-import type { Facing } from "../wasm/core-types.ts";
+import type { Facing, FighterFrame } from "../wasm/core-types.ts";
 // Pure composition logic for the match scene: coordinate mapping, draw
 // order, sprite placement, and placeholder fallback. No DOM, no canvas, no
 // WASM calls — each concern independently testable, mirroring
@@ -7,7 +7,7 @@ import type { Facing } from "../wasm/core-types.ts";
 // and scope cuts (no blend modes, stage element axis untreated) this module
 // implements; the camera position comes from the game core's snapshot.
 import type { BGElement, SpriteRef } from "../wasm/stage-types.ts";
-import type { Flip, Frame, Sprite } from "../wasm/types.ts";
+import type { Flip, Sprite } from "../wasm/types.ts";
 
 /** A fighter's location in stage coordinates (y up, 0 is the ground). */
 export interface Position {
@@ -111,7 +111,7 @@ export function splitElementsByLayer(elements: readonly BGElement[]): {
  * blank frame (MUGEN's own "no sprite shown" sentinel — any negative
  * `group`/`image`). `position` is already in stage coordinates;
  * `spriteMetaByKey` is the fighter's own loaded sprite metadata (axis,
- * dimensions — from `character`'s `load()` response, not `resolveSprites`);
+ * dimensions — from the core's `loadCharacter`, not `resolveSprites`);
  * `pixelsByKey` is this session's resolved-pixel cache. A reference with no
  * metadata at all degrades to a fixed-size placeholder centered on the
  * fighter's position; a reference whose metadata resolved but whose pixels
@@ -121,23 +121,27 @@ export function splitElementsByLayer(elements: readonly BGElement[]): {
 export function buildFighterDrawCommand(
   position: Position,
   facing: Facing,
-  frame: Frame,
+  frame: FighterFrame | null,
   spriteMetaByKey: ReadonlyMap<string, Sprite>,
   pixelsByKey: ReadonlyMap<string, ResolvedSpritePixels>,
   groundY: number,
   viewWidth: number,
   cameraX: number,
 ): DrawCommand | null {
-  if (frame.group < 0 || frame.image < 0) return null; // blank frame
+  if (frame !== null && (frame.group < 0 || frame.image < 0)) return null; // blank frame
 
   const canvasX = stageXToCanvasX(position.x - cameraX, viewWidth);
   const canvasY = groundY - position.y;
-  const { flipH, flipV } = resolveSpriteFlip(facing, frame.flip);
+  let flip: Flip = "";
+  let meta: Sprite | undefined;
+  if (frame !== null) {
+    flip = frame.flip;
+    meta = spriteMetaByKey.get(spriteKey(frame.group, frame.image));
+  }
+  const { flipH, flipV } = resolveSpriteFlip(facing, flip);
 
-  const key = spriteKey(frame.group, frame.image);
-  const meta = spriteMetaByKey.get(key);
-
-  if (meta === undefined) {
+  // No frame (the character has no such animation) or no metadata for its sprite: the fixed-size placeholder.
+  if (frame === null || meta === undefined) {
     return {
       kind: "placeholder",
       space: "fighter",
@@ -152,6 +156,7 @@ export function buildFighterDrawCommand(
     };
   }
 
+  const key = spriteKey(frame.group, frame.image);
   const resolved = pixelsByKey.get(key);
   if (resolved === undefined) {
     return {
@@ -187,11 +192,10 @@ export function buildFighterDrawCommand(
  * Builds one stage BG element's draw command for the current tick, or
  * `null` when nothing should be drawn: a `"normal"`/`"parallax"` element
  * always draws its own static `sprite` reference; an `"anim"` element
- * draws `resolvedSprite` (this tick's already-resolved current frame, via
- * `stage`'s `resolveAnimationFrames`) unless it is `null` (no matching
+ * draws `resolvedSprite` (the core's choice for this tick: the snapshot's
+ * `layers` entry) unless it is `null` (no matching
  * `[Begin Action N]` block) or the blank sentinel `{-1, -1}` — neither is
- * an error, both mean "nothing to draw this frame", per `stage`'s own
- * `ResolveAnimationFrame` contract. A reference that fails to resolve
+ * an error, both mean "nothing to draw this frame", as the core reports it. A reference that fails to resolve
  * against the loaded sheet degrades to a fixed-size placeholder centered
  * on the element's configured position — axis untreated (`0, 0`), see the
  * ADR for why. `cameraX` shifts the element by its own `deltaX` share of
@@ -259,7 +263,7 @@ export function buildStageElementDrawCommand(
 export interface FighterRenderInput {
   position: Position;
   facing: Facing;
-  frame: Frame;
+  frame: FighterFrame | null;
   /** The side whose sprites `frame` comes from: the fighter's own, or its thrower's (ChangeAnim2). */
   owner: 0 | 1;
 }

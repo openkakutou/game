@@ -19,7 +19,8 @@ deploy-specific (currently empty) `public/roster-manifest.json`/
 Two fixture characters (`fighter-a.def` / `fighter-b.def`, distinct names so
 the character select baseline shows a roster of two) sharing one minimal `.air`/`.cns`/`.sff`/`.cmd` fixture set copied
 from this repo's own `src/wasm/testdata/` — the same fixture bytes the real
-game core loads for these screens. `portrait-a.png`/`portrait-b.png` are
+game core loads for these screens, except that `fighter.air` adds a standing
+action 0 so the match draws the fighters (a character without it draws a placeholder). `portrait-a.png`/`portrait-b.png` are
 small real PNGs (not placeholders/broken-image references); the game core draws the portraits from the character's own sprite file, which these fixtures do not have, so the select screen shows them as missing.
 
 ## `stage/`

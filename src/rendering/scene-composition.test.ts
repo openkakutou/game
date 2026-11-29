@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import type { FighterFrame } from "../wasm/core-types.ts";
 import type { BGElement } from "../wasm/stage-types.ts";
-import type { Frame, Sprite } from "../wasm/types.ts";
+import type { Sprite } from "../wasm/types.ts";
 import {
   PLACEHOLDER_SIZE,
   buildFighterDrawCommand,
@@ -12,17 +13,14 @@ import {
   stageXToCanvasX,
 } from "./scene-composition.ts";
 
-function frame(overrides: Partial<Frame> = {}): Frame {
+function frame(overrides: Partial<FighterFrame> = {}): FighterFrame {
   return {
     group: 0,
     image: 0,
     x: 0,
     y: 0,
-    time: 1,
     flip: "",
     blend: "",
-    clsn1: [],
-    clsn2: [],
     ...overrides,
   };
 }
@@ -211,6 +209,31 @@ describe("buildFighterDrawCommand", () => {
     expect(cmd?.kind).toBe("placeholder");
     expect(cmd?.axisX).toBe(20);
     expect(cmd?.axisY).toBe(79);
+  });
+
+  it("draws the fixed-size placeholder at the fighter's position, flipped by facing, when the core has no frame", () => {
+    const cmd = buildFighterDrawCommand(
+      { x: 10, y: 50 },
+      -1,
+      null,
+      spriteMetaByKey,
+      pixelsByKey,
+      200,
+      400,
+      0,
+    );
+
+    expect(cmd).toMatchObject({
+      kind: "placeholder",
+      canvasX: stageXToCanvasX(10, 400),
+      canvasY: 150,
+      axisX: PLACEHOLDER_SIZE / 2,
+      axisY: PLACEHOLDER_SIZE / 2,
+      width: PLACEHOLDER_SIZE,
+      height: PLACEHOLDER_SIZE,
+      flipH: true,
+      flipV: false,
+    });
   });
 
   it("passes through facing/frame flip resolution", () => {
