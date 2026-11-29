@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-11-29
+
 ### Added
 
 - Every change is now checked to play a whole versus session the same way in the browser and in the desktop program, frame by frame, from the title screen to the results.
@@ -266,7 +268,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.28.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.29.0...HEAD
+[0.29.0]: https://github.com/openkakutou/game/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/openkakutou/game/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/openkakutou/game/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/openkakutou/mode-quick-versus/compare/v0.25.0...v0.26.0
