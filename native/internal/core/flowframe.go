@@ -1,0 +1,222 @@
+package core
+
+import (
+	"strconv"
+	"unicode/utf8"
+
+	"github.com/openkakutou/game/native/internal/game"
+	"github.com/openkakutou/game/native/internal/ui"
+)
+
+// Op codes of a frame's "ops": each op is an array starting with its code.
+// Colors are r,g,b,a in 0..1; positions and sizes are view pixels; source is
+// 0 for the pack's own files, 1 for the built-in default's (see PackFile).
+const (
+	opRect     = 0 // [0,x,y,w,h,r,g,b,a,radius]
+	opImage    = 1 // [1,x,y,w,h,r,g,b,a,u0,v0,u1,v1,source,"path"]; u/v beyond 1 repeat
+	opText     = 2 // [2,x,y,r,g,b,a,source,"fontPath",px,first,n]: glyphs first..first+n of "glyphs"
+	opPortrait = 3 // [3,x,y,w,h,r,g,b,a,u0,v0,u1,v1,character,large]: large is 0 or 1
+)
+
+// appendFrame appends the frame's reply to b:
+//
+//	{"ok":true,"screen":"title","pack":"default","appearanceGen":0,"audio":{"master":100,"music":100,"effects":100},
+//	 "ops":[[0,...],...],"glyphs":[rune,x,rune,x,...],"match":<snapshot>|null,
+//	 "defs":["p1.def","p2.def","stage.def"]|null,"cues":[["move","title"],...]}
+//
+// audio are the volumes of the settings, from 0 to 100: the master multiplies
+// the music and the effects volume, as the native player applies them.
+// screen is the screenpack screen shown ("match" for a match with none over
+// it); pack names the screenpack the files come from, appearanceGen counts
+// the changes of the appearance (the rosters' order, so the portraits'
+// indexes, change with it); match is the snapshot Tick replies with, plus the
+// HUD values of a match start, while a match is shown (as long as it owns the
+// music, see game.Flow.MatchOwnsMusic: under the pause menu, Options opened
+// from it and the results too), whose files defs name; cues are the menu
+// sounds to play, [sound, screen].
+func (s *flowSession) appendFrame(b []byte, pack *ui.Pack) []byte {
+	f := s.flow
+	b = append(b, `{"ok":true,"screen":`...)
+	screen := f.PackScreen()
+	if screen == "" {
+		screen = "match"
+	}
+	b = appendString(b, screen)
+	b = append(b, `,"pack":`...)
+	b = appendString(b, pack.Name())
+	b = appendInt(b, "appearanceGen", s.appearanceGen)
+	b = append(b, `,"audio":{`...)
+	b = appendKey(b, "master")
+	b = strconv.AppendInt(b, int64(s.settings.Audio.Master), 10)
+	b = appendInt(b, "music", s.settings.Audio.Music)
+	b = appendInt(b, "effects", s.settings.Audio.Effects)
+	b = append(b, '}')
+	b = append(b, `,"ops":[`...)
+	for i := range s.list.Ops {
+		if i > 0 {
+			b = append(b, ',')
+		}
+		b = appendOp(b, pack, &s.list.Ops[i])
+	}
+	b = append(b, `],"glyphs":[`...)
+	for i, g := range s.list.Glyphs {
+		if i > 0 {
+			b = append(b, ',')
+		}
+		b = strconv.AppendInt(b, int64(g.R), 10)
+		b = append(b, ',')
+		b = appendFloat32(b, g.X)
+	}
+	b = append(b, `],"match":`...)
+	if f.MatchOwnsMusic() && f.Stage != nil {
+		b = s.followMatch().appendSnapshot(b, 0, true)
+		chars, stageDef := f.MatchDefs()
+		b = append(b, `,"defs":[`...)
+		b = appendString(b, chars[0])
+		b = append(b, ',')
+		b = appendString(b, chars[1])
+		b = append(b, ',')
+		b = appendString(b, stageDef)
+		b = append(b, ']')
+	} else {
+		b = append(b, `null,"defs":null`...)
+	}
+	b = append(b, `,"cues":[`...)
+	s.menuCues = f.DrainMenuCues(s.menuCues)
+	for i, cue := range s.menuCues {
+		if i > 0 {
+			b = append(b, ',')
+		}
+		b = append(b, '[')
+		b = appendString(b, string(cue.Sound))
+		b = append(b, ',')
+		b = appendString(b, cue.Screen)
+		b = append(b, ']')
+	}
+	return append(b, `]}`...)
+}
+
+// followMatch points the match view at the flow's match and returns it.
+func (s *flowSession) followMatch() *session {
+	f, m := s.flow, &s.match
+	if m.match != f.Match {
+		m.gen++
+	}
+	m.match, m.stage = f.Match, f.Stage
+	m.scale = game.StageScale(f.Stage, game.ViewW)
+	m.shift = game.StageGroundShift(f.Stage, m.scale, game.ViewH)
+	m.ground = game.GroundLine(f.Stage, m.scale, m.shift, game.DefaultGround)
+	m.camX = game.ViewCamX(f.Match)
+	m.paused = f.Paused
+	m.roundTimerTicks, m.roundsToWin = f.Match.Setup.RoundTimerTicks(), f.Match.Progress.RoundsToWin()
+	return m
+}
+
+// appendOp writes op as an array: its code, then its fields (see the op
+// codes). A text whose font the pack does not have gets an empty font path.
+func appendOp(b []byte, pack *ui.Pack, op *ui.Op) []byte {
+	switch op.Kind {
+	case ui.OpRect:
+		b = append(b, "[0"...)
+		b = appendBox(b, op)
+		b = appendColor(b, op.Color)
+		b = appendNum(b, op.Radius)
+	case ui.OpImage:
+		b = append(b, "[1"...)
+		b = appendBox(b, op)
+		b = appendColor(b, op.Color)
+		b = appendRegion(b, op)
+		b = appendCount(b, int(op.Asset.Source))
+		b = appendText(b, op.Asset.Path)
+	case ui.OpText:
+		b = append(b, "[2"...)
+		b = appendNum(b, op.X)
+		b = appendNum(b, op.Y)
+		b = appendColor(b, op.Color)
+		b = appendCount(b, int(op.Font.Source))
+		fontFile, _ := pack.FontFile(op.Font)
+		b = appendText(b, fontFile)
+		b = appendCount(b, op.Px)
+		b = appendCount(b, op.First)
+		b = appendCount(b, op.N)
+	case ui.OpPortrait:
+		b = append(b, "[3"...)
+		b = appendBox(b, op)
+		b = appendColor(b, op.Color)
+		b = appendRegion(b, op)
+		b = appendCount(b, op.Portrait.Character)
+		large := 0
+		if op.Portrait.Large {
+			large = 1
+		}
+		b = appendCount(b, large)
+	}
+	return append(b, ']')
+}
+
+func appendBox(b []byte, op *ui.Op) []byte {
+	b = appendNum(b, op.X)
+	b = appendNum(b, op.Y)
+	b = appendNum(b, op.W)
+	return appendNum(b, op.H)
+}
+
+func appendColor(b []byte, c ui.Color) []byte {
+	b = appendNum(b, c.R)
+	b = appendNum(b, c.G)
+	b = appendNum(b, c.B)
+	return appendNum(b, c.A)
+}
+
+func appendRegion(b []byte, op *ui.Op) []byte {
+	b = appendNum(b, op.U0)
+	b = appendNum(b, op.V0)
+	b = appendNum(b, op.U1)
+	return appendNum(b, op.V1)
+}
+
+// appendNum writes `,v`.
+func appendNum(b []byte, v float32) []byte {
+	b = append(b, ',')
+	return appendFloat32(b, v)
+}
+
+// appendCount writes `,n`.
+func appendCount(b []byte, n int) []byte {
+	b = append(b, ',')
+	return strconv.AppendInt(b, int64(n), 10)
+}
+
+// appendText writes `,"s"`.
+func appendText(b []byte, s string) []byte {
+	b = append(b, ',')
+	return appendString(b, s)
+}
+
+// appendFloat32 writes v with the digits a float32 has; a non-finite value
+// is written as 0.
+func appendFloat32(b []byte, v float32) []byte {
+	if v != v || v > 3.4e38 || v < -3.4e38 {
+		v = 0
+	}
+	return strconv.AppendFloat(b, float64(v), 'f', -1, 32)
+}
+
+// appendString writes s as a JSON string; invalid UTF-8 becomes U+FFFD.
+func appendString(b []byte, s string) []byte {
+	const hex = "0123456789abcdef"
+	b = append(b, '"')
+	for _, r := range s {
+		switch {
+		case r == '"' || r == '\\':
+			b = append(b, '\\', byte(r))
+		case r < 0x20:
+			b = append(b, '\\', 'u', '0', '0', hex[r>>4], hex[r&15])
+		case r == utf8.RuneError:
+			b = append(b, "\\ufffd"...)
+		default:
+			b = utf8.AppendRune(b, r)
+		}
+	}
+	return append(b, '"')
+}

@@ -22,22 +22,22 @@ func TestPortraitCache_DecodesAtMostTheBudgetPerFrame(t *testing.T) {
 	c := countingCache(&calls)
 	c.newFrame()
 	shown := 0
-	for i := range 3 * portraitsPerFrame {
+	for i := range 3 * ui.PortraitsPerFrame {
 		if c.texture(ui.PortraitRef{Character: i}) != nil {
 			shown++
 		}
 	}
-	if calls != portraitsPerFrame || shown != portraitsPerFrame {
-		t.Fatalf("first frame: %d decoded, %d shown, want %d", calls, shown, portraitsPerFrame)
+	if calls != ui.PortraitsPerFrame || shown != ui.PortraitsPerFrame {
+		t.Fatalf("first frame: %d decoded, %d shown, want %d", calls, shown, ui.PortraitsPerFrame)
 	}
 	for range 2 {
 		c.newFrame()
-		for i := range 3 * portraitsPerFrame {
+		for i := range 3 * ui.PortraitsPerFrame {
 			c.texture(ui.PortraitRef{Character: i})
 		}
 	}
-	if calls != 3*portraitsPerFrame {
-		t.Fatalf("after 3 frames: %d decoded, want every portrait once (%d)", calls, 3*portraitsPerFrame)
+	if calls != 3*ui.PortraitsPerFrame {
+		t.Fatalf("after 3 frames: %d decoded, want every portrait once (%d)", calls, 3*ui.PortraitsPerFrame)
 	}
 }
 

@@ -79,46 +79,6 @@ func (sc *scanner) boolean() (bool, error) {
 	return false, fmt.Errorf("expected a boolean at offset %d", sc.i)
 }
 
-// parseInputs reads {"p1":{...},"p2":{...}} into dst, keys left out reading
-// as not held. The buttons maps of dst are reused.
-func parseInputs(s string, dst *[2]input.TickInput) error {
-	for i := range dst {
-		dst[i].Up, dst[i].Down, dst[i].Left, dst[i].Right = false, false, false, false
-		clear(dst[i].Buttons)
-	}
-	sc := scanner{s: s}
-	if err := sc.expect('{'); err != nil {
-		return err
-	}
-	first := true
-	for {
-		key, more, err := sc.nextKey(&first)
-		if err != nil {
-			return err
-		}
-		if !more {
-			break
-		}
-		var player *input.TickInput
-		switch key {
-		case "p1":
-			player = &dst[0]
-		case "p2":
-			player = &dst[1]
-		default:
-			return fmt.Errorf("unknown player %q", key)
-		}
-		if err := sc.player(player); err != nil {
-			return err
-		}
-	}
-	sc.skip()
-	if sc.i != len(sc.s) {
-		return fmt.Errorf("unexpected data at offset %d", sc.i)
-	}
-	return nil
-}
-
 func (sc *scanner) player(p *input.TickInput) error {
 	if err := sc.expect('{'); err != nil {
 		return err

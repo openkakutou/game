@@ -1,0 +1,409 @@
+package core
+
+import (
+	"bytes"
+	"encoding/json"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/openkakutou/game/native/internal/ui"
+)
+
+const flowReq = `{"characters":[{"id":"fighter","files":{"def":"chars/fighter/fighter.def"}},{"id":"rival","files":{"def":"chars/rival/rival.def"}}],
+"stages":[{"id":"arena","files":{"def":"stages/arena.def"}},{"id":"close","files":{"def":"stages/close.def"}}],"viewWidth":640,"viewHeight":480}`
+
+const kfmFlowReq = `{"characters":[{"id":"kfm","files":{"def":"chars/kfm/kfm.def"}}],
+"stages":[{"id":"arena","files":{"def":"stages/arena.def"}}],"viewWidth":640,"viewHeight":480}`
+
+// startedFlow is a Core with the test content and a flow started on flowReq.
+func startedFlow(t *testing.T) *Core {
+	t.Helper()
+	c := loaded(t)
+	if got := decode(t, c.StartFlow(flowReq)); got["ok"] != true {
+		t.Fatalf("startFlow: %v", got)
+	}
+	return c
+}
+
+// frameOf is a decoded frame reply.
+type frameOf struct {
+	Screen        string         `json:"screen"`
+	Pack          string         `json:"pack"`
+	Audio         map[string]int `json:"audio"`
+	AppearanceGen int            `json:"appearanceGen"`
+	Ops           [][]any        `json:"ops"`
+	Glyphs        []float64      `json:"glyphs"`
+	Match         map[string]any `json:"match"`
+	Defs          []string       `json:"defs"`
+	Cues          [][]string     `json:"cues"`
+}
+
+func frame(t *testing.T, c *Core, req string) frameOf {
+	t.Helper()
+	raw := c.Frame(req)
+	var f frameOf
+	if err := json.Unmarshal([]byte(raw), &f); err != nil {
+		t.Fatalf("not JSON: %q: %v", raw, err)
+	}
+	if f.Screen == "" {
+		t.Fatalf("not a frame: %s", raw)
+	}
+	return f
+}
+
+// texts are the strings the frame's text ops draw, in paint order.
+func (f frameOf) texts() []string {
+	var out []string
+	for _, op := range f.Ops {
+		if op[0].(float64) != 2 {
+			continue
+		}
+		first, n := int(op[10].(float64)), int(op[11].(float64))
+		var sb strings.Builder
+		for i := first; i < first+n; i++ {
+			sb.WriteRune(rune(f.Glyphs[2*i]))
+		}
+		out = append(out, sb.String())
+	}
+	return out
+}
+
+func press(t *testing.T, c *Core, inputs ...string) frameOf {
+	t.Helper()
+	var f frameOf
+	for _, in := range inputs {
+		f = frame(t, c, `{"menu":{"`+in+`":true}}`)
+	}
+	return f
+}
+
+// fixture compares got with testdata/<name>; UPDATE_FIXTURES=1 rewrites it.
+// The TypeScript tests of the web read the same files.
+func fixture(t *testing.T, name, got string) {
+	t.Helper()
+	file := filepath.Join("testdata", name)
+	if os.Getenv("UPDATE_FIXTURES") != "" {
+		if err := os.WriteFile(file, []byte(got+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(string(want)) != got {
+		t.Errorf("%s differs from the frame:\n got %s\nwant %s\n(UPDATE_FIXTURES=1 rewrites it, then the web's tests need to follow)", name, got, want)
+	}
+}
+
+func TestFrame_TitleListsThePressStartScreen(t *testing.T) {
+	c := startedFlow(t)
+	raw := c.Frame(`{}`)
+	fixture(t, "frame-title.json", raw)
+	f := frame(t, c, `{}`)
+	if f.Screen != "title" || f.Pack != "default" || f.Match != nil || f.Defs != nil || len(f.Cues) != 0 {
+		t.Errorf("frame = %+v", f)
+	}
+	if !slices.Equal(f.texts(), []string{"PRESS START", "PRESS START"}) { // the shadow, then the text
+		t.Errorf("texts = %q, want PRESS START", f.texts())
+	}
+	first := f.Ops[0]
+	if first[0] != 1.0 || first[14] != "images/background.png" || first[13] != 0.0 {
+		t.Errorf("first op = %v, want the background image of the pack's own files", first)
+	}
+}
+
+func TestFrame_ConfirmOpensTheMainMenuWithoutQuit(t *testing.T) {
+	c := startedFlow(t)
+	f := press(t, c, "confirm")
+	want := []string{"Arcade", "Training", "Versus", "Watch", "Options"}
+	if !slices.Equal(f.texts(), want) {
+		t.Errorf("menu = %q, want %q", f.texts(), want)
+	}
+	if !slices.Equal(f.Cues[0], []string{"confirm", "title"}) || len(f.Cues) != 1 {
+		t.Errorf("cues = %v, want the confirm sound once", f.Cues)
+	}
+	fixture(t, "frame-menu.json", c.Frame(`{}`))
+}
+
+func TestFrame_VersusWalksFromTheMenuToTheMatch(t *testing.T) {
+	c := startedFlow(t)
+	var screens []string
+	for _, step := range [][]string{
+		{"confirm"}, {"down", "down", "confirm"}, // Versus is the third mode
+		{"confirm", "right", "confirm"}, // both fighters: player 2 picks the second one, rival
+		{"confirm"},                     // the stage
+		{"confirm"},                     // the setup opens on Start
+	} {
+		screens = append(screens, press(t, c, step...).Screen)
+	}
+	want := []string{"title", "characterSelect", "stageSelect", "matchSetup", "versus"}
+	if !slices.Equal(screens, want) {
+		t.Fatalf("screens = %q, want %q", screens, want)
+	}
+	f := frame(t, c, `{}`)
+	for i := 0; f.Screen == "versus" && i < 600; i++ {
+		f = frame(t, c, `{"elapsedMs":16.7}`)
+	}
+	if f.Screen != "match" || f.Match == nil || len(f.Ops) != 0 {
+		t.Fatalf("after the VS screen: screen %q, match %v, %d ops; want the match with no screenpack op", f.Screen, f.Match != nil, len(f.Ops))
+	}
+	if f.Match["round"] != 1.0 || f.Match["roundsToWin"] != 2.0 || len(f.Match["fighters"].([]any)) != 2 {
+		t.Errorf("match = %v", f.Match)
+	}
+	wantDefs := []string{"chars/fighter/fighter.def", "chars/rival/rival.def", "stages/arena.def"}
+	if !slices.Equal(f.Defs, wantDefs) {
+		t.Errorf("defs = %q, want %q", f.Defs, wantDefs)
+	}
+	fixture(t, "frame-match.json", c.Frame(`{}`))
+
+	before := f.Match["tick"].(float64)
+	f = frame(t, c, `{"elapsedMs":34,"p1":{"buttons":{"a":true}}}`) // two 60 Hz ticks
+	if got := f.Match["tick"].(float64) - before; got != 2 {
+		t.Errorf("ticks run = %v, want 2 for 34 ms", got)
+	}
+}
+
+func TestFrame_BackPausesTheMatch(t *testing.T) {
+	c := startedFlow(t)
+	press(t, c, "confirm", "down", "down", "confirm", "confirm", "confirm", "confirm", "confirm")
+	f := frame(t, c, `{"elapsedMs":16.7}`)
+	for i := 0; f.Screen == "versus" && i < 600; i++ {
+		f = frame(t, c, `{"elapsedMs":16.7}`)
+	}
+	f = press(t, c, "back")
+	if f.Screen != "pause" || f.Match == nil {
+		t.Fatalf("screen %q, match %v; want the pause menu over the match", f.Screen, f.Match != nil)
+	}
+	if !slices.Contains(f.texts(), "PAUSE") {
+		t.Errorf("texts = %q, want the PAUSE title", f.texts())
+	}
+	paused := f.Match["tick"]
+	f = frame(t, c, `{"elapsedMs":100}`)
+	if f.Match["tick"] != paused {
+		t.Errorf("the match advanced while paused: %v -> %v", paused, f.Match["tick"])
+	}
+}
+
+func TestFrame_OptionsHaveNeitherControlsNorVideoAndKeepTheChanges(t *testing.T) {
+	c := startedFlow(t)
+	f := press(t, c, "confirm", "down", "down", "down", "down", "confirm")
+	if f.Screen != "options" {
+		t.Fatalf("screen = %q, want options", f.Screen)
+	}
+	want := []string{"Gameplay", "Audio", "Appearance", "Back"}
+	if got := f.texts(); !slices.Equal(got[len(got)-4:], want) {
+		t.Errorf("rows = %q, want them to end with %q (no Controls, no Video)", got, want)
+	}
+	press(t, c, "confirm") // Gameplay: Rounds is the first row
+	press(t, c, "right")
+	if got := c.flow.settings.Gameplay.Rounds; got != 5 {
+		t.Errorf("rounds after one right = %d, want 5 (from 3)", got)
+	}
+	press(t, c, "back")
+	f = press(t, c, "confirm") // Gameplay again
+	if got := f.texts(); !slices.Contains(got, "5") || slices.Contains(got, "3") {
+		t.Errorf("values shown after coming back = %q, want the 5 rounds kept", got)
+	}
+}
+
+func TestFrame_CarriesTheAudioVolumesAndFollowsTheAudioOptions(t *testing.T) {
+	c := startedFlow(t)
+	f := frame(t, c, `{}`)
+	want := map[string]int{"master": 100, "music": 100, "effects": 100}
+	if !maps.Equal(f.Audio, want) {
+		t.Fatalf("audio = %v, want the defaults %v", f.Audio, want)
+	}
+	press(t, c, "confirm", "down", "down", "down", "down", "confirm") // Options
+	press(t, c, "down", "confirm")                                    // Audio
+	press(t, c, "left")                                               // the first row: Master
+	f = frame(t, c, `{}`)
+	if f.Audio["master"] >= 100 || f.Audio["music"] != 100 || f.Audio["effects"] != 100 {
+		t.Errorf("audio after lowering the master = %v, want master below 100 only", f.Audio)
+	}
+	if got := c.flow.settings.Audio.Master; f.Audio["master"] != got {
+		t.Errorf("frame master = %d, settings have %d", f.Audio["master"], got)
+	}
+}
+
+func TestStartFlow_RejectsBadRequests(t *testing.T) {
+	c := loaded(t)
+	cases := map[string]struct{ req, want string }{
+		"not json":      {`{`, "invalid request"},
+		"trailing data": {flowReq + `{}`, "invalid request"},
+		"no view":       {strings.Replace(flowReq, `"viewWidth":640`, `"viewWidth":0`, 1), "viewWidth and viewHeight"},
+		"unmounted def": {strings.Replace(flowReq, "chars/rival/rival.def", "chars/ghost/ghost.def", 1), `character "rival"`},
+		"unmounted map": {strings.Replace(flowReq, "stages/close.def", "stages/none.def", 1), `stage "close"`},
+		"no id":         {strings.Replace(flowReq, `"id":"fighter"`, `"id":""`, 1), "has no id"},
+	}
+	for name, tc := range cases {
+		if got := reason(t, c.StartFlow(tc.req)); !strings.Contains(got, tc.want) {
+			t.Errorf("%s: reason = %q, want it to contain %q", name, got, tc.want)
+		}
+	}
+}
+
+func TestFrame_RejectsBadRequests(t *testing.T) {
+	c := loaded(t)
+	if got := reason(t, c.Frame(`{}`)); !strings.Contains(got, "no flow started") {
+		t.Errorf("before startFlow: %q", got)
+	}
+	c = startedFlow(t)
+	for _, req := range []string{``, `{`, `{"menu":{"jump":true}}`, `{"menu":{"up":1}}`, `{"p3":{}}`, `{"elapsedMs":-1}`, `{"elapsedMs":"x"}`, `{}x`,
+		`{"p1":{"jump":true}}`, `{"p1":{"buttons":{"q":true}}}`, `{"p1":{"up":"yes"}}`, `{"p1":{"buttons":{"a":1}}}`,
+		`{"p1":{"u\u0070":true}}`, `{"p1":{"up":true`, `{"p1":`, `{"p2":{"buttons":{"a":true}`} {
+		if got := reason(t, c.Frame(req)); !strings.Contains(got, "invalid request") {
+			t.Errorf("Frame(%q) reason = %q, want invalid request", req, got)
+		}
+	}
+}
+
+func TestFrame_AnEmptyRosterShowsTheErrorScreen(t *testing.T) {
+	c := loaded(t)
+	c.StartFlow(strings.Replace(flowReq, flowReq[strings.Index(flowReq, `"characters":[`):strings.Index(flowReq, `,
+"stages"`)], `"characters":[]`, 1))
+	f := frame(t, c, `{}`)
+	if f.Screen != "error" || !slices.Contains(f.texts(), "SOMETHING WENT WRONG") {
+		t.Errorf("screen %q, texts %q; want the error screen", f.Screen, f.texts())
+	}
+}
+
+func TestPackFile_ReadsTheDrawnPacksFiles(t *testing.T) {
+	c := startedFlow(t)
+	frame(t, c, `{}`)
+	png, err := c.PackFile(0, "images/logo.png")
+	if err != nil || !bytes.HasPrefix(png, []byte("\x89PNG\r\n\x1a\n")) {
+		t.Errorf("logo = %d bytes, err %v; want a PNG", len(png), err)
+	}
+	font, err := c.PackFile(0, "fonts/NotoSans-Bold.ttf")
+	if err != nil || !bytes.HasPrefix(font, []byte{0, 1, 0, 0}) {
+		t.Errorf("font = %d bytes, err %v; want a TrueType file", len(font), err)
+	}
+	for _, tc := range []struct {
+		source int
+		name   string
+	}{{0, "images/none.png"}, {1, "../x"}, {2, "images/logo.png"}, {-1, "images/logo.png"}} {
+		if data, err := c.PackFile(tc.source, tc.name); err == nil {
+			t.Errorf("PackFile(%d, %q) = %d bytes, want an error", tc.source, tc.name, len(data))
+		}
+	}
+	if _, err := New().PackFile(0, "images/logo.png"); err == nil {
+		t.Error("PackFile before startFlow: want an error")
+	}
+}
+
+func TestPackSound_ReadsTheFileOfAMenuSoundOnAScreen(t *testing.T) {
+	c := startedFlow(t)
+	frame(t, c, `{}`)
+	for _, name := range []string{"move", "confirm", "cancel"} {
+		data, found, err := c.PackSound("title", name)
+		if err != nil || !found || !(bytes.HasPrefix(data, []byte("RIFF")) || bytes.HasPrefix(data, []byte("OggS"))) {
+			t.Errorf("PackSound(title, %s) = %d bytes, found %v, err %v; want a WAV or Ogg file", name, len(data), found, err)
+		}
+	}
+	if data, found, err := c.PackSound("title", "nosuchsound"); found || err != nil || data != nil {
+		t.Errorf("PackSound of an unknown sound = %d bytes, found %v, err %v; want none, no error", len(data), found, err)
+	}
+	if _, _, err := New().PackSound("title", "confirm"); err == nil {
+		t.Error("PackSound before startFlow: want an error")
+	}
+}
+
+func TestPortrait_DecodesTheCharactersPortraits(t *testing.T) {
+	c := loaded(t)
+	withKFM(t, c)
+	if got := decode(t, c.StartFlow(kfmFlowReq)); got["ok"] != true {
+		t.Fatal(got)
+	}
+	large := c.Portrait(0, true)
+	if large.Err != "" || large.Width != 120 || large.Height != 140 || len(large.Pixels) != 120*140*4 {
+		t.Errorf("large = %dx%d, %d bytes, err %q; want 120x140 RGBA", large.Width, large.Height, len(large.Pixels), large.Err)
+	}
+	small := c.Portrait(0, false)
+	if small.Err != "" || small.Width != 25 || small.Height != 25 {
+		t.Errorf("small = %dx%d, err %q; want 25x25", small.Width, small.Height, small.Err)
+	}
+}
+
+func TestPortrait_ReportsMissingOnes(t *testing.T) {
+	c := startedFlow(t)
+	if got := c.Portrait(0, true); got.Err == "" || got.Pixels != nil {
+		t.Errorf("a character without portrait: %+v, want an error", got)
+	}
+	for _, n := range []int{-1, 2} {
+		if got := c.Portrait(n, true); !strings.Contains(got.Err, "no character") {
+			t.Errorf("Portrait(%d).Err = %q, want no character", n, got.Err)
+		}
+	}
+	if got := New().Portrait(0, true); got.Err == "" {
+		t.Error("Portrait before startFlow: want an error")
+	}
+}
+
+func TestPortraitSizes_DecodesAtMostTheBudgetPerFrame(t *testing.T) {
+	c := loaded(t)
+	withKFM(t, c)
+	var chars []string
+	for range 2 * ui.PortraitsPerFrame {
+		chars = append(chars, `{"id":"kfm","files":{"def":"chars/kfm/kfm.def"}}`)
+	}
+	req := `{"characters":[` + strings.Join(chars, ",") + `],"stages":[{"id":"arena","files":{"def":"stages/arena.def"}}],"viewWidth":640,"viewHeight":480}`
+	if got := decode(t, c.StartFlow(req)); got["ok"] != true {
+		t.Fatal(got)
+	}
+	sizes := c.flow.portraits
+	shown := func() int {
+		n := 0
+		for i := range len(chars) {
+			if _, _, ok := sizes.PortraitSize(i, true); ok {
+				n++
+			}
+		}
+		return n
+	}
+	sizes.newFrame()
+	if got := shown(); got != 8 {
+		t.Errorf("first frame shows %d portraits, want 8", got)
+	}
+	sizes.newFrame()
+	if got := shown(); got != 16 {
+		t.Errorf("second frame shows %d portraits, want all 16", got)
+	}
+	if w, h, ok := sizes.PortraitSize(0, true); !ok || w != 120 || h != 140 {
+		t.Errorf("size = %dx%d ok=%v, want 120x140", w, h, ok)
+	}
+}
+
+func TestFrame_SelectDrawsThePortraits(t *testing.T) {
+	c := loaded(t)
+	withKFM(t, c)
+	c.StartFlow(kfmFlowReq)
+	press(t, c, "confirm", "down", "down", "confirm")
+	frame(t, c, `{}`)
+	fixture(t, "frame-select.json", c.Frame(`{}`))
+	f := frame(t, c, `{}`)
+	portraits := 0
+	for _, op := range f.Ops {
+		if op[0] == 3.0 {
+			portraits++
+		}
+	}
+	if f.Screen != "characterSelect" || portraits == 0 {
+		t.Errorf("screen %q with %d portrait ops, want the select with portraits", f.Screen, portraits)
+	}
+}
+
+// TestFrame_AllocatesOnlyTheResultString pins that a steady menu frame costs
+// the reply string and nothing else.
+func TestFrame_AllocatesOnlyTheResultString(t *testing.T) {
+	c := startedFlow(t)
+	press(t, c, "confirm")
+	c.Frame(`{"elapsedMs":16.7}`) // grows the buffers
+	if got := testing.AllocsPerRun(50, func() { c.Frame(`{"elapsedMs":16.7}`) }); got != 1 {
+		t.Errorf("a menu frame allocates %v times, want 1 (the reply)", got)
+	}
+}

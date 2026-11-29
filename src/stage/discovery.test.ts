@@ -10,16 +10,17 @@ const entry = (id: string): StageManifestEntry => ({
   portrait: `stages/${id}.png`,
 });
 
-function stageNamed(name: string): StageResult {
+function stageNamed(name: string, spriteFile = ""): StageResult {
   return {
     ok: true,
     stage: {
       name,
       bgDef: {
-        spriteFile: "",
+        spriteFile,
         localCoordWidth: 320,
         localCoordHeight: 240,
         zOffset: 0,
+        resolvedZOffset: 0,
         zoomOut: 0,
         zoomIn: 0,
         modelFile: "",
@@ -155,6 +156,82 @@ describe("discoverStages", () => {
       name: "Good Stage",
     });
     expect(discovered[1].status).toBe("error");
+  });
+
+  it("mounts the sprite sheet the .def names, found beside the .def, so the match can read it", async () => {
+    const fetched: string[] = [];
+    const mounted: CoreFile[] = [];
+
+    const discovered = await discoverStages([entry("harbor")], {
+      fetchBytes: async (filePath: string) => {
+        fetched.push(filePath);
+        return new TextEncoder().encode(filePath);
+      },
+      mountFiles: async (files: readonly CoreFile[]) => {
+        mounted.push(...files);
+        return { ok: true as const, data: {} };
+      },
+      loadStage: async () => stageNamed("Harbor", "art\\sheet.sff"),
+    });
+
+    expect(discovered[0].status).toBe("ok");
+    expect(fetched).toEqual(["./stages/harbor.def", "./stages/sheet.sff"]);
+    expect(mounted.map((f) => f.name)).toEqual([
+      "stages/harbor.def",
+      "stages/sheet.sff",
+    ]);
+    expect(new TextDecoder().decode(mounted[1].bytes)).toBe(
+      "./stages/sheet.sff",
+    );
+  });
+
+  it("resolves an entry to an error result when its sprite sheet fails to fetch", async () => {
+    const discovered = await discoverStages([entry("harbor")], {
+      fetchBytes: async (filePath: string) => {
+        if (filePath.endsWith(".sff")) throw new Error("404 not found");
+        return new Uint8Array();
+      },
+      mountFiles: mountOk,
+      loadStage: async () => stageNamed("Harbor", "harbor.sff"),
+    });
+
+    expect(discovered[0]).toEqual({
+      id: "harbor",
+      portrait: "stages/harbor.png",
+      status: "error",
+      message: "could not fetch stage file: 404 not found",
+    });
+  });
+
+  it("resolves an entry to an error result with the core's reason when its sprite sheet cannot be mounted", async () => {
+    let mounts = 0;
+
+    const discovered = await discoverStages([entry("harbor")], {
+      fetchBytes: async () => new Uint8Array(),
+      mountFiles: async () => {
+        mounts++;
+        if (mounts === 1) return { ok: true as const, data: {} };
+        return { ok: false as const, error: "invalid file name" };
+      },
+      loadStage: async () => stageNamed("Harbor", "harbor.sff"),
+    });
+
+    expect(discovered[0]).toMatchObject({
+      status: "error",
+      message: "invalid file name",
+    });
+  });
+
+  it("fetches no sprite sheet for a stage that names none", async () => {
+    const fetchBytes = vi.fn(async () => new Uint8Array());
+
+    await discoverStages([entry("bare")], {
+      fetchBytes,
+      mountFiles: mountOk,
+      loadStage: async () => stageNamed("Bare"),
+    });
+
+    expect(fetchBytes).toHaveBeenCalledTimes(1);
   });
 
   it("resolves an empty entry list to an empty array", async () => {

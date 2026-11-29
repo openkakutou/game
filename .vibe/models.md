@@ -36,7 +36,7 @@ Defined in: `src/wasm/types.ts`; mirrors the core's `loadCharacter` reply (`nati
 | sampleRate, channels, bitsPerSample | number | The decoded sample's own audio format |
 | pcm | `number[]` | Interleaved by `channels`, normalized to signed 16-bit — a plain JSON number array, not a `Uint8Array` (unlike every other binary payload this app's bridges expose) |
 | index | number | `SoundGroup` only — the group index shared by every `Sound` in `sounds` |
-Defined in: `src/wasm/types.ts`; converted to Web Audio `Float32Array` channels by `src/audio/pcm-conversion.ts`, resolved from a tick's `SoundCue` by `src/audio/sound-lookup.ts`.
+Defined in: `src/wasm/types.ts`; converted to Web Audio `Float32Array` channels by `src/audio/pcm-conversion.ts`, resolved from a frame's `SoundCue` by `src/audio/sound-lookup.ts`.
 
 ## SpritePixelResult
 | Field | Type | Notes |
@@ -62,61 +62,81 @@ Defined in: `src/stage/manifest.ts`
 | message | string | Present only when `status: "error"` — why the stage failed to load |
 Defined in: `src/stage/discovery.ts`
 
-## MatchSetupConfig
-| Field | Type | Notes |
-|---|---|---|
-| rounds | number | The chosen round count, a positive odd integer |
-| timeLimit | `TimeLimitOption` | The chosen per-round time limit |
-| player2Control | `"human" \| "cpu"` | Who drives player 2 (backlog item 007) — pre-selected to `"human"`, unlike the two fields above |
-Defined in: `src/setup/setup-screen.ts`
-
-## TimeLimitOption
-| Field | Type | Notes |
-|---|---|---|
-| seconds | number | A fixed duration in seconds (positive integer) |
-| (or) | `"unlimited"` | The literal tag — no timer at all, never a numeric sentinel |
-Defined in: `src/setup/setup-screen.ts`
-
 ## StageSummary / StageResult
 | Field | Type | Notes |
 |---|---|---|
 | name | string | The loaded stage's name |
-| bgDef | `BGdef` | Stage-level settings: sprite sheet path, local coordinate space, ground level (`zOffset`), zoom range |
+| bgDef | `BGdef` | Stage-level settings: sprite sheet path, local coordinate space, ground level (`zOffset`, and `resolvedZOffset`: the ground line the game uses, `zOffset` plus its link's start y), zoom range |
 | elements | `BGElement[]` | BG layers: type (normal/parallax/anim), sprite/action reference, layer number, position, parallax delta, tiling |
-| animations | `Record<string, BGAnimation>` | Every `[Begin Action N]` block, keyed by action number as a string; the frame an animated element shows comes from each tick's `MatchSnapshot.layers` |
+| animations | `Record<string, BGAnimation>` | Every `[Begin Action N]` block, keyed by action number as a string; the frame an animated element shows comes from each frame's `MatchSnapshot.layers` |
 | musicFile | string | The stage's background music file path (backlog item 013) — empty when the `.def` declares no `[Music]` section |
 | ok / stage / error | `true` + `StageSummary`, or `false` + string | `StageResult` discriminated union — what `core-bridge.ts`'s `loadStage` returns, never throws |
 Defined in: `src/wasm/stage-types.ts`; mirrors the core's `loadStage` reply (`native/internal/core/drawing.go`); a missing `elements`/`animations`/`musicFile` becomes an empty list/table/string.
 
-## StartMatchRequest / MatchSnapshot (game core bridge)
+## MatchSnapshot / FlowMatch (game core frame)
 | Field | Type | Notes |
 |---|---|---|
-| p1, p2, stage | string | `StartMatchRequest`: names of the `.def` files mounted into the core (`mountFiles`) |
-| setup, p2cpu, viewWidth | `{rounds, timeLimitSeconds}` / boolean / number | Rounds (odd), time limit in seconds (0 = none), whether the core plays player 2, and the width the camera frames (the canvas width) |
-| id, roundTimerTicks, roundsToWin | number | `StartMatchData` only: the match id, and the once-per-match HUD values |
 | tick, round, timer | number | Ticks played this round, the round number, ticks left on the round timer |
-| roundEnded, outcome | boolean / `"none" \| "ko" \| "doubleKo" \| "timeout" \| "draw"` | The round is over (no tick is accepted until `nextRound`) and how it ended |
+| roundEnded, outcome | boolean / `"none" \| "ko" \| "doubleKo" \| "timeout" \| "draw"` | The round is over and how it ended |
 | over, winner, roundWinner | boolean / `-1 \| 0 \| 1` | The match is decided and by whom; who won the round that ended (-1 for a draw or while fighting) |
 | wins | `[number, number]` | Rounds won by each side |
-| camX | number | The camera's position (middle of the view), in stage pixels |
-| fighters | `[FighterSnapshot, FighterSnapshot]` | `{x, y, facing (1 right / -1 left), anim, animTime, animOwner, stateNo, health, power, lifeMax, powerMax}`; `animOwner` is the side whose animations and sprites the fighter shows (its opponent's when thrown); `lifeMax`/`powerMax` are the full-bar caps; y is up, 0 the ground |
-| cues | `SoundCue[]` | `{side, group, sample}` sounds triggered this tick, drained once |
-| layers | `[number, number][]` | The sprite `[group, image]` each stage element shows, one per element in `.def` order; `[-1, -1]` draws nothing; only animated elements change tick to tick (`.vibe/decisions/032`) |
-Defined in: `src/wasm/core-types.ts`; produced by the Go side (`native/internal/core`) and validated, whole or not at all, by `src/wasm/core-bridge.ts`.
+| camX | number | Where the camera looks (middle of the view), in view pixels |
+| fighters | `[FighterSnapshot, FighterSnapshot]` | `{x, y, facing (1 / -1), anim, animTime, animOwner, stateNo, health, power, lifeMax, powerMax}`; `animOwner` is the side whose animations and sprites the fighter shows (its opponent's when thrown); `lifeMax`/`powerMax` are the character's full-bar caps; y is up, 0 the ground |
+| cues | `SoundCue[]` | Fighter sounds of the frame: `{side, group, sample, channel, common, stop, lowPriority, lifebar}` |
+| layers | `[number, number][]` | The sprite `[group, image]` each stage element shows, in `.def` order; `[-1, -1]` draws nothing (`.vibe/decisions/032`) |
+| roundTimerTicks, roundsToWin | number | `FlowMatch` only: the HUD's once-per-match values |
+| stageScale, stageShift, groundY | number | `FlowMatch` only: how the match fits the native 320x240 view (view pixels per stage unit, how far down the stage is drawn, the fighters' ground row) |
+| paused | boolean | `FlowMatch` only: the flow is paused, the sound holds |
+| matchGen | number | `FlowMatch` only: changes when the flow starts another match (rematch, restart), even over the same files |
+Defined in: `src/wasm/core-types.ts`; written by `native/internal/core/snapshot.go`, validated whole by `src/wasm/core-bridge.ts`.
 
-## RoundEndView / MatchEndView (result screen)
+## FlowFrame (one frame of the screen flow)
 | Field | Type | Notes |
 |---|---|---|
-| round | number | `RoundEndView` only — the round number that just ended |
-| winner | `"p1" \| "p2" \| "draw"` | The snapshot's `roundWinner`/`winner`; no winner (-1) reads as `"draw"` |
-Defined in: `src/result/outcome.ts`; built by `deriveRoundOutcome`/`deriveMatchOutcome`, rendered by `src/result/result-screen.ts`'s `createResultOverlay`.
+| screen | string | The screenpack screen shown (`"title"`, `"characterSelect"`, `"results"`, `"options"`…; `"match"` for a match with nothing over it) |
+| pack | string | The screenpack the ops' files come from |
+| appearanceGen | number | Counts appearance changes: the roster order, so the portraits' indexes, change with it |
+| audio | `AudioVolumes` | `{master, music, effects}`, 0..100; the master multiplies the other two |
+| ops | `DrawOp[]` | The draw list, in paint order |
+| glyphs | `number[]` | `[code, x, code, x, …]` pairs that text ops index |
+| match, defs | `FlowMatch \| null`, `MatchDefs \| null` | The match while one is shown, and its `{p1, p2, stage}` `.def` names |
+| cues | `MenuCue[]` | Menu sounds to play, `{sound, screen}` |
+Defined in: `src/wasm/core-types.ts`; written by `native/internal/core/flowframe.go` (ops sent as arrays starting with an op code), parsed by `src/wasm/core-bridge.ts`.
 
+## DrawOp
+| Field | Type | Notes |
+|---|---|---|
+| kind | `"rect" \| "image" \| "text" \| "portrait"` | Discriminant |
+| x, y, w, h | number | View pixels (`text` has no `w`/`h`) |
+| r, g, b, a | number | Color multiplier, 0..1 |
+| radius | number | `rect` only: corner radius |
+| u0, v0, u1, v1 | number | `image`/`portrait`: the region of the image, 0..1 of its size; beyond 1 it repeats |
+| source, path | `PackSource` (0 pack, 1 built-in default), string | `image`: the screenpack file; `text` uses `source` + `fontPath` |
+| px, first, n | number | `text` only: font size and the range of the frame's `glyphs` |
+| character, large | number, boolean | `portrait` only: the roster index and which portrait |
+Defined in: `src/wasm/core-types.ts` (`RectOp`, `ImageOp`, `TextOp`, `PortraitOp`); produced by `native/internal/ui` (`ui.Screens.Fill`), painted by `src/rendering/draw-list.ts`.
+
+## MenuInput / FrameRequest
+| Field | Type | Notes |
+|---|---|---|
+| up, down, left, right, confirm, back, pause | boolean | `MenuInput`: pressed since the last frame, never held |
+| menu | `MenuInput` | `FrameRequest`: the frame's menu inputs |
+| p1, p2 | `TickInput` | `FrameRequest`: the held match inputs |
+| elapsedMs | number | `FrameRequest`: time since the previous frame; the core turns it into 60Hz ticks (`game.Ticks`) |
+Defined in: `src/wasm/core-types.ts`; read by `native/internal/core/frameinputs.go`.
+
+## FlowRequest / FlowEntry
+| Field | Type | Notes |
+|---|---|---|
+| characters, stages | `FlowEntry[]` | The discovered entries, each `{id, files: {def}}` with the `.def`'s core name |
+| viewWidth, viewHeight | number | The canvas size the screens are laid out for |
+Defined in: `src/wasm/core-types.ts`; sent by `startFlow`.
 ## RawPlayerInput / TickInput
 | Field | Type | Notes |
 |---|---|---|
 | up, down, left, right | boolean | Raw physical directions currently held — not facing-relative |
 | buttons | `Record<ButtonName, boolean>` | Currently-held button names (`a b c x y z`), matching a `.cmd` file's own lowercase tokens |
-Defined in: `src/input/types.ts` (`RawPlayerInput`, every field always present); `src/wasm/core-types.ts` (`TickInput`, the same shape with every field optional — the core's per-tick input contract). `src/input/tick-input-source.ts`'s `read()` returns a `[RawPlayerInput, RawPlayerInput]` pair, sent to the core as `{p1, p2}`.
+Defined in: `src/input/types.ts` (`RawPlayerInput`, every field always present); `src/wasm/core-types.ts` (`TickInput`, the same shape with every field optional — the core's per-tick input contract). `src/input/tick-input-source.ts`'s `read()` returns a `[RawPlayerInput, RawPlayerInput]` pair, sent to the core as a `FrameRequest`'s `p1`/`p2`.
 
 ## KeyboardPlayerBindings
 | Field | Type | Notes |
@@ -129,6 +149,7 @@ Defined in: `src/input/key-bindings.ts`; `DEFAULT_KEYBOARD_BINDINGS` gives Playe
 | Field | Type | Notes |
 |---|---|---|
 | kind | `"sprite" \| "placeholder"` | Discriminant |
+| space | `"stage" \| "fighter"` | The units of the numbers: the stage's own (scaled into the view by the stage's fit) or the view's pixels |
 | canvasX, canvasY | number | The sprite's axis (pivot) point in canvas space |
 | axisX, axisY | number | That point's pixel offset within the sprite image from its own top-left |
 | width, height | number | Sprite/placeholder dimensions |

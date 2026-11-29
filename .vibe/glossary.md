@@ -1,56 +1,67 @@
 # Ubiquitous Language
 
 ## Roster
-The set of characters available for players to choose from on the selection screen. A roster entry can fail to load (a corrupt or incomplete character file set); it still appears in the roster, marked as unavailable, rather than being silently dropped.
-_Sources: `src/roster/manifest.ts`, `src/roster/discovery.ts`_
-
-## Mirror match
-A match where both players have picked the same character. Explicitly supported on the selection screen — a character can be picked by Player 1 and Player 2 at the same time, without error.
-_Sources: `src/selection/roster-screen.ts`_
+The characters a game can offer, listed in the deploy-time roster manifest. Each entry is discovered through the game core; an entry that fails to load is left out of the game, since the core only lists what it has files for.
+_Sources: `src/roster/manifest.ts`, `src/roster/discovery.ts`, `src/main.ts`_
 
 ## Stage list
-The set of stages available for the two players to choose one shared stage from, once both have picked their characters. A stage entry can fail to load (a corrupt or incomplete `.def` file); it still appears in the list, marked as unavailable, rather than being silently dropped — same handling as the character roster.
-_Sources: `src/stage/manifest.ts`, `src/stage/discovery.ts`_
+The stages a game can offer, listed in the deploy-time stage manifest. Each entry is discovered through the game core, with its sprite sheet mounted; an entry that fails to load is left out of the game, as for the roster.
+_Sources: `src/stage/manifest.ts`, `src/stage/discovery.ts`, `src/main.ts`_
+
+## Screen flow
+The sequence of screens the game goes through, from the title to the main menu, a mode's screens, the match, its pause menu and the results, plus the options pages. The core's `game.Flow` owns it for both targets: native draws it in a window, the web asks the core for each frame and paints it on a canvas, so both show the same screens in the same order for the same inputs.
+_Sources: `native/internal/game/flow.go`, `native/internal/core/flow.go`, `src/main.ts`_
+
+## Mode
+A data file, not code, that lists the screens a player goes through and the rules of its matches. Arcade, Training, Versus and Watch are built in; the main menu lists the installed modes.
+_Sources: `native/internal/mode/mode.go`, `native/internal/game/modes.go`, `docs/modes.md`_
+
+## Screenpack screen
+One screen of the flow as the screenpack lays it out (`title`, `characterSelect`, `stageSelect`, `matchSetup`, `versus`, `results`, `options`…). Its look comes from the screenpack's files, with a built-in default for whatever the pack lacks.
+_Sources: `native/internal/game/menucues.go`, `native/internal/ui/flowscreens.go`_
+
+## Menu input
+An abstract menu action of a frame (up, down, left, right, confirm, back, pause), decoded from the keyboard or a gamepad and true only on the frame it is pressed. In a match only back (Escape) and pause (Start) are menu inputs; the other keys drive the fighters.
+_Sources: `native/internal/game/flow.go`, `src/input/menu-input.ts`_
+
+## Menu sound
+A sound the screen flow plays on a menu action (move, confirm, cancel…), named by the screen it happened on and taken from the screenpack.
+_Sources: `native/internal/game/menucues.go`, `src/audio/menu-audio.ts`_
 
 ## Round count
-The number of rounds the match is played to, chosen by the players from a fixed set of positive odd values (e.g. 1, 3, 5) on the match setup screen. Round count is always odd so a match can never end in a tie at the round level.
-_Sources: `src/setup/setup-screen.ts`_
+The number of rounds a match is played to, chosen on the match setup screen from positive odd values (1, 3, 5), or the mode's own value.
+_Sources: `native/internal/game/flow.go`_
 
 ## Time limit
-The per-round countdown the players configure on the match setup screen, either a fixed number of seconds or "unlimited" (no timer for that round). Modeled as a distinct value from a plain duration so it can never be silently treated as a real number of seconds downstream.
-_Sources: `src/setup/setup-screen.ts`_
+The per-round timer chosen on the match setup screen: a number of seconds, or 0 for no timer.
+_Sources: `native/internal/game/flow.go`_
 
 ## Input source
-Which device is currently driving one player's actions during a match: their keyboard, or a gamepad assigned to them. Each player has exactly one active input source at a time — a connected, assigned gamepad takes over from keyboard automatically, and falls back to keyboard the moment it disconnects. Shown live during a match ("Player 1: Keyboard · Player 2: Gamepad") and, as default keyboard bindings, on the match setup screen's Controls section.
-_Sources: `src/input/tick-input-source.ts`, `src/setup/setup-screen.ts`_
+Which device drives one player in a match: their keyboard keys or a gamepad assigned to them. Each player has exactly one at a time; a connected gamepad takes over, and the keyboard comes back the moment it disconnects.
+_Sources: `src/input/tick-input-source.ts`_
 
 ## Placeholder sprite
-The fixed visual fallback drawn in place of a fighter's or a stage layer's sprite whenever its reference fails to resolve against the loaded sheet — one shared visual treatment, shown instead of a crash or a blank gap. Distinct from a sprite reference that legitimately draws nothing (a blank `.air` frame, or a stage `"anim"` element with no matching animation block), which is not an error and gets no placeholder at all.
+The fixed fallback drawn in place of a fighter's or a stage layer's sprite whose reference fails to resolve, instead of a crash or a gap. A reference that legitimately draws nothing (a blank `.air` frame) gets no placeholder.
 _Sources: `src/rendering/scene-composition.ts`_
 
 ## In-match HUD
-The heads-up display shown throughout a match: each player's lifebar and power/meter bar, plus the round display (current round number, each player's round wins, and the configured best-of). Driven live by the game core's per-tick match state; if that state is ever malformed or unexpected, the HUD shows one clear error message instead of a broken bar or a frozen/crashed match.
+The display over a match: each player's lifebar and power bar, plus the round number, each player's round wins and the best-of. It follows the core's match snapshot every frame.
 _Sources: `src/hud/hud-renderer.ts`_
-
-## Round result
-Who won the round that just ended — one player, or a draw (a double KO, or a timeout with both fighters at exactly equal health). Shown automatically for a few seconds before the next round starts; not a decision, so no player action is needed to continue.
-**Do not confuse with:** Match result — a round result never offers Rematch/Back to select, and a drawn round doesn't end the match on its own.
-_Sources: `src/result/outcome.ts`, `src/result/result-screen.ts`_
 
 ## Match result
-Who won the match overall — one player, or (only in an unexpected/ambiguous underlying state) a draw, since a real match's round count is always odd and can never draw on its own. Offers exactly two choices: Rematch (instantly replays the match with the same characters, stage, and settings) or Back to select (returns to character selection).
-_Sources: `src/result/outcome.ts`, `src/result/result-screen.ts`, `src/rendering/match-renderer.ts`_
+The results screen after a match. It offers Rematch (same characters and stage) or Back to selection.
+_Sources: `native/internal/game/flow.go`_
 
 ## CPU opponent
-A computer-controlled stand-in for player 2, chosen on the match setup screen's Player 2 Control option (Human or CPU, defaulting to Human) — a minimal first pass, not a full AI: it moves toward its opponent and occasionally attacks. The web asks the game core to play player 2 (`p2cpu`), so web and native play the same opponent.
-_Sources: `src/setup/setup-screen.ts`, `src/rendering/match-renderer.ts`, `native/internal/game/cpu.go`_
+A computer-controlled fighter, chosen by the setup screen's Player 2 row or by a mode's side control (`cpu`). The core plays it, so web and native fight the same opponent.
+_Sources: `native/internal/game/cpu.go`, `native/internal/game/flow.go`_
 
 ## Power / meter
-A fighter's super gauge value, gained and spent during a match, shown as its own bar in the in-match HUD alongside the lifebar. Reported live by the game core as a raw number; this app renders it as a percentage of a fixed cap (`MAX_POWER`, mirroring the native game's), since the core does not publish that cap in its snapshot.
-_Sources: `src/hud/hud-renderer.ts`_
+A fighter's super gauge, gained and spent during a match, shown as its own bar in the HUD. The core reports it with the character's own cap (`powerMax`), and the bar fills as a share of that cap.
+_Sources: `src/hud/hud-renderer.ts`, `native/internal/core/snapshot.go`_
 
 ## Versus
-The first built-in game mode (a mode file, `versus.jsonc`): both players go through character select, stage select and match setup, fight, then see the results. Not quick versus.
+A built-in game mode (`versus.jsonc`): both players go through character select, stage select and match setup, fight, then see the results. Not quick versus.
 _Sources: `native/internal/mode/versus.jsonc`, `docs/modes.md`_
 
 ## Quick versus

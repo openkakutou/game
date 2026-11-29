@@ -1,0 +1,308 @@
+package core
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"io/fs"
+	"math/rand/v2"
+	"strings"
+	"time"
+
+	"github.com/openkakutou/game/native/internal/game"
+	"github.com/openkakutou/game/native/internal/ui"
+	"github.com/openkakutou/screenpack"
+)
+
+// packView is a loaded screenpack and its layout.
+type packView struct {
+	pack   *ui.Pack
+	layout *ui.Layout
+}
+
+// flowSession is the game's screen flow over the mounted files, and what
+// draws it: the same wiring as the native program's main loop, driven by
+// Frame calls instead of a window.
+type flowSession struct {
+	files    fs.FS
+	flow     *game.Flow
+	settings *game.Settings
+	view     ui.View
+	// packs holds the screenpacks loaded by name: the one in use, and the
+	// candidate while the appearance screen previews one.
+	packs  map[string]*packView
+	active string
+	// drawn is the pack the last frame was drawn with, which PackFile reads.
+	drawn         *ui.Pack
+	appearanceGen int
+	screens       ui.Screens
+	list          ui.DrawList
+	portraits     *portraitSizes
+	// acc is the tick accumulator, clock the time of the screens in ms.
+	acc, clock float64
+	in         frameInput
+	// match reads the flow's match, to give the snapshot of its state.
+	match    session
+	menuCues []game.MenuCue
+	buf      []byte
+}
+
+// flowRequest is StartFlow's request: the roster and stage lists as the web
+// manifests give them (only each entry's id and files.def are read).
+type flowRequest struct {
+	Characters []flowEntry `json:"characters"`
+	Stages     []flowEntry `json:"stages"`
+	ViewWidth  int         `json:"viewWidth"`
+	ViewHeight int         `json:"viewHeight"`
+}
+
+type flowEntry struct {
+	ID    string `json:"id"`
+	Files struct {
+		Def string `json:"def"`
+	} `json:"files"`
+}
+
+// discardSettings is the settings writer of a host that keeps nothing: the
+// changes live as long as the flow.
+func discardSettings(string, []byte) error { return nil }
+
+// StartFlow starts the game's screen flow on the title, over the mounted
+// files: the roster and stages named by req
+// ({"characters":[{"id","files":{"def"}}],"stages":[...],"viewWidth","viewHeight"}),
+// the built-in modes, the screenpack (the default one, or a mounted one under
+// screenpacks/), the lifebar, with settings kept in memory, no Quit entry and
+// no Controls or Video page. It replaces a flow started earlier. Frame plays it.
+func (c *Core) StartFlow(req string) string {
+	var r flowRequest
+	dec := json.NewDecoder(strings.NewReader(req))
+	if err := dec.Decode(&r); err != nil {
+		return fail("invalid request: %v", err)
+	}
+	if dec.More() {
+		return fail("invalid request: unexpected data after the object")
+	}
+	if r.ViewWidth <= 0 || r.ViewHeight <= 0 {
+		return fail("invalid request: viewWidth and viewHeight must be positive, got %dx%d", r.ViewWidth, r.ViewHeight)
+	}
+	chars, err := c.entries(r.Characters, game.CharacterEntryOf)
+	if err != nil {
+		return fail("invalid request: character %v", err)
+	}
+	stages, err := c.entries(r.Stages, game.StageEntryOf)
+	if err != nil {
+		return fail("invalid request: stage %v", err)
+	}
+	c.flow = c.newFlowSession(chars, stages, ui.View{W: r.ViewWidth, H: r.ViewHeight})
+	return okReply
+}
+
+// entries lists the entries of the manifest items, each .def being mounted.
+func (c *Core) entries(items []flowEntry, build func(fs.FS, string, string) game.Entry) ([]game.Entry, error) {
+	out := make([]game.Entry, 0, len(items))
+	for _, it := range items {
+		if it.ID == "" {
+			return nil, fmt.Errorf("has no id")
+		}
+		if _, ok := c.files[it.Files.Def]; !ok {
+			return nil, fmt.Errorf("%q: no file %q mounted", it.ID, it.Files.Def)
+		}
+		out = append(out, build(c.files, it.ID, it.Files.Def))
+	}
+	return out, nil
+}
+
+func (c *Core) newFlowSession(chars, stages []game.Entry, view ui.View) *flowSession {
+	modes, _ := game.DiscoverModes(c.files) // the built-in modes stand in for the missing files
+	flow := game.NewFlow(c.files, chars, stages, game.DefaultLoader(c.files, game.CommonFolder(c.files)), modes)
+	settings := game.LoadSettings(c.files, game.SettingsPlatform("linux"), discardSettings, nil)
+	pack, packNotices := ui.LoadPack(c.files, settings.Appearance.Screenpack)
+	lifebars, _ := game.DiscoverLifebars(c.files)
+	hud, lifebarNotices := game.SelectLifebar(c.files, lifebars, settings.Appearance.Lifebar)
+	flow.Settings = settings
+	flow.Packs, _ = ui.DiscoverPacks(c.files)
+	flow.Lifebars, flow.Lifebar = lifebars, hud
+	flow.Rand = rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0)).IntN
+	flow.OmitQuit, flow.OmitControls, flow.OmitVideo = true, true, true
+	settings.NoteScreenpack(packNotices)
+	settings.NoteLifebar(lifebarNotices)
+	pack.Arrange(flow)
+	s := &flowSession{
+		files: c.files, flow: flow, settings: settings, view: view,
+		packs: map[string]*packView{pack.Name(): {pack, ui.NewLayout(pack)}}, active: pack.Name(), drawn: pack,
+		appearanceGen: settings.AppearanceGen, portraits: &portraitSizes{flow: flow, sizes: map[ui.PortraitRef][2]int{}},
+	}
+	s.in.held[0].Buttons = make(map[string]bool, len(buttonNames))
+	s.in.held[1].Buttons = make(map[string]bool, len(buttonNames))
+	return s
+}
+
+// packView returns the loaded pack named name, loading it when it is not.
+func (s *flowSession) packView(name string) *packView {
+	v := s.packs[name]
+	if v == nil {
+		pack, _ := ui.LoadPack(s.files, name)
+		v = &packView{pack, ui.NewLayout(pack)}
+		s.packs[name] = v
+	}
+	return v
+}
+
+// usePack makes the screenpack the settings choose the one in use, forgets
+// the others and orders the rosters as it says.
+func (s *flowSession) usePack() {
+	v := s.packView(s.flow.ScreenpackChoice())
+	s.active = v.pack.Name()
+	s.dropCandidates()
+	s.portraits.clear()
+	v.pack.Arrange(s.flow)
+}
+
+// step applies the frame's menu inputs, then runs the ticks its elapsed time
+// is worth, in the order of the native main loop.
+func (s *flowSession) step() {
+	for i, pressed := range s.in.pressed {
+		if !pressed {
+			continue
+		}
+		nav := menuInputs[i].nav
+		if nav == game.NavCancel && s.flow.Screen == game.ScreenMatch {
+			nav = game.NavPause // a match's other cancel inputs are fighter buttons
+		}
+		s.flow.NavigateBy(nav, 0)
+	}
+	for range game.Ticks(&s.acc, s.in.elapsedMs) {
+		s.flow.Tick(s.in.held)
+	}
+	s.clock += s.in.elapsedMs
+	if s.settings.AppearanceGen != s.appearanceGen {
+		s.appearanceGen = s.settings.AppearanceGen
+		s.usePack()
+	}
+}
+
+// Frame plays one frame of the flow started by StartFlow. req is
+// {"menu":{"up","down","left","right","confirm","back","pause": true when
+// pressed since the last frame},"p1":<input>,"p2":<input>,"elapsedMs":16.6},
+// every key optional: p1 and p2 are the held match inputs, as Tick takes
+// them, and "back" pauses a match. It replies with the screen's draw list
+// (see appendFrame) in the single string it allocates.
+func (c *Core) Frame(req string) string {
+	s := c.flow
+	if s == nil {
+		return fail("no flow started: call startFlow")
+	}
+	if err := parseFrame(req, &s.in); err != nil {
+		return fail("invalid request: %v", err)
+	}
+	s.step()
+	s.portraits.newFrame()
+	v := s.packView(ui.PackName(s.flow, s.active))
+	if s.flow.PreviewPack() == "" {
+		s.dropCandidates()
+	}
+	s.drawn = v.pack
+	s.screens.Fill(&s.list, v.layout, s.flow, s.view, s.portraits, int(s.clock))
+	s.buf = s.appendFrame(s.buf[:0], v.pack)
+	return string(s.buf)
+}
+
+// dropCandidates forgets the previewed packs once the appearance screen is left.
+func (s *flowSession) dropCandidates() {
+	for name := range s.packs {
+		if name != s.active {
+			delete(s.packs, name)
+		}
+	}
+}
+
+// PackFile is the bytes of a file (an image or a font an op names) of the
+// screenpack the last frame was drawn with; source is 0 for the pack's own
+// files and 1 for the built-in default's.
+func (c *Core) PackFile(source int, name string) ([]byte, error) {
+	s := c.flow
+	if s == nil {
+		return nil, fmt.Errorf("no flow started")
+	}
+	if source != int(screenpack.FromPack) && source != int(screenpack.FromDefault) {
+		return nil, fmt.Errorf("unknown source %d: want 0 or 1", source)
+	}
+	return s.readAsset(ui.Asset{Source: screenpack.Source(source), Path: name})
+}
+
+// PackSound is the bytes of the file of a menu sound (a frame's cue, "move",
+// "confirm"...) on a screen, from the screenpack the last frame was drawn
+// with, the file native plays for it (ui.Pack.Sound). found is false, with no
+// error, when no file names the sound.
+func (c *Core) PackSound(screen, sound string) (data []byte, found bool, err error) {
+	s := c.flow
+	if s == nil {
+		return nil, false, fmt.Errorf("no flow started")
+	}
+	asset, ok := s.drawn.Sound(screen, sound)
+	if !ok {
+		return nil, false, nil
+	}
+	data, err = s.readAsset(asset)
+	return data, err == nil, err
+}
+
+// readAsset reads a file of the screenpack the last frame was drawn with.
+func (s *flowSession) readAsset(asset ui.Asset) ([]byte, error) {
+	file, err := s.drawn.Open(asset)
+	if err != nil {
+		return nil, fmt.Errorf("screenpack file %q: %w", asset.Path, err)
+	}
+	defer file.Close()
+	return io.ReadAll(file)
+}
+
+// Portrait is the straight-alpha RGBA pixels of the large or small portrait
+// of the character-th entry of the roster, as the flow's frames name them.
+func (c *Core) Portrait(character int, large bool) SpritePixels {
+	s := c.flow
+	if s == nil {
+		return SpritePixels{Err: "no flow started"}
+	}
+	if character < 0 || character >= len(s.flow.Chars) {
+		return SpritePixels{Err: fmt.Sprintf("no character %d", character)}
+	}
+	pixels, w, h, err := game.LoadPortrait(s.flow.FS, s.flow.Chars[character].Sprite, large)
+	if err != nil {
+		return SpritePixels{Err: err.Error()}
+	}
+	return SpritePixels{Pixels: rgbaBytes(pixels), Width: w, Height: h}
+}
+
+// portraitSizes tells the layout the size of the characters' portraits,
+// decoding at most ui.PortraitsPerFrame a frame (the rest show up on later
+// frames, a portrait not decoded yet being drawn as missing). It implements
+// ui.PortraitSizes.
+type portraitSizes struct {
+	flow *game.Flow
+	// sizes holds the size of each portrait seen, {0, 0} when it has none.
+	sizes  map[ui.PortraitRef][2]int
+	budget int
+}
+
+func (p *portraitSizes) newFrame() { p.budget = ui.PortraitsPerFrame }
+
+// clear forgets every size: the roster's order changed.
+func (p *portraitSizes) clear() { clear(p.sizes) }
+
+func (p *portraitSizes) PortraitSize(character int, large bool) (w, h int, ok bool) {
+	ref := ui.PortraitRef{Character: character, Large: large}
+	size, seen := p.sizes[ref]
+	if !seen {
+		if p.budget <= 0 || character < 0 || character >= len(p.flow.Chars) {
+			return 0, 0, false
+		}
+		p.budget--
+		_, w, h, err := game.LoadPortrait(p.flow.FS, p.flow.Chars[character].Sprite, large)
+		if err == nil {
+			size = [2]int{w, h}
+		}
+		p.sizes[ref] = size
+	}
+	return size[0], size[1], size[0] > 0 && size[1] > 0
+}

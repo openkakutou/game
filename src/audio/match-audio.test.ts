@@ -31,8 +31,17 @@ function fakeAudioContext() {
     copyToChannel: ReturnType<typeof vi.fn>;
   }[] = [];
 
+  const createdGains: {
+    gain: { value: number };
+    connect: ReturnType<typeof vi.fn>;
+  }[] = [];
   const ctx = {
     destination: {},
+    createGain: vi.fn(() => {
+      const node = { gain: { value: 1 }, connect: vi.fn() };
+      createdGains.push(node);
+      return node;
+    }),
     get state() {
       return state;
     },
@@ -72,6 +81,7 @@ function fakeAudioContext() {
 
   return {
     ctx,
+    createdGains,
     createdSources,
     createdBuffers,
     setState: (next: typeof state) => {
@@ -101,6 +111,44 @@ function fakeDocument(initialVisibility: DocumentVisibilityState = "visible") {
 }
 
 describe("createMatchAudio", () => {
+  describe("setVolumes", () => {
+    it("sets the music to master times music and the effects to master times effects, as the native player does", () => {
+      const { ctx, createdGains } = fakeAudioContext();
+      const audio = createMatchAudio({
+        createAudioContext: () => ctx as never,
+        document: fakeDocument() as never,
+      });
+
+      audio.setVolumes({ master: 50, music: 60, effects: 80 });
+
+      expect(createdGains[0].gain.value).toBeCloseTo(0.3);
+      expect(createdGains[1].gain.value).toBeCloseTo(0.4);
+    });
+
+    it("plays at full volume until told otherwise", () => {
+      const { ctx, createdGains } = fakeAudioContext();
+      createMatchAudio({
+        createAudioContext: () => ctx as never,
+        document: fakeDocument() as never,
+      });
+
+      expect(createdGains.map((g) => g.gain.value)).toEqual([1, 1]);
+    });
+
+    it("is silent, and does not throw, where there is no AudioContext", () => {
+      const audio = createMatchAudio({
+        createAudioContext: () => {
+          throw new Error("no audio");
+        },
+        document: fakeDocument() as never,
+      });
+
+      expect(() =>
+        audio.setVolumes({ master: 0, music: 0, effects: 0 }),
+      ).not.toThrow();
+    });
+  });
+
   describe("setPaused", () => {
     it("suspends the context on pause and resumes it on continue, once each", () => {
       const { ctx } = fakeAudioContext();
@@ -150,7 +198,7 @@ describe("createMatchAudio", () => {
 
   describe("playMusic", () => {
     it("decodes and loops the given music bytes on the audio context's destination", async () => {
-      const { ctx, createdSources } = fakeAudioContext();
+      const { ctx, createdSources, createdGains } = fakeAudioContext();
       const decodedBuffer = { duration: 5 };
       const decodeAudioData = vi.fn(async () => decodedBuffer);
       const audio = createMatchAudio({
@@ -166,7 +214,9 @@ describe("createMatchAudio", () => {
       expect(createdSources).toHaveLength(1);
       expect(createdSources[0].buffer).toBe(decodedBuffer);
       expect(createdSources[0].loop).toBe(true);
-      expect(createdSources[0].connect).toHaveBeenCalledWith(ctx.destination);
+      // Through the music's volume, which leads to the destination.
+      expect(createdSources[0].connect).toHaveBeenCalledWith(createdGains[0]);
+      expect(createdGains[0].connect).toHaveBeenCalledWith(ctx.destination);
       expect(createdSources[0].start).toHaveBeenCalledWith(0);
     });
 
@@ -222,7 +272,8 @@ describe("createMatchAudio", () => {
 
   describe("playSound", () => {
     it("builds an AudioBuffer from the decoded PCM and plays it immediately", () => {
-      const { ctx, createdSources, createdBuffers } = fakeAudioContext();
+      const { ctx, createdSources, createdBuffers, createdGains } =
+        fakeAudioContext();
       const audio = createMatchAudio({
         createAudioContext: () => ctx as never,
         document: fakeDocument() as never,
@@ -236,7 +287,9 @@ describe("createMatchAudio", () => {
       expect(createdBuffers[0].copyToChannel).toHaveBeenCalledTimes(1);
       expect(createdSources).toHaveLength(1);
       expect(createdSources[0].buffer).toBe(createdBuffers[0]);
-      expect(createdSources[0].connect).toHaveBeenCalledWith(ctx.destination);
+      // Through the effects' volume, the second of the two the audio made.
+      expect(createdSources[0].connect).toHaveBeenCalledWith(createdGains[1]);
+      expect(createdGains[1].connect).toHaveBeenCalledWith(ctx.destination);
       expect(createdSources[0].start).toHaveBeenCalledWith(0);
     });
 

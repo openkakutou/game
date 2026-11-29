@@ -94,3 +94,20 @@ export async function fetchStageManifest(
 
   return { ok: true, entries };
 }
+
+/**
+ * Resolves a stage asset (its `.sff` sprite sheet, its background music
+ * file) by basename against its `.def` file's own directory -- the manifest
+ * never lists either (unlike the roster manifest's character files), since a
+ * stage's `.def` references both internally (`[BGDef] "spr"`,
+ * `[Music] "bgmusic"`).
+ */
+export function resolveStageAssetPath(
+  stageDefPath: string,
+  fileName: string,
+): string {
+  const lastSlash = stageDefPath.lastIndexOf("/");
+  const dir = lastSlash === -1 ? "" : stageDefPath.slice(0, lastSlash + 1);
+  const basename = fileName.replace(/\\/g, "/").split("/").pop() ?? "";
+  return `${dir}${basename}`;
+}

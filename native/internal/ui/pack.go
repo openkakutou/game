@@ -210,6 +210,12 @@ func newPack(name string, own, def *screenpack.Screenpack, ownFS, defFS fs.FS) (
 // Open opens an asset's file, for the renderer to decode.
 func (p *Pack) Open(a Asset) (fs.File, error) { return p.fsys[a.Source].Open(a.Path) }
 
+// FontFile is the path, within its pack, of the file of font f.
+func (p *Pack) FontFile(f FontRef) (string, bool) {
+	file, ok := p.screenpack(f.Source).Fonts[f.ID]
+	return string(file), ok
+}
+
 // Face returns the font at a pixel size, created once. It is nil when the
 // font is unknown.
 func (p *Pack) Face(f FontRef, px int) font.Face {

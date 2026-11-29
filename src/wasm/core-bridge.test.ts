@@ -1,18 +1,21 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   characterName,
-  closeMatch,
   coreName,
+  frame,
   loadCharacter,
   loadStage,
   mountFiles,
-  nextRound,
+  packFile,
+  packSound,
+  portrait,
   resetCoreBridgeForTests,
   resolveSprites,
-  startMatch,
-  tick,
+  startFlow,
 } from "./core-bridge.ts";
-import type { StartMatchRequest } from "./core-types.ts";
+import type { FlowRequest, FrameRequest } from "./core-types.ts";
 
 // A fake core: the Go runtime glue is replaced by a tiny script whose
 // `Go.run` publishes `OpenKakutouCore`, so the bridge's own loading,
@@ -28,10 +31,11 @@ globalThis.Go = class {
 
 interface FakeCore {
   mount: ReturnType<typeof vi.fn>;
-  startMatch: ReturnType<typeof vi.fn>;
-  tick: ReturnType<typeof vi.fn>;
-  nextRound: ReturnType<typeof vi.fn>;
-  closeMatch: ReturnType<typeof vi.fn>;
+  startFlow: ReturnType<typeof vi.fn>;
+  frame: ReturnType<typeof vi.fn>;
+  packFile: ReturnType<typeof vi.fn>;
+  packSound: ReturnType<typeof vi.fn>;
+  portrait: ReturnType<typeof vi.fn>;
   loadCharacter: ReturnType<typeof vi.fn>;
   characterName: ReturnType<typeof vi.fn>;
   loadStage: ReturnType<typeof vi.fn>;
@@ -41,10 +45,11 @@ interface FakeCore {
 function installFakeCore(): FakeCore {
   const fake: FakeCore = {
     mount: vi.fn(() => '{"ok":true}'),
-    startMatch: vi.fn(),
-    tick: vi.fn(),
-    nextRound: vi.fn(),
-    closeMatch: vi.fn(() => '{"ok":true}'),
+    startFlow: vi.fn(() => '{"ok":true}'),
+    frame: vi.fn(),
+    packFile: vi.fn(),
+    packSound: vi.fn(),
+    portrait: vi.fn(),
     loadCharacter: vi.fn(),
     characterName: vi.fn(),
     loadStage: vi.fn(),
@@ -59,8 +64,19 @@ const loadOptions = {
   fetchWasmBytes: async () => emptyWasmModule,
 };
 
-function snapshotJSON(overrides: Record<string, unknown> = {}): string {
-  return JSON.stringify({
+/** The flags of a fighter's own sound: no channel, none of the special kinds. */
+const plainCue = {
+  channel: -1,
+  common: false,
+  stop: false,
+  lowPriority: false,
+  lifebar: false,
+};
+
+function snapshotObject(
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
     ok: true,
     tick: 3,
     round: 1,
@@ -100,22 +116,75 @@ function snapshotJSON(overrides: Record<string, unknown> = {}): string {
         powerMax: 3000,
       },
     ],
-    cues: [{ side: 1, group: 5, sample: 0 }],
+    cues: [{ side: 1, group: 5, sample: 0, ...plainCue }],
     layers: [
       [-1, -1],
       [2, 1],
     ],
     ...overrides,
-  });
+  };
 }
 
-const request: StartMatchRequest = {
-  p1: "chars/a/a.def",
-  p2: "chars/b/b.def",
-  stage: "stages/s.def",
-  setup: { rounds: 3, timeLimitSeconds: 99 },
-  p2cpu: false,
-  viewWidth: 400,
+/** What a frame's match adds to the snapshot: the HUD values and the fit in the view. */
+const hudValues = {
+  roundTimerTicks: 5940,
+  roundsToWin: 2,
+  stageScale: 0.25,
+  stageShift: 60,
+  groundY: 185,
+  paused: false,
+  matchGen: 1,
+};
+
+/** A frame reply with the shape the core writes (see `native/internal/core/flowframe.go`). */
+function frameObject(
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    ok: true,
+    screen: "match",
+    pack: "default",
+    appearanceGen: 0,
+    audio: { master: 100, music: 100, effects: 100 },
+    ops: [],
+    glyphs: [],
+    match: snapshotObject(hudValues),
+    defs: ["chars/a/a.def", "chars/b/b.def", "stages/s.def"],
+    cues: [],
+    ...overrides,
+  };
+}
+
+const sharedFixture = (name: string): string =>
+  readFileSync(
+    path.resolve(
+      import.meta.dirname,
+      "../../native/internal/core/testdata",
+      name,
+    ),
+    "utf-8",
+  );
+
+const flowRequest: FlowRequest = {
+  characters: [{ id: "a", files: { def: "chars/a/a.def" } }],
+  stages: [{ id: "s", files: { def: "stages/s.def" } }],
+  viewWidth: 960,
+  viewHeight: 720,
+};
+
+const frameRequest: FrameRequest = {
+  menu: {
+    up: false,
+    down: true,
+    left: false,
+    right: false,
+    confirm: false,
+    back: false,
+    pause: false,
+  },
+  p1: { right: true },
+  p2: { buttons: { a: true } },
+  elapsedMs: 16.7,
 };
 
 let core: FakeCore;
@@ -124,97 +193,100 @@ beforeEach(() => {
   core = installFakeCore();
 });
 
-describe("startMatch", () => {
-  it("sends the request as JSON and returns the id, the HUD values and the first snapshot", async () => {
-    core.startMatch.mockReturnValue(
-      snapshotJSON({ id: 7, roundTimerTicks: 5940, roundsToWin: 2 }),
+describe("startFlow", () => {
+  it("sends the roster, the stages and the view size as JSON", async () => {
+    const result = await startFlow(flowRequest, loadOptions);
+
+    expect(result.ok).toBe(true);
+    expect(JSON.parse(core.startFlow.mock.calls[0][0])).toEqual(flowRequest);
+  });
+
+  it("returns the core's reason when the flow cannot start", async () => {
+    core.startFlow.mockReturnValue(
+      '{"ok":false,"error":{"reason":"invalid request: character \\"a\\": no file mounted"}}',
     );
 
-    const result = await startMatch(request, loadOptions);
+    const result = await startFlow(flowRequest, loadOptions);
 
-    expect(JSON.parse(core.startMatch.mock.calls[0][0])).toEqual(request);
+    expect(result).toEqual({
+      ok: false,
+      error: 'invalid request: character "a": no file mounted',
+    });
+  });
+});
+
+describe("frame", () => {
+  it("sends the menu inputs, the held inputs and the elapsed time as JSON", async () => {
+    core.frame.mockReturnValue(JSON.stringify(frameObject()));
+
+    await frame(frameRequest, loadOptions);
+
+    expect(JSON.parse(core.frame.mock.calls[0][0])).toEqual(frameRequest);
+  });
+
+  it("returns the match, its files and the screen of a match frame", async () => {
+    core.frame.mockReturnValue(JSON.stringify(frameObject()));
+
+    const result = await frame(frameRequest, loadOptions);
+
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.data.id).toBe(7);
-    expect(result.data.roundsToWin).toBe(2);
-    expect(result.data.roundTimerTicks).toBe(5940);
-    expect(result.data.fighters[1].health).toBe(900);
-    expect(result.data.cues).toEqual([{ side: 1, group: 5, sample: 0 }]);
-    expect(result.data.layers).toEqual([
+    expect(result.data.screen).toBe("match");
+    expect(result.data.defs).toEqual({
+      p1: "chars/a/a.def",
+      p2: "chars/b/b.def",
+      stage: "stages/s.def",
+    });
+    expect(result.data.match?.roundsToWin).toBe(2);
+    expect(result.data.match?.roundTimerTicks).toBe(5940);
+    expect(result.data.match).toMatchObject({
+      stageScale: 0.25,
+      stageShift: 60,
+      groundY: 185,
+    });
+    expect(result.data.audio).toEqual({
+      master: 100,
+      music: 100,
+      effects: 100,
+    });
+    expect(result.data.match?.fighters[1].health).toBe(900);
+    expect(result.data.match?.cues).toEqual([
+      { side: 1, group: 5, sample: 0, ...plainCue },
+    ]);
+    expect(result.data.match?.paused).toBe(false);
+    expect(result.data.match?.matchGen).toBe(1);
+    expect(result.data.match?.layers).toEqual([
       [-1, -1],
       [2, 1],
     ]);
   });
 
-  it("returns the core's reason as the error when the core refuses the match", async () => {
-    core.startMatch.mockReturnValue(
-      '{"ok":false,"error":{"reason":"cannot load character \\"x\\": missing"}}',
-    );
-
-    const result = await startMatch(request, loadOptions);
-
-    expect(result).toEqual({
-      ok: false,
-      error: 'cannot load character "x": missing',
-    });
-  });
-
-  it("returns an error naming the missing field when the start reply carries no match id", async () => {
-    core.startMatch.mockReturnValue(
-      snapshotJSON({ roundTimerTicks: 5940, roundsToWin: 2 }),
-    );
-
-    const result = await startMatch(request, loadOptions);
-
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error).toContain("id");
-  });
-});
-
-describe("tick", () => {
-  it("sends the match id and both players' inputs and returns the snapshot", async () => {
-    core.tick.mockReturnValue(snapshotJSON());
-
-    const result = await tick(
-      4,
-      { p1: { right: true }, p2: { buttons: { a: true } } },
-      loadOptions,
-    );
-
-    expect(core.tick.mock.calls[0][0]).toBe(4);
-    expect(JSON.parse(core.tick.mock.calls[0][1])).toEqual({
-      p1: { right: true },
-      p2: { buttons: { a: true } },
-    });
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.data.tick).toBe(3);
-    expect(result.data.fighters[0].x).toBe(-70);
-    expect(result.data.fighters[1].facing).toBe(-1);
-  });
-
   it("reports an ended round with its outcome, winner and the match result", async () => {
-    core.tick.mockReturnValue(
-      snapshotJSON({
-        roundEnded: true,
-        outcome: "ko",
-        roundWinner: 0,
-        over: true,
-        winner: 0,
-        wins: [2, 1],
-      }),
+    core.frame.mockReturnValue(
+      JSON.stringify(
+        frameObject({
+          match: snapshotObject({
+            ...hudValues,
+            roundEnded: true,
+            outcome: "ko",
+            roundWinner: 0,
+            over: true,
+            winner: 0,
+            wins: [2, 1],
+          }),
+        }),
+      ),
     );
 
-    const result = await tick(4, { p1: {}, p2: {} }, loadOptions);
+    const result = await frame(frameRequest, loadOptions);
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.data.outcome).toBe("ko");
-    expect(result.data.roundWinner).toBe(0);
-    expect(result.data.over).toBe(true);
-    expect(result.data.winner).toBe(0);
-    expect(result.data.wins).toEqual([2, 1]);
+    expect(result.data.match?.outcome).toBe("ko");
+    expect(result.data.match?.roundWinner).toBe(0);
+    expect(result.data.match?.over).toBe(true);
+    expect(result.data.match?.winner).toBe(0);
+    expect(result.data.match?.wins).toEqual([2, 1]);
   });
 
   it.each([
@@ -225,38 +297,87 @@ describe("tick", () => {
     ["the camera position is missing", { camX: undefined }],
     [
       "a cue names a side that does not exist",
-      { cues: [{ side: 2, group: 0, sample: 0 }] },
+      { cues: [{ side: 2, group: 0, sample: 0, ...plainCue }] },
     ],
+    [
+      "a cue has no channel",
+      {
+        cues: [
+          { side: 0, group: 0, sample: 0, ...plainCue, channel: undefined },
+        ],
+      },
+    ],
+    [
+      "a cue's common flag is not a boolean",
+      { cues: [{ side: 0, group: 0, sample: 0, ...plainCue, common: 1 }] },
+    ],
+    [
+      "a cue has no stop flag",
+      {
+        cues: [{ side: 0, group: 0, sample: 0, ...plainCue, stop: undefined }],
+      },
+    ],
+    [
+      "a cue's low priority flag is a string",
+      {
+        cues: [
+          { side: 0, group: 0, sample: 0, ...plainCue, lowPriority: "no" },
+        ],
+      },
+    ],
+    [
+      "a cue has no lifebar flag",
+      {
+        cues: [
+          { side: 0, group: 0, sample: 0, ...plainCue, lifebar: undefined },
+        ],
+      },
+    ],
+    ["the pause flag is missing", { paused: undefined }],
+    ["the match identity is missing", { matchGen: undefined }],
     ["the winner is not a side or -1", { winner: 5 }],
     ["the layers are missing", { layers: undefined }],
     ["a layer is not a pair", { layers: [[1]] }],
     ["a layer holds a non-integer", { layers: [[1.5, 0]] }],
     ["a layer holds a string", { layers: [["2", 0]] }],
+    ["the HUD round timer is missing", { roundTimerTicks: undefined }],
+    ["the rounds to win are missing", { roundsToWin: undefined }],
+    ["the stage scale is missing", { stageScale: undefined }],
+    ["the stage shift is not a number", { stageShift: "60" }],
+    ["the ground row is missing", { groundY: undefined }],
   ])(
-    "returns an error instead of a snapshot when %s",
+    "returns an error instead of a frame when %s",
     async (_name, overrides) => {
-      core.tick.mockReturnValue(snapshotJSON(overrides));
+      core.frame.mockReturnValue(
+        JSON.stringify(
+          frameObject({
+            match: snapshotObject({ ...hudValues, ...overrides }),
+          }),
+        ),
+      );
 
-      const result = await tick(4, { p1: {}, p2: {} }, loadOptions);
+      const result = await frame(frameRequest, loadOptions);
 
       expect(result.ok).toBe(false);
     },
   );
 
   it("returns the side each fighter's animation is drawn from, and refuses a snapshot without one of 0 or 1", async () => {
-    const valid = JSON.parse(snapshotJSON());
-    valid.fighters[1].animOwner = 0;
-    core.tick.mockReturnValue(JSON.stringify(valid));
-    const thrown = await tick(4, { p1: {}, p2: {} }, loadOptions);
+    const withOwner = (animOwner: number | undefined) => {
+      const match = snapshotObject(hudValues);
+      const fighters = match.fighters as Record<string, unknown>[];
+      fighters[1].animOwner = animOwner;
+      return JSON.stringify(frameObject({ match }));
+    };
+    core.frame.mockReturnValue(withOwner(0));
+    const thrown = await frame(frameRequest, loadOptions);
     expect(thrown.ok).toBe(true);
     if (!thrown.ok) return;
-    expect(thrown.data.fighters[1].animOwner).toBe(0);
+    expect(thrown.data.match?.fighters[1].animOwner).toBe(0);
 
     for (const animOwner of [undefined, 2, -1]) {
-      const bad = JSON.parse(snapshotJSON());
-      bad.fighters[1].animOwner = animOwner;
-      core.tick.mockReturnValue(JSON.stringify(bad));
-      const refused = await tick(4, { p1: {}, p2: {} }, loadOptions);
+      core.frame.mockReturnValue(withOwner(animOwner));
+      const refused = await frame(frameRequest, loadOptions);
       expect(refused.ok).toBe(false);
       if (refused.ok) return;
       expect(refused.error).toContain("animOwner");
@@ -269,20 +390,33 @@ describe("tick", () => {
       ["lifeMax", 0],
       ["powerMax", -1],
     ] as const) {
-      const bad = JSON.parse(snapshotJSON());
-      bad.fighters[0][key] = value;
-      core.tick.mockReturnValue(JSON.stringify(bad));
-      const refused = await tick(4, { p1: {}, p2: {} }, loadOptions);
+      const match = snapshotObject(hudValues);
+      (match.fighters as Record<string, unknown>[])[0][key] = value;
+      core.frame.mockReturnValue(JSON.stringify(frameObject({ match })));
+      const refused = await frame(frameRequest, loadOptions);
       expect(refused.ok).toBe(false);
       if (refused.ok) return;
       expect(refused.error).toContain(key);
     }
   });
 
-  it("returns an error when the core replies with something that is not JSON", async () => {
-    core.tick.mockReturnValue("<html>");
+  it("returns the core's reason when the core refuses the frame", async () => {
+    core.frame.mockReturnValue(
+      '{"ok":false,"error":{"reason":"no flow started: call startFlow"}}',
+    );
 
-    const result = await tick(4, { p1: {}, p2: {} }, loadOptions);
+    const result = await frame(frameRequest, loadOptions);
+
+    expect(result).toEqual({
+      ok: false,
+      error: "no flow started: call startFlow",
+    });
+  });
+
+  it("returns an error when the core replies with something that is not JSON", async () => {
+    core.frame.mockReturnValue("<html>");
+
+    const result = await frame(frameRequest, loadOptions);
 
     expect(result.ok).toBe(false);
     if (result.ok) return;
@@ -290,46 +424,288 @@ describe("tick", () => {
   });
 
   it("returns an error instead of throwing when the core call itself throws", async () => {
-    core.tick.mockImplementation(() => {
+    core.frame.mockImplementation(() => {
       throw new Error("runtime exited");
     });
 
-    const result = await tick(4, { p1: {}, p2: {} }, loadOptions);
+    const result = await frame(frameRequest, loadOptions);
 
     expect(result).toEqual({
       ok: false,
-      error: "game core tick failed: runtime exited",
+      error: "game core frame failed: runtime exited",
+    });
+  });
+
+  it.each([
+    ["the screen is missing", { screen: undefined }],
+    ["the pack is not a string", { pack: 3 }],
+    ["the appearance counter is missing", { appearanceGen: undefined }],
+    ["the audio volumes are missing", { audio: undefined }],
+    [
+      "a volume is not a number",
+      { audio: { master: "100", music: 1, effects: 1 } },
+    ],
+    ["the ops are not a list", { ops: {} }],
+    ["an op has an unknown code", { ops: [[9, 0, 0]] }],
+    [
+      "a rect op is short of its radius",
+      { ops: [[0, 0, 0, 1, 1, 1, 1, 1, 1]] },
+    ],
+    [
+      "an image op names no path",
+      { ops: [[1, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 0, 5]] },
+    ],
+    [
+      "an image op has a source other than 0 or 1",
+      { ops: [[1, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 2, "a.png"]] },
+    ],
+    [
+      "a text op reads glyphs the frame does not carry",
+      { ops: [[2, 0, 0, 1, 1, 1, 1, 0, "f.ttf", 20, 0, 2]], glyphs: [65, 0] },
+    ],
+    ["the glyphs are not pairs", { glyphs: [65] }],
+    ["a cue is not a pair of strings", { cues: [["move"]] }],
+    ["the defs are not three names", { defs: ["a", "b"] }],
+    [
+      "a portrait op is not told whether it is large",
+      { ops: [[3, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 0, 2]] },
+    ],
+    ["an op is not a list", { ops: ["rect"] }],
+  ])(
+    "returns an error instead of a frame when %s",
+    async (_name, overrides) => {
+      core.frame.mockReturnValue(JSON.stringify(frameObject(overrides)));
+
+      const result = await frame(frameRequest, loadOptions);
+
+      expect(result.ok).toBe(false);
+    },
+  );
+});
+
+// The same files `native/internal/core/flow_test.go` compares the core's
+// replies with: when the Go side changes a reply, these are rewritten and
+// these tests show what the web must follow.
+describe("frame, on the replies the core writes", () => {
+  async function parsedFixture(name: string) {
+    core.frame.mockReturnValue(sharedFixture(name));
+    const result = await frame(frameRequest, loadOptions);
+    if (!result.ok) throw new Error(result.error);
+    return result.data;
+  }
+
+  it("parses the title: three images, then the shadow and the text of PRESS START", async () => {
+    const title = await parsedFixture("frame-title.json");
+
+    expect(title.screen).toBe("title");
+    expect(title.pack).toBe("default");
+    expect(title.audio).toEqual({ master: 100, music: 100, effects: 100 });
+    expect(title.match).toBeNull();
+    expect(title.defs).toBeNull();
+    expect(title.ops.map((op) => op.kind)).toEqual([
+      "image",
+      "image",
+      "image",
+      "text",
+      "text",
+    ]);
+    expect(title.ops[0]).toMatchObject({
+      kind: "image",
+      path: "images/background.png",
+      source: 0,
+      w: 1920.0001,
+      h: 480.00003,
+      u1: 1,
+    });
+    expect(title.ops[1]).toMatchObject({
+      path: "images/grid.png",
+      u1: 15.000001,
+      v1: 3.7500002,
+    });
+    const text = title.ops[4];
+    expect(text).toMatchObject({
+      kind: "text",
+      fontPath: "fonts/NotoSans-Bold.ttf",
+      px: 29,
+      first: 0,
+      n: 11,
+      source: 0,
+    });
+    expect(title.glyphs).toHaveLength(22);
+    expect(String.fromCodePoint(title.glyphs[0])).toBe("P");
+    expect(title.glyphs[1]).toBe(0);
+    expect(title.glyphs[3]).toBeCloseTo(18.21875);
+  });
+
+  it("parses the main menu: a rounded cursor rect and the five mode names", async () => {
+    const menu = await parsedFixture("frame-menu.json");
+
+    const rects = menu.ops.filter((op) => op.kind === "rect");
+    expect(rects).toHaveLength(1);
+    expect(rects[0]).toMatchObject({ x: 176, w: 288, radius: 4.8, r: 1 });
+    const texts = menu.ops.flatMap((op) => (op.kind === "text" ? [op] : []));
+    expect(texts.map((op) => op.n)).toEqual([6, 8, 6, 5, 7]);
+    expect(texts.map((op) => op.first)).toEqual([0, 6, 14, 20, 25]);
+  });
+
+  it("parses the character select: portraits of the roster by index", async () => {
+    const select = await parsedFixture("frame-select.json");
+
+    expect(select.screen).toBe("characterSelect");
+    const portraits = select.ops.flatMap((op) =>
+      op.kind === "portrait" ? [op] : [],
+    );
+    expect(portraits).toHaveLength(2);
+    expect(portraits[0]).toMatchObject({ character: 0, large: false, w: 43.2 });
+    expect(select.ops.filter((op) => op.kind === "rect")).toHaveLength(30);
+  });
+
+  it("parses the match: no op, the snapshot with its HUD values, and the files played", async () => {
+    const match = await parsedFixture("frame-match.json");
+
+    expect(match.screen).toBe("match");
+    expect(match.ops).toEqual([]);
+    expect(match.defs).toEqual({
+      p1: "chars/fighter/fighter.def",
+      p2: "chars/rival/rival.def",
+      stage: "stages/arena.def",
+    });
+    expect(match.match).toMatchObject({
+      round: 1,
+      roundsToWin: 2,
+      roundTimerTicks: 5940,
+      timer: 5940,
+      stageScale: 1,
+      stageShift: 0,
+      groundY: 220,
+      layers: [
+        [0, 0],
+        [1, 0],
+        [2, 0],
+      ],
+    });
+    expect(match.match?.fighters[0]).toMatchObject({ x: -70, facing: 1 });
+    expect(match.match?.fighters[1]).toMatchObject({ x: 70, facing: -1 });
+  });
+});
+
+describe("packFile", () => {
+  it("returns the bytes of a screenpack file by source and path", async () => {
+    const bytes = new Uint8Array([0x89, 0x50]);
+    core.packFile.mockReturnValue({ data: bytes, error: null });
+
+    const result = await packFile(1, "images/logo.png", loadOptions);
+
+    expect(core.packFile).toHaveBeenCalledWith(1, "images/logo.png");
+    expect(result).toEqual({ ok: true, data: bytes });
+  });
+
+  it("returns the core's error for a file it cannot read", async () => {
+    core.packFile.mockReturnValue({ data: null, error: "no such file" });
+
+    const result = await packFile(0, "x.png", loadOptions);
+
+    expect(result).toEqual({ ok: false, error: "no such file" });
+  });
+
+  it("returns an error when the core answers with neither data nor an error", async () => {
+    core.packFile.mockReturnValue({ data: null, error: null });
+
+    const result = await packFile(0, "x.png", loadOptions);
+
+    expect(result.ok).toBe(false);
+  });
+
+  it("returns an error instead of throwing when the core call throws", async () => {
+    core.packFile.mockImplementation(() => {
+      throw new Error("runtime exited");
+    });
+
+    const result = await packFile(0, "x.png", loadOptions);
+
+    expect(result).toEqual({
+      ok: false,
+      error: "game core packFile failed: runtime exited",
     });
   });
 });
 
-describe("nextRound and closeMatch", () => {
-  it("nextRound returns the first snapshot of the next round", async () => {
-    core.nextRound.mockReturnValue(snapshotJSON({ round: 2, tick: 0 }));
+describe("packSound", () => {
+  it("returns the file of a menu sound on a screen", async () => {
+    const bytes = new Uint8Array([0x52, 0x49]);
+    core.packSound.mockReturnValue({ data: bytes, error: null });
 
-    const result = await nextRound(4, loadOptions);
+    const result = await packSound("title", "confirm", loadOptions);
 
-    expect(core.nextRound).toHaveBeenCalledWith(4);
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.data.round).toBe(2);
+    expect(core.packSound).toHaveBeenCalledWith("title", "confirm");
+    expect(result).toEqual({ ok: true, data: bytes });
   });
 
-  it("nextRound returns the core's reason when the round is not over", async () => {
-    core.nextRound.mockReturnValue(
-      '{"ok":false,"error":{"reason":"the round is not over"}}',
-    );
+  it("returns no data, and no error, for a sound the pack has no file for", async () => {
+    core.packSound.mockReturnValue({ data: null, error: null });
 
-    const result = await nextRound(4, loadOptions);
+    const result = await packSound("title", "tick", loadOptions);
 
-    expect(result).toEqual({ ok: false, error: "the round is not over" });
+    expect(result).toEqual({ ok: true, data: null });
   });
 
-  it("closeMatch asks the core to forget the match", async () => {
-    const result = await closeMatch(4, loadOptions);
+  it("returns the core's error for a file it cannot read", async () => {
+    core.packSound.mockReturnValue({ data: null, error: "unreadable" });
 
-    expect(core.closeMatch).toHaveBeenCalledWith(4);
-    expect(result.ok).toBe(true);
+    const result = await packSound("title", "move", loadOptions);
+
+    expect(result).toEqual({ ok: false, error: "unreadable" });
+  });
+
+  it("returns an error instead of throwing when the core call throws", async () => {
+    core.packSound.mockImplementation(() => {
+      throw new Error("runtime exited");
+    });
+
+    const result = await packSound("title", "move", loadOptions);
+
+    expect(result).toEqual({
+      ok: false,
+      error: "game core packSound failed: runtime exited",
+    });
+  });
+});
+
+describe("portrait", () => {
+  it("returns the RGBA pixels of a character's large or small portrait", async () => {
+    const pixels = new Uint8Array(4 * 2 * 3);
+    core.portrait.mockReturnValue({ pixels, width: 2, height: 3, error: null });
+
+    const result = await portrait(4, true, loadOptions);
+
+    expect(core.portrait).toHaveBeenCalledWith(4, true);
+    expect(result).toEqual({ ok: true, pixels, width: 2, height: 3 });
+  });
+
+  it("returns the core's error for a character with no portrait", async () => {
+    core.portrait.mockReturnValue({
+      pixels: null,
+      width: 0,
+      height: 0,
+      error: "no sprite",
+    });
+
+    const result = await portrait(4, false, loadOptions);
+
+    expect(result).toEqual({ ok: false, error: "no sprite" });
+  });
+
+  it("returns an error instead of throwing when the core call throws", async () => {
+    core.portrait.mockImplementation(() => {
+      throw new Error("runtime exited");
+    });
+
+    const result = await portrait(0, false, loadOptions);
+
+    expect(result).toEqual({
+      ok: false,
+      error: "game core portrait failed: runtime exited",
+    });
   });
 });
 
@@ -392,18 +768,14 @@ describe("mountFiles", () => {
 
 describe("loading the core", () => {
   it("returns a clear error instead of rejecting when the WASM assets cannot be fetched", async () => {
-    const result = await tick(
-      1,
-      { p1: {}, p2: {} },
-      {
-        fetchWasmExecSource: async () => {
-          throw new Error(
-            "failed to fetch ./wasm/core-wasm_exec.js: 404 Not Found",
-          );
-        },
-        fetchWasmBytes: async () => emptyWasmModule,
+    const result = await startFlow(flowRequest, {
+      fetchWasmExecSource: async () => {
+        throw new Error(
+          "failed to fetch ./wasm/core-wasm_exec.js: 404 Not Found",
+        );
       },
-    );
+      fetchWasmBytes: async () => emptyWasmModule,
+    });
 
     expect(result).toEqual({
       ok: false,
@@ -413,11 +785,10 @@ describe("loading the core", () => {
   });
 
   it("loads the module once for any number of calls", async () => {
-    core.tick.mockReturnValue(snapshotJSON());
     const fetchWasmBytes = vi.fn(async () => emptyWasmModule);
 
-    await tick(1, { p1: {}, p2: {} }, { ...loadOptions, fetchWasmBytes });
-    await tick(1, { p1: {}, p2: {} }, { ...loadOptions, fetchWasmBytes });
+    await startFlow(flowRequest, { ...loadOptions, fetchWasmBytes });
+    await startFlow(flowRequest, { ...loadOptions, fetchWasmBytes });
 
     expect(fetchWasmBytes).toHaveBeenCalledTimes(1);
   });

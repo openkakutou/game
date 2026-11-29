@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 //   GOOS=js GOARCH=wasm go build -o /tmp/core.wasm ./cmd/core-wasm
 //   node cmd/core-wasm/smoke.mjs /tmp/core.wasm "$(go env GOROOT)"
 // It mounts the real test content, reads the drawing data (characters, stage,
-// sprite pixels), plays a match and reads the state.
+// sprite pixels), then plays the screen flow from the title to a match.
 import { readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, relative } from "node:path";
@@ -31,12 +31,6 @@ for (const p of files(contentRoot)) {
   const r = JSON.parse(core.mount(name, new Uint8Array(readFileSync(p))));
   assert.equal(r.ok, true, `mount ${name}`);
 }
-// The fixture characters cannot walk: a narrow stage starts them in reach.
-const arena = readFileSync(`${contentRoot}/stages/arena.def`, "utf8")
-  .replace("leftbound = -160", "leftbound = -6")
-  .replace("rightbound = 160", "rightbound = 6");
-core.mount("stages/close.def", new TextEncoder().encode(arena));
-
 const character = JSON.parse(core.loadCharacter("chars/fighter/fighter.def"));
 assert.equal(character.ok, true, JSON.stringify(character));
 assert.equal(character.character.name, "fighter");
@@ -72,63 +66,79 @@ assert.equal(core.resolveSprites(1, [])[0].pixels, null);
 assert.equal(core.resolveSprites("stages/stage0.sff", [[0]])[0].pixels, null);
 assert.equal(JSON.parse(core.loadCharacter()).ok, false);
 
-const started = JSON.parse(
-  core.startMatch(
+// The screen flow: the title, then the main menu without Quit.
+const flow = JSON.parse(
+  core.startFlow(
     JSON.stringify({
-      p1: "chars/fighter/fighter.def",
-      p2: "chars/rival/rival.def",
-      stage: "stages/close.def",
-      setup: { rounds: 3, timeLimitSeconds: 60 },
-      viewWidth: 320,
+      characters: [
+        { id: "fighter", files: { def: "chars/fighter/fighter.def" } },
+      ],
+      stages: [{ id: "arena", files: { def: "stages/arena.def" } }],
+      viewWidth: 640,
+      viewHeight: 480,
     }),
   ),
 );
-assert.equal(started.ok, true, JSON.stringify(started));
-assert.equal(started.roundsToWin, 2);
-assert.equal(started.fighters[1].health, 1000);
-// The close stage is the arena: sky, cloud, then the torch animation.
-assert.deepEqual(started.layers, [
-  [0, 0],
-  [1, 0],
-  [2, 0],
+assert.equal(flow.ok, true, JSON.stringify(flow));
+const title = JSON.parse(core.frame("{}"));
+assert.equal(title.ok, true, JSON.stringify(title));
+assert.equal(title.screen, "title");
+assert.ok(title.ops.length > 0, "the title draws ops");
+assert.equal(title.match, null);
+const logo = core.packFile(0, "images/logo.png");
+assert.equal(logo.error, null);
+assert.ok(logo.data instanceof Uint8Array);
+assert.equal(logo.data[1], 0x50, "a PNG");
+assert.match(core.packFile(0, "images/none.png").error, /none\.png/);
+assert.match(core.portrait(0, true).error, /sprite/);
+const menu = JSON.parse(core.frame('{"menu":{"confirm":true}}'));
+assert.equal(menu.screen, "title");
+assert.deepEqual(menu.cues, [["confirm", "title"]]);
+const confirmSound = core.packSound("title", "confirm");
+assert.equal(confirmSound.error, null);
+assert.ok(confirmSound.data instanceof Uint8Array);
+assert.match(
+  new TextDecoder().decode(confirmSound.data.slice(0, 4)),
+  /^(RIFF|OggS)$/,
+);
+assert.deepEqual(core.packSound("title", "nosuchsound"), {
+  data: null,
+  error: null,
+});
+assert.equal(core.packSound(1, 2).data, null);
+
+// Versus: two fighters, a stage, the setup, then the VS screen and the match.
+const confirm = '{"menu":{"confirm":true}}';
+const down = '{"menu":{"down":true}}';
+for (const request of [
+  down,
+  down,
+  confirm,
+  confirm,
+  confirm,
+  confirm,
+  confirm,
+]) {
+  core.frame(request);
+}
+let versus = JSON.parse(core.frame("{}"));
+for (let i = 0; versus.screen === "versus" && i < 600; i++) {
+  versus = JSON.parse(core.frame('{"elapsedMs":16.7}'));
+}
+assert.equal(versus.screen, "match");
+assert.equal(versus.match.round, 1);
+assert.equal(versus.match.fighters[1].health, 1000);
+assert.deepEqual(versus.defs, [
+  "chars/fighter/fighter.def",
+  "chars/fighter/fighter.def",
+  "stages/arena.def",
 ]);
+const played = JSON.parse(
+  core.frame('{"elapsedMs":34,"p1":{"buttons":{"a":true}}}'),
+);
+assert.equal(played.match.tick - versus.match.tick, 2, "34 ms is two ticks");
+assert.equal(JSON.parse(core.frame("{")).ok, false);
+assert.equal(JSON.parse(core.startFlow("x")).ok, false);
 
-const press = JSON.stringify({ p1: { buttons: { a: true } }, p2: {} });
-const release = JSON.stringify({ p1: {}, p2: {} });
-let state;
-let cues = 0;
-for (let i = 0; i < 200; i++) {
-  state = JSON.parse(core.tick(started.id, i % 2 === 0 ? press : release));
-  assert.equal(state.ok, true, JSON.stringify(state));
-  cues += state.cues.length;
-}
-assert.equal(state.tick, 200);
-// 200 % 15 = 5: the torch (10 ticks of image 0, 5 of image 1) is on image 0.
-assert.deepEqual(state.layers[2], [2, 0]);
-assert.ok(state.fighters[1].health < 1000, "P2 was hit");
-assert.equal(state.fighters[0].health, 1000);
-assert.equal(state.fighters[0].x, -6);
-for (const f of state.fighters) {
-  for (const k of [
-    "x",
-    "y",
-    "facing",
-    "anim",
-    "animTime",
-    "stateNo",
-    "health",
-    "power",
-  ]) {
-    assert.equal(typeof f[k], "number", k);
-  }
-}
-assert.ok(cues > 0, "the attack played a sound");
-assert.equal(state.round, 1);
-assert.equal(typeof state.camX, "number");
-
-assert.equal(JSON.parse(core.closeMatch(started.id)).ok, true);
-assert.equal(JSON.parse(core.tick(started.id, release)).ok, false);
-assert.equal(JSON.parse(core.mount(1)).ok, false);
-assert.equal(JSON.parse(core.tick("x")).ok, false);
 console.log("core-wasm smoke: ok");
 process.exit(0);

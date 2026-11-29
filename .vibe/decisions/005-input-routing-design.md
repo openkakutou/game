@@ -1,6 +1,6 @@
 ---
 date: 2026-09-07
-status: accepted
+status: superseded by 034 (point 1)
 ---
 # Input routing: one active source per player, frame-sampled, real command files
 

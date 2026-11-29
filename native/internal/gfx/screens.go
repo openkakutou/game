@@ -33,7 +33,7 @@ var (
 )
 
 // defaultGroundY is the screen row of the stage floor when a stage declares none.
-const defaultGroundY = 220
+const defaultGroundY = game.DefaultGround
 
 // stageSheet is the spriteKey.fighter value of the stage's own sprite sheet;
 // a (group, image) pair is only unique within one sheet.
@@ -81,16 +81,10 @@ type Renderer struct {
 	painter *listPainter
 	// portraits are the characters' portrait textures, loaded on first use.
 	portraits *portraitCache
-	// packKind is the screenpack screen shown, and packSince when it appeared,
-	// for the transitions; the rest is what the screens' rows are built from
-	// (reused, rebuilt only when what they show changes).
-	packKind  packScreen
-	packSince time.Time
-	rows      []ui.Row
-	labels    []string
-	setup     setupRows
-	result    resultTexts
-	countdown countdownText
+	// screens lays the flow's screenpack screens out; start is the zero of
+	// its clock.
+	screens ui.Screens
+	start   time.Time
 }
 
 // NewRenderer builds a renderer for win drawing the screens of pack; load
@@ -99,7 +93,7 @@ func NewRenderer(win *Window, pack *ui.Pack, load func(name string) *ui.Pack) *R
 	portraits := newPortraitCache()
 	r := &Renderer{
 		win: win, sprites: map[spriteKey]*Texture{}, stageAxis: map[spriteKey][2]int{},
-		portraits: portraits, views: map[string]*packView{}, active: pack.Name(), load: load,
+		portraits: portraits, start: time.Now(), views: map[string]*packView{}, active: pack.Name(), load: load,
 	}
 	r.views[r.active] = newPackView(win, pack, portraits)
 	return r
@@ -109,7 +103,7 @@ func NewRenderer(win *Window, pack *ui.Pack, load func(name string) *ui.Pack) *R
 func (r *Renderer) Draw(f *game.Flow) {
 	w := r.win
 	r.portraits.bind(f)
-	kind := packScreenOf(f)
+	kind := r.screens.Track(f, r.nowMs())
 	preview, sample := f.PreviewPack(), f.PreviewLifebar()
 	if preview == "" {
 		r.releaseCandidates()
@@ -117,11 +111,8 @@ func (r *Renderer) Draw(f *game.Flow) {
 	if sample == nil {
 		r.releaseSample()
 	}
-	if kind != r.packKind {
-		r.packKind, r.packSince = kind, time.Now()
-	}
-	if kind != packNone && kind != packPause && kind != packMoveList {
-		r.drawPack(f, kind)
+	if kind != ui.PackNone && kind != ui.PackPause && kind != ui.PackMoveList {
+		r.drawPack(f)
 		if sample != nil {
 			r.drawSample(f, sample)
 		}
@@ -130,8 +121,8 @@ func (r *Renderer) Draw(f *game.Flow) {
 	w.Rect(0, 0, VW, VH, darkBg)
 	if f.Screen == game.ScreenMatch {
 		r.drawMatch(f)
-		if kind == packPause || kind == packMoveList {
-			r.drawPack(f, kind)
+		if kind == ui.PackPause || kind == ui.PackMoveList {
+			r.drawPack(f)
 		}
 	}
 }
@@ -146,7 +137,7 @@ func (r *Renderer) drawSample(f *game.Flow, hud *game.HUDLifebar) {
 		r.releaseSample()
 		r.sample = newLifebarHUD(hud, f.FS)
 	}
-	ticks := int(time.Since(r.packSince).Milliseconds()) * game.TickRateHz / 1000
+	ticks := r.screens.ElapsedMs() * game.TickRateHz / 1000
 	// The lifebar sits at the top in a match; on the page it would cover the
 	// heading, so it is shown in the empty lower half.
 	r.win.BeginShift(sampleShift)
@@ -434,7 +425,7 @@ func (r *Renderer) drawCommonAnim(f *game.Flow, anim, animTime int, at placed, g
 
 // fighterWidth is the width of the fighters' space, 320 units: the match's
 // camera and the fighters are in it.
-const fighterWidth = 320
+const fighterWidth = game.FighterSpace
 
 // placed is where an animation is drawn: a world position, a facing and a
 // scale.
@@ -666,7 +657,7 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 
 	p1 := m.State.Fighters[match.SideP1]
 	p2 := m.State.Fighters[match.SideP2]
-	r.camX = m.CameraX() * VW / fighterWidth // the match's camera, in view pixels
+	r.camX = game.ViewCamX(m) // the match's camera, in view pixels
 	camX := float32(r.camX)
 	// The screen shake moves the whole match view, not the HUD.
 	w.BeginShift(float32(m.Shake.Offset() * VW / fighterWidth))

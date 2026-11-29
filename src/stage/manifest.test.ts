@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fetchStageManifest } from "./manifest.ts";
+import { fetchStageManifest, resolveStageAssetPath } from "./manifest.ts";
 
 describe("fetchStageManifest", () => {
   it("fetches and parses a valid manifest", async () => {
@@ -66,5 +66,16 @@ describe("fetchStageManifest", () => {
     expect(result.ok).toBe(false);
     if (result.ok) throw new Error("expected an error result");
     expect(result.error).toContain("array");
+  });
+});
+
+describe("resolveStageAssetPath", () => {
+  it.each([
+    ["./stages/harbor/harbor.def", "sheet.sff", "./stages/harbor/sheet.sff"],
+    ["stages/harbor.def", "art\\sheet.sff", "stages/sheet.sff"],
+    ["stages/harbor.def", "a/b/music.mp3", "stages/music.mp3"],
+    ["harbor.def", "sheet.sff", "sheet.sff"],
+  ])("resolves %s's %s beside the .def, by basename", (def, file, expected) => {
+    expect(resolveStageAssetPath(def, file)).toBe(expected);
   });
 });

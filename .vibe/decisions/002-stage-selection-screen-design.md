@@ -1,6 +1,6 @@
 ---
 date: 2026-08-29
-status: accepted
+status: superseded by 034
 ---
 # Stage selection screen: single-select radio-group grid, own WASM bridge + download target
 

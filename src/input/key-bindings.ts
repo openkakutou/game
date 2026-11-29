@@ -98,16 +98,3 @@ export const GAMEPAD_DIRECTION_INDEXES = {
   left: 14,
   right: 15,
 } as const;
-
-/**
- * A short, player-facing label for a `KeyboardEvent.code` value, used by
- * the setup screen's Controls section: `"KeyW"` → `"W"`,
- * `"ArrowUp"` → `"Arrow Up"`. A code with no recognized prefix (e.g.
- * `"Space"`) is shown unchanged.
- */
-export function keyLabel(code: string): string {
-  if (code.startsWith("Key")) return code.slice(3);
-  if (code.startsWith("Digit")) return code.slice(5);
-  if (code.startsWith("Arrow")) return `Arrow ${code.slice(5)}`;
-  return code;
-}

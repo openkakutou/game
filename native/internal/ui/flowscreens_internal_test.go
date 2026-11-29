@@ -1,13 +1,13 @@
-package gfx
+package ui
 
 import "testing"
 
 // Every screenpack screen drawn here has one Flow.PackScreen name: a screen
 // added to one list and not the other fails here.
 func TestPackScreens_EachScreenHasOneName(t *testing.T) {
-	seen := map[packScreen]string{}
+	seen := map[PackScreen]string{}
 	for name, s := range packScreens {
-		if s == packNone {
+		if s == PackNone {
 			t.Errorf("%q maps to no screen", name)
 		}
 		if other, dup := seen[s]; dup {
@@ -15,7 +15,7 @@ func TestPackScreens_EachScreenHasOneName(t *testing.T) {
 		}
 		seen[s] = name
 	}
-	for s := packTitle; s <= packError; s++ {
+	for s := PackTitle; s <= PackError; s++ {
 		if _, ok := seen[s]; !ok {
 			t.Errorf("screen %d has no name", s)
 		}

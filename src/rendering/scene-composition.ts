@@ -36,6 +36,8 @@ export const PLACEHOLDER_SIZE = 32;
  */
 export interface DrawCommand {
   kind: "sprite" | "placeholder";
+  /** The space the command's numbers are in: the stage's own units (scaled and shifted into the view by the stage's fit) or the view's pixels (the fighters'). */
+  space: "stage" | "fighter";
   canvasX: number;
   canvasY: number;
   axisX: number;
@@ -122,14 +124,14 @@ export function buildFighterDrawCommand(
   frame: Frame,
   spriteMetaByKey: ReadonlyMap<string, Sprite>,
   pixelsByKey: ReadonlyMap<string, ResolvedSpritePixels>,
-  zOffset: number,
-  localCoordWidth: number,
+  groundY: number,
+  viewWidth: number,
   cameraX: number,
 ): DrawCommand | null {
   if (frame.group < 0 || frame.image < 0) return null; // blank frame
 
-  const canvasX = stageXToCanvasX(position.x - cameraX, localCoordWidth);
-  const canvasY = zOffset - position.y;
+  const canvasX = stageXToCanvasX(position.x - cameraX, viewWidth);
+  const canvasY = groundY - position.y;
   const { flipH, flipV } = resolveSpriteFlip(facing, frame.flip);
 
   const key = spriteKey(frame.group, frame.image);
@@ -138,6 +140,7 @@ export function buildFighterDrawCommand(
   if (meta === undefined) {
     return {
       kind: "placeholder",
+      space: "fighter",
       canvasX,
       canvasY,
       axisX: PLACEHOLDER_SIZE / 2,
@@ -153,6 +156,7 @@ export function buildFighterDrawCommand(
   if (resolved === undefined) {
     return {
       kind: "placeholder",
+      space: "fighter",
       canvasX,
       canvasY,
       axisX: meta.axisX,
@@ -166,6 +170,7 @@ export function buildFighterDrawCommand(
 
   return {
     kind: "sprite",
+    space: "fighter",
     canvasX,
     canvasY,
     axisX: meta.axisX,
@@ -223,6 +228,7 @@ export function buildStageElementDrawCommand(
   if (resolved === undefined) {
     return {
       kind: "placeholder",
+      space: "stage",
       canvasX: canvasX + PLACEHOLDER_SIZE / 2,
       canvasY: canvasY + PLACEHOLDER_SIZE / 2,
       axisX: PLACEHOLDER_SIZE / 2,
@@ -236,6 +242,7 @@ export function buildStageElementDrawCommand(
 
   return {
     kind: "sprite",
+    space: "stage",
     canvasX,
     canvasY,
     axisX: 0,
@@ -282,9 +289,15 @@ export interface BuildMatchDrawPlanInput {
     ReadonlyMap<string, ResolvedSpritePixels>,
   ];
   stagePixelsByKey: ReadonlyMap<string, ResolvedSpritePixels>;
-  zOffset: number;
+  /** The row of the fighters' ground in the view. */
+  groundY: number;
+  /** The view's width, in the pixels the fighters and `fighterCameraX` are in. */
+  viewWidth: number;
+  /** Where the camera looks, in view pixels (the snapshot's `camX`). */
+  fighterCameraX: number;
+  /** The stage's own width in its units, which its layers and `cameraX` are in. */
   localCoordWidth: number;
-  /** Where the camera looks, from the core's snapshot (`camX`). */
+  /** Where the camera looks, in the stage's units. */
   cameraX: number;
 }
 
@@ -330,9 +343,9 @@ export function buildMatchDrawPlan(
       fighter.frame,
       input.fighterSpriteMetaByKey[fighter.owner],
       input.fighterPixelsByKey[fighter.owner],
-      input.zOffset,
-      input.localCoordWidth,
-      input.cameraX,
+      input.groundY,
+      input.viewWidth,
+      input.fighterCameraX,
     ),
   );
 

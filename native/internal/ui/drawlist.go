@@ -53,6 +53,11 @@ type PortraitSizes interface {
 	PortraitSize(character int, large bool) (w, h int, ok bool)
 }
 
+// PortraitsPerFrame bounds how many portraits a host decodes in one frame, so
+// a big roster's first select screen fills in over a few frames instead of
+// freezing one.
+const PortraitsPerFrame = 8
+
 // Glyph is one character of a text run and its pen offset.
 type Glyph struct {
 	R rune

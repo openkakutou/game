@@ -10,7 +10,7 @@ import { onLocaleChange, t } from "../i18n/i18n.ts";
 import type { MatchSnapshot } from "../wasm/core-types.ts";
 
 export interface HudOptions {
-  /** The number of rounds the match is the best of, from the match setup. */
+  /** The number of rounds the match is the best of, from the match's rounds to win. */
   bestOf: number;
 }
 
@@ -124,8 +124,7 @@ function roundInfoEqual(a: HudRoundView, b: HudRoundView): boolean {
 
 /**
  * Builds a new HUD. Nothing is mounted anywhere yet -- the caller appends
- * `element` wherever it belongs (see `rendering/match-renderer.ts`'s
- * `renderMatch`).
+ * `element` wherever it belongs (see `rendering/match-renderer.ts`).
  */
 export function createHud(options: HudOptions): Hud {
   const element = document.createElement("div");

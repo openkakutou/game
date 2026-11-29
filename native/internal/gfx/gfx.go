@@ -17,13 +17,14 @@ import (
 	"unsafe"
 
 	"github.com/go-gl/gl/v2.1/gl"
+	"github.com/openkakutou/game/native/internal/game"
 	"github.com/veandco/go-sdl2/sdl"
 )
 
 // Virtual screen size every screen is laid out in; scaled to the window.
 const (
-	VW = 320
-	VH = 240
+	VW = game.ViewW
+	VH = game.ViewH
 )
 
 // Color is an RGBA color with 0..1 components.

@@ -204,7 +204,7 @@ func run() error {
 	last := time.Now()
 	for n := 0; !flow.Quit && gfx.PollEvents(flow, pads, bindings); n++ {
 		now := time.Now()
-		ticks := gfx.Ticks(&acc, float64(now.Sub(last).Microseconds())/1000)
+		ticks := game.Ticks(&acc, float64(now.Sub(last).Microseconds())/1000)
 		last = now
 		bindings.Update(settings)
 		gfx.Held(&held, pads, bindings)

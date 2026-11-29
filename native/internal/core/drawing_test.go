@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
+	"github.com/openkakutou/game/native/internal/game"
 	"os"
 	"path/filepath"
 	"strings"
@@ -212,10 +213,9 @@ func TestLoadStage_ReportsAMissingStageAsAnError(t *testing.T) {
 }
 
 func TestLoadStage_ElementsLineUpWithTheMatchStage(t *testing.T) {
-	c := loaded(t)
-	id, _ := start(t, c, startReq)
+	c, _ := matchOn(t, "stages/close.def")
 	shown := objectAt(t, decode(t, c.LoadStage("stages/close.def")), "stage")["elements"].([]any)
-	played := c.matches[id].stage.Elements
+	played := c.flow.flow.Stage.Elements
 	if len(shown) != len(played) {
 		t.Fatalf("%d elements for the web, %d in the match", len(shown), len(played))
 	}
@@ -326,10 +326,10 @@ func TestResolveSprites_GivesEachSpriteItsOwnBuffer(t *testing.T) {
 	}
 }
 
-func layersOf(t *testing.T, out map[string]any) [][2]int {
+func layersOf(t *testing.T, match map[string]any) [][2]int {
 	t.Helper()
 	var pairs [][2]int
-	for _, p := range out["layers"].([]any) {
+	for _, p := range match["layers"].([]any) {
 		pair := p.([]any)
 		pairs = append(pairs, [2]int{int(pair[0].(float64)), int(pair[1].(float64))})
 	}
@@ -337,25 +337,19 @@ func layersOf(t *testing.T, out map[string]any) [][2]int {
 }
 
 func TestSnapshot_CarriesOneLayerSpritePerStageElementFollowingTheTicks(t *testing.T) {
-	c := loaded(t)
-	id, first := start(t, c, startReq)
+	c, f := matchOn(t, "stages/close.def")
 	// sky 0,0 and cloud 1,0 are fixed; torch (action 200) shows 2,0 for 10 ticks, then 2,1 for 5, and loops.
-	if got := layersOf(t, first); len(got) != 3 || got[0] != [2]int{0, 0} || got[1] != [2]int{1, 0} || got[2] != [2]int{2, 0} {
-		t.Fatalf("layers at tick 0 = %v", got)
-	}
-	for tickNo := 1; tickNo <= 31; tickNo++ {
-		out := decode(t, c.Tick(id, idle))
-		if out["ok"] != true || out["tick"] != float64(tickNo) {
-			t.Fatalf("tick %d: %v", tickNo, out)
-		}
+	for i := 0; i < 40; i++ {
+		tickNo := int(f.Match["tick"].(float64))
 		torchImage := 0
 		if tickNo%15 >= 10 {
 			torchImage = 1
 		}
-		got := layersOf(t, out)
+		got := layersOf(t, f.Match)
 		if len(got) != 3 || got[0] != [2]int{0, 0} || got[1] != [2]int{1, 0} || got[2] != [2]int{2, torchImage} {
 			t.Fatalf("layers at tick %d = %v, want torch image %d", tickNo, got, torchImage)
 		}
+		f = frame(t, c, `{"elapsedMs":17}`)
 	}
 }
 
@@ -385,38 +379,19 @@ spriteno = 3,4
 [Begin Action 5]
 -1,0, 0,0, 10
 `))
-	id, first := start(t, c, strings.Replace(startReq, "stages/close.def", "stages/blank.def", 1))
+	_, f := matchOnMounted(t, c, "stages/blank.def")
 	want := [][2]int{{-1, -1}, {-1, -1}, {-1, -1}, {3, 4}}
-	if got := layersOf(t, first); len(got) != 4 || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] || got[3] != want[3] {
+	if got := layersOf(t, f.Match); len(got) != 4 || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] || got[3] != want[3] {
 		t.Errorf("layers = %v, want %v", got, want)
-	}
-	if got := layersOf(t, decode(t, c.Tick(id, idle))); got[0] != want[0] || got[2] != want[2] {
-		t.Errorf("layers after a tick = %v", got)
 	}
 }
 
 func TestSnapshot_LayersOfAStageWithNoElementAreEmpty(t *testing.T) {
 	c := loaded(t)
 	c.Mount("stages/bare.def", []byte("[Info]\nname = Bare\n[PlayerInfo]\nleftbound = -6\nrightbound = 6\n"))
-	_, first := start(t, c, strings.Replace(startReq, "stages/close.def", "stages/bare.def", 1))
-	if got, ok := first["layers"].([]any); !ok || len(got) != 0 {
-		t.Errorf("layers = %v, want []", first["layers"])
-	}
-}
-
-func TestNextRound_RestartsTheLayerAnimation(t *testing.T) {
-	c := loaded(t)
-	id, _ := start(t, c, strings.Replace(startReq, `"timeLimitSeconds":60`, `"timeLimitSeconds":1`, 1))
-	var out map[string]any
-	for i := 0; i < 2000 && (out == nil || out["roundEnded"] != true); i++ {
-		out = decode(t, c.Tick(id, idle))
-	}
-	if got := layersOf(t, out); got[2] != [2]int{2, int(out["tick"].(float64)) % 15 / 10} {
-		t.Fatalf("layers at the round end (tick %v) = %v", out["tick"], got)
-	}
-	next := decode(t, c.NextRound(id))
-	if got := layersOf(t, next); next["tick"] != 0.0 || got[2] != [2]int{2, 0} {
-		t.Errorf("after nextRound: tick %v, layers %v; want the torch back on 2,0", next["tick"], got)
+	_, f := matchOnMounted(t, c, "stages/bare.def")
+	if got, ok := f.Match["layers"].([]any); !ok || len(got) != 0 {
+		t.Errorf("layers = %v, want []", f.Match["layers"])
 	}
 }
 
@@ -458,5 +433,72 @@ func TestLoadCharacter_RepliesEmptyListsNotNullForWhatTheLoaderLeavesNil(t *test
 	snd := objectAt(t, char["sounds"], 0, "sounds", 0)
 	if snd["group"] != 1.0 || len(snd["pcm"].([]any)) != 0 {
 		t.Errorf("undecodable sound = %v", snd)
+	}
+}
+
+const wideStage = `[Info]
+name = Wide
+[BGDef]
+spr = stage0.sff
+[StageInfo]
+localcoord = 1280,720
+zoffset = 500
+[PlayerInfo]
+leftbound = -6
+rightbound = 6
+[BG sky]
+type = normal
+spriteno = 0,0
+`
+
+// The match view the web draws with is what the native renderer's own
+// formulas give for a 320x240 view: the stage scaled by 320 over its
+// localcoord, bottom-aligned, the ground line at its zoffset scaled and
+// shifted, the camera in view pixels.
+func TestSnapshot_GivesTheStageFitOfANativeView(t *testing.T) {
+	c := loaded(t)
+	c.Mount("stages/wide.def", []byte(wideStage))
+	_, f := matchOnMounted(t, c, "stages/wide.def")
+
+	// 320/1280 = 0.25; 720 rows at 0.25 are 180 of 240, so the stage sits 60 down;
+	// the ground, 500 rows at 0.25, is 125 below that.
+	want := map[string]float64{"stageScale": 0.25, "stageShift": 60, "groundY": 185}
+	for k, v := range want {
+		if f.Match[k] != v {
+			t.Errorf("%s = %v, want %v", k, f.Match[k], v)
+		}
+	}
+}
+
+func TestSnapshot_GroundsAStageWithoutZoffsetOnTheNativeFallbackRow(t *testing.T) {
+	c := loaded(t)
+	c.Mount("stages/flat.def", []byte("[Info]\nname = Flat\n[PlayerInfo]\nleftbound = -6\nrightbound = 6\n"))
+	_, f := matchOnMounted(t, c, "stages/flat.def")
+
+	// No localcoord: 320 wide, scale 1, no height to align, the native ground row 220.
+	want := map[string]float64{"stageScale": 1, "stageShift": 0, "groundY": 220}
+	for k, v := range want {
+		if f.Match[k] != v {
+			t.Errorf("%s = %v, want %v", k, f.Match[k], v)
+		}
+	}
+}
+
+// The camera is sent in view pixels, the fighters' space (a 320 wide view is as
+// wide as it): moved off the middle by both fighters standing on the right.
+func TestSnapshot_GivesTheMovedCameraInViewPixels(t *testing.T) {
+	c, f := matchOn(t, "stages/arena.def")
+	m := c.flow.flow.Match
+	m.State.Fighters[0].Position.X = 120
+	m.State.Fighters[1].Position.X = 150
+	for i := 0; i < 400 && m.CameraX() == 0; i++ {
+		f = frame(t, c, `{"elapsedMs":83.4}`)
+	}
+	if m.CameraX() == 0 {
+		t.Fatal("the camera never left the middle")
+	}
+	f = frame(t, c, `{}`)
+	if got, want := f.Match["camX"], game.ViewCamX(m); got != want || got == 0.0 {
+		t.Errorf("camX = %v, want %v (the match camera in view pixels, not 0)", got, want)
 	}
 }

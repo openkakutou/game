@@ -1,6 +1,6 @@
 // Typed mirror of the JSON contract of the game core WASM module
 // (`native/cmd/core-wasm`, `native/internal/core`): the request shapes the
-// bridge sends and the state snapshot each call returns. Field names match
+// bridge sends and the frame each call returns. Field names match
 // the Go side's JSON exactly.
 
 /** Which way a fighter faces: 1 right, -1 left. */
@@ -44,9 +44,19 @@ export interface SoundCue {
   side: Side;
   group: number;
   sample: number;
+  /** The PlaySnd channel, -1 for none. */
+  channel: number;
+  /** An F-prefixed PlaySnd: the sample is from common/common.snd, not the fighter's own. */
+  common: boolean;
+  /** A StopSnd: halt the fighter's sound on `channel` instead of playing one. */
+  stop: boolean;
+  /** A low-priority PlaySnd, which keeps a busy channel playing. */
+  lowPriority: boolean;
+  /** An announcer sound of the lifebar, from its own fight.snd. */
+  lifebar: boolean;
 }
 
-/** The state to draw after a start, a tick or a round change. */
+/** The match state to draw. */
 export interface MatchSnapshot {
   tick: number;
   round: number;
@@ -69,23 +79,164 @@ export interface MatchSnapshot {
   layers: [number, number][];
 }
 
-/** What `startMatch` returns: the first snapshot plus the match id and the values the HUD needs once. */
-export interface StartMatchData extends MatchSnapshot {
-  id: number;
+/** A match shown by a frame: the state to draw plus the values the HUD needs once. */
+export interface FlowMatch extends MatchSnapshot {
   roundTimerTicks: number;
   roundsToWin: number;
+  /** How the match fits the native 320x240 view, by the native renderer's own functions: how many view pixels one stage unit spans, how far down the stage is drawn, and the row of the fighters' ground. `camX` is in view pixels. */
+  stageScale: number;
+  stageShift: number;
+  groundY: number;
+  /** The flow is paused: the sound holds. */
+  paused: boolean;
+  /** Which match this is: it changes when the flow starts another one (a rematch, a restart), even over the same files. */
+  matchGen: number;
 }
 
-export interface StartMatchRequest {
-  /** Names of the mounted `.def` files. */
+/** The volumes of the settings, from 0 to 100; the master multiplies the music and the effects. */
+export interface AudioVolumes {
+  master: number;
+  music: number;
+  effects: number;
+}
+
+/** The `.def` files, by name in the core's file system, of the match a frame shows. */
+export interface MatchDefs {
   p1: string;
   p2: string;
   stage: string;
-  setup: { rounds: number; timeLimitSeconds: number };
-  /** The core decides player 2's inputs. */
-  p2cpu: boolean;
-  /** The width the camera frames, in pixels. */
+}
+
+/** Where a screenpack file comes from: the pack's own files, or the built-in default's. */
+export type PackSource = 0 | 1;
+
+/** Colors are red, green, blue, alpha in 0..1; positions and sizes are view pixels. */
+export interface RectOp {
+  kind: "rect";
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  r: number;
+  g: number;
+  b: number;
+  a: number;
+  radius: number;
+}
+
+/** A region (u0,v0)-(u1,v1) of an image, in 0..1 of its size; beyond 1 the image repeats. */
+export interface ImageOp {
+  kind: "image";
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  r: number;
+  g: number;
+  b: number;
+  a: number;
+  u0: number;
+  v0: number;
+  u1: number;
+  v1: number;
+  source: PackSource;
+  path: string;
+}
+
+/** Glyphs `first` to `first + n` of the frame's `glyphs`, drawn from (x, y) in the font file `fontPath` ("" for none) at `px` pixels. */
+export interface TextOp {
+  kind: "text";
+  x: number;
+  y: number;
+  r: number;
+  g: number;
+  b: number;
+  a: number;
+  source: PackSource;
+  fontPath: string;
+  px: number;
+  first: number;
+  n: number;
+}
+
+/** A region of the portrait of the `character`-th roster entry. */
+export interface PortraitOp {
+  kind: "portrait";
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  r: number;
+  g: number;
+  b: number;
+  a: number;
+  u0: number;
+  v0: number;
+  u1: number;
+  v1: number;
+  character: number;
+  large: boolean;
+}
+
+export type DrawOp = RectOp | ImageOp | TextOp | PortraitOp;
+
+/** A menu sound the player should hear, and the screen it happened on. */
+export interface MenuCue {
+  sound: string;
+  screen: string;
+}
+
+/** What one frame of the screen flow shows. */
+export interface FlowFrame {
+  /** The screenpack screen shown ("match" for a match with none over it). */
+  screen: string;
+  /** The screenpack the files of the ops come from. */
+  pack: string;
+  /** Counts the changes of the appearance: the rosters' order, so the portraits' indexes, change with it. */
+  appearanceGen: number;
+  audio: AudioVolumes;
+  ops: DrawOp[];
+  /** Pairs of a character code and its pen offset: `[code, x, code, x, ...]`. */
+  glyphs: number[];
+  /** The match, while one is shown. */
+  match: FlowMatch | null;
+  /** The files of the match, while one is shown. */
+  defs: MatchDefs | null;
+  cues: MenuCue[];
+}
+
+/** The menu inputs pressed since the last frame. */
+export interface MenuInput {
+  up: boolean;
+  down: boolean;
+  left: boolean;
+  right: boolean;
+  confirm: boolean;
+  back: boolean;
+  pause: boolean;
+}
+
+export interface FrameRequest {
+  menu: MenuInput;
+  /** The held match inputs. */
+  p1: TickInput;
+  p2: TickInput;
+  /** Time since the previous frame. */
+  elapsedMs: number;
+}
+
+/** One roster or stage entry as the web manifests give it; the core reads the id and the `.def` name. */
+export interface FlowEntry {
+  id: string;
+  files: { def: string };
+}
+
+export interface FlowRequest {
+  characters: FlowEntry[];
+  stages: FlowEntry[];
+  /** The size of the canvas the screens are laid out for. */
   viewWidth: number;
+  viewHeight: number;
 }
 
 /** Result of a bridge call: exactly one of `data`/`error` is meaningful. */

@@ -3,7 +3,6 @@ import {
   BUTTON_NAMES,
   DEFAULT_GAMEPAD_BUTTON_INDEXES,
   DEFAULT_KEYBOARD_BINDINGS,
-  keyLabel,
 } from "./key-bindings.ts";
 
 function allKeysFor(playerIndex: 0 | 1): string[] {
@@ -57,19 +56,5 @@ describe("DEFAULT_GAMEPAD_BUTTON_INDEXES", () => {
       expect(Number.isInteger(index)).toBe(true);
       expect(index).toBeGreaterThanOrEqual(0);
     }
-  });
-});
-
-describe("keyLabel", () => {
-  it("strips the KeyboardEvent.code 'Key' prefix for a letter key", () => {
-    expect(keyLabel("KeyW")).toBe("W");
-  });
-
-  it("renders an arrow code as 'Arrow <Direction>'", () => {
-    expect(keyLabel("ArrowUp")).toBe("Arrow Up");
-  });
-
-  it("returns a code with no known prefix unchanged", () => {
-    expect(keyLabel("Space")).toBe("Space");
   });
 });

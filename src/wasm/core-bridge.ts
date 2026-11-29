@@ -1,21 +1,27 @@
 // Bridge to the game core WASM module (`native/cmd/core-wasm`): loads
 // `core-wasm_exec.js`, instantiates `core.wasm` and wraps the global
-// `OpenKakutouCore` calls (`mount`, `startMatch`, `tick`, `nextRound`,
-// `closeMatch`, and the drawing data: `loadCharacter`, `characterName`,
-// `loadStage`, `resolveSprites`) in typed, never-throwing functions.
-// Injectable fetch, `Function`-executed glue, unawaited `go.run`. Every core
-// call but `resolveSprites` returns a JSON string, either `{"ok":true,...}`
-// or `{"ok":false,"error":{"reason"}}`; this bridge parses it and validates
-// the snapshot, so what reaches the UI is always well formed.
+// `OpenKakutouCore` calls (`mount`, the screen flow: `startFlow`, `frame`,
+// `packFile`, `packSound`, `portrait`, and the drawing data: `loadCharacter`,
+// `characterName`, `loadStage`, `resolveSprites`) in typed, never-throwing
+// functions. Injectable fetch, `Function`-executed glue, unawaited `go.run`.
+// Every core call but `resolveSprites`, `packFile`, `packSound` and `portrait` returns a
+// JSON string, either `{"ok":true,...}` or `{"ok":false,"error":{"reason"}}`;
+// this bridge parses it and validates the frame, so what reaches the UI is
+// always well formed.
 import type {
   CoreResult,
+  DrawOp,
   FighterSnapshot,
+  FlowFrame,
+  FlowMatch,
+  FlowRequest,
+  FrameRequest,
+  MatchDefs,
   MatchSnapshot,
+  MenuCue,
+  PackSource,
   RoundOutcome,
   SoundCue,
-  StartMatchData,
-  StartMatchRequest,
-  TickInput,
 } from "./core-types.ts";
 import type { StageResult, StageSummary } from "./stage-types.ts";
 import type {
@@ -35,10 +41,17 @@ interface GoRuntime {
 
 interface OpenKakutouCoreGlobal {
   mount(name: string, bytes: Uint8Array): string;
-  startMatch(requestJSON: string): string;
-  tick(id: number, inputsJSON: string): string;
-  nextRound(id: number): string;
-  closeMatch(id: number): string;
+  startFlow(requestJSON: string): string;
+  frame(requestJSON: string): string;
+  packFile(
+    source: number,
+    path: string,
+  ): { data: Uint8Array | null; error: string | null };
+  packSound(
+    screen: string,
+    sound: string,
+  ): { data: Uint8Array | null; error: string | null };
+  portrait(character: number, large: boolean): RawSpritePixelResult;
   loadCharacter(def: string): string;
   characterName(def: string): string;
   loadStage(def: string): string;
@@ -61,12 +74,6 @@ export interface CoreWasmBridgeOptions {
   fetchWasmExecSource?: () => Promise<string>;
   /** Fetches `core.wasm`'s raw bytes. Defaults to `fetch(DEFAULT_WASM_BINARY_URL)`. */
   fetchWasmBytes?: () => Promise<Uint8Array>;
-}
-
-/** Both players' inputs for one tick. */
-export interface TickInputs {
-  p1: TickInput;
-  p2: TickInput;
 }
 
 /** One file to mount into the core: a slash-separated name from the game root, and its bytes. */
@@ -288,6 +295,13 @@ function parseCue(value: unknown): SoundCue | string {
   if (!isFiniteNumber(value.group) || !isFiniteNumber(value.sample)) {
     return "a sound cue has no numeric group and sample";
   }
+  if (!isFiniteNumber(value.channel))
+    return "a sound cue has no numeric channel";
+  for (const flag of ["common", "stop", "lowPriority", "lifebar"] as const) {
+    if (typeof value[flag] !== "boolean") {
+      return `a sound cue has no boolean ${flag}`;
+    }
+  }
   return value as unknown as SoundCue;
 }
 
@@ -384,21 +398,241 @@ function parseSnapshot(
   };
 }
 
-/** Runs a core call that replies with a snapshot, after making sure the module is loaded. */
-async function callForSnapshot(
-  options: CoreWasmBridgeOptions,
-  callName: string,
-  call: (core: OpenKakutouCoreGlobal) => string,
-): Promise<
-  CoreResult<{ reply: Record<string, unknown>; snapshot: MatchSnapshot }>
-> {
-  const ready = await ensureGoRuntimeReadyOrError(options);
-  if (!ready.ok) return ready;
-  const called = callCore(callName, call);
-  if (!called.ok) return called;
-  const snapshot = parseSnapshot(called.data);
+const OP_LENGTHS = { 0: 10, 1: 15, 2: 12, 3: 15 } as const;
+
+function isSource(value: unknown): value is PackSource {
+  return value === 0 || value === 1;
+}
+
+function numbersAt(op: unknown[], from: number, to: number): boolean {
+  for (let i = from; i <= to; i++) {
+    if (!isFiniteNumber(op[i])) return false;
+  }
+  return true;
+}
+
+/** Reads one op (see `native/internal/core/flowframe.go` for the codes), or says what is wrong with it. */
+function parseOp(raw: unknown, index: number): DrawOp | string {
+  if (!Array.isArray(raw)) return `op ${index} is not a list`;
+  const code: unknown = raw[0];
+  if (code !== 0 && code !== 1 && code !== 2 && code !== 3) {
+    return `op ${index} has an unknown code`;
+  }
+  if (raw.length !== OP_LENGTHS[code]) {
+    return `op ${index} does not have ${OP_LENGTHS[code]} fields`;
+  }
+  if (code === 0) {
+    if (!numbersAt(raw, 1, 9)) return `op ${index} has a non-numeric field`;
+    const [, x, y, w, h, r, g, b, a, radius] = raw as number[];
+    return { kind: "rect", x, y, w, h, r, g, b, a, radius };
+  }
+  if (code === 1) {
+    if (!numbersAt(raw, 1, 12)) return `op ${index} has a non-numeric field`;
+    if (!isSource(raw[13]) || typeof raw[14] !== "string") {
+      return `op ${index} has no source of 0 or 1 and file path`;
+    }
+    const [, x, y, w, h, r, g, b, a, u0, v0, u1, v1] = raw as number[];
+    return {
+      kind: "image",
+      x,
+      y,
+      w,
+      h,
+      r,
+      g,
+      b,
+      a,
+      u0,
+      v0,
+      u1,
+      v1,
+      source: raw[13],
+      path: raw[14],
+    };
+  }
+  if (code === 2) {
+    if (!numbersAt(raw, 1, 6) || !numbersAt(raw, 9, 11)) {
+      return `op ${index} has a non-numeric field`;
+    }
+    if (!isSource(raw[7]) || typeof raw[8] !== "string") {
+      return `op ${index} has no source of 0 or 1 and font path`;
+    }
+    const [, x, y, r, g, b, a] = raw as number[];
+    return {
+      kind: "text",
+      x,
+      y,
+      r,
+      g,
+      b,
+      a,
+      source: raw[7],
+      fontPath: raw[8],
+      px: raw[9],
+      first: raw[10],
+      n: raw[11],
+    };
+  }
+  if (!numbersAt(raw, 1, 13)) return `op ${index} has a non-numeric field`;
+  if (raw[14] !== 0 && raw[14] !== 1) {
+    return `op ${index} is not told whether the portrait is large`;
+  }
+  const [, x, y, w, h, r, g, b, a, u0, v0, u1, v1, character] = raw as number[];
+  return {
+    kind: "portrait",
+    x,
+    y,
+    w,
+    h,
+    r,
+    g,
+    b,
+    a,
+    u0,
+    v0,
+    u1,
+    v1,
+    character,
+    large: raw[14] === 1,
+  };
+}
+
+function parseMenuCue(raw: unknown): MenuCue | null {
+  if (!Array.isArray(raw) || raw.length !== 2) return null;
+  if (typeof raw[0] !== "string" || typeof raw[1] !== "string") return null;
+  return { sound: raw[0], screen: raw[1] };
+}
+
+function parseDefs(raw: unknown): CoreResult<MatchDefs | null> {
+  if (raw === null) return { ok: true, data: null };
+  if (!Array.isArray(raw) || raw.length !== 3) {
+    return { ok: false, error: "frame defs are not three file names" };
+  }
+  const [p1, p2, stage] = raw;
+  if (
+    typeof p1 !== "string" ||
+    typeof p2 !== "string" ||
+    typeof stage !== "string"
+  ) {
+    return { ok: false, error: "frame defs are not three file names" };
+  }
+  return { ok: true, data: { p1, p2, stage } };
+}
+
+function parseFrameMatch(raw: unknown): CoreResult<FlowMatch | null> {
+  if (raw === null) return { ok: true, data: null };
+  if (!isRecord(raw))
+    return { ok: false, error: "frame match is not an object" };
+  const snapshot = parseSnapshot(raw);
   if (!snapshot.ok) return snapshot;
-  return { ok: true, data: { reply: called.data, snapshot: snapshot.data } };
+  for (const key of [
+    "roundTimerTicks",
+    "roundsToWin",
+    "stageScale",
+    "stageShift",
+    "groundY",
+    "matchGen",
+  ] as const) {
+    if (!isFiniteNumber(raw[key])) {
+      return { ok: false, error: `frame match has no numeric ${key}` };
+    }
+  }
+  if (typeof raw.paused !== "boolean") {
+    return { ok: false, error: "frame match has no paused flag" };
+  }
+  return {
+    ok: true,
+    data: {
+      ...snapshot.data,
+      roundTimerTicks: raw.roundTimerTicks as number,
+      roundsToWin: raw.roundsToWin as number,
+      stageScale: raw.stageScale as number,
+      stageShift: raw.stageShift as number,
+      groundY: raw.groundY as number,
+      paused: raw.paused,
+      matchGen: raw.matchGen as number,
+    },
+  };
+}
+
+/** Validates a core reply as a `FlowFrame`; the whole frame is refused on any invalid field, never half-trusted. */
+function parseFrameReply(
+  reply: Record<string, unknown>,
+): CoreResult<FlowFrame> {
+  if (typeof reply.screen !== "string" || typeof reply.pack !== "string") {
+    return { ok: false, error: "frame has no screen and pack names" };
+  }
+  if (!isFiniteNumber(reply.appearanceGen)) {
+    return { ok: false, error: "frame has no numeric appearanceGen" };
+  }
+  const audio = reply.audio;
+  if (
+    !isRecord(audio) ||
+    !isFiniteNumber(audio.master) ||
+    !isFiniteNumber(audio.music) ||
+    !isFiniteNumber(audio.effects)
+  ) {
+    return { ok: false, error: "frame has no numeric audio volumes" };
+  }
+  const glyphs = reply.glyphs;
+  if (
+    !Array.isArray(glyphs) ||
+    glyphs.length % 2 !== 0 ||
+    !glyphs.every(isFiniteNumber)
+  ) {
+    return { ok: false, error: "frame glyphs are not [code, x] pairs" };
+  }
+  if (!Array.isArray(reply.ops)) {
+    return { ok: false, error: "frame has no ops list" };
+  }
+  const ops: DrawOp[] = [];
+  for (const [index, raw] of reply.ops.entries()) {
+    const op = parseOp(raw, index);
+    if (typeof op === "string") return { ok: false, error: op };
+    if (
+      op.kind === "text" &&
+      (op.first < 0 || op.n < 0 || op.first + op.n > glyphs.length / 2)
+    ) {
+      return {
+        ok: false,
+        error: `op ${index} reads glyphs the frame does not carry`,
+      };
+    }
+    ops.push(op);
+  }
+  if (!Array.isArray(reply.cues)) {
+    return { ok: false, error: "frame has no cues list" };
+  }
+  const cues: MenuCue[] = [];
+  for (const raw of reply.cues) {
+    const cue = parseMenuCue(raw);
+    if (cue === null) {
+      return { ok: false, error: "a menu cue is not a [sound, screen] pair" };
+    }
+    cues.push(cue);
+  }
+  const match = parseFrameMatch(reply.match);
+  if (!match.ok) return match;
+  const defs = parseDefs(reply.defs);
+  if (!defs.ok) return defs;
+  return {
+    ok: true,
+    data: {
+      screen: reply.screen,
+      pack: reply.pack,
+      appearanceGen: reply.appearanceGen,
+      audio: {
+        master: audio.master,
+        music: audio.music,
+        effects: audio.effects,
+      },
+      ops,
+      glyphs: glyphs as number[],
+      match: match.data,
+      defs: defs.data,
+      cues,
+    },
+  };
 }
 
 /**
@@ -423,70 +657,106 @@ export async function mountFiles(
   return { ok: true, data: {} };
 }
 
-/**
- * Starts round 1 of a match from `.def` files mounted earlier, and returns
- * its id, the values the HUD needs once and the state to draw first.
- */
-export async function startMatch(
-  request: StartMatchRequest,
-  options: CoreWasmBridgeOptions = {},
-): Promise<CoreResult<StartMatchData>> {
-  const called = await callForSnapshot(options, "startMatch", (core) =>
-    core.startMatch(JSON.stringify(request)),
-  );
-  if (!called.ok) return called;
-  const { reply, snapshot } = called.data;
-  for (const key of ["id", "roundTimerTicks", "roundsToWin"] as const) {
-    if (!isFiniteNumber(reply[key])) {
-      return { ok: false, error: `start reply has no numeric ${key}` };
-    }
-  }
-  return {
-    ok: true,
-    data: {
-      ...snapshot,
-      id: reply.id as number,
-      roundTimerTicks: reply.roundTimerTicks as number,
-      roundsToWin: reply.roundsToWin as number,
-    },
-  };
-}
-
-/** Steps match `id` by one tick with both players' inputs; returns the state to draw. */
-export async function tick(
-  id: number,
-  inputs: TickInputs,
-  options: CoreWasmBridgeOptions = {},
-): Promise<CoreResult<MatchSnapshot>> {
-  const called = await callForSnapshot(options, "tick", (core) =>
-    core.tick(id, JSON.stringify(inputs)),
-  );
-  if (!called.ok) return called;
-  return { ok: true, data: called.data.snapshot };
-}
-
-/** Starts the round after one that ended; returns the state to draw before its first tick. */
-export async function nextRound(
-  id: number,
-  options: CoreWasmBridgeOptions = {},
-): Promise<CoreResult<MatchSnapshot>> {
-  const called = await callForSnapshot(options, "nextRound", (core) =>
-    core.nextRound(id),
-  );
-  if (!called.ok) return called;
-  return { ok: true, data: called.data.snapshot };
-}
-
-/** Releases match `id`'s memory in the core. */
-export async function closeMatch(
-  id: number,
+/** Starts the game's screen flow on the title, over the files mounted so far. */
+export async function startFlow(
+  request: FlowRequest,
   options: CoreWasmBridgeOptions = {},
 ): Promise<CoreResult<Record<string, never>>> {
   const ready = await ensureGoRuntimeReadyOrError(options);
   if (!ready.ok) return ready;
-  const closed = callCore("closeMatch", (core) => core.closeMatch(id));
-  if (!closed.ok) return closed;
+  const started = callCore("startFlow", (core) =>
+    core.startFlow(JSON.stringify(request)),
+  );
+  if (!started.ok) return started;
   return { ok: true, data: {} };
+}
+
+/**
+ * Plays one frame of the flow: applies the menu inputs, runs the ticks the
+ * elapsed time is worth, and returns what to draw (see `FlowFrame`).
+ */
+export async function frame(
+  request: FrameRequest,
+  options: CoreWasmBridgeOptions = {},
+): Promise<CoreResult<FlowFrame>> {
+  const ready = await ensureGoRuntimeReadyOrError(options);
+  if (!ready.ok) return ready;
+  const called = callCore("frame", (core) =>
+    core.frame(JSON.stringify(request)),
+  );
+  if (!called.ok) return called;
+  return parseFrameReply(called.data);
+}
+
+/** The bytes of a screenpack file, or the reason it cannot be read. */
+export type PackFileResult =
+  | { ok: true; data: Uint8Array }
+  | { ok: false; error: string };
+
+/** A file (an image or a font an op names) of the screenpack the last frame was drawn with. */
+export async function packFile(
+  source: PackSource,
+  filePath: string,
+  options: CoreWasmBridgeOptions = {},
+): Promise<PackFileResult> {
+  const ready = await ensureGoRuntimeReadyOrError(options);
+  if (!ready.ok) return ready;
+  let raw: { data: Uint8Array | null; error: string | null };
+  try {
+    raw = getCore().packFile(source, filePath);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { ok: false, error: `game core packFile failed: ${message}` };
+  }
+  if (raw.error !== null) return { ok: false, error: raw.error };
+  if (raw.data === null) {
+    return {
+      ok: false,
+      error: "game core packFile returned neither data nor an error",
+    };
+  }
+  return { ok: true, data: raw.data };
+}
+
+/**
+ * The file of a menu sound (a frame's cue) on a screen, from the screenpack
+ * the last frame was drawn with; `data` is null when the pack has no file for
+ * that sound.
+ */
+export async function packSound(
+  screen: string,
+  sound: string,
+  options: CoreWasmBridgeOptions = {},
+): Promise<
+  { ok: true; data: Uint8Array | null } | { ok: false; error: string }
+> {
+  const ready = await ensureGoRuntimeReadyOrError(options);
+  if (!ready.ok) return ready;
+  let raw: { data: Uint8Array | null; error: string | null };
+  try {
+    raw = getCore().packSound(screen, sound);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { ok: false, error: `game core packSound failed: ${message}` };
+  }
+  if (raw.error !== null) return { ok: false, error: raw.error };
+  return { ok: true, data: raw.data };
+}
+
+/** The RGBA pixels of the large or small portrait of the `character`-th roster entry. */
+export async function portrait(
+  character: number,
+  large: boolean,
+  options: CoreWasmBridgeOptions = {},
+): Promise<SpritePixelResult> {
+  const ready = await ensureGoRuntimeReadyOrError(options);
+  if (!ready.ok) return ready;
+  try {
+    return spritePixelResult(getCore().portrait(character, large), "portrait");
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { ok: false, error: `game core portrait failed: ${message}` };
+  }
 }
 
 /** Reads the object a success reply carries under `key`, or says it is missing. */
@@ -563,12 +833,15 @@ function everyRequestFails(count: number, error: string): SpritePixelResult[] {
   return Array.from({ length: count }, () => ({ ok: false, error }));
 }
 
-function spritePixelResult(raw: RawSpritePixelResult): SpritePixelResult {
+function spritePixelResult(
+  raw: RawSpritePixelResult,
+  callName: string,
+): SpritePixelResult {
   if (raw.error !== null) return { ok: false, error: raw.error };
   if (raw.pixels === null) {
     return {
       ok: false,
-      error: "game core resolveSprites returned neither pixels nor an error",
+      error: `game core ${callName} returned neither pixels nor an error`,
     };
   }
   return {
@@ -611,5 +884,5 @@ export async function resolveSprites(
       "game core resolveSprites did not answer every request",
     );
   }
-  return raw.map(spritePixelResult);
+  return raw.map((one) => spritePixelResult(one, "resolveSprites"));
 }

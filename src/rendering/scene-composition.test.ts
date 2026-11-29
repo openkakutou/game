@@ -249,6 +249,7 @@ describe("buildStageElementDrawCommand", () => {
 
     expect(cmd).toEqual({
       kind: "sprite",
+      space: "stage",
       canvasX: stageXToCanvasX(10, 400),
       canvasY: 20,
       axisX: 0,
@@ -381,7 +382,9 @@ describe("buildMatchDrawPlan", () => {
       fighterSpriteMetaByKey: [spriteMetaByKey, spriteMetaByKey],
       fighterPixelsByKey: [pixelsByKey, pixelsByKey],
       stagePixelsByKey: pixelsByKey,
-      zOffset: 100,
+      groundY: 100,
+      viewWidth: 400,
+      fighterCameraX: 0,
       localCoordWidth: 400,
       cameraX: 0,
     });
@@ -390,6 +393,12 @@ describe("buildMatchDrawPlan", () => {
     expect(plan).toHaveLength(4);
     expect(plan[0].canvasY).toBe(0); // sky's startY
     expect(plan[1].canvasX).toBe(stageXToCanvasX(-10, 400)); // P1
+    expect(plan.map((c) => c.space)).toEqual([
+      "stage",
+      "fighter",
+      "fighter",
+      "stage",
+    ]);
     expect(plan[2].canvasX).toBe(stageXToCanvasX(10, 400)); // P2
     expect(plan[3].canvasY).toBe(0); // fence's startY
   });
@@ -415,7 +424,9 @@ describe("buildMatchDrawPlan", () => {
       fighterSpriteMetaByKey: [new Map(), new Map()],
       fighterPixelsByKey: [new Map(), new Map()],
       stagePixelsByKey: new Map(),
-      zOffset: 0,
+      groundY: 0,
+      viewWidth: 400,
+      fighterCameraX: 0,
       localCoordWidth: 400,
       cameraX: 0,
     });

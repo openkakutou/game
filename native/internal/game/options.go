@@ -42,8 +42,6 @@ const volumeStep = 10
 // size read from the file.
 var WindowSizes = [][2]int{{640, 480}, {960, 720}, {1280, 960}, {1920, 1440}}
 
-var optionsItems = []string{"Gameplay", "Audio", "Video", "Controls", "Appearance", "Back"}
-
 var concernScreens = [concernCount]Screen{ScreenOptionsGameplay, ScreenOptionsAudio, ScreenOptionsVideo, ScreenOptionsControls, ScreenOptionsAppearance}
 
 var concernTitles = [concernCount]string{"Gameplay", "Audio", "Video", "Controls", "Appearance"}
@@ -57,14 +55,38 @@ type OptionRow struct {
 	Flagged bool
 }
 
-// optionsRows are the concerns list's rows, labels only.
-var optionsRows = func() []OptionRow {
-	rows := make([]OptionRow, len(optionsItems))
-	for i, label := range optionsItems {
-		rows[i] = OptionRow{Label: label}
+// concernList is the options screen's list: the concerns offered, then Back.
+type concernList struct {
+	concerns []Concern
+	items    []string
+	rows     []OptionRow // the items, labels only
+}
+
+func newConcernList(concerns ...Concern) *concernList {
+	l := &concernList{concerns: concerns}
+	for _, c := range concerns {
+		l.items = append(l.items, concernTitles[c])
 	}
-	return rows
-}()
+	l.items = append(l.items, "Back")
+	for _, label := range l.items {
+		l.rows = append(l.rows, OptionRow{Label: label})
+	}
+	return l
+}
+
+// concernLists are the lists of the options screen, by whether the host
+// omits the Video page and the Controls page (index 0 and 1).
+var concernLists = map[[2]bool]*concernList{
+	{false, false}: newConcernList(ConcernGameplay, ConcernAudio, ConcernVideo, ConcernControls, ConcernAppearance),
+	{false, true}:  newConcernList(ConcernGameplay, ConcernAudio, ConcernVideo, ConcernAppearance),
+	{true, false}:  newConcernList(ConcernGameplay, ConcernAudio, ConcernControls, ConcernAppearance),
+	{true, true}:   newConcernList(ConcernGameplay, ConcernAudio, ConcernAppearance),
+}
+
+// concerns is the list the options screen shows.
+func (f *Flow) concerns() *concernList {
+	return concernLists[[2]bool{f.OmitVideo, f.OmitControls}]
+}
 
 // optionsState is the options screens' own state.
 type optionsState struct {
@@ -108,7 +130,7 @@ func (f *Flow) OptionsTitle() string {
 // OptionsItems are the rows of the options screen shown.
 func (f *Flow) OptionsItems() []string {
 	if f.Screen == ScreenOptions {
-		return optionsItems
+		return f.concerns().items
 	}
 	return f.options.rows
 }
@@ -117,7 +139,7 @@ func (f *Flow) OptionsItems() []string {
 // values for a screen that lays them out in columns.
 func (f *Flow) OptionsRows() []OptionRow {
 	if f.Screen == ScreenOptions {
-		return optionsRows
+		return f.concerns().rows
 	}
 	return f.options.cells
 }
@@ -149,14 +171,15 @@ func (f *Flow) closeOptions() {
 }
 
 func (f *Flow) navOptions(n Nav) {
+	list := f.concerns()
 	switch n {
 	case NavUp:
-		f.options.cursor = wrap(f.options.cursor, -1, len(optionsItems))
+		f.options.cursor = wrap(f.options.cursor, -1, len(list.items))
 	case NavDown:
-		f.options.cursor = wrap(f.options.cursor, 1, len(optionsItems))
+		f.options.cursor = wrap(f.options.cursor, 1, len(list.items))
 	case NavConfirm:
-		if f.options.cursor < int(concernCount) {
-			f.enterConcern(Concern(f.options.cursor))
+		if f.options.cursor < len(list.concerns) {
+			f.enterConcern(list.concerns[f.options.cursor])
 			return
 		}
 		f.closeOptions()
@@ -281,7 +304,7 @@ func lifebarNames(entries []lifebar.Entry) []string {
 // changed since it was entered.
 func (f *Flow) leaveConcern() {
 	f.saveChanged()
-	f.Screen, f.options.cursor = ScreenOptions, int(f.options.concern)
+	f.Screen, f.options.cursor = ScreenOptions, slices.Index(f.concerns().concerns, f.options.concern)
 }
 
 // SaveOpenConcern saves the concern screen being shown, if it changed: the

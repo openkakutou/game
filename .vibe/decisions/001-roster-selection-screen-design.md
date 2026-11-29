@@ -1,6 +1,6 @@
 ---
 date: 2026-08-16
-status: accepted
+status: superseded by 034
 ---
 # Roster selection screen: runtime-fetched manifest, static portraits, per-card P1/P2 buttons
 

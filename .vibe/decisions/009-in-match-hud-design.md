@@ -1,6 +1,6 @@
 ---
 date: 2026-09-24
-status: accepted
+status: superseded by 034 (points 2, 3, 5)
 ---
 # In-match HUD: DOM shape, degrade unit, update cadence, and placeholder ranges
 

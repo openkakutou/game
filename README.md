@@ -5,23 +5,40 @@ The first complete, standalone, playable [OpenKakutou](https://github.com/openka
 <!-- vibe:begin:features -->
 This project is in early-stage development. Available now:
 
-- Character roster discovery and selection: each player picks their character independently from the available roster, including picking the same character as their opponent. A character that fails to load is shown with a clear error instead of breaking the screen.
-- Stage selection: once both players have picked a character, they choose one shared stage to fight on from the available stage list. A stage that fails to load is shown with a clear error instead of breaking the screen.
-- Match setup: once a stage is chosen, players pick the round count (1, 3, or 5) and the per-round time limit (60s, 99s, or unlimited) before the match starts. Both choices are required to continue, and changing one never resets the other.
-- Match rendering: once setup is confirmed, the match actually starts — both characters appear at their live position, playing their current animation, composited over the chosen stage's background, kept in sync as the match runs. A character or stage sprite that can't be shown falls back to a clear placeholder rather than a gap or a crash.
-- Player input: each player has their own default keyboard controls (shown on the match setup screen), and a connected gamepad is used automatically for whichever player it's assigned to — no setup required. If a gamepad disconnects mid-match, that player falls back to their keyboard controls instead of freezing.
-- Localization: the character selection, stage selection, and match setup screens are available in English and French, with a language switcher that changes the displayed language instantly. The chosen language is remembered the next time the app loads.
-- In-match HUD: both players' lifebar and power/meter bar update live throughout the match, alongside the current round number, each player's round wins, and the configured best-of. If the match's underlying data ever becomes unreadable, the HUD shows a clear message instead of freezing or crashing the match.
-- Round and match results: when a round ends, a clear result appears showing the round winner (or a draw) and automatically continues to the next round after a short countdown — no click needed. When the match itself ends, a result screen shows the overall winner (or a draw) with two choices: instantly rematch with the same characters, stage, and settings, or return to character selection.
-- Single-player mode: a "Player 2 Control" choice on the match setup screen lets one player face a computer-controlled opponent instead of a second human — a minimal first pass, not a full AI, that moves toward its opponent and attacks on its own. Available in both the web build and the native desktop game.
-- Stage background art in the native desktop game: a match shows the stage's background behind and in front of the fighters, including animated elements and distant layers that scroll more slowly than the fighters, like the web build.
-- Match audio: a stage's background music plays on loop for the whole match, and each fighter's hit/voice/taunt sound effects play the moment they happen during combat. Missing or unplayable audio for one stage or character never interrupts the match — it just plays silently instead. In the web build, switching away from the browser tab and back doesn't cause audio to glitch or pile up. The native desktop game does the same: the music keeps playing across rounds and on the result screen, stops when you return to character selection, and starts again on a rematch; with no sound device it stays silent.
-- Portable game folder in the native desktop game: characters and stages are found in the folder that holds the program (on macOS, the folder holding the app), so the same unzipped folder plays as is on Windows, macOS and Linux. Community characters and stages work whatever the letter case of their file names, and a missing characters or stages folder is named on screen instead of crashing.
-- Automatic web publishing: every update to the main line is tested, checked, built, and published live once everything passes, with no manual step. If the game core fails to load at runtime, the affected screen shows a clear message instead of a blank page.
+In both the web game and the desktop game:
+
+- The same screens, in the same order, for the same inputs: title screen, main menu, character and stage select, match setup, VS screen, match, pause menu, results, continue, victory and Options. They are drawn from the screenpack, with its backgrounds, fonts, cursors and menu sounds.
+- Four game modes. Versus: two players pick their fighters and a stage. Arcade: you fight a ladder of random CPU opponents on random stages, with a continue countdown after a loss and a victory screen at the end. Training: you face a dummy with no time limit and life that refills, and the pause menu can reset positions and set how the dummy acts. Watch: two CPU fighters of your choice fight each other.
+- Matches play as in Ikemen GO: round intros, a "Round" and "Fight!" banner, KO slow motion, win poses, and the rounds and time chosen in match setup. Fighters walk, jump, guard, throw and fire projectiles, and each character uses its own life, power and physics.
+- Many community MUGEN and Ikemen GO characters and stages load and play. Stages show their background and foreground layers, animated parts and distant layers that scroll slower, and follow their own camera, high-resolution stages included.
+- A CPU opponent that plays like Ikemen GO's, at a Difficulty from 1 to 8. A character with its own AI plays with it.
+- Each player has their own keyboard keys (player 1: W A S D and F G H R T Y; player 2: the arrow keys and J K L I O P). A gamepad is used as soon as it is connected, the first for player 1 and the second for player 2. If it is unplugged, that player goes back to the keyboard.
+- Menus use the arrow keys or W A S D, Enter or Space to confirm, and Escape or Backspace to go back; on a gamepad, the d-pad, A and B. During a match, Escape or the gamepad's Start opens the pause menu.
+- The pause menu freezes the match and its sound. It offers Continue, Restart, Character Change, Options and a Move List that shows the paused player's moves with button icons.
+- The stage music loops through the rounds and on the results screen, and each fighter's sounds play as they happen. Options sets the master, music and effects volumes. Missing or broken sound only means silence, never a stopped match.
+- A character or stage that fails to load is left out, and the game keeps working.
+
+In the web game:
+
+- Play in the browser, with nothing to install. Every update is tested and checked, then published live.
+- The match shows life bars, power bars, the round number and each player's round wins over the stage. These and the page's own messages are in English or French, with a language switcher; the chosen language is remembered.
+- If the game fails to load, the page says so instead of staying blank.
+- Not there yet on the web: there is no Quit entry and no Controls or Video page, and settings last only until the page is closed. The screens are in English, as in the desktop game. Some sounds do not play yet: the common hit sounds, the round announcer, and sounds that stop other sounds. Effects such as hit sparks, projectiles and explosions are drawn only in the desktop game.
+
+In the desktop game:
+
+- A program for Linux (also built for Windows and macOS, neither verified yet). It finds its characters, stages, screenpacks, lifebars and modes in the folder that holds it, so the same unzipped folder plays as is. File names work in any letter case, characters and stages are listed in alphabetical order, and a missing characters or stages folder is named on screen.
+- Hit sparks, guard sparks, projectiles, helpers, explosions and other effects, with their transparency, scale, rotation and colour tints. Super moves darken the screen, and heavy hits and falls shake it. Afterimage trails follow fast moves. The game ships its own common sparks, sounds and states, so characters that rely on them work.
+- The match draws a MUGEN or Ikemen GO lifebar: life and power bars, names and timer in the lifebar's own fonts, portraits, win icons that show how each round was won, a combo counter, and the round, fight and KO calls with their sounds.
+- Options to change the rounds, the time limit, the CPU difficulty, the sound volumes and the display (fullscreen, vsync, window size), and to pick a screenpack and a lifebar with a live preview. Each player can rebind their keys and gamepad buttons; a key already in use is never taken silently. Settings are saved in the game folder.
+- Game modes are data files in the game folder: change one, or add one, without touching the program. A broken file is left out with a message saying why.
+- Ikemen GO's command line works, so a launcher made for Ikemen GO or MUGEN can start a match straight away, with no menu (see [docs/command-line.md](docs/command-line.md)).
 
 Planned:
 
-- Native Windows/Mac/Linux/Android build (see [docs/deployment.md](docs/deployment.md))
+- Web settings saved between visits, and a Controls page on the web.
+- More game modes: team, survival, co-op, time attack, free battle and bonus games.
+- An Android build (see [docs/deployment.md](docs/deployment.md)).
 <!-- vibe:end:features -->
 
 <!-- vibe:begin:install -->
@@ -89,7 +106,9 @@ npm run test:visual
 <!-- vibe:end:usage -->
 
 <!-- vibe:begin:docs-index -->
-- [docs/architecture.md](docs/architecture.md) — how the app is put together: modules, data flow, and the roster/stage manifests.
-- [docs/deployment.md](docs/deployment.md) — how the web build is published to GitHub Pages, and the current status of the native Windows/Mac/Linux/Android build.
-- [docs/testing.md](docs/testing.md) — what the test suite covers and how to run it.
+- [docs/architecture.md](docs/architecture.md) — how the web app is put together: its modules, how each frame goes from the inputs to the game core and back to the canvas, and the roster and stage manifests.
+- [docs/command-line.md](docs/command-line.md) — the desktop game's command-line options, including starting a match straight away with no menu.
+- [docs/deployment.md](docs/deployment.md) — how the web build is published to GitHub Pages, and how the desktop game is built, tested, run and configured.
+- [docs/modes.md](docs/modes.md) — how a game mode is described as a data file, with the built-in modes as examples.
+- [docs/testing.md](docs/testing.md) — what the test suite covers and how to run it, visual regression tests included.
 <!-- vibe:end:docs-index -->

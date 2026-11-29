@@ -131,7 +131,7 @@ type Flow struct {
 	// MenuCursor is the highlighted main menu item: a mode's index in Modes,
 	// then len(Modes) for Options and len(Modes)+1 for Quit.
 	MenuCursor int
-	menuLabels []string // mode names, then "Options" and "Quit"
+	menuLabels []string // mode names, then "Options" and "Quit" (see MainMenuItems)
 	// Step is the index in Mode.Flow of the step being shown.
 	Step int
 	// Rand returns a random number in [0, n) for n > 0: the ladder's draw
@@ -238,6 +238,10 @@ type Flow struct {
 	lastStage Entry
 	// Quit is set when the player asks to leave the game.
 	Quit bool
+	// OmitQuit leaves Quit out of the main menu, OmitControls the Controls
+	// page and OmitVideo the Video page out of Options: a host that cannot
+	// quit, rebind or set the window sets them.
+	OmitQuit, OmitControls, OmitVideo bool
 }
 
 // NewFlow starts on the title screen, over the content fsys, offering modes
@@ -260,8 +264,14 @@ func NewFlow(fsys fs.FS, chars, stages []Entry, l Loader, modes []mode.Mode) *Fl
 	return f
 }
 
-// MainMenuItems are the main menu's labels: each mode's name, then Options and Quit.
-func (f *Flow) MainMenuItems() []string { return f.menuLabels }
+// MainMenuItems are the main menu's labels: each mode's name, then Options
+// and, unless OmitQuit, Quit.
+func (f *Flow) MainMenuItems() []string {
+	if f.OmitQuit {
+		return f.menuLabels[:len(f.menuLabels)-1]
+	}
+	return f.menuLabels
+}
 
 // enterMode starts the mode Modes[i] afresh, at its first step.
 func (f *Flow) enterMode(i int) {
@@ -325,9 +335,9 @@ func (f *Flow) navTitle(n Nav) {
 func (f *Flow) navMainMenu(n Nav) {
 	switch n {
 	case NavUp:
-		f.MenuCursor = wrap(f.MenuCursor, -1, len(f.menuLabels))
+		f.MenuCursor = wrap(f.MenuCursor, -1, len(f.MainMenuItems()))
 	case NavDown:
-		f.MenuCursor = wrap(f.MenuCursor, 1, len(f.menuLabels))
+		f.MenuCursor = wrap(f.MenuCursor, 1, len(f.MainMenuItems()))
 	case NavConfirm:
 		switch f.MenuCursor {
 		case len(f.Modes):
@@ -701,6 +711,12 @@ func (f *Flow) enterScreen(s mode.Screen, missing string) {
 // error screen with a message naming what could not be loaded.
 func (f *Flow) startMatch() {
 	f.start([2]Entry{f.Chars[f.Picks[0]], f.Chars[f.Picks[1]]}, f.Stages[f.StageNo])
+}
+
+// MatchDefs are the names of the .def files of the running match's two
+// characters and of its stage.
+func (f *Flow) MatchDefs() (chars [2]string, stageDef string) {
+	return [2]string{f.lastChars[0].DefPath, f.lastChars[1].DefPath}, f.lastStage.DefPath
 }
 
 // start loads chars and the stage se, then starts the match.

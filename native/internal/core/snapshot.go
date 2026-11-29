@@ -9,43 +9,26 @@ import (
 	"github.com/openkakutou/stage"
 )
 
-// Tick steps match id by one tick with both players' inputs, as
-// {"p1": <input>, "p2": <input>} where each input has the shape of the
-// engine's input.TickInput JSON: {"up","down","left","right","buttons":
-// {"a":true,...}}, every key optional. Player 2's inputs are ignored when the
-// match was started with p2cpu. It replies with the state to draw. A tick
-// after a round ended is an error: call NextRound.
-func (c *Core) Tick(id int, inputs string) string {
-	s, ok := c.matches[id]
-	if !ok {
-		return fail("no match %d", id)
-	}
-	if err := parseInputs(inputs, &s.in); err != nil {
-		return fail("invalid inputs: %v", err)
-	}
-	if s.match.RoundEnded() {
-		return fail("the round is over: call nextRound")
-	}
-	if s.cpu != nil {
-		s.cpu.Decide(&s.in[1])
-	}
-	if err := s.match.Step(s.in); err != nil {
-		return fail("the match stopped: %v", err)
-	}
-	s.followCamera()
-	return s.snapshot(0)
-}
-
-// snapshot is the JSON reply carrying the state to draw, built in the
-// session's reused buffer; the returned string is the call's only allocation.
-// A non-zero id (a match start) adds the id and the once-per-match HUD values.
-func (s *session) snapshot(id int) string {
+// appendSnapshot appends the match state to draw to b as a JSON object: a
+// non-zero id adds it, and hud adds the once-per-match HUD values.
+func (s *session) appendSnapshot(b []byte, id int, hud bool) []byte {
 	m := s.match
-	b := append(s.buf[:0], `{"ok":true`...)
+	b = append(b, `{"ok":true`...)
 	if id != 0 {
 		b = appendInt(b, "id", id)
+	}
+	if hud {
 		b = appendInt(b, "roundTimerTicks", s.roundTimerTicks)
 		b = appendInt(b, "roundsToWin", s.roundsToWin)
+		b = append(b, `,"stageScale":`...)
+		b = appendFloat(b, s.scale)
+		b = append(b, `,"stageShift":`...)
+		b = appendFloat(b, s.shift)
+		b = append(b, `,"groundY":`...)
+		b = appendFloat(b, s.ground)
+		b = appendInt(b, "matchGen", s.gen)
+		b = append(b, `,"paused":`...)
+		b = strconv.AppendBool(b, s.paused)
 	}
 	b = appendInt(b, "tick", m.Ticks())
 	b = appendInt(b, "round", m.State.Round)
@@ -91,6 +74,11 @@ func (s *session) snapshot(id int) string {
 		b = strconv.AppendInt(b, int64(cue.Side), 10)
 		b = appendInt(b, "group", cue.Group)
 		b = appendInt(b, "sample", cue.Sample)
+		b = appendInt(b, "channel", cue.Channel)
+		b = appendBool(b, "common", cue.Common)
+		b = appendBool(b, "stop", cue.Stop)
+		b = appendBool(b, "lowPriority", cue.LowPriority)
+		b = appendBool(b, "lifebar", cue.Lifebar)
 		b = append(b, '}')
 	}
 	b = append(b, `],"layers":[`...)
@@ -100,9 +88,7 @@ func (s *session) snapshot(id int) string {
 		}
 		b = appendLayer(b, s.stage, e, m.Ticks())
 	}
-	b = append(b, `]}`...)
-	s.buf = b
-	return string(b)
+	return append(b, `]}`...)
 }
 
 // appendLayer writes the [group,image] element e shows, [-1,-1] when it shows
@@ -153,6 +139,13 @@ func appendInt(b []byte, key string, v int) []byte {
 	b = append(b, ',')
 	b = appendKey(b, key)
 	return strconv.AppendInt(b, int64(v), 10)
+}
+
+// appendBool writes `,"key":v`.
+func appendBool(b []byte, key string, v bool) []byte {
+	b = append(b, ',')
+	b = appendKey(b, key)
+	return strconv.AppendBool(b, v)
 }
 
 // appendFloat writes v as a JSON number; a non-finite value (which JSON

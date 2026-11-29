@@ -31,10 +31,7 @@ func (r *Renderer) view(name string) *packView {
 // viewFor is the view f's screen is drawn with: the candidate pack while the
 // appearance screen previews one, else the pack in use.
 func (r *Renderer) viewFor(f *game.Flow) *packView {
-	if preview := f.PreviewPack(); preview != "" {
-		return r.view(preview)
-	}
-	return r.view(r.active)
+	return r.view(ui.PackName(f, r.active))
 }
 
 // SetPack makes the pack named name the one in use, loading it unless the

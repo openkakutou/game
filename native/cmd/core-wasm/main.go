@@ -5,20 +5,24 @@
 // globalThis.OpenKakutouCore with:
 //
 //	mount(name, bytes)    add a file (Uint8Array) under a slash name from the game root
-//	startMatch(json)      {p1, p2, stage, setup:{rounds, timeLimitSeconds}, p2cpu, viewWidth}
-//	tick(id, json)        {p1: input, p2: input}, one tick; replies with the state to draw
-//	nextRound(id)         start the round after one that ended
-//	closeMatch(id)        forget the match
 //	loadCharacter(def)    {name, animations, sprites, sounds} of a mounted character .def
 //	characterName(def)    {name} only, for the roster
 //	loadStage(def)        {name, musicFile, bgDef, elements, animations} of a mounted stage .def
+//	startFlow(json)       {characters:[{id,files:{def}}], stages:[...], viewWidth, viewHeight}: the game's screen flow
+//	frame(json)           {menu:{up,down,left,right,confirm,back,pause}, p1, p2, elapsedMs}: the held
+//	                      match inputs are {up,down,left,right,buttons:{a:true,...}}; replies with
+//	                      the screen's draw list and the match's state (see core.Frame)
+//	packFile(source, path)  {data: Uint8Array|null, error}: a file of the screenpack drawn
+//	packSound(screen, sound)  {data: Uint8Array|null, error}: the file of a menu sound (a frame's cue) on a
+//	                      screen; null data and error when no file names it
+//	portrait(character, large)  {pixels: Uint8Array|null, width, height, error}: a portrait's RGBA
 //	resolveSprites(sheet, refs)  refs is [[group, image], ...]; returns an array of
 //	                      {pixels: Uint8Array|null, width, height, error: string|null}
 //
 // Every function returns a JSON string, {"ok":true,...} or
-// {"ok":false,"error":{"reason"}}, and never throws, except resolveSprites:
-// sprite pixels are bytes, not JSON, and it returns the array above (a bad
-// call is one entry with an error). See package core.
+// {"ok":false,"error":{"reason"}}, and never throws, except resolveSprites,
+// packFile, packSound and portrait: their bytes are not JSON, so they return the objects
+// above (a bad call is an error string, or one entry with an error). See package core.
 package main
 
 import (
@@ -38,32 +42,66 @@ func mount(_ js.Value, args []js.Value) any {
 	return c.Mount(args[0].String(), data)
 }
 
-func startMatch(_ js.Value, args []js.Value) any {
+func startFlow(_ js.Value, args []js.Value) any {
 	if len(args) != 1 || args[0].Type() != js.TypeString {
-		return core.Failure("startMatch(json) takes a string")
+		return core.Failure("startFlow(json) takes a string")
 	}
-	return c.StartMatch(args[0].String())
+	return c.StartFlow(args[0].String())
 }
 
-func tick(_ js.Value, args []js.Value) any {
+func frame(_ js.Value, args []js.Value) any {
+	if len(args) != 1 || args[0].Type() != js.TypeString {
+		return core.Failure("frame(json) takes a string")
+	}
+	return c.Frame(args[0].String())
+}
+
+// bytesToJS copies data into a new Uint8Array.
+func bytesToJS(data []byte) js.Value {
+	out := js.Global().Get("Uint8Array").New(len(data))
+	js.CopyBytesToJS(out, data)
+	return out
+}
+
+func packFile(_ js.Value, args []js.Value) any {
 	if len(args) != 2 || args[0].Type() != js.TypeNumber || args[1].Type() != js.TypeString {
-		return core.Failure("tick(id, json) takes a number and a string")
+		return map[string]any{"data": nil, "error": "packFile(source, path) takes a number and a string"}
 	}
-	return c.Tick(args[0].Int(), args[1].String())
+	data, err := c.PackFile(args[0].Int(), args[1].String())
+	if err != nil {
+		return map[string]any{"data": nil, "error": err.Error()}
+	}
+	return map[string]any{"data": bytesToJS(data), "error": nil}
 }
 
-func nextRound(_ js.Value, args []js.Value) any {
-	if len(args) != 1 || args[0].Type() != js.TypeNumber {
-		return core.Failure("nextRound(id) takes a number")
+func packSound(_ js.Value, args []js.Value) any {
+	if len(args) != 2 || args[0].Type() != js.TypeString || args[1].Type() != js.TypeString {
+		return map[string]any{"data": nil, "error": "packSound(screen, sound) takes two strings"}
 	}
-	return c.NextRound(args[0].Int())
+	data, found, err := c.PackSound(args[0].String(), args[1].String())
+	if err != nil {
+		return map[string]any{"data": nil, "error": err.Error()}
+	}
+	if !found {
+		return map[string]any{"data": nil, "error": nil}
+	}
+	return map[string]any{"data": bytesToJS(data), "error": nil}
 }
 
-func closeMatch(_ js.Value, args []js.Value) any {
-	if len(args) != 1 || args[0].Type() != js.TypeNumber {
-		return core.Failure("closeMatch(id) takes a number")
+func portrait(_ js.Value, args []js.Value) any {
+	if len(args) != 2 || args[0].Type() != js.TypeNumber || args[1].Type() != js.TypeBoolean {
+		return map[string]any{"pixels": nil, "width": 0, "height": 0, "error": "portrait(character, large) takes a number and a boolean"}
 	}
-	return c.CloseMatch(args[0].Int())
+	return spriteToJS(c.Portrait(args[0].Int(), args[1].Bool()))
+}
+
+// spriteToJS is the object the web reads a decoded sprite or portrait from.
+func spriteToJS(sp core.SpritePixels) map[string]any {
+	if sp.Err != "" {
+		return map[string]any{"pixels": nil, "width": 0, "height": 0, "error": sp.Err}
+	}
+	// One Uint8Array per image: the web keeps each one.
+	return map[string]any{"pixels": bytesToJS(sp.Pixels), "width": sp.Width, "height": sp.Height, "error": nil}
 }
 
 func stringCall(name string, call func(string) string) func(js.Value, []js.Value) any {
@@ -107,14 +145,7 @@ func resolveSprites(_ js.Value, args []js.Value) any {
 	sprites := c.ResolveSprites(args[0].String(), refs)
 	out := make([]any, len(sprites))
 	for i, sp := range sprites {
-		if sp.Err != "" {
-			out[i] = map[string]any{"pixels": nil, "width": 0, "height": 0, "error": sp.Err}
-			continue
-		}
-		// One Uint8Array per sprite: the web keeps each one.
-		pixels := js.Global().Get("Uint8Array").New(len(sp.Pixels))
-		js.CopyBytesToJS(pixels, sp.Pixels)
-		out[i] = map[string]any{"pixels": pixels, "width": sp.Width, "height": sp.Height, "error": nil}
+		out[i] = spriteToJS(sp)
 	}
 	return out
 }
@@ -122,14 +153,15 @@ func resolveSprites(_ js.Value, args []js.Value) any {
 func main() {
 	js.Global().Set("OpenKakutouCore", js.ValueOf(map[string]any{
 		"mount":          js.FuncOf(mount),
-		"startMatch":     js.FuncOf(startMatch),
-		"tick":           js.FuncOf(tick),
-		"nextRound":      js.FuncOf(nextRound),
-		"closeMatch":     js.FuncOf(closeMatch),
 		"loadCharacter":  js.FuncOf(stringCall("loadCharacter", c.LoadCharacter)),
 		"characterName":  js.FuncOf(stringCall("characterName", c.CharacterName)),
 		"loadStage":      js.FuncOf(stringCall("loadStage", c.LoadStage)),
 		"resolveSprites": js.FuncOf(resolveSprites),
+		"startFlow":      js.FuncOf(startFlow),
+		"frame":          js.FuncOf(frame),
+		"packFile":       js.FuncOf(packFile),
+		"packSound":      js.FuncOf(packSound),
+		"portrait":       js.FuncOf(portrait),
 	}))
 	select {}
 }

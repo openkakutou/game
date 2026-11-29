@@ -12,7 +12,7 @@ import (
 // it. A character without the portrait is remembered as missing, so nothing
 // is ever read twice. It implements ui.PortraitSizes.
 //
-// At most portraitsPerFrame portraits are decoded per frame, so a big
+// At most ui.PortraitsPerFrame portraits are decoded per frame, so a big
 // roster's first select screen fills in over a few frames instead of
 // freezing one; a portrait not decoded yet is drawn as missing meanwhile.
 type portraitCache struct {
@@ -24,9 +24,6 @@ type portraitCache struct {
 	// budget is what this frame may still decode.
 	budget int
 }
-
-// portraitsPerFrame bounds the decoding work of one frame.
-const portraitsPerFrame = 8
 
 func newPortraitCache() *portraitCache {
 	c := &portraitCache{textures: map[ui.PortraitRef]*Texture{}}
@@ -41,7 +38,7 @@ func (c *portraitCache) bind(f *game.Flow) {
 }
 
 // newFrame gives the frame its decoding budget.
-func (c *portraitCache) newFrame() { c.budget = portraitsPerFrame }
+func (c *portraitCache) newFrame() { c.budget = ui.PortraitsPerFrame }
 
 // clear deletes every portrait texture: the roster's order changed, so the
 // indexes they are keyed by name other characters now.

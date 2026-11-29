@@ -1,6 +1,6 @@
 ---
 date: 2026-08-29
-status: accepted
+status: superseded by 034
 ---
 # Match setup screen reuses the radiogroup-button idiom, twice, with "Unlimited" as a first-class time value
 

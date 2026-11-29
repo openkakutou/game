@@ -9,18 +9,19 @@ import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   characterName,
-  closeMatch,
+  frame,
   loadCharacter,
   loadStage,
   mountFiles,
-  nextRound,
+  packFile,
+  packSound,
+  portrait,
   resetCoreBridgeForTests,
   resolveSprites,
-  startMatch,
-  tick,
+  startFlow,
 } from "./core-bridge.ts";
 import type { CoreFile } from "./core-bridge.ts";
-import type { MatchSnapshot, StartMatchRequest } from "./core-types.ts";
+import type { FlowFrame, FrameRequest, MenuInput } from "./core-types.ts";
 
 const publicWasmDir = path.resolve(
   import.meta.dirname,
@@ -60,144 +61,90 @@ function contentFiles(dir: string, prefix = ""): CoreFile[] {
   return files;
 }
 
-// The fixture characters cannot walk, so the match is played on a stage
-// narrow enough to start the fighters within reach of each other (the same
-// trick as `native/cmd/core-wasm/smoke.mjs`).
-function closeStage(): CoreFile {
-  const arena = readFileSync(
-    path.join(contentRoot, "stages", "arena.def"),
-    "utf8",
-  )
-    .replace("leftbound = -160", "leftbound = -6")
-    .replace("rightbound = 160", "rightbound = 6");
-  // Copied into this realm's Uint8Array: the core only accepts that one.
-  const bytes = new Uint8Array(new TextEncoder().encode(arena));
-  return { name: "stages/close.def", bytes };
-}
-
-const request: StartMatchRequest = {
-  p1: "chars/fighter/fighter.def",
-  p2: "chars/rival/rival.def",
-  stage: "stages/close.def",
-  setup: { rounds: 3, timeLimitSeconds: 1 },
-  p2cpu: false,
-  viewWidth: 320,
+const flowRequest = {
+  characters: [
+    { id: "fighter", files: { def: "chars/fighter/fighter.def" } },
+    { id: "rival", files: { def: "chars/rival/rival.def" } },
+  ],
+  stages: [{ id: "arena", files: { def: "stages/arena.def" } }],
+  viewWidth: 640,
+  viewHeight: 480,
 };
 
-const idle = { p1: {}, p2: {} };
+const noMenu: MenuInput = {
+  up: false,
+  down: false,
+  left: false,
+  right: false,
+  confirm: false,
+  back: false,
+  pause: false,
+};
+
+async function play(
+  menu: Partial<MenuInput> = {},
+  elapsedMs = 0,
+): Promise<FlowFrame> {
+  const request: FrameRequest = {
+    menu: { ...noMenu, ...menu },
+    p1: {},
+    p2: {},
+    elapsedMs,
+  };
+  const played = await frame(request, realCore);
+  if (!played.ok) throw new Error(played.error);
+  return played.data;
+}
+
+/** Starts a flow and walks it from the title through Versus to the first frame of the match. */
+async function playToMatch(): Promise<FlowFrame> {
+  const started = await startFlow(flowRequest, realCore);
+  if (!started.ok) throw new Error(started.error);
+  const steps: Partial<MenuInput>[] = [
+    { confirm: true }, // the title
+    { down: true },
+    { down: true },
+    { confirm: true }, // Versus is the third mode
+    { confirm: true }, // both fighters
+    { confirm: true },
+    { confirm: true }, // the stage
+    { confirm: true }, // the setup
+  ];
+  let shown = await play();
+  for (const step of steps) shown = await play(step);
+  for (let i = 0; i < 600 && shown.screen === "versus"; i++) {
+    shown = await play({}, 16.7);
+  }
+  return shown;
+}
 
 beforeAll(async () => {
   resetCoreBridgeForTests();
-  const mounted = await mountFiles(
-    [...contentFiles(contentRoot), closeStage()],
-    realCore,
-  );
+  const mounted = await mountFiles(contentFiles(contentRoot), realCore);
   if (!mounted.ok)
     throw new Error(`cannot mount the content: ${mounted.error}`);
 });
 
-describe("the real game core through the bridge", () => {
-  it("starts round 1 with both fighters at their start positions, full health and the HUD values of the setup", async () => {
-    const started = await startMatch(request, realCore);
+describe("the real game core's screen flow through the bridge", () => {
+  it("refuses a frame before a flow was started", async () => {
+    const played = await frame(
+      { menu: noMenu, p1: {}, p2: {}, elapsedMs: 0 },
+      realCore,
+    );
 
-    expect(started.ok).toBe(true);
-    if (!started.ok) return;
-    expect(started.data.roundsToWin).toBe(2);
-    expect(started.data.roundTimerTicks).toBe(60);
-    expect(started.data.round).toBe(1);
-    expect(started.data.fighters[0]).toMatchObject({
-      x: -6,
-      facing: 1,
-      health: 1000,
-      power: 0,
-    });
-    expect(started.data.fighters[1]).toMatchObject({ x: 6, facing: -1 });
-    await closeMatch(started.data.id, realCore);
+    expect(played.ok).toBe(false);
+    if (played.ok) return;
+    expect(played.error).toContain("startFlow");
   });
 
-  it("steps ticks: the timer counts down, an attack hurts the other fighter and triggers its sound cue", async () => {
-    const started = await startMatch(request, realCore);
-    if (!started.ok) throw new Error(started.error);
-    const id = started.data.id;
-
-    // 300 ticks: the round's intros play, then the fight, where the time
-    // counts and P1's attack lands.
-    const cues: number[] = [];
-    let last = started.data;
-    for (let i = 0; i < 300; i++) {
-      const input =
-        i % 2 === 0 ? { p1: { buttons: { a: true } }, p2: {} } : idle;
-      const stepped = await tick(id, input, realCore);
-      if (!stepped.ok) throw new Error(stepped.error);
-      last = { ...started.data, ...stepped.data };
-      for (const cue of stepped.data.cues)
-        cues.push(cue.group * 100 + cue.sample);
-    }
-
-    expect(last.tick).toBe(300);
-    expect(last.timer).toBeLessThan(started.data.roundTimerTicks);
-    expect(last.fighters[1].health).toBeLessThan(1000);
-    expect(last.fighters[0].health).toBe(1000);
-    // The fixture's attack state plays sound 5,0 on its first tick.
-    expect(cues).toContain(500);
-    await closeMatch(id, realCore);
-  });
-
-  it("ends the round at the time limit, then starts the next round on request", async () => {
-    const started = await startMatch(request, realCore);
-    if (!started.ok) throw new Error(started.error);
-    const id = started.data.id;
-
-    // The intros, the fight's 60 ticks, then the time over and the poses.
-    let last: MatchSnapshot = started.data;
-    for (let i = 0; i < 2000 && !last.roundEnded; i++) {
-      const stepped = await tick(id, idle, realCore);
-      if (!stepped.ok) throw new Error(stepped.error);
-      last = stepped.data;
-    }
-    expect(last.roundEnded).toBe(true);
-    expect(last.outcome).toBe("draw");
-    expect(last.roundWinner).toBe(-1);
-    expect(last.over).toBe(false);
-
-    const refused = await tick(id, idle, realCore);
-    expect(refused.ok).toBe(false);
-    if (refused.ok) return;
-    expect(refused.error).toContain("nextRound");
-
-    const next = await nextRound(id, realCore);
-    expect(next.ok).toBe(true);
-    if (!next.ok) return;
-    expect(next.data.round).toBe(2);
-    expect(next.data.tick).toBe(0);
-    expect(next.data.roundEnded).toBe(false);
-    await closeMatch(id, realCore);
-  });
-
-  it("lets the core play player 2 when p2cpu is set: P2 acts on its own, which it never does without", async () => {
-    // P2's state number over 600 idle ticks: it leaves standing (state 0)
-    // only when something drives it.
-    async function p2States(p2cpu: boolean): Promise<Set<number>> {
-      const started = await startMatch({ ...request, p2cpu }, realCore);
-      if (!started.ok) throw new Error(started.error);
-      const states = new Set<number>();
-      for (let i = 0; i < 600; i++) {
-        const stepped = await tick(started.data.id, idle, realCore);
-        if (!stepped.ok) break;
-        states.add(stepped.data.fighters[1].stateNo);
-        if (stepped.data.roundEnded) break;
-      }
-      await closeMatch(started.data.id, realCore);
-      return states;
-    }
-
-    expect([...(await p2States(false))]).toEqual([0]);
-    expect([...(await p2States(true))].some((s) => s !== 0)).toBe(true);
-  });
-
-  it("refuses a match of a character that was never mounted, with the core's reason", async () => {
-    const started = await startMatch(
-      { ...request, p1: "chars/nobody/nobody.def" },
+  it("refuses a flow over a character that was never mounted, with the core's reason", async () => {
+    const started = await startFlow(
+      {
+        ...flowRequest,
+        characters: [
+          { id: "nobody", files: { def: "chars/nobody/nobody.def" } },
+        ],
+      },
       realCore,
     );
 
@@ -206,14 +153,115 @@ describe("the real game core through the bridge", () => {
     expect(started.error).toContain("chars/nobody/nobody.def");
   });
 
-  it("refuses to tick a match that was closed", async () => {
-    const started = await startMatch(request, realCore);
-    if (!started.ok) throw new Error(started.error);
-    await closeMatch(started.data.id, realCore);
+  it("draws the title from the screenpack, whose files the core hands over", async () => {
+    await startFlow(flowRequest, realCore);
 
-    const stepped = await tick(started.data.id, idle, realCore);
+    const title = await play();
 
-    expect(stepped.ok).toBe(false);
+    expect(title.screen).toBe("title");
+    expect(title.match).toBeNull();
+    expect(title.ops.length).toBeGreaterThan(0);
+    const logo = title.ops.find(
+      (op) => op.kind === "image" && op.path === "images/logo.png",
+    );
+    expect(logo).toBeDefined();
+    if (logo?.kind !== "image") return;
+    const file = await packFile(logo.source, logo.path, realCore);
+    expect(file.ok).toBe(true);
+    if (!file.ok) return;
+    expect([...file.data.slice(1, 4)]).toEqual([0x50, 0x4e, 0x47]); // "PNG"
+    const font = title.ops.find((op) => op.kind === "text");
+    expect(font).toMatchObject({ fontPath: "fonts/NotoSans-Bold.ttf" });
+  });
+
+  it("refuses a screenpack file it does not have, naming it", async () => {
+    await startFlow(flowRequest, realCore);
+    await play();
+
+    const file = await packFile(0, "images/none.png", realCore);
+
+    expect(file.ok).toBe(false);
+    if (file.ok) return;
+    expect(file.error).toContain("none.png");
+  });
+
+  it("hands over the file of a menu sound the title plays, and none for a sound no file names", async () => {
+    await startFlow(flowRequest, realCore);
+    await play();
+
+    const confirm = await packSound("title", "confirm", realCore);
+    const unknown = await packSound("title", "nosuchsound", realCore);
+
+    expect(confirm.ok).toBe(true);
+    if (!confirm.ok) return;
+    expect(String.fromCharCode(...(confirm.data?.slice(0, 4) ?? []))).toMatch(
+      /^(RIFF|OggS)$/,
+    );
+    expect(unknown).toEqual({ ok: true, data: null });
+  });
+
+  it("reports a character with no portrait sprite as an error for that portrait only", async () => {
+    await startFlow(flowRequest, realCore);
+
+    const small = await portrait(0, false, realCore);
+
+    expect(small.ok).toBe(false);
+  });
+
+  it("opens the main menu on a confirm", async () => {
+    await startFlow(flowRequest, realCore);
+    await play();
+
+    const menu = await play({ confirm: true });
+
+    expect(menu.screen).toBe("title");
+    expect(menu.cues).toEqual([{ sound: "confirm", screen: "title" }]);
+  });
+
+  it("plays Versus from the title to the match, and the match runs on the elapsed time", async () => {
+    const shown = await playToMatch();
+
+    expect(shown.screen).toBe("match");
+    expect(shown.defs).toEqual({
+      p1: "chars/fighter/fighter.def",
+      p2: "chars/fighter/fighter.def",
+      stage: "stages/arena.def",
+    });
+    expect(shown.match?.round).toBe(1);
+    expect(shown.match?.roundsToWin).toBe(2);
+    expect(shown.match?.fighters[1]).toMatchObject({
+      health: 1000,
+      facing: -1,
+    });
+    const first = shown.match?.tick ?? -1;
+
+    const later = await play({}, 34);
+
+    expect((later.match?.tick ?? 0) - first).toBe(2);
+  });
+
+  it("pauses the match on back and holds its ticks", async () => {
+    await playToMatch();
+
+    const paused = await play({ back: true });
+    const later = await play({}, 100);
+
+    expect(paused.screen).toBe("pause");
+    expect(paused.match).not.toBeNull();
+    expect(later.match?.tick).toBe(paused.match?.tick);
+  });
+
+  it("carries, in every frame, the sprite each stage element shows: the animated element follows its animation as the ticks pass", async () => {
+    let shown = await playToMatch();
+
+    // arena.def: sky and cloud are static, the torch plays action 200:
+    // sprite 2,0 for 10 ticks, then 2,1 for 5 ticks, looping.
+    expect(shown.match?.layers).toHaveLength(3);
+    for (let i = 0; i < 200 && (shown.match?.tick ?? 0) < 12; i++) {
+      shown = await play({}, 16.7);
+    }
+    expect(shown.match?.tick).toBe(12);
+    expect(shown.match?.layers[2]).toEqual([2, 1]);
   });
 });
 
@@ -363,24 +411,5 @@ describe("the real game core's drawing data through the bridge", () => {
     for (const r of results) {
       if (!r.ok) expect(r.error).toContain("chars/nobody/nobody.sff");
     }
-  });
-
-  it("carries, in every snapshot, the sprite each stage element shows: the animated element follows its animation as the ticks pass", async () => {
-    const started = await startMatch(request, realCore);
-    if (!started.ok) throw new Error(started.error);
-
-    // arena.def: sky and cloud are static, the torch plays action 200:
-    // sprite 2,0 for 10 ticks, then 2,1 for 5 ticks, looping.
-    expect(started.data.layers).toHaveLength(3);
-    expect(started.data.layers[2]).toEqual([2, 0]);
-    let last = started.data;
-    for (let i = 0; i < 12; i++) {
-      const stepped = await tick(started.data.id, idle, realCore);
-      if (!stepped.ok) throw new Error(stepped.error);
-      last = { ...started.data, ...stepped.data };
-    }
-    expect(last.tick).toBe(12);
-    expect(last.layers[2]).toEqual([2, 1]);
-    await closeMatch(started.data.id, realCore);
   });
 });

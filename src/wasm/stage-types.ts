@@ -37,6 +37,8 @@ export interface BGdef {
   localCoordWidth: number;
   localCoordHeight: number;
   zOffset: number;
+  /** The ground line the game actually uses (`zOffset` plus its link's start y); 0 when the stage declares none. */
+  resolvedZOffset: number;
   zoomOut: number;
   zoomIn: number;
   modelFile: string;

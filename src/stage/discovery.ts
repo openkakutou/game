@@ -4,10 +4,10 @@
 // a clear per-entry error instead of crashing the whole screen or being
 // silently dropped from the list. Mirrors `roster/discovery.ts`'s character
 // equivalent — see backlog item 002 and .vibe/decisions/002. The stage's
-// sprite sheet and music are not needed to name it: the match mounts them.
+// sprite sheet is mounted too: the core's match reads it from there.
 import { coreName } from "../wasm/core-bridge.ts";
 import type { loadStage, mountFiles } from "../wasm/core-bridge.ts";
-import type { StageManifestEntry } from "./manifest.ts";
+import { type StageManifestEntry, resolveStageAssetPath } from "./manifest.ts";
 
 export type DiscoveredStage =
   | { id: string; portrait: string; status: "ok"; name: string }
@@ -73,10 +73,44 @@ async function discoverOne(
     };
   }
 
+  const sheetFailure = await mountSheet(
+    entry,
+    result.stage.bgDef.spriteFile,
+    deps,
+  );
+  if (sheetFailure !== null) {
+    return {
+      id: entry.id,
+      portrait: entry.portrait,
+      status: "error",
+      message: sheetFailure,
+    };
+  }
+
   return {
     id: entry.id,
     portrait: entry.portrait,
     status: "ok",
     name: result.stage.name,
   };
+}
+
+/** Mounts the sprite sheet the stage's `.def` names, if it names one; the reason when it cannot. */
+async function mountSheet(
+  entry: StageManifestEntry,
+  spriteFile: string,
+  deps: DiscoverStagesDeps,
+): Promise<string | null> {
+  if (spriteFile === "") return null;
+  const sheetPath = resolveStageAssetPath(entry.files.def, spriteFile);
+  let bytes: Uint8Array;
+  try {
+    bytes = await deps.fetchBytes(sheetPath);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    return `could not fetch stage file: ${message}`;
+  }
+  const mounted = await deps.mountFiles([{ name: coreName(sheetPath), bytes }]);
+  if (!mounted.ok) return mounted.error;
+  return null;
 }

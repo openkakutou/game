@@ -1,4 +1,3 @@
-import type { Sound } from "../wasm/types.ts";
 // The Web Audio API driver for match audio (backlog item 013): stage
 // background music on loop, and one-shot character sound effects triggered
 // live during combat. This is the DOM/`AudioContext` glue on top of the
@@ -11,6 +10,8 @@ import type { Sound } from "../wasm/types.ts";
 // triggered sound with no matching decoded sample all degrade to silence
 // for that one thing, matching this app's existing "degrade, don't crash
 // or stall the match" convention (`.vibe/decisions/004`).
+import type { AudioVolumes } from "../wasm/core-types.ts";
+import type { Sound } from "../wasm/types.ts";
 import { buildPlanarChannels } from "./pcm-conversion.ts";
 
 /**
@@ -59,11 +60,18 @@ export interface MatchAudio {
    * item 021). Never throws.
    */
   setPaused(paused: boolean): void;
+  /** Applies the settings' volumes, as the native player does: music at master times music, sound effects at master times effects. Never throws. */
+  setVolumes(volumes: AudioVolumes): void;
   /** Stops all audio (music and any still-playing one-shots) and releases the audio context. Idempotent. */
   stop(): void;
 }
 
-function defaultCreateAudioContext(): AudioContext {
+/** The gain of a volume that is a percentage of the master's percentage. */
+export function gainOf(master: number, part: number): number {
+  return (master / 100) * (part / 100);
+}
+
+export function defaultCreateAudioContext(): AudioContext {
   const ctor =
     globalThis.AudioContext ??
     (globalThis as unknown as { webkitAudioContext?: typeof AudioContext })
@@ -74,7 +82,7 @@ function defaultCreateAudioContext(): AudioContext {
   return new ctor();
 }
 
-function defaultDecodeAudioData(
+export function defaultDecodeAudioData(
   ctx: AudioContext,
   data: ArrayBuffer,
 ): Promise<AudioBuffer> {
@@ -121,6 +129,14 @@ export function createMatchAudio(options: MatchAudioOptions = {}): MatchAudio {
     ctx = null;
   }
 
+  // Every sound goes through one of two volumes, each leading to the destination.
+  const musicGain = ctx ? ctx.createGain() : null;
+  const effectsGain = ctx ? ctx.createGain() : null;
+  if (ctx && musicGain && effectsGain) {
+    musicGain.connect(ctx.destination);
+    effectsGain.connect(ctx.destination);
+  }
+
   let stopped = false;
   let paused = false;
   let musicSource: AudioBufferSourceNode | null = null;
@@ -158,7 +174,7 @@ export function createMatchAudio(options: MatchAudioOptions = {}): MatchAudio {
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     source.loop = true;
-    source.connect(ctx.destination);
+    if (musicGain) source.connect(musicGain);
     musicSource = source;
     try {
       source.start(0);
@@ -181,7 +197,7 @@ export function createMatchAudio(options: MatchAudioOptions = {}): MatchAudio {
 
     const source = ctx.createBufferSource();
     source.buffer = buffer;
-    source.connect(ctx.destination);
+    if (effectsGain) source.connect(effectsGain);
     activeVoices.add(source);
     source.onended = () => activeVoices.delete(source);
     try {
@@ -189,6 +205,12 @@ export function createMatchAudio(options: MatchAudioOptions = {}): MatchAudio {
     } catch {
       activeVoices.delete(source);
     }
+  }
+
+  function setVolumes(volumes: AudioVolumes): void {
+    if (!musicGain || !effectsGain) return;
+    musicGain.gain.value = gainOf(volumes.master, volumes.music);
+    effectsGain.gain.value = gainOf(volumes.master, volumes.effects);
   }
 
   function setPaused(next: boolean): void {
@@ -230,5 +252,5 @@ export function createMatchAudio(options: MatchAudioOptions = {}): MatchAudio {
     }
   }
 
-  return { playMusic, playSound, setPaused, stop };
+  return { playMusic, playSound, setPaused, setVolumes, stop };
 }

@@ -7,7 +7,7 @@ Versus (a mode) is not quick versus: quick versus starts one match straight from
 - Examples: [`native/internal/mode/arcade.jsonc`](../native/internal/mode/arcade.jsonc), [`native/internal/mode/training.jsonc`](../native/internal/mode/training.jsonc), [`native/internal/mode/versus.jsonc`](../native/internal/mode/versus.jsonc), [`native/internal/mode/watch.jsonc`](../native/internal/mode/watch.jsonc)
 - Where the game reads it: the desktop game reads every `.json` or `.jsonc` file of the `modes/` folder in its game folder (folder and extension in any case). It lists them in the main menu, in file-name order ignoring case, then Quit. A file that is not a valid mode is left out and its error (file, field, reason) is printed on stderr, as is a second file with the id of an earlier one. The built-in modes are Arcade, Training, Versus and Watch: for each one, when no valid mode has its id (`arcade`, `training`, `versus`, `watch`), the built-in (the same file as the shipped `modes/arcade.jsonc`, `modes/training.jsonc`, `modes/versus.jsonc` or `modes/watch.jsonc`) is added after the others, with a notice on stderr, e.g. `modes/watch.jsonc not found or invalid, using the built-in Watch mode`.
 - JSON Schema: [`native/internal/mode/mode.schema.json`](../native/internal/mode/mode.schema.json)
-- Loader: `native/internal/mode` (Go, imported by the native game) and `native/cmd/mode-wasm` (the same loader built to WebAssembly for the web game)
+- Loader: `native/internal/mode` (Go), imported by the native game and by the game core that `core.wasm` runs on the web; the web gets the built-in modes from it. `native/cmd/mode-wasm` still builds the loader alone to WebAssembly, but the web game no longer loads it.
 
 ## How a mode runs
 

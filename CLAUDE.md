@@ -5,10 +5,10 @@
 
 ## Project overview
 
-The first complete, standalone, playable [OpenKakutou](https://github.com/openkakutou) game: a standard two-player, one-character-each versus match. It consumes the `character`, `stage`, `sff`, and `engine` sibling libraries — on web through the game core (`core.wasm`, built from `native/` on those libraries), as native Go package imports on Windows/Mac/Linux/Android — plus its own lifebar-rendering logic (mirroring `lifebar-viewer-web`'s in-app parsing approach — no separate `lifebar` library exists), and owns its own character-selection, match, and result flow end-to-end. It is not a component meant to be embedded elsewhere — a finished game on its own (see `roadmap`'s `.vibe/decisions/006` and `010`).
+The first complete, standalone, playable [OpenKakutou](https://github.com/openkakutou) game: a standard two-player, one-character-each versus match. It consumes the `character`, `stage`, `sff`, and `engine` sibling libraries — on web through the game core (`core.wasm`, built from `native/` on those libraries), as native Go package imports on Windows/Mac/Linux/Android — plus its own lifebar-rendering logic (mirroring `lifebar-viewer-web`'s in-app parsing approach — no separate `lifebar` library exists), and owns its own screen flow, from the title to the result, end-to-end. It is not a component meant to be embedded elsewhere — a finished game on its own (see `roadmap`'s `.vibe/decisions/006` and `010`).
 
 **Two separate UI implementations, not one shared frontend** (see roadmap `.vibe/decisions/022`): a browser can't run native Go, and the native build deliberately avoids a webview, so there is no single codebase spanning both.
-- **Web**: TypeScript/Vite, adopting `web-ui-kit` for non-match UI (selection/setup/result screens) same as every other viewer/editor/mode app (roadmap `.vibe/decisions/011`) — only the in-match HUD/rendering are custom, exempt as real-time game UI (decision `011`'s 2026-08-09 amendment).
+- **Web**: TypeScript/Vite. Every game screen (title, menus, select, setup, pause, result...) is the game core's own screen flow, drawn on a canvas from the screenpack (`.vibe/decisions/034`), not `web-ui-kit` HTML; `web-ui-kit` only frames the page (toolbar, locale switcher). The in-match HUD/rendering are custom, exempt as real-time game UI (roadmap decision `011`'s 2026-08-09 amendment).
 - **Windows/Mac/Linux/Android**: native Go, `go-gl` (raw OpenGL bindings) + SDL2 (`veandco/go-sdl2`) for windowing/input/context — the same stack [Ikemen GO](https://github.com/ikemen-engine/Ikemen-GO) itself uses, no game-framework abstraction (Ebiten considered and rejected — see decision `022`). Every screen (selection, setup, HUD, result) is drawn by this app's own code; `web-ui-kit` doesn't apply here at all.
 
 **Stack:** Web: TypeScript / Vite (static build) / Vitest / Biome. Native: Go, `go-gl`, `veandco/go-sdl2`.
@@ -61,13 +61,10 @@ game/
 Native target: `native/` is a separate Go module (own `go.mod`); build and test it only through `native/scripts/*.sh` (Docker). See `docs/deployment.md`.
 
 Planned, as features land (not yet present):
-- `src/wasm/` — the bridge to the game core (`core.wasm`, built from `native/`), which plays the web match, CPU opponent included, and supplies its drawing data (characters, stages, sprite pixels)
-- `src/selection/` — character roster discovery/selection and stage selection screens
-- `src/setup/` — match setup screen (round count, time limit)
+- `src/wasm/` — the bridge to the game core (`core.wasm`, built from `native/`), which plays the whole screen flow and the web match, CPU opponent included, and supplies its drawing data (the screens' draw lists, characters, stages, sprite pixels)
 - `src/hud/` — in-match HUD: lifebar/power bar/round display, driven by the game core's snapshot
-- `src/rendering/` — character sprite and stage composition rendering, driven by the game core's state snapshots
-- `src/input/` — keyboard/gamepad input handling sent to the game core
-- `src/result/` — round/match result screen, rematch/back-to-select flow
+- `src/rendering/` — the canvas drawing: the screens' draw lists the core sends each frame (`draw-list.ts`), and the match's stage and fighters, driven by the core's state snapshots
+- `src/input/` — keyboard/gamepad input handling sent to the game core: the menu inputs pressed each frame and the match inputs held
 - `public/wasm/` — the built `.wasm` + loader glue of the game core (gitignored, see above)
 
 <!-- The import below loads the compact codebase map into every session. It is maintained by /vibe:sync; details (modules/, models.md, glossary.md) stay on-demand. -->
@@ -163,3 +160,4 @@ Agents active for `/vibe:review` on this project:
 | `vibe:review-web-security` | ❌ | inactive: static site with no backend/HTTP endpoints of its own |
 | `vibe:review-pentest` | ❌ | inactive: no runnable networked app/server to probe |
 | `vibe:review-hexagonal` | ❌ | inactive: no declared hexagonal (ports & adapters) architecture |
+| `vibe:review-alternative-design` | ❌ | inactive: explicit opt-in only |

@@ -6,7 +6,8 @@
     "useIgnoreFile": true
   },
   "files": {
-    "ignoreUnknown": false
+    "ignoreUnknown": false,
+    "ignore": ["native/internal/core/testdata/frame-*.json"]
   },
   "formatter": {
     "enabled": true,

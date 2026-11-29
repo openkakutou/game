@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The web game now has the same screens as the desktop game, drawn from the screenpack: title screen, main menu with the Arcade, Training, Versus and Watch modes, character and stage select, match setup, VS screen, pause menu with the move list, results, continue and Options, all played with the keyboard or a gamepad. Menu sounds play, and the Audio volumes apply for the session. The web has no Quit entry and no Controls or Video page; settings are not saved between visits yet, and the in-game text is in English as on the desktop.
+
+### Changed
+
+- The web match is now the desktop game's own match: the same round flow, CPU difficulty and stage framing, with the stage music kept on the results screen. Player 2 is now mirrored around their own position, as on the desktop.
+
 ## [0.27.0] - 2026-11-28
 
 ### Fixed

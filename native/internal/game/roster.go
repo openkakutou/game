@@ -74,12 +74,31 @@ func DiscoverStages(fsys fs.FS, root string) ([]Entry, error) {
 			continue
 		}
 		name := strings.TrimSuffix(f.Name(), path.Ext(f.Name()))
-		info := readDefInfo(data)
-		out = append(out, Entry{Name: name, DefPath: defPath, Display: info.display(name), Author: info.author})
+		out = append(out, stageEntry(name, defPath, data))
 	}
 	sortByName(out)
 	return out, nil
 }
+
+// stageEntry builds the entry of the stage name, whose .def is defPath, data.
+func stageEntry(name, defPath string, data []byte) Entry {
+	info := readDefInfo(data)
+	return Entry{Name: name, DefPath: defPath, Display: info.display(name), Author: info.author}
+}
+
+// StageEntryOf builds the entry of the stage name whose .def is defPath, for
+// a host that lists its content itself instead of walking folders.
+func StageEntryOf(fsys fs.FS, name, defPath string) Entry {
+	data, err := fs.ReadFile(fsys, defPath)
+	if err != nil {
+		return Entry{Name: name, DefPath: defPath, Display: name}
+	}
+	return stageEntry(name, defPath, data)
+}
+
+// CharacterEntryOf builds the entry of the character name whose .def is def,
+// for a host that lists its content itself instead of walking folders.
+func CharacterEntryOf(fsys fs.FS, name, def string) Entry { return characterEntry(fsys, name, def) }
 
 // sortByName orders entries by folder or file name ignoring case (the
 // default select-screen order, roadmap decision 029), exact name as tie-break

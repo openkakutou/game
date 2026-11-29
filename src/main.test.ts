@@ -2,24 +2,31 @@ import "@openkakutou/web-ui-kit";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { initAppI18n } from "./i18n/i18n.ts";
 import { renderApp } from "./main.ts";
-import type { MatchRendererHandle } from "./rendering/match-renderer.ts";
+import type { MatchRendererOptions } from "./rendering/match-renderer.ts";
 import type { CoreFile } from "./wasm/core-bridge.ts";
+import type {
+  CoreResult,
+  FlowFrame,
+  FlowMatch,
+  FlowRequest,
+  FrameRequest,
+  MenuInput,
+} from "./wasm/core-types.ts";
 import type { StageResult } from "./wasm/stage-types.ts";
-import type { CharacterResult } from "./wasm/types.ts";
 
-const manifestSource = JSON.stringify([
-  {
-    id: "ryu",
-    portrait: "roster/ryu/portrait.png",
-    files: {
-      def: "roster/ryu/character.def",
-      air: "roster/ryu/character.air",
-      sff: "roster/ryu/character.sff",
-      cns: "roster/ryu/character.cns",
-      cmd: "roster/ryu/character.cmd",
-    },
+const character = (id: string) => ({
+  id,
+  portrait: `roster/${id}/portrait.png`,
+  files: {
+    def: `./roster/${id}/character.def`,
+    air: `./roster/${id}/character.air`,
+    sff: `./roster/${id}/character.sff`,
+    cns: `./roster/${id}/character.cns`,
+    cmd: `./roster/${id}/character.cmd`,
   },
-]);
+});
+
+const manifestSource = JSON.stringify([character("ryu"), character("ken")]);
 
 const stageManifestSource = JSON.stringify([
   {
@@ -29,51 +36,7 @@ const stageManifestSource = JSON.stringify([
   },
 ]);
 
-function okLoadCharacter(name: string) {
-  return vi.fn(
-    async (_def: string): Promise<CharacterResult> => ({
-      ok: true,
-      character: { name, animations: [], sprites: [], sounds: [] },
-    }),
-  );
-}
-
-function okMountFiles() {
-  return vi.fn(async (_files: readonly CoreFile[]) => ({
-    ok: true as const,
-    data: {} as Record<string, never>,
-  }));
-}
-
-/** The game core's calls, faked: every mount succeeds, every character is named `name` and loads empty. */
-function coreFakes(name: string) {
-  return {
-    mountFiles: okMountFiles(),
-    characterName: vi.fn(async (_def: string) => ({
-      ok: true as const,
-      name,
-    })),
-    loadCharacter: okLoadCharacter(name),
-  };
-}
-
-/** The names of every file mounted over all of a `mountFiles` spy's calls. */
-function mountedNames(mountFiles: ReturnType<typeof vi.fn>): string[] {
-  return mountFiles.mock.calls.flatMap((call) =>
-    (call[0] as CoreFile[]).map((file) => file.name),
-  );
-}
-
-function mountedFile(
-  mountFiles: ReturnType<typeof vi.fn>,
-  name: string,
-): CoreFile | undefined {
-  return mountFiles.mock.calls
-    .flatMap((call) => call[0] as CoreFile[])
-    .find((file) => file.name === name);
-}
-
-function okLoadStage(name: string, musicFile = "", spriteFile = "") {
+function okLoadStage(name: string, spriteFile = "") {
   return vi.fn(
     async (_def: string): Promise<StageResult> => ({
       ok: true,
@@ -84,6 +47,7 @@ function okLoadStage(name: string, musicFile = "", spriteFile = "") {
           localCoordWidth: 0,
           localCoordHeight: 0,
           zOffset: 0,
+          resolvedZOffset: 0,
           zoomOut: 0,
           zoomIn: 0,
           modelFile: "",
@@ -92,54 +56,169 @@ function okLoadStage(name: string, musicFile = "", spriteFile = "") {
         },
         elements: [],
         animations: {},
-        musicFile,
+        musicFile: "",
       },
     }),
   );
 }
 
-/** Drives the app from a fresh render through both players' character picks. */
-async function renderAndPickCharacters(
-  root: HTMLElement,
-  overrides: Parameters<typeof renderApp>[2] = {},
-): Promise<HTMLElement> {
-  await renderApp(root, "0.1.0", {
-    manifestOptions: { fetchManifestSource: async () => manifestSource },
-    fetchBytes: async () => new Uint8Array(),
-    ...coreFakes("Ryu"),
-    stageManifestOptions: {
-      fetchManifestSource: async () => stageManifestSource,
-    },
-    loadStage: okLoadStage("Training Room"),
+function matchOf(overrides: Partial<FlowMatch> = {}): FlowMatch {
+  return {
+    roundTimerTicks: 5940,
+    roundsToWin: 2,
+    stageScale: 1,
+    stageShift: 0,
+    groundY: 200,
+    paused: false,
+    matchGen: 1,
+    tick: 0,
+    round: 1,
+    timer: 5940,
+    roundEnded: false,
+    outcome: "none",
+    over: false,
+    winner: -1,
+    roundWinner: -1,
+    wins: [0, 0],
+    camX: 0,
+    fighters: [] as never,
+    cues: [],
+    layers: [],
     ...overrides,
+  };
+}
+
+function frameOf(overrides: Partial<FlowFrame> = {}): FlowFrame {
+  return {
+    screen: "title",
+    pack: "default",
+    appearanceGen: 0,
+    audio: { master: 100, music: 100, effects: 100 },
+    ops: [],
+    glyphs: [],
+    match: null,
+    defs: null,
+    cues: [],
+    ...overrides,
+  };
+}
+
+const matchFrame = (screen = "match") =>
+  frameOf({
+    screen,
+    match: matchOf(),
+    defs: {
+      p1: "roster/ryu/character.def",
+      p2: "roster/ken/character.def",
+      stage: "stages/training-room/stage.def",
+    },
   });
 
-  const main = root.querySelector("main") as HTMLElement;
-  main.querySelector<HTMLElement>(".roster-screen__pick--p1")?.click();
-  main.querySelector<HTMLElement>(".roster-screen__pick--p2")?.click();
-  const continueEl = Array.from(main.querySelectorAll("wuik-button")).find(
-    (el) => el.textContent === "Continue",
-  ) as HTMLElement;
-  continueEl.click();
-  // Discovering stages is async (manifest fetch + WASM validation), so the
-  // stage screen doesn't exist synchronously right after the click.
-  await vi.waitFor(() => {
-    if (!main.querySelector(".stage-screen__grid, .stage-screen__empty")) {
-      throw new Error("stage screen not mounted yet");
-    }
+const noMenu: MenuInput = {
+  up: false,
+  down: false,
+  left: false,
+  right: false,
+  confirm: false,
+  back: false,
+  pause: false,
+};
+
+/** The game core and the browser, faked: the app's own wiring runs for real against them. */
+function fakes() {
+  const mountFiles = vi.fn(async (_files: readonly CoreFile[]) => ({
+    ok: true as const,
+    data: {} as Record<string, never>,
+  }));
+  const rafCallbacks: ((timestamp: number) => void)[] = [];
+  const requestAnimationFrame = vi.fn((callback: (ts: number) => void) => {
+    rafCallbacks.push(callback);
+    return rafCallbacks.length;
   });
-  return main;
+  const frame = vi.fn(
+    async (_request: FrameRequest): Promise<CoreResult<FlowFrame>> => ({
+      ok: true,
+      data: frameOf(),
+    }),
+  );
+  const menuRead = vi.fn((_inMatch: boolean) => noMenu);
+  const menuDispose = vi.fn();
+  const matchDispose = vi.fn();
+  const p1 = { up: true };
+  const p2 = { buttons: { a: true } };
+  const menuAudio = { play: vi.fn(), setVolumes: vi.fn(), stop: vi.fn() };
+  const painter = { paint: vi.fn() };
+  const matchRenderer = { draw: vi.fn(async () => {}), end: vi.fn() };
+  const rendererOptions: MatchRendererOptions[] = [];
+  const context = { clearRect: vi.fn() };
+  return {
+    options: {
+      manifestOptions: { fetchManifestSource: async () => manifestSource },
+      stageManifestOptions: {
+        fetchManifestSource: async () => stageManifestSource,
+      },
+      fetchBytes: async () => new Uint8Array(),
+      mountFiles,
+      characterName: vi.fn(async (def: string) => ({
+        ok: true as const,
+        name: def,
+      })),
+      loadStage: okLoadStage("Training Room"),
+      startFlow: vi.fn(async (_request: FlowRequest) => ({
+        ok: true as const,
+        data: {} as Record<string, never>,
+      })),
+      frame,
+      getContext: () => context as unknown as CanvasRenderingContext2D,
+      createPainter: () => painter,
+      createMenuAudio: () => menuAudio,
+      createMatchRenderer: (options: MatchRendererOptions) => {
+        rendererOptions.push(options);
+        return matchRenderer;
+      },
+      createMenuInput: () => ({ read: menuRead, dispose: menuDispose }),
+      createTickInputSource: () => ({
+        read: () => [p1, p2] as never,
+        dispose: matchDispose,
+      }),
+      requestAnimationFrame,
+      cancelAnimationFrame: vi.fn(),
+    },
+    mountFiles,
+    frame,
+    rafCallbacks,
+    menuRead,
+    menuDispose,
+    matchDispose,
+    painter,
+    menuAudio,
+    matchRenderer,
+    rendererOptions,
+    context,
+    p1,
+    p2,
+  };
+}
+
+/** Runs the animation frame the app asked for, and lets its async work finish. */
+async function runFrame(
+  f: ReturnType<typeof fakes>,
+  timestamp: number,
+): Promise<void> {
+  const callback = f.rafCallbacks.shift();
+  if (!callback) throw new Error("no animation frame was requested");
+  callback(timestamp);
+  await vi.waitFor(() => {
+    expect(f.frame).toHaveBeenCalled();
+  });
+  for (let i = 0; i < 20; i++) await Promise.resolve();
 }
 
 describe("renderApp", () => {
   it("mounts a wuik-app-shell root frame with a toolbar showing the title and version", async () => {
     const root = document.createElement("div");
 
-    await renderApp(root, "0.1.0", {
-      manifestOptions: { fetchManifestSource: async () => "[]" },
-      fetchBytes: async () => new Uint8Array(),
-      ...coreFakes("unused"),
-    });
+    await renderApp(root, "0.1.0", fakes().options);
 
     const shell = root.querySelector("wuik-app-shell");
     expect(shell).not.toBeNull();
@@ -151,613 +230,462 @@ describe("renderApp", () => {
   it("mounts a locale switcher in the toolbar (backlog item 009)", async () => {
     const root = document.createElement("div");
 
-    await renderApp(root, "0.1.0", {
-      manifestOptions: { fetchManifestSource: async () => "[]" },
-      fetchBytes: async () => new Uint8Array(),
-      ...coreFakes("unused"),
-    });
+    await renderApp(root, "0.1.0", fakes().options);
 
     const toolbar = root.querySelector('[slot="toolbar"]');
-    const switcher = toolbar?.querySelector("wuik-locale-switcher");
-    expect(switcher).not.toBeNull();
+    expect(toolbar?.querySelector("wuik-locale-switcher")).not.toBeNull();
   });
 
-  it("discovers the roster from the manifest and renders it in the main content area", async () => {
+  it("shows a clear message instead of a blank screen when the roster manifest fails to load", async () => {
     const root = document.createElement("div");
+    const f = fakes();
 
     await renderApp(root, "0.1.0", {
-      manifestOptions: { fetchManifestSource: async () => manifestSource },
-      fetchBytes: async () => new Uint8Array(),
-      ...coreFakes("Ryu"),
-    });
-
-    const main = root.querySelector("main");
-    expect(main?.textContent).toContain("Ryu");
-  });
-
-  it("shows a clear message instead of a blank screen when the manifest fails to load", async () => {
-    const root = document.createElement("div");
-
-    await renderApp(root, "0.1.0", {
+      ...f.options,
       manifestOptions: {
         fetchManifestSource: async () => {
           throw new Error("network down");
         },
       },
-      fetchBytes: async () => new Uint8Array(),
-      ...coreFakes("unused"),
     });
 
     expect(root.querySelector("main")?.textContent).toContain(
       "Could not load the character roster",
     );
-  });
-
-  it("renders the stage selection screen once character selection's Continue is activated", async () => {
-    const root = document.createElement("div");
-
-    const main = await renderAndPickCharacters(root);
-
-    expect(main.textContent).toContain("Training Room");
+    expect(f.options.startFlow).not.toHaveBeenCalled();
+    expect(f.options.requestAnimationFrame).not.toHaveBeenCalled();
   });
 
   it("shows a clear message instead of a blank screen when the stage manifest fails to load", async () => {
     const root = document.createElement("div");
+    const f = fakes();
 
     await renderApp(root, "0.1.0", {
-      manifestOptions: { fetchManifestSource: async () => manifestSource },
-      fetchBytes: async () => new Uint8Array(),
-      ...coreFakes("Ryu"),
+      ...f.options,
       stageManifestOptions: {
         fetchManifestSource: async () => {
           throw new Error("network down");
         },
       },
-      loadStage: okLoadStage("unused"),
     });
 
-    const main = root.querySelector("main") as HTMLElement;
-    main.querySelector<HTMLElement>(".roster-screen__pick--p1")?.click();
-    main.querySelector<HTMLElement>(".roster-screen__pick--p2")?.click();
-    const continueEl = Array.from(main.querySelectorAll("wuik-button")).find(
-      (el) => el.textContent === "Continue",
-    ) as HTMLElement;
-    continueEl.click();
-
-    await vi.waitFor(() => {
-      if (!main.textContent?.includes("Could not load the stage list")) {
-        throw new Error("error message not shown yet");
-      }
-    });
-  });
-
-  it("renders the match setup screen once the stage screen's Continue is activated", async () => {
-    const root = document.createElement("div");
-
-    const main = await renderAndPickCharacters(root);
-    main.querySelector<HTMLElement>(".stage-screen__select")?.click();
-    const stageContinueEl = Array.from(
-      main.querySelectorAll("wuik-button"),
-    ).find((el) => el.textContent === "Continue") as HTMLElement;
-    stageContinueEl.click();
-
-    expect(main.textContent).toContain("Match Setup");
-  });
-
-  /** Drives the flow from a fresh render all the way through match setup's Continue, with `renderMatch` overridden to a spy. Returns the spy and `main`. */
-  async function renderAndStartMatch(
-    root: HTMLElement,
-    overrides: Parameters<typeof renderApp>[2] = {},
-    options: { selectPlayer2Cpu?: boolean } = {},
-  ): Promise<{
-    main: HTMLElement;
-    renderMatch: ReturnType<typeof vi.fn>;
-    mountFiles: ReturnType<typeof vi.fn>;
-  }> {
-    const noopHandle: MatchRendererHandle = { stop() {} };
-    const renderMatchSpy = vi.fn(async () => noopHandle);
-    const mountFilesSpy = vi.fn(async () => ({
-      ok: true as const,
-      data: {} as Record<string, never>,
-    }));
-
-    const main = await renderAndPickCharacters(root, {
-      renderMatch: renderMatchSpy,
-      mountFiles: mountFilesSpy,
-      ...overrides,
-    });
-    main.querySelector<HTMLElement>(".stage-screen__select")?.click();
-    const stageContinueEl = Array.from(
-      main.querySelectorAll("wuik-button"),
-    ).find((el) => el.textContent === "Continue") as HTMLElement;
-    stageContinueEl.click();
-
-    await vi.waitFor(() => {
-      if (!main.textContent?.includes("Match Setup")) {
-        throw new Error("setup screen not mounted yet");
-      }
-    });
-    main.querySelector<HTMLElement>('[data-value="3"]')?.click();
-    main.querySelector<HTMLElement>('[data-label="Unlimited"]')?.click();
-    if (options.selectPlayer2Cpu) {
-      main
-        .querySelector<HTMLElement>(
-          '.setup-screen__player2-control-select[data-value="cpu"]',
-        )
-        ?.click();
-    }
-    const setupContinueEl = Array.from(
-      main.querySelectorAll("wuik-button"),
-    ).find((el) => el.textContent === "Continue") as HTMLElement;
-    setupContinueEl.click();
-
-    await vi.waitFor(() => {
-      expect(renderMatchSpy).toHaveBeenCalled();
-    });
-    return { main, renderMatch: renderMatchSpy, mountFiles: mountFilesSpy };
-  }
-
-  it("starts match rendering with both players' loaded characters, the chosen stage, and the configured rounds/time limit once match setup's Continue is activated", async () => {
-    const root = document.createElement("div");
-
-    const { main, renderMatch } = await renderAndStartMatch(root, {
-      loadStage: okLoadStage("Training Room", "", "stage.sff"),
-    });
-
-    expect(renderMatch).toHaveBeenCalledTimes(1);
-    const [renderRoot, input] = renderMatch.mock.calls[0];
-    expect(renderRoot).toBe(main);
-    expect(input.player1.character.name).toBe("Ryu");
-    expect(input.player2.character.name).toBe("Ryu");
-    expect(input.stage.stage.name).toBe("Training Room");
-    expect(input.config).toEqual({
-      rounds: 3,
-      timeLimit: "unlimited",
-      player2Control: "human",
-    });
-    // Names of the mounted `.def` files, which the core starts the match from.
-    expect(input.player1.defName).toBe("roster/ryu/character.def");
-    expect(input.player2.defName).toBe("roster/ryu/character.def");
-    expect(input.stage.defName).toBe("stages/training-room/stage.def");
-    // Names of the mounted sprite sheets, which the core decodes sprites from.
-    expect(input.player1.sheetName).toBe("roster/ryu/character.sff");
-    expect(input.player2.sheetName).toBe("roster/ryu/character.sff");
-    expect(input.stage.sheetName).toBe("stages/training-room/stage.sff");
-  });
-
-  it("threads the CPU opponent choice from the setup screen into match rendering (backlog item 007)", async () => {
-    const root = document.createElement("div");
-
-    const { renderMatch } = await renderAndStartMatch(
-      root,
-      {},
-      { selectPlayer2Cpu: true },
+    expect(root.querySelector("main")?.textContent).toContain(
+      "Could not load the stage list",
     );
-
-    const [, input] = renderMatch.mock.calls[0];
-    expect(input.config.player2Control).toBe("cpu");
-  });
-
-  it("passes a working onBackToSelect that re-shows the character selection screen (backlog item 007)", async () => {
-    const root = document.createElement("div");
-
-    const { main, renderMatch } = await renderAndStartMatch(root);
-    const [, input] = renderMatch.mock.calls[0];
-    expect(typeof input.onBackToSelect).toBe("function");
-
-    input.onBackToSelect();
-
-    await vi.waitFor(() => {
-      if (!main.querySelector(".roster-screen__pick--p1")) {
-        throw new Error("roster screen not re-mounted yet");
-      }
-    });
-    expect(main.textContent).toContain("Choose your character");
-  });
-
-  it("mounts every file of both fighters and of the stage into the game core before starting the match", async () => {
-    const root = document.createElement("div");
-    const fileBytes = (filePath: string) =>
-      new TextEncoder().encode(`bytes of ${filePath}`);
-    const fetchBytes = vi.fn(async (filePath: string) => fileBytes(filePath));
-
-    const { renderMatch, mountFiles } = await renderAndStartMatch(root, {
-      fetchBytes,
-      loadStage: okLoadStage("Training Room", "bgm.ogg", "stage.sff"),
-    });
-
-    const mounted = mountedNames(mountFiles);
-    for (const fighterFile of ["def", "air", "sff", "cns", "cmd"]) {
-      expect(mounted).toContain(`roster/ryu/character.${fighterFile}`);
-    }
-    expect(mounted).toContain("stages/training-room/stage.def");
-    expect(mounted).toContain("stages/training-room/stage.sff");
-    expect(mounted).toContain("stages/training-room/bgm.ogg");
-    expect(mountedFile(mountFiles, "roster/ryu/character.cmd")?.bytes).toEqual(
-      fileBytes("roster/ryu/character.cmd"),
-    );
-    expect(renderMatch).toHaveBeenCalledTimes(1);
-    // Everything is in the core before the renderer asks it for sprites.
-    expect(Math.max(...mountFiles.mock.invocationCallOrder)).toBeLessThan(
-      renderMatch.mock.invocationCallOrder[0],
-    );
-  });
-
-  it("loads the fighters and the stage from the core only once their .def files are mounted there", async () => {
-    const root = document.createElement("div");
-    const mounted = new Set<string>();
-    const mountFiles = vi.fn(async (files: readonly CoreFile[]) => {
-      for (const file of files) mounted.add(file.name);
-      return { ok: true as const, data: {} as Record<string, never> };
-    });
-    const loadCharacter = vi.fn(
-      async (def: string): Promise<CharacterResult> => {
-        if (!mounted.has(def))
-          return { ok: false, error: `${def} not mounted` };
-        return {
-          ok: true,
-          character: { name: "Ryu", animations: [], sprites: [], sounds: [] },
-        };
-      },
-    );
-    const loadStage = okLoadStage("Training Room");
-    const stageLoads: boolean[] = [];
-    const loadStageChecked = vi.fn(async (def: string) => {
-      stageLoads.push(mounted.has(def));
-      return loadStage(def);
-    });
-
-    const { renderMatch } = await renderAndStartMatch(root, {
-      mountFiles,
-      loadCharacter,
-      loadStage: loadStageChecked,
-    });
-
-    expect(renderMatch).toHaveBeenCalledTimes(1);
-    expect(loadCharacter).toHaveBeenCalledWith("roster/ryu/character.def");
-    expect(stageLoads).toEqual([true, true]);
-  });
-
-  it("names a mounted file without the ./ or / a manifest path may start with", async () => {
-    const root = document.createElement("div");
-    const dottedManifest = manifestSource.replaceAll('"roster/', '"./roster/');
-
-    const { renderMatch, mountFiles } = await renderAndStartMatch(root, {
-      manifestOptions: { fetchManifestSource: async () => dottedManifest },
-    });
-
-    const mounted = mountedNames(mountFiles);
-    expect(mounted).toContain("roster/ryu/character.def");
-    expect(mounted.some((name) => name.startsWith("."))).toBe(false);
-    const [, input] = renderMatch.mock.calls[0];
-    expect(input.player1.defName).toBe("roster/ryu/character.def");
-  });
-
-  it("still starts the match, without that file mounted, when a fighter's .cmd file fails to fetch", async () => {
-    const root = document.createElement("div");
-    const fetchBytes = vi.fn(async (filePath: string) => {
-      if (filePath === "roster/ryu/character.cmd") {
-        throw new Error("404 not found");
-      }
-      return new Uint8Array();
-    });
-
-    const { main, renderMatch, mountFiles } = await renderAndStartMatch(root, {
-      fetchBytes,
-    });
-
-    expect(renderMatch).toHaveBeenCalledTimes(1);
-    expect(main.textContent).not.toContain("404 not found");
-    const mounted = mountedNames(mountFiles);
-    expect(mounted).not.toContain("roster/ryu/character.cmd");
-    expect(mounted).toContain("roster/ryu/character.def");
-  });
-
-  it("shows the core's refusal instead of starting the match when mounting the files fails", async () => {
-    const root = document.createElement("div");
-    // The first two mounts are the roster's and the stage list's discovery.
-    const mountFiles = vi
-      .fn()
-      .mockResolvedValueOnce({ ok: true, data: {} })
-      .mockResolvedValueOnce({ ok: true, data: {} })
-      .mockResolvedValue({
-        ok: false,
-        error: "game core WASM module failed to load: 404",
-      });
-    const renderMatchSpy = vi.fn(async () => ({ stop() {} }));
-
-    const main = await renderAndPickCharacters(root, {
-      renderMatch: renderMatchSpy,
-      mountFiles,
-    });
-    main.querySelector<HTMLElement>(".stage-screen__select")?.click();
-    (
-      Array.from(main.querySelectorAll("wuik-button")).find(
-        (el) => el.textContent === "Continue",
-      ) as HTMLElement
-    ).click();
-    await vi.waitFor(() => {
-      if (!main.textContent?.includes("Match Setup")) throw new Error("wait");
-    });
-    main.querySelector<HTMLElement>('[data-value="3"]')?.click();
-    main.querySelector<HTMLElement>('[data-label="Unlimited"]')?.click();
-    (
-      Array.from(main.querySelectorAll("wuik-button")).find(
-        (el) => el.textContent === "Continue",
-      ) as HTMLElement
-    ).click();
-
-    await vi.waitFor(() => {
-      expect(main.textContent).toContain(
-        "game core WASM module failed to load",
-      );
-    });
-    expect(renderMatchSpy).not.toHaveBeenCalled();
-  });
-
-  it("mounts a fighter's own .snd file when the manifest declares one (backlog item 013)", async () => {
-    const root = document.createElement("div");
-    const soundManifestSource = JSON.stringify([
-      {
-        id: "ryu",
-        portrait: "roster/ryu/portrait.png",
-        files: {
-          def: "roster/ryu/character.def",
-          air: "roster/ryu/character.air",
-          sff: "roster/ryu/character.sff",
-          cns: "roster/ryu/character.cns",
-          cmd: "roster/ryu/character.cmd",
-          snd: "roster/ryu/character.snd",
-        },
-      },
-    ]);
-    const sndFileBytes = new TextEncoder().encode("snd-bytes");
-    const fetchBytes = vi.fn(async (filePath: string) =>
-      filePath === "roster/ryu/character.snd" ? sndFileBytes : new Uint8Array(),
-    );
-
-    const { renderMatch, mountFiles } = await renderAndStartMatch(root, {
-      manifestOptions: { fetchManifestSource: async () => soundManifestSource },
-      fetchBytes,
-    });
-
-    expect(renderMatch).toHaveBeenCalledTimes(1);
-    expect(mountedFile(mountFiles, "roster/ryu/character.snd")?.bytes).toEqual(
-      sndFileBytes,
-    );
-  });
-
-  it("starts the match with no sound file mounted for a fighter whose manifest entry declares no .snd path", async () => {
-    const root = document.createElement("div");
-
-    const { renderMatch, mountFiles } = await renderAndStartMatch(root);
-
-    expect(renderMatch).toHaveBeenCalledTimes(1);
-    expect(mountedNames(mountFiles).some((name) => name.endsWith(".snd"))).toBe(
-      false,
-    );
-  });
-
-  it("still starts the match, degrading to no sound for that fighter, when a declared .snd file fails to fetch", async () => {
-    const root = document.createElement("div");
-    const soundManifestSource = JSON.stringify([
-      {
-        id: "ryu",
-        portrait: "roster/ryu/portrait.png",
-        files: {
-          def: "roster/ryu/character.def",
-          air: "roster/ryu/character.air",
-          sff: "roster/ryu/character.sff",
-          cns: "roster/ryu/character.cns",
-          cmd: "roster/ryu/character.cmd",
-          snd: "roster/ryu/character.snd",
-        },
-      },
-    ]);
-    const fetchBytes = vi.fn(async (filePath: string) => {
-      if (filePath === "roster/ryu/character.snd") {
-        throw new Error("404 not found");
-      }
-      return new Uint8Array();
-    });
-
-    const { main, renderMatch, mountFiles } = await renderAndStartMatch(root, {
-      manifestOptions: { fetchManifestSource: async () => soundManifestSource },
-      fetchBytes,
-    });
-
-    expect(renderMatch).toHaveBeenCalledTimes(1);
-    expect(main.textContent).not.toContain("404 not found");
-    expect(mountedNames(mountFiles)).not.toContain("roster/ryu/character.snd");
-  });
-
-  it("fetches and forwards the stage's background music file to match rendering when its .def declares one (backlog item 013)", async () => {
-    const root = document.createElement("div");
-    const musicBytes = new TextEncoder().encode("music-bytes");
-    const fetchBytes = vi.fn(async (filePath: string) =>
-      filePath === "stages/training-room/bgm.ogg"
-        ? musicBytes
-        : new Uint8Array(),
-    );
-
-    const { renderMatch } = await renderAndStartMatch(root, {
-      fetchBytes,
-      loadStage: okLoadStage("Training Room", "bgm.ogg"),
-    });
-
-    const [, input] = renderMatch.mock.calls[0];
-    expect(input.stage.musicBytes).toEqual(musicBytes);
-    expect(fetchBytes).toHaveBeenCalledWith("stages/training-room/bgm.ogg");
-  });
-
-  it("starts the match with no background music when the stage's .def declares no [Music] section", async () => {
-    const root = document.createElement("div");
-
-    const { renderMatch } = await renderAndStartMatch(root);
-
-    const [, input] = renderMatch.mock.calls[0];
-    expect(input.stage.musicBytes).toBeNull();
-  });
-
-  it("still starts the match with no background music when the stage's declared music file fails to fetch", async () => {
-    const root = document.createElement("div");
-    const fetchBytes = vi.fn(async (filePath: string) => {
-      if (filePath === "stages/training-room/bgm.ogg") {
-        throw new Error("404 not found");
-      }
-      return new Uint8Array();
-    });
-
-    const { main, renderMatch } = await renderAndStartMatch(root, {
-      fetchBytes,
-      loadStage: okLoadStage("Training Room", "bgm.ogg"),
-    });
-
-    expect(renderMatch).toHaveBeenCalledTimes(1);
-    expect(main.textContent).not.toContain("404 not found");
-    const [, input] = renderMatch.mock.calls[0];
-    expect(input.stage.musicBytes).toBeNull();
-  });
-
-  async function startMatchFromSetup(
-    root: HTMLElement,
-    overrides: Parameters<typeof renderApp>[2],
-  ): Promise<HTMLElement> {
-    const main = await renderAndPickCharacters(root, overrides);
-    main.querySelector<HTMLElement>(".stage-screen__select")?.click();
-    const stageContinueEl = Array.from(
-      main.querySelectorAll("wuik-button"),
-    ).find((el) => el.textContent === "Continue") as HTMLElement;
-    stageContinueEl.click();
-
-    await vi.waitFor(() => {
-      if (!main.textContent?.includes("Match Setup")) {
-        throw new Error("setup screen not mounted yet");
-      }
-    });
-    main.querySelector<HTMLElement>('[data-value="3"]')?.click();
-    main.querySelector<HTMLElement>('[data-label="Unlimited"]')?.click();
-    const setupContinueEl = Array.from(
-      main.querySelectorAll("wuik-button"),
-    ).find((el) => el.textContent === "Continue") as HTMLElement;
-    setupContinueEl.click();
-    return main;
-  }
-
-  it("shows the core's reason instead of a blank screen when a character fails to load for the match", async () => {
-    const root = document.createElement("div");
-    const renderMatch = vi.fn(async () => ({ stop() {} }));
-
-    const main = await startMatchFromSetup(root, {
-      // Roster discovery only reads the name; the full load happens at match start.
-      loadCharacter: vi.fn(async () => ({
-        ok: false as const,
-        error: "corrupt .cns file",
-      })),
-      renderMatch,
-    });
-
-    await vi.waitFor(() => {
-      if (!main.textContent?.includes("corrupt .cns file")) {
-        throw new Error("error message not shown yet");
-      }
-    });
-    expect(renderMatch).not.toHaveBeenCalled();
-  });
-
-  it("shows the core's reason instead of a blank screen when the stage fails to load for the match", async () => {
-    const root = document.createElement("div");
-    const renderMatch = vi.fn(async () => ({ stop() {} }));
-    // Discovery's load (the first call) names the stage; the match's load fails.
-    const loadStage = vi
-      .fn()
-      .mockImplementationOnce(okLoadStage("Training Room"))
-      .mockResolvedValue({ ok: false, error: "stage def gone bad" });
-
-    const main = await startMatchFromSetup(root, { loadStage, renderMatch });
-
-    await vi.waitFor(() => {
-      if (!main.textContent?.includes("stage def gone bad")) {
-        throw new Error("error message not shown yet");
-      }
-    });
-    expect(renderMatch).not.toHaveBeenCalled();
-  });
-
-  it("shows a clear error message instead of starting the match when the stage's sprite sheet fails to fetch", async () => {
-    const root = document.createElement("div");
-    const renderMatch = vi.fn(async () => ({ stop() {} }));
-    const fetchBytes = vi.fn(async (filePath: string) => {
-      if (filePath === "stages/training-room/stage.sff") {
-        throw new Error("404 not found");
-      }
-      return new Uint8Array();
-    });
-
-    const main = await startMatchFromSetup(root, {
-      fetchBytes,
-      loadStage: okLoadStage("Training Room", "", "stage.sff"),
-      renderMatch,
-    });
-
-    await vi.waitFor(() => {
-      if (!main.textContent?.includes("404 not found")) {
-        throw new Error("error message not shown yet");
-      }
-    });
-    expect(main.textContent).toContain("could not fetch match files");
-    expect(renderMatch).not.toHaveBeenCalled();
+    expect(f.options.startFlow).not.toHaveBeenCalled();
   });
 
   it("replaces previous content instead of appending on repeated renders", async () => {
     const root = document.createElement("div");
 
-    await renderApp(root, "0.1.0", {
-      manifestOptions: { fetchManifestSource: async () => "[]" },
-      fetchBytes: async () => new Uint8Array(),
-      ...coreFakes("unused"),
-    });
-    await renderApp(root, "0.2.0", {
-      manifestOptions: { fetchManifestSource: async () => "[]" },
-      fetchBytes: async () => new Uint8Array(),
-      ...coreFakes("unused"),
-    });
+    await renderApp(root, "0.1.0", fakes().options);
+    await renderApp(root, "0.2.0", fakes().options);
 
     expect(root.querySelectorAll("wuik-app-shell")).toHaveLength(1);
     expect(root.querySelector('[slot="toolbar"]')?.textContent).toBe(
       "Quick Versus — v0.2.0",
     );
   });
+});
 
-  describe("live locale switching (backlog item 009)", () => {
-    afterEach(async () => {
-      const instance = await initAppI18n();
-      await instance.changeLanguage("en");
-      window.localStorage.clear();
-    });
-
-    it("re-translates the locale switcher's own accessible label in place", async () => {
-      const instance = await initAppI18n();
-      await instance.changeLanguage("en");
-      const root = document.createElement("div");
-
-      await renderApp(root, "0.1.0", {
-        manifestOptions: { fetchManifestSource: async () => "[]" },
-        fetchBytes: async () => new Uint8Array(),
-        ...coreFakes("unused"),
-      });
-
-      const switcher = root.querySelector("wuik-locale-switcher");
-
-      await instance.changeLanguage("fr");
-      await vi.waitFor(() => {
-        expect(switcher?.getAttribute("label")).toBe("Langue");
-      });
-
-      // The toolbar's brand title/version stay untranslated proper nouns.
-      expect(root.querySelector('[slot="toolbar"]')?.textContent).toBe(
-        "Quick Versus — v0.1.0",
+describe("starting the game", () => {
+  it("mounts every character's files and the stage's .def and sprite sheet into the core before the flow starts", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    const startFlow = vi.fn(async (_request: FlowRequest) => {
+      const mounted = f.mountFiles.mock.calls.flatMap((call) =>
+        call[0].map((file) => file.name),
       );
+      expect(mounted).toContain("roster/ryu/character.def");
+      expect(mounted).toContain("roster/ken/character.sff");
+      expect(mounted).toContain("stages/training-room/stage.def");
+      expect(mounted).toContain("stages/training-room/arena.sff");
+      return { ok: true as const, data: {} as Record<string, never> };
     });
+
+    await renderApp(root, "0.1.0", {
+      ...f.options,
+      startFlow,
+      loadStage: okLoadStage("Training Room", "arena.sff"),
+    });
+
+    expect(startFlow).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts the flow with the roster and the stages, by core name, and the canvas size", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+
+    await renderApp(root, "0.1.0", f.options);
+
+    expect(f.options.startFlow).toHaveBeenCalledWith({
+      characters: [
+        { id: "ryu", files: { def: "roster/ryu/character.def" } },
+        { id: "ken", files: { def: "roster/ken/character.def" } },
+      ],
+      stages: [
+        {
+          id: "training-room",
+          files: { def: "stages/training-room/stage.def" },
+        },
+      ],
+      viewWidth: 960,
+      viewHeight: 720,
+    });
+    const canvas = root.querySelector("canvas");
+    expect(canvas?.width).toBe(960);
+    expect(canvas?.height).toBe(720);
+  });
+
+  it("leaves out of the flow a character that fails discovery", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+
+    await renderApp(root, "0.1.0", {
+      ...f.options,
+      characterName: vi.fn(async (def: string) => {
+        if (def.includes("ken")) return { ok: false as const, error: "broken" };
+        return { ok: true as const, name: def };
+      }),
+    });
+
+    const request = f.options.startFlow.mock.calls[0][0];
+    expect(request.characters.map((c) => c.id)).toEqual(["ryu"]);
+  });
+
+  it("leaves out of the flow a stage that fails discovery", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+
+    await renderApp(root, "0.1.0", {
+      ...f.options,
+      loadStage: vi.fn(async () => ({
+        ok: false as const,
+        error: "broken stage",
+      })),
+    });
+
+    expect(f.options.startFlow.mock.calls[0][0].stages).toEqual([]);
+  });
+
+  it("shows the core's reason instead of a canvas when the flow cannot start", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+
+    await renderApp(root, "0.1.0", {
+      ...f.options,
+      startFlow: vi.fn(async () => ({
+        ok: false as const,
+        error: "core refused",
+      })),
+    });
+
+    expect(root.querySelector("main")?.textContent).toContain(
+      "Could not start the game: core refused",
+    );
+    expect(root.querySelector("canvas")?.hidden).toBe(true);
+    expect(f.options.requestAnimationFrame).not.toHaveBeenCalled();
+  });
+
+  it("shows a message instead of a canvas when the browser cannot draw on one", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+
+    await renderApp(root, "0.1.0", { ...f.options, getContext: () => null });
+
+    expect(root.querySelector("main")?.textContent).toContain(
+      "cannot draw on a canvas",
+    );
+    expect(f.options.requestAnimationFrame).not.toHaveBeenCalled();
+  });
+
+  it("hands the match renderer the sprite sheet of each character and the path of each stage's .def", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+
+    await renderApp(root, "0.1.0", f.options);
+
+    const content = f.rendererOptions[0].content;
+    expect(content.characterSheets.get("roster/ryu/character.def")).toBe(
+      "roster/ryu/character.sff",
+    );
+    expect(content.stageDefPaths.get("stages/training-room/stage.def")).toBe(
+      "stages/training-room/stage.def",
+    );
+    expect(f.rendererOptions[0].view).toEqual({ width: 960, height: 720 });
+  });
+});
+
+describe("the frame loop", () => {
+  it("shows the canvas and asks for a first animation frame once the flow runs", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+
+    await renderApp(root, "0.1.0", f.options);
+
+    expect(root.querySelector("canvas")?.hidden).toBe(false);
+    expect(f.rafCallbacks).toHaveLength(1);
+  });
+
+  it("plays one core frame per animation frame, with the time since the previous one", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    await renderApp(root, "0.1.0", f.options);
+
+    await runFrame(f, 1000);
+    await runFrame(f, 1016.5);
+    await runFrame(f, 1050);
+
+    expect(f.frame.mock.calls.map((call) => call[0].elapsedMs)).toEqual([
+      0, 16.5, 33.5,
+    ]);
+    expect(f.rafCallbacks).toHaveLength(1);
+  });
+
+  it("sends the menu presses and the held match inputs of the frame", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    f.menuRead.mockReturnValue({ ...noMenu, confirm: true });
+    await renderApp(root, "0.1.0", f.options);
+
+    await runFrame(f, 1000);
+
+    expect(f.frame.mock.calls[0][0]).toEqual({
+      menu: { ...noMenu, confirm: true },
+      p1: f.p1,
+      p2: f.p2,
+      elapsedMs: 0,
+    });
+  });
+
+  it("clears the canvas and paints the draw list of the frame", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    const title = frameOf({ screen: "title" });
+    f.frame.mockResolvedValue({ ok: true, data: title });
+    await renderApp(root, "0.1.0", f.options);
+
+    await runFrame(f, 1000);
+
+    expect(f.context.clearRect).toHaveBeenCalledWith(0, 0, 960, 720);
+    expect(f.painter.paint).toHaveBeenCalledWith(f.context, title);
+    expect(f.matchRenderer.draw).not.toHaveBeenCalled();
+    expect(f.matchRenderer.end).toHaveBeenCalled();
+  });
+
+  it("plays the menu sounds the frame's cues name, from the pack it was drawn with", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    const cues = [{ sound: "move", screen: "title" }];
+    f.frame.mockResolvedValue({
+      ok: true,
+      data: frameOf({ cues, pack: "retro" }),
+    });
+    await renderApp(root, "0.1.0", f.options);
+
+    await runFrame(f, 1000);
+
+    expect(f.menuAudio.play).toHaveBeenCalledWith(cues, "retro");
+  });
+
+  it("gives the menu sounds the volumes of the settings the frame carries", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    const audio = { master: 50, music: 60, effects: 70 };
+    f.frame.mockResolvedValue({ ok: true, data: frameOf({ audio }) });
+    await renderApp(root, "0.1.0", f.options);
+
+    await runFrame(f, 1000);
+
+    expect(f.menuAudio.setVolumes).toHaveBeenCalledWith(audio);
+  });
+
+  it("hands the match renderer the volumes of the frame", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    const audio = { master: 50, music: 60, effects: 70 };
+    const shown = { ...matchFrame(), audio };
+    f.frame.mockResolvedValue({ ok: true, data: shown });
+    await renderApp(root, "0.1.0", f.options);
+
+    await runFrame(f, 1000);
+
+    expect(f.matchRenderer.draw).toHaveBeenCalledWith(
+      f.context,
+      expect.objectContaining({ audio }),
+    );
+  });
+
+  it("plays no menu sound for a frame that failed", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    f.frame.mockResolvedValue({ ok: false, error: "the match stopped" });
+    await renderApp(root, "0.1.0", f.options);
+
+    await runFrame(f, 1000);
+
+    expect(f.menuAudio.play).not.toHaveBeenCalled();
+  });
+
+  it("draws the match under the draw list when the frame carries one", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    const paused = matchFrame("pause");
+    f.frame.mockResolvedValue({ ok: true, data: paused });
+    const order: string[] = [];
+    f.matchRenderer.draw.mockImplementation(async () => {
+      order.push("match");
+    });
+    f.painter.paint.mockImplementation(() => {
+      order.push("list");
+    });
+    await renderApp(root, "0.1.0", f.options);
+
+    await runFrame(f, 1000);
+
+    expect(f.matchRenderer.draw).toHaveBeenCalledWith(f.context, {
+      match: paused.match,
+      defs: paused.defs,
+      audio: paused.audio,
+    });
+    expect(order).toEqual(["match", "list"]);
+  });
+
+  it("keeps the match renderer alive over the screens the core still draws the match under, and ends it when the match is gone", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    f.frame
+      .mockResolvedValueOnce({ ok: true, data: matchFrame("match") })
+      .mockResolvedValueOnce({ ok: true, data: matchFrame("pause") })
+      .mockResolvedValueOnce({ ok: true, data: matchFrame("options") })
+      .mockResolvedValueOnce({ ok: true, data: matchFrame("results") })
+      .mockResolvedValueOnce({ ok: true, data: frameOf({ screen: "title" }) });
+    await renderApp(root, "0.1.0", f.options);
+
+    for (let i = 0; i < 4; i++) await runFrame(f, 1000 + 16 * i);
+    expect(f.matchRenderer.draw).toHaveBeenCalledTimes(4);
+    expect(f.matchRenderer.end).not.toHaveBeenCalled();
+
+    await runFrame(f, 1100);
+    expect(f.matchRenderer.end).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads only Escape and Start as menu inputs while the match has no screen over it", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    f.frame
+      .mockResolvedValueOnce({ ok: true, data: frameOf() })
+      .mockResolvedValueOnce({ ok: true, data: matchFrame("match") })
+      .mockResolvedValueOnce({ ok: true, data: matchFrame("pause") });
+    await renderApp(root, "0.1.0", f.options);
+
+    await runFrame(f, 1000);
+    await runFrame(f, 1016);
+    await runFrame(f, 1033);
+    await runFrame(f, 1050);
+
+    expect(f.menuRead.mock.calls.map((call) => call[0])).toEqual([
+      false,
+      false,
+      true,
+      false,
+    ]);
+  });
+
+  it("shows the core's reason and stops when a frame fails", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    f.frame.mockResolvedValue({ ok: false, error: "the match stopped" });
+    await renderApp(root, "0.1.0", f.options);
+
+    await runFrame(f, 1000);
+
+    expect(root.querySelector("main")?.textContent).toContain(
+      "The game stopped: the match stopped",
+    );
+    expect(f.rafCallbacks).toHaveLength(0);
+    expect(f.menuDispose).toHaveBeenCalled();
+    expect(f.matchDispose).toHaveBeenCalled();
+    expect(f.matchRenderer.end).toHaveBeenCalled();
+  });
+
+  it("shows the reason and stops when drawing a frame throws", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    f.painter.paint.mockImplementation(() => {
+      throw new Error("canvas lost");
+    });
+    await renderApp(root, "0.1.0", f.options);
+
+    await runFrame(f, 1000);
+
+    expect(root.querySelector("main")?.textContent).toContain(
+      "The game stopped: canvas lost",
+    );
+    expect(f.rafCallbacks).toHaveLength(0);
+  });
+
+  it("shows the match renderer's failure and stops", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    await renderApp(root, "0.1.0", f.options);
+
+    f.rendererOptions[0].onError("Could not draw the match: no def");
+
+    expect(root.querySelector("main")?.textContent).toContain(
+      "The game stopped: Could not draw the match: no def",
+    );
+    expect(f.options.cancelAnimationFrame).toHaveBeenCalledWith(1);
+  });
+
+  it("stops asking for frames and releases the inputs when stopped, once", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    const app = await renderApp(root, "0.1.0", f.options);
+
+    app.stop();
+    app.stop();
+
+    expect(f.options.cancelAnimationFrame).toHaveBeenCalledTimes(1);
+    expect(f.menuDispose).toHaveBeenCalledTimes(1);
+    expect(f.matchDispose).toHaveBeenCalledTimes(1);
+    expect(f.menuAudio.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops the previous app's loop when it renders again on the same root", async () => {
+    const root = document.createElement("div");
+    const first = fakes();
+    await renderApp(root, "0.1.0", first.options);
+
+    await renderApp(root, "0.2.0", fakes().options);
+
+    expect(first.menuDispose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("live locale switching (backlog item 009)", () => {
+  afterEach(async () => {
+    const instance = await initAppI18n();
+    await instance.changeLanguage("en");
+    window.localStorage.clear();
+  });
+
+  it("re-translates the locale switcher's own accessible label in place", async () => {
+    const instance = await initAppI18n();
+    await instance.changeLanguage("en");
+    const root = document.createElement("div");
+
+    await renderApp(root, "0.1.0", fakes().options);
+
+    const switcher = root.querySelector("wuik-locale-switcher");
+    await instance.changeLanguage("fr");
+    await vi.waitFor(() => {
+      expect(switcher?.getAttribute("label")).toBe("Langue");
+    });
+
+    // The toolbar's brand title/version stay untranslated proper nouns.
+    expect(root.querySelector('[slot="toolbar"]')?.textContent).toBe(
+      "Quick Versus — v0.1.0",
+    );
   });
 });

@@ -1,6 +1,6 @@
 ---
 date: 2026-09-25
-status: accepted
+status: superseded by 034 (web screens)
 ---
 # Round/match result flow, CPU opponent input routing, and the "vs CPU" toggle placement
 

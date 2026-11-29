@@ -44,6 +44,20 @@ func GroundLine(st *stage.Stage, scale, shift, fallback float64) float64 {
 	return shift + scale*float64(st.BGdef.ResolvedZOffset)
 }
 
+// The virtual screen every screen and the match are laid out in (the native
+// renderer's, scaled to its window), the width of the fighters' space the
+// match's camera and positions are in, and the screen row of the floor of a
+// stage that declares no zoffset.
+const (
+	ViewW         = 320
+	ViewH         = 240
+	FighterSpace  = 320
+	DefaultGround = 220
+)
+
+// ViewCamX is the match's camera in view pixels.
+func ViewCamX(m *Match) float64 { return m.CameraX() * ViewW / FighterSpace }
+
 // mugenLocalWidth is the localcoord width of a stage that declares none.
 const mugenLocalWidth = 320
 

@@ -108,6 +108,14 @@ func WAVBytes(s character.Sound) []byte {
 	return out
 }
 
+// MatchOwnsMusic is true while the current match is the owner of the music, and
+// so still on show: on the match and result screens, and under Options opened
+// from the pause menu.
+func (f *Flow) MatchOwnsMusic() bool {
+	overPausedMatch := f.inOptions() && f.options.fromPause
+	return (f.Screen == ScreenMatch || f.Screen == ScreenResult || overPausedMatch) && f.Match != nil
+}
+
 // Music reports who owns the music. The stage music belongs to the current
 // match while the match or result screen is shown, or Options is open over
 // the paused match: owner is the match and path the stage's music file
@@ -116,8 +124,7 @@ func WAVBytes(s character.Sound) []byte {
 // screenpack screen, menu names that screen, whose music (or silence) the
 // pack decides; the error screen has none. Only one of owner and menu is set.
 func (f *Flow) Music() (path string, owner *Match, menu string) {
-	overPausedMatch := f.inOptions() && f.options.fromPause
-	if (f.Screen != ScreenMatch && f.Screen != ScreenResult && !overPausedMatch) || f.Match == nil {
+	if !f.MatchOwnsMusic() {
 		if f.Screen == ScreenMatch || f.Screen == ScreenResult {
 			return "", nil, ""
 		}
