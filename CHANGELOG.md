@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-11-29
+
 ### Added
 
 - The browser and the desktop program now pick the animation frame each fighter shows in one shared place, with the same rules as Ikemen GO, so both always show the same pose; on the desktop, an animation with a held or zero-length frame before its end now plays as in Ikemen GO instead of jumping to that frame.
@@ -272,7 +274,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.29.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.30.0...HEAD
+[0.30.0]: https://github.com/openkakutou/game/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/openkakutou/game/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/openkakutou/game/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/openkakutou/game/compare/v0.26.0...v0.27.0
