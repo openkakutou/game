@@ -78,6 +78,32 @@ jobs:
           GOOS=js GOARCH=wasm go build -o "$RUNNER_TEMP/core.wasm" ./cmd/core-wasm
           node cmd/core-wasm/smoke.mjs "$RUNNER_TEMP/core.wasm" "$(go env GOROOT)"
 
+  # Known vulnerabilities in the Go dependencies and standard library, for the
+  # native program (needs the SDL2/GL headers for its cgo packages) and for the
+  # WebAssembly builds the web ships. Fails only when the code calls one.
+  govulncheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: native/go.mod
+      - name: Install SDL2 and GL headers
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pkg-config libsdl2-dev libsdl2-mixer-dev libgl1-mesa-dev
+      - name: Scan the native program
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+      - name: Scan the WebAssembly builds
+        env:
+          GOOS: js
+          GOARCH: wasm
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./cmd/core-wasm ./cmd/mode-wasm
+
   # UNVERIFIED LOCALLY: macOS cannot be built or run from Linux/Docker, so
   # this job has never been executed by the author -- its first real run on
   # GitHub is the first verification. It mirrors the Linux steps with

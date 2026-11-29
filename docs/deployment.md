@@ -39,6 +39,8 @@ Settings live in `config/` of the game folder, one file per concern, each read i
 
 **macOS** cannot be built from Linux/Docker. `.github/workflows/native.yml` has a `macos` job (Homebrew SDL2 and SDL2_mixer, `go vet`, `go test` with the dummy audio driver, `go build`) that is **unverified**: it has never been run by the author. Its first real run on GitHub is the first verification, including whether the mixer links and decodes ogg/mp3 there.
 
+**Vulnerability audit**: the `govulncheck` job of `.github/workflows/native.yml` runs `govulncheck` (pinned v1.10.0) on the whole native module, with the SDL2 and GL headers its cgo packages need, and on the WebAssembly builds (`cmd/core-wasm`, `cmd/mode-wasm`, `GOOS=js GOARCH=wasm`). It fails only when the code calls a known vulnerable function of a dependency or of the Go standard library. Locally: `scripts/docker.sh bash -c 'go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...'` from `native/`.
+
 **Windows** is cross-compiled in the container and produces a valid PE32+ executable, but it has **not been executed** anywhere: Go binaries do not start under Wine in the container, and no Windows machine was available.
 
 **Dependency note:** `engine` tags are `v2.x` without a `/v2` module path, so Go cannot resolve them by tag; `native/go.mod` pins the tagged commit's pseudo-version instead (see `.vibe/decisions/014`).
