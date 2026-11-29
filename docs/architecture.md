@@ -2,7 +2,42 @@
 
 # Architecture
 
-`game` is a static, no-backend TypeScript/Vite app. The game core (`native/internal/core`, built as `core.wasm`) — the same Go code the native game plays with, using the `character`, `stage` and `sff` OpenKakutou libraries — plays the game's screen flow (title, menus, select, setup, versus, match, pause, result...) and the matches, and supplies the draw lists of the screens and the drawing data of the matches (names, animations, sprite pixels, stage layers) as a client-side WebAssembly module: no Go toolchain in the browser, no server.
+`game` is a static, no-backend TypeScript/Vite app. The game core (`native/internal/core`, built as `core.wasm`) — the same Go code the native game plays with, using the `engine`, `character`, `stage`, `sff` and `screenpack` OpenKakutou libraries — plays the game's screen flow (title, menus, select, setup, versus, match, pause, result...) and the matches, and supplies the draw lists of the screens and the drawing data of the matches (names, animations, sprite pixels, stage layers) as a client-side WebAssembly module: no Go toolchain in the browser, no server.
+
+## Core and adapters
+
+The game logic is one Go core, `native/internal/{core,game,ui,mode,lifebar}` over the `engine`, `character`, `stage`, `sff` and `screenpack` libraries. It is built twice: linked into the native program, and as `core.wasm` for the web. The diagram shows the one core and, for each build, the adapters that give it a platform: drawing, input devices, audio output, file access and storage.
+
+```mermaid
+flowchart TB
+    subgraph libs["Go libraries"]
+        engine["engine, character, stage, sff, screenpack"]
+    end
+    subgraph core["The core (native/internal): one Go code"]
+        game["core, game, ui, mode, lifebar\nscreen flow, match, draw list, cues"]
+    end
+    libs --> core
+    subgraph nat["Native build (cmd/openkakutou)"]
+        gfx["internal/gfx: drawing (go-gl), input devices (SDL2)"]
+        audio["internal/audio: audio output (SDL2_mixer)"]
+        host["internal/host: files and settings on disk"]
+    end
+    subgraph web["Web build (core.wasm, src/)"]
+        canvas["rendering/: drawing (canvas); input/: keyboard and gamepad"]
+        webaudio["audio/: audio output (Web Audio)"]
+        fetch["roster/, stage/, wasm/: files by fetch and mount; settings in memory"]
+    end
+    core --> nat
+    core --> web
+```
+
+- **Drawing**: the core answers each frame with a draw list; native paints it with `go-gl` (`internal/gfx`), the web on a canvas (`src/rendering/`).
+- **Input devices**: SDL2 keyboard and gamepads natively, keyboard and Gamepad API on the web (`src/input/`); both send the same menu and held match inputs to the core.
+- **Audio output**: SDL2_mixer natively (`internal/audio`), Web Audio on the web (`src/audio/`), both playing the cues and music the core names.
+- **File access**: the core reads one `fs.FS`; native over the game folder (`internal/host`), the web by fetching the files and mounting them into the core (`src/roster/`, `src/stage/`, `src/wasm/`).
+- **Storage**: settings are files on disk natively and kept in memory for the session on the web (item 069).
+
+`native/internal/core/equivalence_test.go` checks that the two builds reply identically to the same session (`docs/testing.md`).
 
 ## Modules
 

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Every change is now checked to play a whole versus session the same way in the browser and in the desktop program, frame by frame, from the title screen to the results.
+
 ## [0.28.0] - 2026-11-29
 
 ### Added

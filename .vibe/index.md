@@ -13,7 +13,7 @@
 - [`modules/hud.md`](modules/hud.md) — the in-match HUD (lifebars, power bars, round display) following the core's snapshot every frame
 - [`modules/i18n.md`](modules/i18n.md) — this app's `web-ui-kit` i18next setup and `t()` for the page's own text (toolbar, status line, HUD)
 - [`modules/scripts.md`](modules/scripts.md) — dev-tooling scripts: building `core.wasm`, copying it into the visual suite's fixtures
-- `native/` (Go, separate module) — the native game and the web's game core: `internal/core` (the API `cmd/core-wasm` exposes: mounted files, the screen flow `StartFlow`/`Frame` with the frame reply in `flowframe.go` and `snapshot.go`, frame inputs in `frameinputs.go`, `PackFile`/`PackSound`/`Portrait`, drawing data in `drawing.go`, `.vibe/decisions/032` and `034`), `internal/game` (cgo-free core over one `fs.FS`: the `Flow` state machine, modes, match assembly over `engine`, CPU, layers, paths, audio cues, `Ticks` fixed-timestep accumulator), `internal/mode` (mode files, built-in Arcade/Training/Versus/Watch), `internal/ui` (cgo-free screenpack layout and draw list; `flowscreens.go` turns a `Flow` into it), `internal/lifebar`, `internal/gfx` (go-gl + SDL2 painter of the draw list, match, HUD, input), `internal/audio` (SDL2_mixer), `internal/host`, `cmd/openkakutou`; built/tested via `native/scripts/*.sh` in Docker (`docs/deployment.md`)
+- `native/` (Go, separate module) — the native game and the web's game core: `internal/core` (the API `cmd/core-wasm` exposes: mounted files, the screen flow `StartFlow`/`Frame` with the frame reply in `flowframe.go` and `snapshot.go`, frame inputs in `frameinputs.go`, the native/web equivalence test in `equivalence_test.go` driving `cmd/core-wasm/replay.mjs` under Node (`.vibe/decisions/035`), `PackFile`/`PackSound`/`Portrait`, drawing data in `drawing.go`, `.vibe/decisions/032` and `034`), `internal/game` (cgo-free core over one `fs.FS`: the `Flow` state machine, modes, match assembly over `engine`, CPU, layers, paths, audio cues, `Ticks` fixed-timestep accumulator), `internal/mode` (mode files, built-in Arcade/Training/Versus/Watch), `internal/ui` (cgo-free screenpack layout and draw list; `flowscreens.go` turns a `Flow` into it), `internal/lifebar`, `internal/gfx` (go-gl + SDL2 painter of the draw list, match, HUD, input), `internal/audio` (SDL2_mixer), `internal/host`, `cmd/openkakutou`; built/tested via `native/scripts/*.sh` in Docker (`docs/deployment.md`)
 
 ## Observed patterns
 - TypeScript `strict`, explicit `.ts` import extensions; tests co-located as `*.test.ts` (Vitest + jsdom); Go tests beside their files
@@ -29,5 +29,5 @@
 ## Other context files
 - `models.md` — key data types (manifests, core frame, draw ops, inputs, drawing data)
 - `glossary.md` — domain vocabulary
-- `decisions/` — ADRs (034: web screens follow the core flow)
+- `decisions/` — ADRs (034: web screens follow the core flow; 035: native/web equivalence checked on amd64)
 - `backlog/` — work items

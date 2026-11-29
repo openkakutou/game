@@ -59,10 +59,11 @@ jobs:
           node cmd/mode-wasm/smoke.mjs "$RUNNER_TEMP/mode.wasm" "$(go env GOROOT)"
 
   # The game core's WebAssembly build (cmd/core-wasm): mounts the test content,
-  # plays a match and reads the state, under Node.
+  # plays a match and reads the state, under Node, then compares a whole
+  # session with the native build's.
   core-wasm:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: native
@@ -77,6 +78,11 @@ jobs:
         run: |
           GOOS=js GOARCH=wasm go build -o "$RUNNER_TEMP/core.wasm" ./cmd/core-wasm
           node cmd/core-wasm/smoke.mjs "$RUNNER_TEMP/core.wasm" "$(go env GOROOT)"
+      # Replays one scripted versus session natively and through core.wasm
+      # under Node and requires identical replies. CI is set, so a missing
+      # Node fails; the Docker and macOS (arm64) jobs skip it.
+      - name: Check the web build replies as the native one
+        run: go test ./internal/core -run TestEquivalence -count=1 -v
 
   # Known vulnerabilities in the Go dependencies and standard library, for the
   # native program (needs the SDL2/GL headers for its cgo packages) and for the

@@ -12,7 +12,7 @@ The first complete, standalone, playable [OpenKakutou](https://github.com/openka
 - **Windows/Mac/Linux/Android**: native Go, `go-gl` (raw OpenGL bindings) + SDL2 (`veandco/go-sdl2`) for windowing/input/context — the same stack [Ikemen GO](https://github.com/ikemen-engine/Ikemen-GO) itself uses, no game-framework abstraction (Ebiten considered and rejected — see decision `022`). Every screen (selection, setup, HUD, result) is drawn by this app's own code; `web-ui-kit` doesn't apply here at all.
 
 **Stack:** Web: TypeScript / Vite (static build) / Vitest / Biome. Native: Go, `go-gl`, `veandco/go-sdl2`.
-**Type:** two targets, two codebases sharing only the `character`/`stage`/`sff`/`engine` Go libraries underneath (the game core `core.wasm` built on them for web, native Go import elsewhere). No webview anywhere — decision `022` dropped the earlier Wails choice (`.vibe/decisions/021`, itself superseding Tauri, decision `020`) once the Product Owner prioritized raw rendering control over one shared frontend. Android's desktop-OpenGL-vs-OpenGL-ES gap is not yet resolved — tracked as roadmap backlog `010`.
+**Type:** two targets running one Go game core (`native/internal/{core,game,ui,mode,lifebar}`, built to `core.wasm` for the web and linked into the native program), each with its own thin adapters (see "Core and adapters"). No webview anywhere — decision `022` dropped the earlier Wails choice (`.vibe/decisions/021`, itself superseding Tauri, decision `020`) once the Product Owner prioritized raw rendering control over one shared frontend. Android's desktop-OpenGL-vs-OpenGL-ES gap is not yet resolved — tracked as roadmap backlog `010`.
 
 ## Project language
 
@@ -42,25 +42,42 @@ Every feature and fix touching MUGEN/Ikemen GO formats or behavior must be compa
 
 **Reference for verification:** Ikemen GO, which itself targets MUGEN compatibility. Behavior is checked against Ikemen GO (its source, and end-to-end differential tests running the same content in both, roadmap decision `038`), never by a separate MUGEN check. This applies to content that works in Ikemen GO (characters, stages, lifebars); OpenKakutou-only extensions (e.g. 3D characters, decision `028`) have no reference and are exempt.
 
+## Core and adapters
+
+The game logic is written once, in the Go core: the screen flow, the match, the CPU, the draw list of every screen and the sound cues. Each platform only supplies adapters: drawing the draw list, reading input devices, playing audio, reaching files, keeping settings.
+
+```mermaid
+flowchart TB
+    subgraph libs["Go libraries"]
+        engine["engine, character, stage, sff, screenpack"]
+    end
+    subgraph core["The core (native/internal): one Go code"]
+        game["core, game, ui, mode, lifebar\nscreen flow, match, draw list, cues"]
+    end
+    libs --> core
+    subgraph nat["Native build (cmd/openkakutou)"]
+        gfx["internal/gfx: drawing (go-gl), input devices (SDL2)"]
+        audio["internal/audio: audio output (SDL2_mixer)"]
+        host["internal/host: files and settings on disk"]
+    end
+    subgraph web["Web build (core.wasm, src/)"]
+        canvas["rendering/: drawing (canvas); input/: keyboard and gamepad"]
+        webaudio["audio/: audio output (Web Audio)"]
+        fetch["roster/, stage/, wasm/: files by fetch and mount; settings in memory"]
+    end
+    core --> nat
+    core --> web
+```
+
+`native/internal/core/equivalence_test.go` keeps the two builds the same: it replays one scripted versus session natively and through `core.wasm` under Node and requires identical replies, on amd64 only (`.vibe/decisions/035`, `docs/testing.md`).
+
 ## Architecture
 
-Early scaffold stage — only the build setup and an entry point exist so far.
+The web app lives in `src/` (one directory per module, plus `main.ts`, the composition root; the full module list is in `docs/architecture.md`); `vite.config.ts`, `tsconfig.json` and `biome.json` configure build, test and lint. The game core is the separate Go module `native/`. See `docs/architecture.md`.
 
-```
-game/
-├── index.html        # Vite entry HTML
-├── src/
-│   ├── main.ts        # app entry point
-│   ├── version.ts      # app version constant
-│   └── version.test.ts # placeholder test
-├── vite.config.ts     # Vite + Vitest config
-├── tsconfig.json
-└── biome.json         # lint/format config
-```
+Native target: `native/` has its own `go.mod`; build and test it through `native/scripts/*.sh` (Docker), except the equivalence test, which needs Node and runs with `cd native && go test ./internal/core -run TestEquivalence -count=1 -v` (Docker skips it; `docs/testing.md`). See `docs/deployment.md`.
 
-Native target: `native/` is a separate Go module (own `go.mod`); build and test it only through `native/scripts/*.sh` (Docker). See `docs/deployment.md`.
-
-Planned, as features land (not yet present):
+Main web source directories:
 - `src/wasm/` — the bridge to the game core (`core.wasm`, built from `native/`), which plays the whole screen flow and the web match, CPU opponent included, and supplies its drawing data (the screens' draw lists, characters, stages, sprite pixels)
 - `src/hud/` — in-match HUD: lifebar/power bar/round display, driven by the game core's snapshot
 - `src/rendering/` — the canvas drawing: the screens' draw lists the core sends each frame (`draw-list.ts`), and the match's stage and fighters, driven by the core's state snapshots
