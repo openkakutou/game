@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-11-30
+
 ### Added
 
 - In the browser, a character now plays with every state file its definition names, as in Ikemen GO and the desktop program: extra state files, ZSS scripts, files in subfolders and the common states, which the web build now ships alongside the game. Nothing new has to be listed in the roster for it.
@@ -278,7 +280,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.30.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.31.0...HEAD
+[0.31.0]: https://github.com/openkakutou/game/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/openkakutou/game/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/openkakutou/game/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/openkakutou/game/compare/v0.27.0...v0.28.0
