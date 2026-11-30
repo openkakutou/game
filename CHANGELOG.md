@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- In the browser, a character now plays with every state file its definition names, as in Ikemen GO and the desktop program: extra state files, ZSS scripts, files in subfolders and the common states, which the web build now ships alongside the game. Nothing new has to be listed in the roster for it.
+
 ## [0.30.0] - 2026-11-29
 
 ### Added

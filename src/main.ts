@@ -40,6 +40,7 @@ import {
   coreName,
   frame as frameDefault,
   loadStage as loadStageDefault,
+  missingFiles as missingFilesDefault,
   mountFiles as mountFilesDefault,
   startFlow as startFlowDefault,
 } from "./wasm/core-bridge.ts";
@@ -54,7 +55,7 @@ const VIEW_HEIGHT = 720;
 export interface RenderAppOptions {
   /** Forwarded to `fetchRosterManifest`; injectable for testing. */
   manifestOptions?: FetchRosterManifestOptions;
-  /** Fetches one character or stage file's raw bytes. Defaults to `fetch()`; injectable for testing. */
+  /** Fetches one file's raw bytes: a manifest path, or a game-root path the core's loader probed. Defaults to `fetch()`; injectable for testing. */
   fetchBytes?: (filePath: string) => Promise<Uint8Array>;
   /** Forwarded to `fetchStageManifest`; injectable for testing. */
   stageManifestOptions?: FetchStageManifestOptions;
@@ -67,6 +68,7 @@ export interface RenderAppOptions {
    */
   mountFiles?: typeof mountFilesDefault;
   characterName?: typeof characterNameDefault;
+  missingFiles?: typeof missingFilesDefault;
   loadStage?: typeof loadStageDefault;
   startFlow?: typeof startFlowDefault;
   frame?: typeof frameDefault;
@@ -213,6 +215,8 @@ async function startGame(
   const characterName =
     options.characterName ??
     ((def) => characterNameDefault(def, bridgeOptions));
+  const missingFiles =
+    options.missingFiles ?? ((def) => missingFilesDefault(def, bridgeOptions));
   const loadStage =
     options.loadStage ?? ((def) => loadStageDefault(def, bridgeOptions));
   const startFlow =
@@ -235,6 +239,7 @@ async function startGame(
     fetchBytes,
     mountFiles,
     characterName,
+    missingFiles,
   });
 
   status.textContent = t("status.discoveringStages", "Discovering stages…");

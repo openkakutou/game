@@ -159,6 +159,10 @@ function fakes() {
       },
       fetchBytes: async () => new Uint8Array(),
       mountFiles,
+      missingFiles: vi.fn(async () => ({
+        ok: true as const,
+        data: { files: [] as string[] },
+      })),
       characterName: vi.fn(async (def: string) => ({
         ok: true as const,
         name: def,

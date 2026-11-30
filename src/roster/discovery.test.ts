@@ -23,6 +23,10 @@ function entry(
 
 const emptyBytes = new Uint8Array();
 const mountOk = async () => ({ ok: true as const, data: {} });
+const noMissing = async () => ({
+  ok: true as const,
+  data: { files: [] as string[] },
+});
 const nameIs = (name: string) => async () => ({ ok: true as const, name });
 
 describe("discoverRoster", () => {
@@ -42,6 +46,7 @@ describe("discoverRoster", () => {
     const result = await discoverRoster([entry("ryu")], {
       fetchBytes: async () => emptyBytes,
       mountFiles,
+      missingFiles: noMissing,
       characterName,
     });
 
@@ -60,6 +65,7 @@ describe("discoverRoster", () => {
     const result = await discoverRoster([entry("broken")], {
       fetchBytes: async () => emptyBytes,
       mountFiles: mountOk,
+      missingFiles: noMissing,
       characterName: async () => ({
         ok: false as const,
         error: "cns: line 3: malformed section header",
@@ -85,6 +91,7 @@ describe("discoverRoster", () => {
         ok: false as const,
         error: "invalid file name",
       }),
+      missingFiles: noMissing,
       characterName,
     });
 
@@ -104,6 +111,7 @@ describe("discoverRoster", () => {
         throw new Error("HTTP 404");
       },
       mountFiles,
+      missingFiles: noMissing,
       characterName,
     });
 
@@ -125,6 +133,7 @@ describe("discoverRoster", () => {
     const result = await discoverRoster([], {
       fetchBytes,
       mountFiles: mountOk,
+      missingFiles: noMissing,
       characterName: nameIs("unused"),
     });
 
@@ -141,6 +150,7 @@ describe("discoverRoster", () => {
     const result = await discoverRoster([entry("kyo"), entry("broken")], {
       fetchBytes,
       mountFiles: mountOk,
+      missingFiles: noMissing,
       characterName: nameIs("Kyo"),
     });
 
@@ -213,5 +223,169 @@ describe("fetchCharacterFiles", () => {
         return emptyBytes;
       }),
     ).rejects.toThrow("HTTP 500");
+  });
+});
+
+describe("discoverRoster probed files", () => {
+  const cnsDef = "chars/kfm/kfm.def";
+  const cnsEntry: RosterManifestEntry = {
+    id: "kfm",
+    portrait: "chars/kfm/portrait.png",
+    files: {
+      def: cnsDef,
+      air: "chars/kfm/kfm.air",
+      sff: "chars/kfm/kfm.sff",
+      cns: "chars/kfm/kfm.cns",
+      cmd: "chars/kfm/kfm.cmd",
+    },
+  };
+
+  function recordingMount() {
+    const names: string[] = [];
+    const mountFiles = vi.fn(async (files: readonly CoreFile[]) => {
+      names.push(...files.map((f) => f.name));
+      return { ok: true as const, data: {} };
+    });
+    return { names, mountFiles };
+  }
+
+  const missingReply = (...files: string[]) => ({
+    ok: true as const,
+    data: { files },
+  });
+
+  it("mounts only the probed files that exist, and asks again until the core lists nothing", async () => {
+    const { names, mountFiles } = recordingMount();
+    const replies = [
+      missingReply("chars/kfm/common1.cns", "common/common1.cns.zss"),
+      missingReply(),
+    ];
+    const missingFiles = vi.fn(async () => replies.shift() ?? missingReply());
+    const fetchBytes = vi.fn(async (filePath: string) => {
+      if (filePath === "common/common1.cns.zss") return emptyBytes;
+      if (filePath.startsWith("chars/kfm/kfm.")) return emptyBytes;
+      throw new Error("HTTP 404");
+    });
+
+    const result = await discoverRoster([cnsEntry], {
+      fetchBytes,
+      mountFiles,
+      missingFiles,
+      characterName: nameIs("Kung Fu Man"),
+    });
+
+    expect(result[0]).toMatchObject({ status: "ok", name: "Kung Fu Man" });
+    expect(names).toContain("common/common1.cns.zss");
+    expect(names).not.toContain("chars/kfm/common1.cns");
+    expect(fetchBytes).toHaveBeenCalledWith("chars/kfm/common1.cns");
+    expect(missingFiles).toHaveBeenCalledTimes(2);
+    expect(missingFiles).toHaveBeenCalledWith(cnsDef);
+  });
+
+  it("fetches and mounts in one round the four state files a .zss character lacks", async () => {
+    const { names, mountFiles } = recordingMount();
+    const four = [
+      "chars/kfmZ/kfmZ.zss",
+      "chars/kfmZ/kfmZ1.zss",
+      "chars/kfmZ/kfmZ2.zss",
+      "chars/kfmZ/kfmZ3.zss",
+    ];
+    const replies = [missingReply(...four), missingReply()];
+    const fetchBytes = vi.fn(async () => emptyBytes);
+
+    const result = await discoverRoster([cnsEntry], {
+      fetchBytes,
+      mountFiles,
+      missingFiles: async () => replies.shift() ?? missingReply(),
+      characterName: nameIs("Kung Fu Man Z"),
+    });
+
+    expect(result[0]).toMatchObject({ status: "ok" });
+    for (const path of four) {
+      expect(fetchBytes).toHaveBeenCalledWith(path);
+      expect(names).toContain(path);
+    }
+  });
+
+  it("stops without fetching a path twice when every probe 404s and the core repeats itself", async () => {
+    const { mountFiles } = recordingMount();
+    const fetchBytes = vi.fn(async (filePath: string) => {
+      if (filePath.includes("common1")) throw new Error("HTTP 404");
+      return emptyBytes;
+    });
+    const missingFiles = vi.fn(async () =>
+      missingReply("chars/kfm/common1.cns"),
+    );
+
+    const result = await discoverRoster([cnsEntry], {
+      fetchBytes,
+      mountFiles,
+      missingFiles,
+      characterName: nameIs("Kung Fu Man"),
+    });
+
+    const probes = fetchBytes.mock.calls.filter(
+      ([p]) => p === "chars/kfm/common1.cns",
+    );
+    expect(probes).toHaveLength(1);
+    expect(missingFiles).toHaveBeenCalledTimes(2);
+    expect(result[0]).toMatchObject({ status: "ok" });
+  });
+
+  it("stops after 4 rounds when the core keeps naming new paths", async () => {
+    const { mountFiles } = recordingMount();
+    let round = 0;
+    const missingFiles = vi.fn(async () => {
+      round += 1;
+      return missingReply(`chars/kfm/extra${round}.cns`);
+    });
+
+    const result = await discoverRoster([cnsEntry], {
+      fetchBytes: async () => emptyBytes,
+      mountFiles,
+      missingFiles,
+      characterName: nameIs("Kung Fu Man"),
+    });
+
+    expect(missingFiles).toHaveBeenCalledTimes(4);
+    expect(result[0]).toMatchObject({ status: "ok" });
+  });
+
+  it("keeps the entry ok through characterName when missingFiles fails", async () => {
+    const { mountFiles } = recordingMount();
+    const characterName = vi.fn(nameIs("Kung Fu Man"));
+
+    const result = await discoverRoster([cnsEntry], {
+      fetchBytes: async () => emptyBytes,
+      mountFiles,
+      missingFiles: async () => ({ ok: false as const, error: "boom" }),
+      characterName,
+    });
+
+    expect(result[0]).toMatchObject({ status: "ok", name: "Kung Fu Man" });
+    expect(characterName).toHaveBeenCalledWith(cnsDef);
+  });
+
+  it("returns an error entry with the reason when mounting a probed file fails", async () => {
+    const characterName = vi.fn(nameIs("never"));
+    let calls = 0;
+    const mountFiles = vi.fn(async () => {
+      calls += 1;
+      if (calls === 1) return { ok: true as const, data: {} };
+      return { ok: false as const, error: "invalid file name" };
+    });
+
+    const result = await discoverRoster([cnsEntry], {
+      fetchBytes: async () => emptyBytes,
+      mountFiles,
+      missingFiles: async () => missingReply("common/common1.cns.zss"),
+      characterName,
+    });
+
+    expect(result[0]).toMatchObject({
+      status: "error",
+      message: "invalid file name",
+    });
+    expect(characterName).not.toHaveBeenCalled();
   });
 });

@@ -5,6 +5,7 @@ import { discoverStages } from "../stage/discovery.ts";
 import {
   characterName,
   loadStage,
+  missingFiles,
   mountFiles,
   resetCoreBridgeForTests,
 } from "../wasm/core-bridge.ts";
@@ -92,6 +93,7 @@ describe("discoverRoster (real game core smoke check)", () => {
       {
         fetchBytes: fetchFixture,
         mountFiles: (files) => mountFiles(files, realCore),
+        missingFiles: (def) => missingFiles(def, realCore),
         characterName: (def) => characterName(def, realCore),
       },
     );
@@ -106,6 +108,42 @@ describe("discoverRoster (real game core smoke check)", () => {
       id: "broken",
       status: "error",
       message: expect.stringContaining("chars/broken/broken.def"),
+    });
+  });
+});
+
+describe("discoverRoster probing (real game core smoke check)", () => {
+  it("asks for the stcommon candidates the core's loader looked for, and the core lists them", async () => {
+    const def = "chars/fighter/fighter.def";
+    const fixtureDef = readFileSync(path.join(contentDir, def), "utf-8");
+    const asked: string[] = [];
+    const fetchBytes = (filePath: string): Promise<Uint8Array> => {
+      asked.push(filePath);
+      if (filePath === def) {
+        const text = `${fixtureDef}\nst = fighter.cns\nstcommon = common1.cns\n`;
+        return Promise.resolve(new Uint8Array(new TextEncoder().encode(text)));
+      }
+      return fetchFixture(filePath);
+    };
+    const probed = [
+      "chars/fighter/common1.cns",
+      "chars/fighter/common1.cns.zss",
+      "common/common1.cns",
+      "common/common1.cns.zss",
+    ];
+
+    const result = await discoverRoster([rosterEntry("fighter", def)], {
+      fetchBytes,
+      mountFiles: (files) => mountFiles(files, realCore),
+      missingFiles: (d) => missingFiles(d, realCore),
+      characterName: (d) => characterName(d, realCore),
+    });
+
+    expect(asked).toEqual(expect.arrayContaining(probed));
+    expect(result[0]).toMatchObject({ id: "fighter", status: "ok" });
+    expect(await missingFiles(def, realCore)).toEqual({
+      ok: true,
+      data: { files: probed },
     });
   });
 });

@@ -4,6 +4,11 @@
 The characters a game can offer, listed in the deploy-time roster manifest. Each entry is discovered through the game core; an entry that fails to load is left out of the game, since the core only lists what it has files for.
 _Sources: `src/roster/manifest.ts`, `src/roster/discovery.ts`, `src/main.ts`_
 
+## State file
+A file of a character's states, named by its `.def` (`st`, `st1`… , `stcommon`), in MUGEN's CNS or Ikemen GO's ZSS format. The match loads every one, searched in the character's folder then in the game's common folder, as Ikemen GO does; the common states (`common1.cns`) a character relies on come from that common folder. On the web, the files the core's loader looks for are fetched during roster discovery.
+**Do not confuse with:** the roster manifest's files, which name only a character's main files.
+_Sources: `native/internal/core/probe.go`, `native/internal/game/match.go`, `src/roster/discovery.ts`, `scripts/copy-common.mjs`_
+
 ## Stage list
 The stages a game can offer, listed in the deploy-time stage manifest. Each entry is discovered through the game core, with its sprite sheet mounted; an entry that fails to load is left out of the game, as for the roster.
 _Sources: `src/stage/manifest.ts`, `src/stage/discovery.ts`, `src/main.ts`_

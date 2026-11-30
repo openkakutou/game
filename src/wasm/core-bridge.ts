@@ -1,9 +1,7 @@
 // Bridge to the game core WASM module (`native/cmd/core-wasm`): loads
 // `core-wasm_exec.js`, instantiates `core.wasm` and wraps the global
-// `OpenKakutouCore` calls (`mount`, the screen flow: `startFlow`, `frame`,
-// `packFile`, `packSound`, `portrait`, and the drawing data: `loadCharacter`,
-// `characterName`, `loadStage`, `resolveSprites`) in typed, never-throwing
-// functions. Injectable fetch, `Function`-executed glue, unawaited `go.run`.
+// `OpenKakutouCore` calls in typed, never-throwing functions. Injectable
+// fetch, `Function`-executed glue, unawaited `go.run`.
 // Every core call but `resolveSprites`, `packFile`, `packSound` and `portrait` returns a
 // JSON string, either `{"ok":true,...}` or `{"ok":false,"error":{"reason"}}`;
 // this bridge parses it and validates the frame, so what reaches the UI is
@@ -54,6 +52,7 @@ interface OpenKakutouCoreGlobal {
   portrait(character: number, large: boolean): RawSpritePixelResult;
   loadCharacter(def: string): string;
   characterName(def: string): string;
+  missingFiles(def: string): string;
   loadStage(def: string): string;
   resolveSprites(
     sheet: string,
@@ -816,6 +815,28 @@ export async function characterName(
     return { ok: false, error: "game core characterName returned no name" };
   }
   return { ok: true, name: called.data.name };
+}
+
+/**
+ * Lists the files the core's loader looked for while loading a mounted
+ * character and did not find, so the caller can fetch and mount them.
+ */
+export async function missingFiles(
+  def: string,
+  options: CoreWasmBridgeOptions = {},
+): Promise<CoreResult<{ files: string[] }>> {
+  const ready = await ensureGoRuntimeReadyOrError(options);
+  if (!ready.ok) return ready;
+  const called = callCore("missingFiles", (core) => core.missingFiles(def));
+  if (!called.ok) return called;
+  const files = called.data.files;
+  if (!Array.isArray(files) || !files.every((f) => typeof f === "string")) {
+    return {
+      ok: false,
+      error: "game core missingFiles returned no list of file names",
+    };
+  }
+  return { ok: true, data: { files } };
 }
 
 /**

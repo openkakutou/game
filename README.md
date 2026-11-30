@@ -22,6 +22,7 @@ In the web game:
 
 - Play in the browser, with nothing to install. Every update is tested and checked, then published live.
 - The match shows life bars, power bars, the round number and each player's round wins over the stage. These and the page's own messages are in English or French, with a language switcher; the chosen language is remembered.
+- A character plays with every state file its definition names, as in the desktop game: extra state files, ZSS scripts, files in subfolders and the common states the web game ships. The roster lists only a character's main files; the rest is found on its own.
 - If the game fails to load, the page says so instead of staying blank.
 - Not there yet on the web: there is no Quit entry and no Controls or Video page, and settings last only until the page is closed. The screens are in English, as in the desktop game. Some sounds do not play yet: the common hit sounds, the round announcer, and sounds that stop other sounds. Effects such as hit sparks, projectiles and explosions are drawn only in the desktop game.
 

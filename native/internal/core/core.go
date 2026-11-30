@@ -59,11 +59,16 @@ func fail(format string, args ...any) string {
 
 const okReply = `{"ok":true}`
 
+// validName tells a slash-separated path under the game root.
+func validName(name string) bool {
+	return fs.ValidPath(name) && name != "." && !strings.Contains(name, `\`)
+}
+
 // Mount adds a file to the content, under name, a slash-separated path
 // relative to the game root ("chars/kfm/kfm.def"); mounting a name again
 // replaces the file. data is kept, not copied.
 func (c *Core) Mount(name string, data []byte) string {
-	if !fs.ValidPath(name) || name == "." || strings.Contains(name, `\`) {
+	if !validName(name) {
 		return fail("invalid file name %q: want a slash-separated path under the game root", name)
 	}
 	c.files[name] = &fstest.MapFile{Data: data}

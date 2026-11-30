@@ -114,7 +114,7 @@ func (c *Core) entries(items []flowEntry, build func(fs.FS, string, string) game
 
 func (c *Core) newFlowSession(chars, stages []game.Entry, view ui.View) *flowSession {
 	modes, _ := game.DiscoverModes(c.files) // the built-in modes stand in for the missing files
-	flow := game.NewFlow(c.files, chars, stages, game.DefaultLoader(c.files, game.CommonFolder(c.files)), modes)
+	flow := game.NewFlow(c.files, chars, stages, matchLoader(c.files), modes)
 	settings := game.LoadSettings(c.files, game.SettingsPlatform("linux"), discardSettings, nil)
 	pack, packNotices := ui.LoadPack(c.files, settings.Appearance.Screenpack)
 	lifebars, _ := game.DiscoverLifebars(c.files)

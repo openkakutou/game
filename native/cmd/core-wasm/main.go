@@ -7,6 +7,7 @@
 //	mount(name, bytes)    add a file (Uint8Array) under a slash name from the game root
 //	loadCharacter(def)    {name, sprites, sounds} of a mounted character .def
 //	characterName(def)    {name} only, for the roster
+//	missingFiles(def)     {files} the character loader looked for under their exact path and did not find
 //	loadStage(def)        {name, musicFile, bgDef, elements, animations} of a mounted stage .def
 //	startFlow(json)       {characters:[{id,files:{def}}], stages:[...], viewWidth, viewHeight}: the game's screen flow
 //	frame(json)           {menu:{up,down,left,right,confirm,back,pause}, p1, p2, elapsedMs}: the held
@@ -155,6 +156,7 @@ func main() {
 		"mount":          js.FuncOf(mount),
 		"loadCharacter":  js.FuncOf(stringCall("loadCharacter", c.LoadCharacter)),
 		"characterName":  js.FuncOf(stringCall("characterName", c.CharacterName)),
+		"missingFiles":   js.FuncOf(stringCall("missingFiles", c.MissingFiles)),
 		"loadStage":      js.FuncOf(stringCall("loadStage", c.LoadStage)),
 		"resolveSprites": js.FuncOf(resolveSprites),
 		"startFlow":      js.FuncOf(startFlow),

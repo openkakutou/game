@@ -1,0 +1,209 @@
+package core
+
+import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+	"testing/fstest"
+)
+
+// probeChar mounts the fixture fighter's animations, sprites, commands and
+// states under chars/x/ and a def made of the given [Files] lines.
+func probeChar(t *testing.T, c *Core, files string) {
+	t.Helper()
+	for _, ext := range []string{"air", "sff", "cmd", "cns"} {
+		data, err := os.ReadFile(filepath.Join(content, "chars", "fighter", "fighter."+ext))
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Mount("chars/x/x."+ext, data)
+	}
+	c.Mount("chars/x/x.def", []byte("[Info]\nname = \"x\"\n\n[Files]\nsprite = x.sff\nanim = x.air\n"+files))
+}
+
+func missingOf(t *testing.T, c *Core, def string) []string {
+	t.Helper()
+	got := decode(t, c.MissingFiles(def))
+	if got["ok"] != true {
+		t.Fatalf("MissingFiles(%q) = %v, want ok", def, got)
+	}
+	raw, isList := got["files"].([]any)
+	if !isList {
+		t.Fatalf("files = %#v, want a JSON array", got["files"])
+	}
+	out := []string{}
+	for _, f := range raw {
+		out = append(out, f.(string))
+	}
+	return out
+}
+
+func TestMissingFiles_ListsTheStcommonCandidatesOfACnsCharacter(t *testing.T) {
+	c := New()
+	probeChar(t, c, "cmd = x.cmd\ncns = x.cns\nst = x.cns\nstcommon = common1.cns\n")
+	want := []string{"chars/x/common1.cns", "chars/x/common1.cns.zss", "common/common1.cns", "common/common1.cns.zss"}
+	if got := missingOf(t, c, "chars/x/x.def"); !reflect.DeepEqual(got, want) {
+		t.Errorf("files = %v, want %v", got, want)
+	}
+}
+
+func TestMissingFiles_StopsListingAFileOnceMounted(t *testing.T) {
+	c := New()
+	probeChar(t, c, "cmd = x.cmd\ncns = x.cns\nst = x.cns\nstcommon = common1.cns\n")
+	c.Mount("common/common1.cns.zss", []byte(""))
+	want := []string{"chars/x/common1.cns", "chars/x/common1.cns.zss", "common/common1.cns"}
+	if got := missingOf(t, c, "chars/x/x.def"); !reflect.DeepEqual(got, want) {
+		t.Errorf("files = %v, want %v", got, want)
+	}
+}
+
+func TestMissingFiles_ListsNothingWhenEveryFileIsMounted(t *testing.T) {
+	c := New()
+	probeChar(t, c, "cmd = x.cmd\ncns = x.cns\nst = x.cns\n")
+	if got := missingOf(t, c, "chars/x/x.def"); len(got) != 0 {
+		t.Errorf("files = %v, want none", got)
+	}
+}
+
+func TestMissingFiles_ListsTheMissingZssStateFileAndItsCommonProbes(t *testing.T) {
+	c := New()
+	probeChar(t, c, "st = a.zss\nst2 = b.zss\n")
+	c.Mount("chars/x/a.zss", []byte(""))
+	want := []string{"chars/x/b.zss", "common/b.zss"}
+	if got := missingOf(t, c, "chars/x/x.def"); !reflect.DeepEqual(got, want) {
+		t.Errorf("files = %v, want %v", got, want)
+	}
+}
+
+func TestMissingFiles_ListsTheDefItselfWhenItIsNotMounted(t *testing.T) {
+	c := New()
+	want := []string{"chars/x/x.def"}
+	if got := missingOf(t, c, "chars/x/x.def"); !reflect.DeepEqual(got, want) {
+		t.Errorf("files = %v, want %v", got, want)
+	}
+}
+
+func TestMissingFiles_IgnoresReferencesTheLoaderRejects(t *testing.T) {
+	for name, files := range map[string]string{
+		"a palette outside the game": "cmd = x.cmd\ncns = x.cns\nst = x.cns\npal1 = ../x.act\n",
+		"a cmd outside the game":     "cmd = ../y.cmd\ncns = x.cns\nst = x.cns\n",
+	} {
+		c := New()
+		probeChar(t, c, files)
+		for _, f := range missingOf(t, c, "chars/x/x.def") {
+			if !validName(f) {
+				t.Errorf("%s: files lists the invalid name %q", name, f)
+			}
+		}
+	}
+}
+
+func TestMissingFiles_RejectsInvalidNames(t *testing.T) {
+	c := New()
+	for _, name := range []string{"../x.def", `a\b.def`, ""} {
+		if got := decode(t, c.MissingFiles(name)); got["ok"] != false {
+			t.Errorf("MissingFiles(%q) = %v, want ok:false", name, got)
+		}
+	}
+}
+
+func TestProbeFS_AnswersAsTheBareMapFS(t *testing.T) {
+	bare := fstest.MapFS{
+		"chars/x/a.txt": {Data: []byte("hello")},
+		"chars/x/b.txt": {Data: []byte("b")},
+	}
+	probe := &probeFS{files: bare, missed: map[string]bool{}}
+	for _, name := range []string{"chars/x/a.txt", "chars/x/none.txt", "chars", "nodir"} {
+		wf, werr := bare.Open(name)
+		gf, gerr := probe.Open(name)
+		if (werr == nil) != (gerr == nil) || (werr != nil && werr.Error() != gerr.Error()) {
+			t.Errorf("Open(%q) error = %v, want %v", name, gerr, werr)
+		}
+		if werr == nil {
+			wi, _ := wf.Stat()
+			gi, _ := gf.Stat()
+			if wi.Name() != gi.Name() || wi.Size() != gi.Size() || wi.IsDir() != gi.IsDir() {
+				t.Errorf("Open(%q) info differs", name)
+			}
+		}
+		wd, werr := fs.ReadDir(bare, name)
+		gd, gerr := fs.ReadDir(probe, name)
+		if (werr == nil) != (gerr == nil) || len(wd) != len(gd) {
+			t.Errorf("ReadDir(%q) = %d entries, %v; want %d, %v", name, len(gd), gerr, len(wd), werr)
+		}
+	}
+	if !probe.missed["nodir"] || !probe.missed["chars/x/none.txt"] || len(probe.missed) != 2 {
+		t.Errorf("missed = %v, want only the misses of chars/x/none.txt and nodir", probe.missed)
+	}
+}
+
+const subStateDef = "cmd = x.cmd\ncns = x.cns\n"
+
+func TestMissingFiles_ListsAStateFileInAFolderNothingIsMountedIn(t *testing.T) {
+	c := New()
+	probeChar(t, c, subStateDef+"st = sub/a.cns\n")
+	want := []string{"chars/x/sub/a.cns", "chars/x/sub/a.cns.zss", "common/sub/a.cns", "common/sub/a.cns.zss"}
+	if got := missingOf(t, c, "chars/x/x.def"); !reflect.DeepEqual(got, want) {
+		t.Errorf("files = %v, want %v", got, want)
+	}
+}
+
+func TestMissingFiles_ListsAStateFileTwoFoldersDeep(t *testing.T) {
+	c := New()
+	probeChar(t, c, subStateDef+"st = a\\b/c.cns\n")
+	want := []string{"chars/x/a/b/c.cns", "chars/x/a/b/c.cns.zss", "common/a/b/c.cns", "common/a/b/c.cns.zss"}
+	if got := missingOf(t, c, "chars/x/x.def"); !reflect.DeepEqual(got, want) {
+		t.Errorf("files = %v, want %v", got, want)
+	}
+}
+
+func TestMissingFiles_StopsListingTheCandidatesOnceTheFileIsMounted(t *testing.T) {
+	c := New()
+	probeChar(t, c, subStateDef+"st = sub/a.cns\n")
+	c.Mount("chars/x/sub/a.cns", []byte(""))
+	if got := missingOf(t, c, "chars/x/x.def"); len(got) != 0 {
+		t.Errorf("files = %v, want none", got)
+	}
+}
+
+func TestMissingFiles_LeavesTheMountedFilesUnchanged(t *testing.T) {
+	c := New()
+	probeChar(t, c, subStateDef+"st = a/b/c.cns\n")
+	before := map[string]bool{}
+	for name := range c.files {
+		before[name] = true
+	}
+	missingOf(t, c, "chars/x/x.def")
+	if len(c.files) != len(before) {
+		t.Fatalf("mounted %d files after the call, want %d", len(c.files), len(before))
+	}
+	for name := range c.files {
+		if !before[name] {
+			t.Errorf("the call mounted %q", name)
+		}
+	}
+}
+
+func TestMissingFiles_SearchesAFolderMountedUnderAnotherCase(t *testing.T) {
+	c := New()
+	probeChar(t, c, subStateDef+"st = Sub/a.cns\n")
+	c.Mount("chars/x/sub/other.cns", []byte(""))
+	want := []string{"chars/x/sub/a.cns", "chars/x/sub/a.cns.zss", "common/Sub/a.cns", "common/Sub/a.cns.zss"}
+	got := missingOf(t, c, "chars/x/x.def")
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("files = %v, want %v", got, want)
+	}
+}
+
+func TestMissingFiles_VirtualizesASubfolderOfAFolderMountedUnderAnotherCase(t *testing.T) {
+	c := New()
+	probeChar(t, c, subStateDef+"st = Data/AI/x.cns\n")
+	c.Mount("chars/x/data/other.cns", []byte(""))
+	want := []string{"chars/x/data/AI/x.cns", "chars/x/data/AI/x.cns.zss", "common/Data/AI/x.cns", "common/Data/AI/x.cns.zss"}
+	got := missingOf(t, c, "chars/x/x.def")
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("files = %v, want %v", got, want)
+	}
+}

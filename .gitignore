@@ -16,3 +16,6 @@ test-results/
 # Native build (native/): Go module/build caches and binaries
 native/.cache/
 native/dist/
+
+# The repo's common/ folder, copied by scripts/copy-common.mjs for the web build
+public/common/

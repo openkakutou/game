@@ -7,6 +7,7 @@ import {
   frame,
   loadCharacter,
   loadStage,
+  missingFiles,
   mountFiles,
   packFile,
   packSound,
@@ -38,6 +39,7 @@ interface FakeCore {
   portrait: ReturnType<typeof vi.fn>;
   loadCharacter: ReturnType<typeof vi.fn>;
   characterName: ReturnType<typeof vi.fn>;
+  missingFiles: ReturnType<typeof vi.fn>;
   loadStage: ReturnType<typeof vi.fn>;
   resolveSprites: ReturnType<typeof vi.fn>;
 }
@@ -52,6 +54,7 @@ function installFakeCore(): FakeCore {
     portrait: vi.fn(),
     loadCharacter: vi.fn(),
     characterName: vi.fn(),
+    missingFiles: vi.fn(),
     loadStage: vi.fn(),
     resolveSprites: vi.fn(),
   };
@@ -909,6 +912,45 @@ describe("characterName", () => {
     const result = await characterName("x", loadOptions);
 
     expect(result.ok).toBe(false);
+  });
+});
+
+describe("missingFiles", () => {
+  it("returns the paths the core's loader probed and found absent", async () => {
+    core.missingFiles.mockReturnValue(
+      '{"ok":true,"files":["chars/kfm/common1.cns","common/common1.cns.zss"]}',
+    );
+
+    const result = await missingFiles("chars/kfm/kfm.def", loadOptions);
+
+    expect(core.missingFiles).toHaveBeenCalledWith("chars/kfm/kfm.def");
+    expect(result).toEqual({
+      ok: true,
+      data: { files: ["chars/kfm/common1.cns", "common/common1.cns.zss"] },
+    });
+  });
+
+  it("returns the core's reason when the .def name is invalid", async () => {
+    core.missingFiles.mockReturnValue(
+      '{"ok":false,"error":{"reason":"invalid def name"}}',
+    );
+
+    expect(await missingFiles("../x", loadOptions)).toEqual({
+      ok: false,
+      error: "invalid def name",
+    });
+  });
+
+  it("returns an error when files is not an array", async () => {
+    core.missingFiles.mockReturnValue('{"ok":true,"files":"a.cns"}');
+
+    expect((await missingFiles("x", loadOptions)).ok).toBe(false);
+  });
+
+  it("returns an error when files holds a non-string", async () => {
+    core.missingFiles.mockReturnValue('{"ok":true,"files":["a.cns",3]}');
+
+    expect((await missingFiles("x", loadOptions)).ok).toBe(false);
   });
 });
 

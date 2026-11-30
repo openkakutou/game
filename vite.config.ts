@@ -3,6 +3,8 @@ import { configDefaults } from "vitest/config";
 
 export default defineConfig({
   base: "./",
+  // A missing file must be a real 404 in dev/preview (no SPA fallback), so a probe never mounts index.html.
+  appType: "mpa",
   test: {
     environment: "jsdom",
     // Without this, Vitest's own default include glob (`*.spec.ts`) also

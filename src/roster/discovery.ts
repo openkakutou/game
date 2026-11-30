@@ -8,6 +8,7 @@ import { coreName } from "../wasm/core-bridge.ts";
 import type {
   CoreFile,
   characterName,
+  missingFiles,
   mountFiles,
 } from "../wasm/core-bridge.ts";
 import type { RosterManifestEntry } from "./manifest.ts";
@@ -17,24 +18,24 @@ export type DiscoveredCharacter =
   | { id: string; portrait: string; status: "error"; message: string };
 
 export interface DiscoverRosterDeps {
-  /** Fetches one character file's raw bytes, given its manifest path. */
+  /** Fetches one file's raw bytes: a manifest path, or a game-root path the core's loader probed. */
   fetchBytes: (filePath: string) => Promise<Uint8Array>;
   /** Same contract as `wasm/core-bridge.ts`'s `mountFiles`. */
   mountFiles: typeof mountFiles;
   /** Same contract as `wasm/core-bridge.ts`'s `characterName`. */
   characterName: typeof characterName;
+  /** Same contract as `wasm/core-bridge.ts`'s `missingFiles`. */
+  missingFiles: typeof missingFiles;
 }
+
+// Files the core's loader may name in turn: a file it finds can name more.
+const MAX_PROBE_ROUNDS = 4;
 
 /**
  * Fetches a character's files as the core's files: its `.def`, `.air`, `.sff`
  * and `.cns` (a failed fetch rejects), and its `.snd` and `.cmd` when the
  * manifest lists them -- those two degrade rather than block, a character
  * with no sound file being legitimate (backlog item 013).
- *
- * Shortcut: only the files the roster manifest lists are mounted, so a
- * character whose `.def` points at other files (extra `stN` state files, a
- * `stcommon`) loads without them; upgrade when content is mounted by folder
- * (backlog item 054).
  */
 export async function fetchCharacterFiles(
   entry: RosterManifestEntry,
@@ -65,6 +66,7 @@ async function fetchOptionalFile(
   try {
     return { name: coreName(filePath), bytes: await fetchBytes(filePath) };
   } catch {
+    // Absent on the server: the character plays without it, as on native.
     return null;
   }
 }
@@ -108,6 +110,16 @@ async function discoverOne(
     };
   }
 
+  const probed = await mountProbedFiles(coreName(entry.files.def), deps);
+  if (!probed.ok) {
+    return {
+      id: entry.id,
+      portrait: entry.portrait,
+      status: "error",
+      message: probed.error,
+    };
+  }
+
   const result = await deps.characterName(coreName(entry.files.def));
   if (!result.ok) {
     return {
@@ -124,4 +136,32 @@ async function discoverOne(
     status: "ok",
     name: result.name,
   };
+}
+
+/**
+ * Fetches and mounts the files the core's loader looked for in vain, at most
+ * MAX_PROBE_ROUNDS times; a path that cannot be fetched counts as absent and
+ * is not asked again.
+ */
+async function mountProbedFiles(
+  def: string,
+  deps: DiscoverRosterDeps,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const tried = new Set<string>();
+  for (let round = 0; round < MAX_PROBE_ROUNDS; round++) {
+    const reply = await deps.missingFiles(def);
+    // A failed probe is not an entry error: characterName reports a broken character.
+    if (!reply.ok) return { ok: true };
+    const paths = reply.data.files.filter((path) => !tried.has(path));
+    if (paths.length === 0) return { ok: true };
+    for (const path of paths) tried.add(path);
+
+    const fetched = await Promise.all(
+      paths.map((path) => fetchOptionalFile(path, deps.fetchBytes)),
+    );
+    const present = fetched.filter((file): file is CoreFile => file !== null);
+    const mounted = await deps.mountFiles(present);
+    if (!mounted.ok) return { ok: false, error: mounted.error };
+  }
+  return { ok: true };
 }
