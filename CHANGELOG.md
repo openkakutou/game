@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-01
+
 ### Added
 
 - A whole match played by the game is now compared, frame by frame, with the same match recorded in Ikemen GO: both fighters, the camera, the round timer, the combos and the rounds won, on Kung Fu Man with both common state files. The tests fail when the game moves away from Ikemen GO, and the gaps found so far (the intro's timing, the camera's height, the combo count) are logged.
@@ -290,7 +292,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.32.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.33.0...HEAD
+[0.33.0]: https://github.com/openkakutou/game/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/openkakutou/game/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/openkakutou/game/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/openkakutou/game/compare/v0.29.0...v0.30.0
