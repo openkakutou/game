@@ -1,5 +1,5 @@
 ---
-status: in_progress
+status: done
 depends_on: []
 ---
 # Match Uses the Engine Round Runner
@@ -19,8 +19,11 @@ Make `Match` drive its rounds through the engine's runner and use the engine's c
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO compatibility, verified through Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] `Match` uses the engine's round runner and combo window, and no longer restates their sequence
-- [ ] The native and web matches play as before (existing tests green, intro, fight and round end checked in game)
+- [x] `Match` uses the engine's round runner and combo window, and no longer restates their sequence
+- [x] The native and web matches play as before (existing tests green, intro, fight and round end checked in game)
 
 ## Notes
 Needs the engine release that ships engine#036, the first one exporting the runner. Found by the review of engine#036 (2026-12-01).
+
+## Done
+2026-12-01: Match drives non-training rounds through engine.RoundRunner (engine v2.80.0, which added the last tick result and a typed side error for it) and engine.DefaultComboWindow; training keeps its clock-less path; Setup.Seed starts round 1 and carries on. Round N is set on the runner after creation (the runner has no round parameter), guarded by a test. Found during review: 104 (pre-existing).
