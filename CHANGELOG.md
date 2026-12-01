@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Matches now play their rounds (intro, fight start, KO, win poses, round end) through the engine's own round flow, the one compared frame by frame with Ikemen GO, and a match can start from a chosen random seed that carries on from round to round.
+
 ## [0.31.0] - 2026-11-30
 
 ### Added
