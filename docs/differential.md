@@ -1,0 +1,88 @@
+# Full-match comparison with Ikemen GO
+
+Backlog item 051, roadmap decision `038` (Ikemen GO is the reference). The
+game and an Ikemen GO nightly play the same scripted match from the same
+seed; `native/internal/differential` compares their state frame by frame and
+reports the first frame where they differ. It extends the engine's
+comparison (engine `docs/differential.md`): the fighters' state is the
+engine's trace format, and the game adds what it owns around the fight.
+
+```
+inputs.txt + seed ──► ikemen-trace replay (engine) ──► .replay ──► Ikemen GO + okgame.lua (Docker) ──► stdout
+                                                                                                        │ game-trace extract
+native/testdata/differential/<match>/ikemen.jsonl  ◄────────────────────────────────────────────────────┘
+        │ committed
+        ▼                                     inputs.txt ──► game.Match (differential.RunGame)
+  differential.Compare  ◄────────────────────────────────────────────┘
+        │
+        └─► report line, and a failure when the figures move away from baseline.json
+```
+
+The diagram shows the two sides: Ikemen GO is run once, locally, to record a
+trace that is committed; CI (`native/scripts/test.sh`, `go test ./...`)
+only plays the game's side and compares.
+
+## What is compared, every frame
+
+| key | value | Ikemen GO source |
+|---|---|---|
+| `t`, `rs`, `p` | tick, round state, both fighters (state, animation and element, position, velocity, life, power, control, move and state type, contact flags) | engine's `okdiff.lua` fields |
+| `cam` | camera `x`, `y`, zoom `z` | `cameraPosX`, `cameraPosY`, `cameraZoom` |
+| `tr` | round time left, in ticks | `timeRemaining` |
+| `cb` | each side's combo hits | `comboCount` |
+| `rw` | each side's rounds won | `roundsWon` |
+
+Floats are equal within 0.001 (Ikemen GO stores float32). The fighters'
+fields are compared first, then the game's, in the order of the table.
+
+Two figures come out, as in the engine: `identicalFrames` (frames identical
+before the first divergence, the headline) and `matchingFrames` (frames
+identical anywhere in the match). `TestDifferential_RecordedMatches` fails
+when either moves away from `baseline.json`, up as well as down.
+
+## A match folder
+
+`native/testdata/differential/<name>/` holds `match.json` and `inputs.txt`
+(the engine's format, the same files as the engine's matches of the same
+name), `ikemen.jsonl`, `ikemen.commit` and `baseline.json`. The characters,
+the stage and the common state files are read from `native/testdata/reference`
+(`chars/`, `stages/`, `common/`), each listed with its SHA-256 in
+`PROVENANCE.md`, which a test checks.
+
+## Recording
+
+Needs `gh` (logged in), Docker, Go, `unzip` and `sha256sum`. From `native/`:
+
+```
+differential/record/record.sh -w /tmp/ikemen-work testdata/differential/kfm-mirror testdata/differential/kfm_zss-mirror
+go run ./cmd/game-trace compare -update-baseline testdata/differential/kfm-mirror testdata/differential/kfm_zss-mirror
+```
+
+`record.sh` downloads the nightly and checks its SHA-256, copies the
+reference characters and common states into it, installs
+`differential/record/okgame.lua` as a module, checks the match against the
+nightly's stage and `fight.def` (the engine's `ikemen-trace setup`) and that
+the nightly's stage `.def` is the committed one, then runs Ikemen GO under
+Xvfb and extracts its `IKEMEN_DUMP:` lines. `game-trace compare` without
+`-update-baseline` only prints the report lines; it refuses to lower a
+baseline unless `-allow-lower` is given.
+
+## Known limits
+
+- The game plays a one-round match, as Ikemen GO's `-rounds 1`: a drawn
+  round (double KO, time over at equal life) is followed by another until a
+  side wins.
+
+- One script frame is one simulation tick: the KO slow motion, which the
+  game's frame loop applies, is not played.
+- The lifebar is compared through its values (life, power, timer, combos,
+  rounds won), not the state of what it draws (bar animations, round
+  indicators): the screenshots (item 105) are where that shows.
+- Not compared yet: the stage elements (position, animation element, BGCtrl;
+  Ikemen GO does not expose their visibility), sounds, helpers, projectiles
+  and explods, and screenshots (backlog items 105 and 108).
+- The first recorded traces (nightly `35d1f0d`) diverge first where the
+  engine does (tick 96, the intro, engine item 092). After it, the game's own
+  fields differ on the timer (it starts counting before Ikemen GO's fight
+  start, engine item 092), the camera's height (106) and the combo count
+  (107); the camera's `x` and zoom match on every frame.

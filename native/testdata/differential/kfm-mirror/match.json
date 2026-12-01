@@ -1,0 +1,11 @@
+{
+  "p1": "chars/kfm/kfm.def",
+  "p2": "chars/kfm/kfm.def",
+  "stage": "stages/stage0.def",
+  "seed": 1234,
+  "p1x": -70,
+  "p2x": 70,
+  "leftbound": -1000,
+  "rightbound": 1000,
+  "timings": { "startWaitTime": 30, "ctrlTime": 50, "overTime": 300 }
+}

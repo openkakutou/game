@@ -1,0 +1,70 @@
+# Differential script for the kfm mirror (engine item 036).
+# One line per run: <frames> <p1> <p2>; directions U D L R are absolute screen
+# directions, buttons a b c x y z s. P1 starts left facing right, P2 right
+# facing left. The fight starts at tick 208: the first 210 frames are the intro.
+210 - -
+# Both walk in.
+14 R L
+8 R -
+# P1 punches (a) while P2 holds back (R): guarded.
+3 a R
+25 - R
+# Walk back in; P2 kicks (x) while P1 holds back (L): guarded.
+12 R L
+3 L x
+20 L -
+15 - -
+# Close in; P1 punches standing (a), P2 stands: a hit.
+12 R L
+3 a -
+30 - -
+# P1 crouches and punches (D a) at close range.
+10 R L
+3 Da -
+40 D -
+10 - -
+# P2 jumps (UL) over P1 while P1 crouches.
+2 - UL
+40 D -
+20 - -
+# P2 now behind P1: P1 jumps (U) and kicks (x) in the air, P2 crouches and kicks (D x).
+2 U -
+8 - -
+3 x -
+3 - D
+3 - Dx
+40 - D
+30 - -
+# Both punch at once.
+10 R L
+3 a b
+30 - -
+3 b a
+40 - -
+# The fighters have swapped sides: P1 now faces left. P1 throws a fireball
+# (down, down-forward, forward + a) while P2 jumps back and forth.
+2 D -
+2 DL -
+2 L -
+3 La -
+60 - -
+# P2 walks in and kicks (x); P1 holds back (R) then answers with a crouching kick (D x).
+20 - R
+3 R x
+20 R -
+3 D -
+3 Dx -
+60 - -
+# P2 crouches and punches (D a); P1 jumps in with a punch (U, then a).
+3 - D
+3 - Da
+2 U -
+10 - -
+3 a -
+60 - -
+# A last close exchange: both kick.
+15 L R
+3 x x
+40 - -
+3 y y
+40 - -

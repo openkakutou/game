@@ -37,11 +37,13 @@ Unmodified third-party files, committed whatever their licence (roadmap decision
 | chars/kfm_zss/kfm_zss.def | 79cf72a836db6ab371dc87357622ea8ad5b4b969bf7618229202a30efe3d7157 | Ikemen-GO-Screenpack @ c3d5059a chars/kfm_zss/kfm_zss.def | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
 | chars/kfm_zss/movelist.dat | 2f7d3dc2fd50bde1826158333a2a357cf880dff5986cad3280ad1b83e986aefc | Ikemen-GO-Screenpack @ c3d5059a chars/kfm_zss/movelist.dat | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
 | chars/kfm_zss/readme.txt | f084aa6ec127804568fb0f409fbfd1bc5ab71aaa448283dbaf732f42e86301ac | Ikemen-GO-Screenpack @ c3d5059a chars/kfm_zss/readme.txt | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
-| common1.cns | d3c28a9f20794098fd7d2655f7027449cd7fc9a261c0998ccf9738c3f19e208c | MUGEN 1.1 install data/common1.cns | Elecbyte (MUGEN) |
-| common1.cns.zss | d801465c831877ce8c8833a30ab500307501599a88b9abbf662b95d25f6341d0 | Ikemen-GO @ 54d4148a data/common1.cns.zss | MIT (LICENCE-ikemen-go.txt) |
+| common/common1.cns | d3c28a9f20794098fd7d2655f7027449cd7fc9a261c0998ccf9738c3f19e208c | MUGEN 1.1 install data/common1.cns | Elecbyte (MUGEN) |
+| common/common1.cns.zss | d801465c831877ce8c8833a30ab500307501599a88b9abbf662b95d25f6341d0 | Ikemen-GO @ 54d4148a data/common1.cns.zss | MIT (LICENCE-ikemen-go.txt) |
 | LICENCE-ikemen-go-screenpack.txt | 231698bd8541d1a4503cec171bdc88c1dbbd92c146840730d5e840a1adb095f5 | Ikemen-GO-Screenpack @ c3d5059a LICENCE.txt | as stated in the file |
 | LICENCE-ikemen-go.txt | 0779202d0207f16bb50a76f04da4d5458c78d69e48a423f75536154006a1f558 | Ikemen-GO @ 54d4148a LICENCE.txt | MIT |
 | fonts/jg.fnt | c0c7849b57912cd36734478d26f6b49c636b796580ea705a679f3cac64ae5f80 | Ikemen_GO-Elecbyte-Screenpack @ 91e9ff0c font/jg.fnt | Elecbyte, CC BY-NC 3.0 |
 | fonts/num1.def | 767c632195d2b726862f877fa126172af5fb053fa8d57b1f5b1b73edcf7f965c | Ikemen_GO-Elecbyte-Screenpack @ 91e9ff0c font/num1.def | Elecbyte, CC BY-NC 3.0 |
 | fonts/num1.fnt | 8d0188cf91e830a3b586fa579b4694e021f1d0353c9f7dde5ef5d1755ba0cc7e | Ikemen_GO-Elecbyte-Screenpack @ 91e9ff0c font/num1.fnt | Elecbyte, CC BY-NC 3.0 |
 | fonts/num1.sff | 4b52368111705a6197d0a0fbd71e28e708bb9b24f23592cf653a05a2b7fffd4f | Ikemen_GO-Elecbyte-Screenpack @ 91e9ff0c font/num1.sff | Elecbyte, CC BY-NC 3.0 |
+| stages/stage0.def | 219d46e2670943ab9e696c5215b782364a330111387852967f863212e8b88cb0 | Ikemen-GO-Screenpack @ c3d5059a stages/stage0.def | Elecbyte non-commercial terms (see Screenpack README) |
+| stages/stage0.sff | 1073f2b4d22f34436fec9e90847b81109a270780a906054211f9a9acc144514c | Ikemen-GO-Screenpack @ c3d5059a stages/stage0.sff | Elecbyte non-commercial terms (see Screenpack README) |

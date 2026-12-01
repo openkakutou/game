@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A whole match played by the game is now compared, frame by frame, with the same match recorded in Ikemen GO: both fighters, the camera, the round timer, the combos and the rounds won, on Kung Fu Man with both common state files. The tests fail when the game moves away from Ikemen GO, and the gaps found so far (the intro's timing, the camera's height, the combo count) are logged.
+
 ## [0.32.0] - 2026-12-01
 
 ### Added

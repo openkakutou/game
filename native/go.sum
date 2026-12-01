@@ -8,6 +8,8 @@ github.com/openkakutou/character v0.24.0 h1:TM09mdosMv4jxZNmfr50sc2JmHfnwObTck6Q
 github.com/openkakutou/character v0.24.0/go.mod h1:dZMETO3f7Nq9gWE8/KyNBvKT9jIGICKLYMAPWoh3xgU=
 github.com/openkakutou/engine/v2 v2.80.0 h1:MrrvFFcAjtF4G8nXuipadYhCpbLdzL9NTXBKX5hMuZU=
 github.com/openkakutou/engine/v2 v2.80.0/go.mod h1:l8LZtU1hpxFpxJyPhoTOXl9l//PVJ+l9d0XT1Gul5nI=
+github.com/openkakutou/engine/v2 v2.81.0 h1:G9odTNy19thoMU8+RAu7X7+q+YppM+T06ZxjgeWF+fQ=
+github.com/openkakutou/engine/v2 v2.81.0/go.mod h1:l8LZtU1hpxFpxJyPhoTOXl9l//PVJ+l9d0XT1Gul5nI=
 github.com/openkakutou/fnt v0.2.0 h1:ZLMWv1eX8vSGkSOEz+634l9sCxPCCak3n5dihrJVP0A=
 github.com/openkakutou/fnt v0.2.0/go.mod h1:3Doe0iB5tRXZDPA6/q02zWDiL4caJ70qK7vBj+HAITM=
 github.com/openkakutou/lifebar v0.3.1 h1:Q+hkma6QrJN6FdxotgyvzMpzOL65fBJ6DHi0xp9QYuE=

@@ -110,6 +110,7 @@ npm run test:visual
 - [docs/architecture.md](docs/architecture.md) — how the web app is put together: its modules, how each frame goes from the inputs to the game core and back to the canvas, and the roster and stage manifests.
 - [docs/command-line.md](docs/command-line.md) — the desktop game's command-line options, including starting a match straight away with no menu.
 - [docs/deployment.md](docs/deployment.md) — how the web build is published to GitHub Pages, and how the desktop game is built, tested, run and configured.
+- [docs/differential.md](docs/differential.md) — how a whole match played by the game is compared, frame by frame, with the same match recorded in Ikemen GO.
 - [docs/modes.md](docs/modes.md) — how a game mode is described as a data file, with the built-in modes as examples.
 - [docs/testing.md](docs/testing.md) — what the test suite covers and how to run it, visual regression tests included.
 <!-- vibe:end:docs-index -->

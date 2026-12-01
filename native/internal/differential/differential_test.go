@@ -1,0 +1,478 @@
+package differential
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	enginediff "github.com/openkakutou/engine/v2/differential"
+	"github.com/openkakutou/engine/v2/input"
+
+	"github.com/openkakutou/game/native/internal/game"
+)
+
+const (
+	matchesDir   = "../../testdata/differential"
+	referenceDir = "../../testdata/reference"
+)
+
+func TestDifferential_RecordedMatches(t *testing.T) {
+	dirs, err := filepath.Glob(filepath.Join(matchesDir, "*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(dirs) == 0 {
+		t.Fatal("no match folder")
+	}
+	for _, dir := range dirs {
+		t.Run(filepath.Base(dir), func(t *testing.T) {
+			res, err := CompareMatch(dir, os.DirFS(referenceDir))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Log(Report(res))
+			b, ok, err := enginediff.ReadBaseline(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !ok {
+				t.Fatalf("%s has no baseline.json", dir)
+			}
+			if err := enginediff.CheckBaseline(dir, res, b); err != nil {
+				t.Fatalf("%v\nIn this repo, the command is: cd native && go run ./cmd/game-trace compare -update-baseline testdata/differential/%s", err, filepath.Base(dir))
+			}
+		})
+	}
+}
+
+// frame is a frame of the game's fields at tick, both fighters idle.
+func frame(tick int) Frame {
+	f := Frame{Frame: enginediff.Frame{Tick: tick, RoundState: 2}, Camera: Camera{Zoom: 1}, Timer: 5940}
+	for side := range f.P {
+		f.P[side] = enginediff.Fighter{StateNo: 0, Life: 1000, MoveType: "I", StateType: "S"}
+	}
+	return f
+}
+
+func TestCompare_IdenticalTracesHaveNoDivergence(t *testing.T) {
+	traces := []Frame{frame(1), frame(2)}
+
+	res := Compare(traces, traces)
+
+	if res.First != nil || res.IdenticalFrames != 2 || res.MatchingFrames != 2 {
+		t.Fatalf("got %+v, want 2 identical frames and no divergence", res)
+	}
+}
+
+func TestCompare_ReportsTheFirstGameFieldWithBothValues(t *testing.T) {
+	ikemen := []Frame{frame(1), frame(2), frame(3)}
+	game := []Frame{frame(1), frame(2), frame(3)}
+	game[1].Camera.Y = -3
+	game[2].Combo[1] = 2
+
+	res := Compare(ikemen, game)
+
+	want := enginediff.Divergence{Tick: 2, Field: "cam.y", Ikemen: 0.0, Engine: -3.0}
+	if res.First == nil || *res.First != want {
+		t.Fatalf("first divergence %+v, want %+v", res.First, want)
+	}
+	if res.IdenticalFrames != 1 || res.MatchingFrames != 1 {
+		t.Fatalf("identical %d, matching %d, want 1 and 1", res.IdenticalFrames, res.MatchingFrames)
+	}
+}
+
+func TestCompare_NamesTheSideOfACombo(t *testing.T) {
+	ikemen := []Frame{frame(1)}
+	game := []Frame{frame(1)}
+	game[0].Combo[1] = 2
+
+	res := Compare(ikemen, game)
+
+	if res.First == nil || res.First.Side != "P2" || res.First.Field != "cb" {
+		t.Fatalf("first divergence %+v, want P2 cb", res.First)
+	}
+}
+
+func TestCompare_FighterFieldsComeBeforeTheGameFields(t *testing.T) {
+	ikemen := []Frame{frame(1)}
+	game := []Frame{frame(1)}
+	game[0].Timer = 1
+	game[0].P[0].Life = 900
+
+	res := Compare(ikemen, game)
+
+	if res.First == nil || res.First.Side != "P1" || res.First.Field != "life" {
+		t.Fatalf("first divergence %+v, want P1 life", res.First)
+	}
+}
+
+func TestCompare_FloatsWithinTheToleranceAreEqual(t *testing.T) {
+	ikemen := []Frame{frame(1)}
+	game := []Frame{frame(1)}
+	game[0].Camera.X = 0.0005
+
+	if res := Compare(ikemen, game); res.First != nil {
+		t.Fatalf("first divergence %+v, want none", res.First)
+	}
+}
+
+func TestCompare_AMissingFrameIsADivergence(t *testing.T) {
+	cases := map[string]struct {
+		ikemen, game []Frame
+		want         enginediff.Divergence
+	}{
+		"game shorter":   {[]Frame{frame(1), frame(2)}, []Frame{frame(1)}, enginediff.Divergence{Tick: 2, Field: "frame", Ikemen: "present", Engine: "missing"}},
+		"ikemen shorter": {[]Frame{frame(1)}, []Frame{frame(1), frame(2)}, enginediff.Divergence{Tick: 2, Field: "frame", Ikemen: "missing", Engine: "present"}},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			res := Compare(c.ikemen, c.game)
+
+			if res.First == nil || *res.First != c.want || res.Frames != 2 {
+				t.Fatalf("got %+v (first %+v), want 2 frames and %+v", res, res.First, c.want)
+			}
+		})
+	}
+}
+
+func TestReport_NamesTheGameValue(t *testing.T) {
+	res := enginediff.Result{Frames: 3, IdenticalFrames: 1, MatchingFrames: 2,
+		First: &enginediff.Divergence{Tick: 2, Field: "tr", Ikemen: 5940, Engine: 5939}}
+
+	got := Report(res)
+
+	want := "1 of 3 frames identical before the first divergence, 2 of 3 matching overall; first divergence at tick 2, round tr: ikemen 5940, game 5939"
+	if got != want {
+		t.Fatalf("Report = %q, want %q", got, want)
+	}
+	if got := Report(enginediff.Result{Frames: 3, IdenticalFrames: 3, MatchingFrames: 3}); got != "3 frames identical" {
+		t.Fatalf("Report without divergence = %q", got)
+	}
+}
+
+func TestParseStdout_ReadsTheDumpLinesOnly(t *testing.T) {
+	out := "Using OpenGL\nIKEMEN_DUMP:{\"t\":1,\"rs\":0,\"cam\":{\"x\":2.5,\"y\":-1,\"z\":1},\"tr\":5940,\"cb\":[0,3],\"rw\":[1,0]}\nokgame: enterReplay true\n"
+
+	frames, err := ParseStdout(strings.NewReader(out))
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Frame{Frame: enginediff.Frame{Tick: 1}, Camera: Camera{X: 2.5, Y: -1, Zoom: 1}, Timer: 5940, Combo: [2]int{0, 3}, Wins: [2]int{1, 0}}
+	if len(frames) != 1 || frames[0] != want {
+		t.Fatalf("frames %+v, want [%+v]", frames, want)
+	}
+}
+
+func TestParseStdout_Errors(t *testing.T) {
+	for name, out := range map[string]string{
+		"no dump line": "Using OpenGL\n",
+		"broken JSON":  "IKEMEN_DUMP:{\"t\":\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := ParseStdout(strings.NewReader(out)); err == nil {
+				t.Fatal("no error")
+			}
+		})
+	}
+}
+
+func TestTrace_WriteThenReadGivesTheSameFrames(t *testing.T) {
+	frames := []Frame{frame(1), frame(2)}
+	frames[1].Camera.X = 12.25
+	var buf strings.Builder
+
+	if err := WriteTrace(&buf, frames); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ReadTrace(strings.NewReader(buf.String()))
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[1] != frames[1] {
+		t.Fatalf("read %+v, want %+v", got, frames)
+	}
+}
+
+// TestRecorder_KeysAreTheFrameJSONNames keeps okgame.lua and Frame in step:
+// each game key the module writes, with the Ikemen GO function it reads, is
+// a JSON name of Frame or Camera.
+func TestRecorder_KeysAreTheFrameJSONNames(t *testing.T) {
+	lua := mustRead(t, "../../differential/record/okgame.lua")
+	written := map[string]string{
+		"cam": `cam\s*=\s*\{`, "x": `x\s*=\s*cameraPosX\(\)`, "y": `y\s*=\s*cameraPosY\(\)`, "z": `z\s*=\s*cameraZoom\(\)`,
+		"tr": `tr\s*=\s*timeRemaining\(\)`, "cb": `out\.cb,\s*comboCount\(\)`, "rw": `out\.rw,\s*roundsWon\(\)`,
+	}
+	names := map[string]bool{}
+	for _, typ := range []reflect.Type{reflect.TypeOf(Frame{}), reflect.TypeOf(Camera{})} {
+		for i := 0; i < typ.NumField(); i++ {
+			names[typ.Field(i).Tag.Get("json")] = true
+		}
+	}
+	for key, pattern := range written {
+		if !regexp.MustCompile(pattern).MatchString(lua) {
+			t.Errorf("okgame.lua does not write %q (%s)", key, pattern)
+		}
+		if !names[key] {
+			t.Errorf("%q is not a JSON name of Frame or Camera", key)
+		}
+	}
+}
+
+// TestRecorder_WritesEveryFighterField keeps okgame.lua's fighter table in
+// step with the engine's Fighter, which the game's frames embed.
+func TestRecorder_WritesEveryFighterField(t *testing.T) {
+	lua := mustRead(t, "../../differential/record/okgame.lua")
+	typ := reflect.TypeOf(enginediff.Fighter{})
+	for i := 0; i < typ.NumField(); i++ {
+		key := typ.Field(i).Tag.Get("json")
+		if !regexp.MustCompile(`[{,]\s*` + key + ` = `).MatchString(lua) {
+			t.Errorf("okgame.lua writes no fighter key %q", key)
+		}
+	}
+}
+
+// TestCompare_FloatToleranceIsTheEngines keeps the game's fields compared
+// with the tolerance the engine uses for the fighters' fields.
+func TestCompare_FloatToleranceIsTheEngines(t *testing.T) {
+	for _, delta := range []float64{floatTolerance * 0.9, floatTolerance * 1.1} {
+		ikemen, game := frame(1), frame(1)
+		game.P[0].X = delta
+		engineEqual := enginediff.Compare([]enginediff.Frame{ikemen.Frame}, []enginediff.Frame{game.Frame}).First == nil
+		if got := equal(0.0, delta); got != engineEqual {
+			t.Errorf("a difference of %v: game equal %v, engine equal %v", delta, got, engineEqual)
+		}
+	}
+}
+
+func TestReadTrace_RejectsAnUnknownKey(t *testing.T) {
+	if _, err := ReadTrace(strings.NewReader("{\"t\":1,\"camera\":{}}\n")); err == nil {
+		t.Fatal("no error for an unknown key")
+	}
+}
+
+func mustRead(t *testing.T, path string) string {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+func TestRunGame_OneFramePerScriptFrameThroughTheIntro(t *testing.T) {
+	m, err := enginediff.LoadMatch(filepath.Join(matchesDir, "kfm-mirror"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Script = m.Script[:30]
+
+	frames, err := RunGame(m, os.DirFS(referenceDir))
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(frames) != 30 || frames[0].Tick != 1 || frames[29].Tick != 30 {
+		t.Fatalf("%d frames, want ticks 1 to 30", len(frames))
+	}
+	first := frames[0]
+	if first.Timer != 99*60 || first.Camera != (Camera{Zoom: 1}) || first.P[0].X != -70 || first.P[1].X != 70 {
+		t.Fatalf("first frame %+v, want a full timer, the camera at 0 and both fighters at their start", first)
+	}
+}
+
+func TestRunGame_Errors(t *testing.T) {
+	m, err := enginediff.LoadMatch(filepath.Join(matchesDir, "kfm-mirror"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reference := os.DirFS(referenceDir)
+	noCommon := fstest.MapFS{}
+	for _, name := range []string{"chars/kfm/kfm.def", "chars/kfm/kfm.cns", "chars/kfm/kfm.cmd", "chars/kfm/kfm.air", "chars/kfm/kfm.sff", "chars/kfm/kfm.snd", "stages/stage0.def", "stages/stage0.sff"} {
+		noCommon[name] = &fstest.MapFile{Data: []byte(mustRead(t, filepath.Join(referenceDir, name)))}
+	}
+	cases := map[string]struct {
+		edit    func(*enginediff.Match)
+		content fs.FS
+		want    string
+	}{
+		"missing stage":     {func(m *enginediff.Match) { m.Stage = "stages/none.def" }, reference, "stages/none.def"},
+		"missing character": {func(m *enginediff.Match) { m.P2 = "chars/none/none.def" }, reference, "chars/none/none.def"},
+		"no common states":  {func(*enginediff.Match) {}, noCommon, "state files not found"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			run := m
+			c.edit(&run)
+			_, err := RunGame(run, c.content)
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("error %v, want one naming %q", err, c.want)
+			}
+		})
+	}
+}
+
+func TestCompareMatch_TraceErrors(t *testing.T) {
+	cases := map[string]struct {
+		trace *string
+		want  string
+	}{
+		"no trace":     {nil, "Ikemen GO trace"},
+		"empty trace":  {ptr(""), "ikemen.jsonl: the trace has no frame"},
+		"broken trace": {ptr("{\"t\":\n"), "ikemen.jsonl: trace line 1"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			for _, file := range []string{"match.json", "inputs.txt"} {
+				if err := os.WriteFile(filepath.Join(dir, file), []byte(mustRead(t, filepath.Join(matchesDir, "kfm-mirror", file))), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if c.trace != nil {
+				if err := os.WriteFile(filepath.Join(dir, traceFile), []byte(*c.trace), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			_, err := CompareMatch(dir, os.DirFS(referenceDir))
+
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("error %v, want one containing %q", err, c.want)
+			}
+		})
+	}
+}
+
+func ptr(s string) *string { return &s }
+
+// TestRunGame_CombosGoToTheAttackingSide plays the recorded kfm mirror,
+// where P1 lands the first hit: the combo is P1's, P2's stays 0.
+func TestRunGame_CombosGoToTheAttackingSide(t *testing.T) {
+	m, err := enginediff.LoadMatch(filepath.Join(matchesDir, "kfm-mirror"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	frames, err := RunGame(m, os.DirFS(referenceDir))
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range frames {
+		if f.Combo == [2]int{} {
+			continue
+		}
+		if f.Combo[0] == 0 || f.Combo[1] != 0 || f.P[1].MoveType != "H" {
+			t.Fatalf("first combo at tick %d: %v with P2 move type %q, want P1's while P2 is hit", f.Tick, f.Combo, f.P[1].MoveType)
+		}
+		return
+	}
+	t.Fatal("no frame with a combo")
+}
+
+func TestSnapshot_CarriesEachSidesRoundsWon(t *testing.T) {
+	m, err := enginediff.LoadMatch(filepath.Join(matchesDir, "kfm-mirror"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	match := newMatch(t, m)
+	match.Wins[1] = make([]game.Win, 2)
+
+	f := snapshot(7, match)
+
+	if f.Wins != [2]int{0, 2} || f.Tick != 7 {
+		t.Fatalf("wins %v at tick %d, want [0 2] at tick 7", f.Wins, f.Tick)
+	}
+}
+
+// TestReferenceFixtures_MatchTheirProvenance checks every file of the
+// reference folder against PROVENANCE.md: its SHA-256, and no file unlisted.
+func TestReferenceFixtures_MatchTheirProvenance(t *testing.T) {
+	listed := map[string]string{}
+	row := regexp.MustCompile(`^\| (\S+) \| ([0-9a-f]{64}) \|`)
+	for _, line := range strings.Split(mustRead(t, filepath.Join(referenceDir, "PROVENANCE.md")), "\n") {
+		if m := row.FindStringSubmatch(line); m != nil {
+			listed[m[1]] = m[2]
+		}
+	}
+	err := filepath.WalkDir(referenceDir, func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, _ := filepath.Rel(referenceDir, path)
+		rel = filepath.ToSlash(rel)
+		if rel == "PROVENANCE.md" {
+			return nil
+		}
+		want, ok := listed[rel]
+		if !ok {
+			t.Errorf("%s is not listed in PROVENANCE.md", rel)
+			return nil
+		}
+		sum := sha256.Sum256([]byte(mustRead(t, path)))
+		if got := hex.EncodeToString(sum[:]); got != want {
+			t.Errorf("%s: sha256 %s, PROVENANCE.md has %s", rel, got, want)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// newMatch builds the game's match for m as RunGame does.
+func newMatch(t *testing.T, m enginediff.Match) *game.Match {
+	t.Helper()
+	content := os.DirFS(referenceDir)
+	st, err := game.LoadStage(content, m.Stage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := game.LoadFighter(content, m.P1, commonDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	match, err := game.NewMatch(f, f, st, game.Setup{Rounds: 1, Seed: m.Seed})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return match
+}
+
+// TestRunGame_ADrawnRoundIsFollowedByAnother plays a whole round with no
+// input: it ends in a time over with equal life, a draw, which decides no
+// one-round match, so the next round starts, as Ikemen GO plays it.
+func TestRunGame_ADrawnRoundIsFollowedByAnother(t *testing.T) {
+	m, err := enginediff.LoadMatch(filepath.Join(matchesDir, "kfm-mirror"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Script = make([][2]input.TickInput, ikemenRoundSeconds*60+1500)
+
+	frames, err := RunGame(m, os.DirFS(referenceDir))
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(frames) != len(m.Script) {
+		t.Fatalf("%d frames, want %d", len(frames), len(m.Script))
+	}
+	restarts := 0
+	for i := 1; i < len(frames); i++ {
+		if frames[i].Timer == ikemenRoundSeconds*60 && frames[i-1].Timer == 0 {
+			restarts++
+		}
+	}
+	if last := frames[len(frames)-1]; restarts != 1 || last.Wins != [2]int{} {
+		t.Fatalf("%d timer restarts, last wins %v: want one new round and no win", restarts, last.Wins)
+	}
+}
