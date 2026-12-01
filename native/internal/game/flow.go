@@ -894,7 +894,7 @@ func (f *Flow) decideCPU(i int, cpu *CPU) {
 		f.Dummy.Decide(self, opponent, &f.cpuIn[i])
 		return
 	}
-	cpu.Decide(&f.cpuIn[i])
+	cpu.Play(f.Match, i, &f.cpuIn[i])
 }
 
 // queueCallSounds hands the lifebar calls' due sounds to the match's cues.

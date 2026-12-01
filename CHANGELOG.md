@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The CPU opponent no longer presses buttons during the round intro and the win poses, and it stays quiet while a character's own AI asks it to, as in Ikemen GO.
+
 ## [0.33.0] - 2026-12-01
 
 ### Added

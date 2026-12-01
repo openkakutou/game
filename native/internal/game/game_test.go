@@ -484,3 +484,78 @@ func TestFlow_CPUDecisionReplacesPlayer2Keys(t *testing.T) {
 		t.Errorf("CPU input = %+v, want the CPU's (nothing), human keys ignored", f.cpuIn)
 	}
 }
+
+// countedCPUFlow is a flow in a match against a CPU P2 whose draws are counted
+// and always win (it jams up and every button whenever it draws).
+func countedCPUFlow(t *testing.T) (*Flow, *int) {
+	t.Helper()
+	f := newTestFlow(t)
+	f.Player2CPU = true
+	for range 5 {
+		f.Navigate(NavConfirm)
+	}
+	f.Match, _ = NewMatch(f.Fighters[0], f.Fighters[1], closeStage(), f.Setup())
+	draws := 0
+	f.cpus[1] = NewCPU(4, func(lo, _ int) int { draws++; return lo })
+	return f, &draws
+}
+
+// tickToFight ticks f until its round's intro is over.
+func tickToFight(t *testing.T, f *Flow) {
+	t.Helper()
+	for range 1000 {
+		if intro, _ := f.Match.Intro(); intro == 0 {
+			return
+		}
+		f.Tick([2]input.TickInput{})
+	}
+	t.Fatal("the intro never ended")
+}
+
+func TestFlow_CPUPressesNothingDuringTheIntro(t *testing.T) {
+	f, draws := countedCPUFlow(t)
+	if intro, ok := f.Match.Intro(); !ok || intro == 0 {
+		t.Fatalf("Intro() = %d, %v, want a round in its intro", intro, ok)
+	}
+	f.Tick([2]input.TickInput{})
+	if in := f.cpuIn[1]; in.Up || in.Buttons["a"] || *draws != 0 {
+		t.Errorf("CPU input = %+v after %d draws, want nothing pressed and no draw", in, *draws)
+	}
+}
+
+func TestFlow_CPUJamsOnceTheFightStarts(t *testing.T) {
+	f, draws := countedCPUFlow(t)
+	tickToFight(t, f)
+	f.Tick([2]input.TickInput{})
+	if in := f.cpuIn[1]; !in.Up || !in.Buttons["a"] || *draws == 0 {
+		t.Errorf("CPU input = %+v after %d draws, want up and a jammed", in, *draws)
+	}
+}
+
+func TestFlow_CPURestsAgainWhenTheRoundIsDecided(t *testing.T) {
+	f, _ := countedCPUFlow(t)
+	tickToFight(t, f)
+	f.Tick([2]input.TickInput{})
+	f.Match.State.Fighters[0].Health = 0
+	for range 10 {
+		f.Tick([2]input.TickInput{})
+	}
+	if intro, _ := f.Match.Intro(); intro == 0 {
+		t.Fatal("the round is not decided after P1's KO")
+	}
+	if in := f.cpuIn[1]; in.Up || in.Buttons["a"] || f.cpus[1].dirTime != 0 {
+		t.Errorf("CPU input = %+v, dirTime %d, want everything released", in, f.cpus[1].dirTime)
+	}
+}
+
+func TestFlow_CPULeavesTheCharactersAIAloneWhenItAssertsNoAIButtonJam(t *testing.T) {
+	f, draws := countedCPUFlow(t)
+	tickToFight(t, f)
+	if err := f.Match.FighterContext(1).Asserted.Set("noaibuttonjam", true); err != nil {
+		t.Fatal(err)
+	}
+	f.Tick([2]input.TickInput{})
+	if in := f.cpuIn[1]; in.Up || in.Buttons["a"] || *draws != 0 {
+		t.Errorf("CPU input = %+v after %d draws, want nothing pressed and no draw", in, *draws)
+	}
+}
