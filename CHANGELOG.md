@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-01
+
 ### Added
 
 - Matches now play their rounds (intro, fight start, KO, win poses, round end) through the engine's own round flow, the one compared frame by frame with Ikemen GO, and a match can start from a chosen random seed that carries on from round to round.
@@ -284,7 +286,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.31.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.32.0...HEAD
+[0.32.0]: https://github.com/openkakutou/game/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/openkakutou/game/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/openkakutou/game/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/openkakutou/game/compare/v0.28.0...v0.29.0
