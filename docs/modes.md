@@ -1,11 +1,11 @@
 # Game modes
 
-A **mode** is a data file, not code: the sequence of built-in screens a player goes through, and the rules of the matches (roadmap decision `030`). The game ships Arcade (a ladder of CPU opponents), Training (one player against a dummy, no time limit, life refilled), Versus and Watch (two CPUs fight, the player picks both fighters) built in; further modes (survival, for example) are new files in the same format. A mode cannot script anything: it only combines what the game offers.
+A **mode** is a data file, not code: the sequence of built-in screens a player goes through, and the rules of the matches (roadmap decision `030`). The game ships Arcade (a ladder of CPU opponents), Survival (CPU opponents until the first loss), Training (one player against a dummy, no time limit, life refilled), Versus and Watch (two CPUs fight, the player picks both fighters) built in; further modes are new files in the same format. A mode cannot script anything: it only combines what the game offers.
 
 Versus (a mode) is not quick versus: quick versus starts one match straight from the command line, without any menu, as MUGEN and Ikemen GO do (see [command-line.md](command-line.md)).
 
-- Examples: [`native/internal/mode/arcade.jsonc`](../native/internal/mode/arcade.jsonc), [`native/internal/mode/training.jsonc`](../native/internal/mode/training.jsonc), [`native/internal/mode/versus.jsonc`](../native/internal/mode/versus.jsonc), [`native/internal/mode/watch.jsonc`](../native/internal/mode/watch.jsonc)
-- Where the game reads it: the desktop game reads every `.json` or `.jsonc` file of the `modes/` folder in its game folder (folder and extension in any case). It lists them in the main menu, in file-name order ignoring case, then Quit. A file that is not a valid mode is left out and its error (file, field, reason) is printed on stderr, as is a second file with the id of an earlier one. The built-in modes are Arcade, Training, Versus and Watch: for each one, when no valid mode has its id (`arcade`, `training`, `versus`, `watch`), the built-in (the same file as the shipped `modes/arcade.jsonc`, `modes/training.jsonc`, `modes/versus.jsonc` or `modes/watch.jsonc`) is added after the others, with a notice on stderr, e.g. `modes/watch.jsonc not found or invalid, using the built-in Watch mode`.
+- Examples: [`native/internal/mode/arcade.jsonc`](../native/internal/mode/arcade.jsonc), [`native/internal/mode/survival.jsonc`](../native/internal/mode/survival.jsonc), [`native/internal/mode/training.jsonc`](../native/internal/mode/training.jsonc), [`native/internal/mode/versus.jsonc`](../native/internal/mode/versus.jsonc), [`native/internal/mode/watch.jsonc`](../native/internal/mode/watch.jsonc)
+- Where the game reads it: the desktop game reads every `.json` or `.jsonc` file of the `modes/` folder in its game folder (folder and extension in any case). It lists them in the main menu, in file-name order ignoring case, then Quit. A file that is not a valid mode is left out and its error (file, field, reason) is printed on stderr, as is a second file with the id of an earlier one. The built-in modes are Arcade, Survival, Training, Versus and Watch: for each one, when no valid mode has its id (`arcade`, `survival`, `training`, `versus`, `watch`), the built-in (the same file as the shipped `modes/<id>.jsonc`) is added after the others, with a notice on stderr, e.g. `modes/watch.jsonc not found or invalid, using the built-in Watch mode`.
 - JSON Schema: [`native/internal/mode/mode.schema.json`](../native/internal/mode/mode.schema.json)
 - Loader: `native/internal/mode` (Go), imported by the native game and by the game core that `core.wasm` runs on the web; the web gets the built-in modes from it. `native/cmd/mode-wasm` still builds the loader alone to WebAssembly, but the web game no longer loads it.
 
@@ -60,7 +60,7 @@ Each step is `{ "screen": <type>, "params": { ... } }`; `params` is optional.
 | `matchSetup` | Rounds, time limit and who controls player 2, when the rules leave it open. | none |
 | `versus` | The VS screen before a match. | none |
 | `match` | The fight. | none |
-| `results` | The match result, with rematch or back to selection. Must come after a `match`. | none |
+| `results` | The match result, with rematch or back to selection; at the end of an endless run, the fights won, with try again or back to selection. Must come after a `match`. | none |
 | `continue` | The continue countdown after a loss. | none |
 | `victory` | The ending after the last ladder opponent. | none |
 
@@ -75,12 +75,13 @@ Title, main menu, options, pause and move list belong to the game itself, not to
 | `sides[].characters` | integer ≥ 1 | Characters per side. |
 | `rounds` | odd integer ≥ 1 | Best of N rounds. |
 | `timeLimitSeconds` | integer ≥ 0 | Round time limit; `0` means no limit. |
-| `opponents.kind` | `chosen` or `ladder` | Opponents picked on the select screen, or a ladder of CPU opponents. |
+| `opponents.kind` | `chosen`, `ladder` or `endless` | Opponents picked on the select screen, a ladder of CPU opponents, or CPU opponents until the first loss (see Survival). |
 | `opponents.count` | integer ≥ 1 | Ladder length. Required for `ladder`, refused otherwise. |
 | `opponents.final` | non-empty string, optional | Folder name of a character fought after the `count` ladder opponents (a boss). `ladder` only. |
 | `onWin`, `onLose` | `results`, `nextOpponent`, `continue` or `gameOver` | What follows a won or a lost match. |
 | `roster` | object, optional | Which characters and stages the mode shows, see below. Absent: everything. |
 | `training` | boolean, optional | `true` turns on the training behaviour, see Training. Default `false`. |
+| `persistLife` | boolean, optional | `true`: player 1 starts each next fight of a run with the life the last one left, see Survival. Default `false`. |
 
 ### Pause entries
 
@@ -101,7 +102,7 @@ A KO the engine reports in the tick it happens is dropped, not undone: the fight
 
 ### Ladder
 
-A mode whose `opponents.kind` is `ladder` draws its ladder once the player has picked (the first `versus` or `match` screen after the `characterSelect`; going back to the select draws it again): `count` characters at random, without repeats, from the opponent pool (`roster.characters.opponents`) less the `final` and less the player's own character, which is fought only when nothing else is left; then the `final`, when it is installed (a `final` that is not is reported on stderr at startup and skipped). A pool with fewer candidates than `count` gives a shorter ladder, and a ladder with nobody to fight shows an error screen. Every fight is on a stage drawn at random among the visible stages (`roster.stages.select`). The game seeds its random source from the clock.
+A mode whose `opponents.kind` is `ladder` draws its ladder once the player has picked (the first `versus` or `match` screen after the `characterSelect`; going back to the select draws it again): `count` characters at random, without repeats, from the opponent pool (`roster.characters.opponents`) less the `final` and less the player's own character, which is fought only when nothing else is left; then the `final`, when it is installed (a `final` that is not is reported on stderr at startup and skipped). A pool with fewer candidates than `count` gives a shorter ladder, and a ladder with nobody to fight shows an error screen. Every fight is on a stage drawn at random among the visible stages (`roster.stages.select`), unless the flow has a `stageSelect` step: then every fight is on the stage the player picked. The game seeds its random source from the clock.
 
 - `onWin: nextOpponent`: the `versus` screen of the next opponent (the `match` screen when the flow has no `versus`), and after the last one the `victory` screen, then the main menu. Without a `victory` step in the flow the mode shows an error screen.
 - `onLose: continue`: the `continue` screen shows the player's character, "Continue?", a 10 second countdown (one `tick` sound each second) and Yes / No, laid out as the screenpack's `continue.json` says (horizontal menus follow `direction: "horizontal"`; left and right choose). Yes fights the same opponent again, on the same stage; No, or the end of the countdown, plays the `gameOver` sound and shows the main menu. Without a `continue` step the mode shows an error screen.
@@ -109,6 +110,16 @@ A mode whose `opponents.kind` is `ladder` draws its ladder once the player has p
 - The `victory` screen shows the player's character and name and a message for the screenpack's `durationMs` (default 8000), then the main menu; confirm skips it.
 
 The screenpack draws both screens and decides their music (`continue.json` is silent by default) and the `tick` and `gameOver` sounds. The Arcade mode is `onWin: nextOpponent`, `onLose: continue`, a ladder of 6, 3 rounds, 99 seconds and no roster filter; to add a boss, edit the file: set `opponents.final` and hide the boss from the select screen with `roster.characters.select.exclude`.
+
+### Survival
+
+A mode whose `opponents.kind` is `endless` fights CPU opponents in a row until the first loss, as Ikemen GO's survival (`external/script/main.lua:2475` and `start.lua:44-66, 1840-1845` at the reference commit `54d4148a`). Once the player has picked, the whole opponent pool (less the player's own character, unless it is all the pool has) is drawn in random order without repeats; when it runs out, it is drawn again. `count` and `final` are refused.
+
+- `onWin: nextOpponent`: the next opponent's `versus` screen; an endless run never reaches `victory`.
+- `onLose: results`: the `results` screen says the run is over and how many fights were won. Try again starts a new run with the same character and stage (a new draw, full life, no win); Back to selection goes to the character select.
+- `persistLife: true`: player 1 starts the next fight with the life the last one left, as Ikemen GO keeps the life of a fighter who was not KOed (`start.lua:1744`). A single fighter gets no recovery between fights: Ikemen GO's recovery (`Options.Turns.Recovery`) applies to a KOed team member, which comes with team play. A win with no life left (a double KO) carries 1.
+
+The built-in Survival mode picks the character and the stage, then plays one-round fights of 99 seconds: `onWin: nextOpponent`, `onLose: results`, `persistLife: true`. Survival Co-op waits on two players on one side (backlog items 083 and 085).
 
 ### Roster filter
 

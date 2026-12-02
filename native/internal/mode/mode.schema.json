@@ -142,7 +142,10 @@
           "additionalProperties": false,
           "required": ["kind"],
           "properties": {
-            "kind": { "enum": ["chosen", "ladder"] },
+            "kind": {
+              "enum": ["chosen", "ladder", "endless"],
+              "description": "chosen: picked on the select screen. ladder: count CPU opponents in a row. endless: CPU opponents in a row until a loss, the opponent pool in random order, drawn again when it runs out."
+            },
             "count": { "type": "integer", "minimum": 1 },
             "final": {
               "type": "string",
@@ -163,6 +166,10 @@
         },
         "onLose": {
           "enum": ["results", "nextOpponent", "continue", "gameOver"]
+        },
+        "persistLife": {
+          "type": "boolean",
+          "description": "Player 1 starts each next fight of a run with the life the last one left. Default false."
         },
         "training": {
           "type": "boolean",

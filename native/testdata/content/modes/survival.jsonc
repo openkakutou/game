@@ -1,0 +1,31 @@
+// Survival: one fighter against CPU opponents until the first loss, as Ikemen
+// GO's survival (external/script/main.lua:2475-2517 at commit 54d4148a). The
+// player picks a character and a stage; every opponent of the pool comes once
+// in random order, then the pool is drawn again. Each fight is one round, and
+// the player starts the next one with the life the last one left. The results
+// screen counts the fights won.
+{
+  "$schema": "mode.schema.json",
+  "formatVersion": 1,
+  "id": "survival",
+  "name": "Survival",
+  "flow": [
+    { "screen": "characterSelect", "params": { "sides": ["p1"] } },
+    { "screen": "stageSelect" },
+    { "screen": "versus" },
+    { "screen": "match" },
+    { "screen": "results" } // after the first loss
+  ],
+  "rules": {
+    "sides": [
+      { "control": "human", "characters": 1 },
+      { "control": "cpu", "characters": 1 }
+    ],
+    "rounds": 1,
+    "timeLimitSeconds": 99,
+    "opponents": { "kind": "endless" },
+    "onWin": "nextOpponent",
+    "onLose": "results",
+    "persistLife": true
+  }
+}

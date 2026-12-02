@@ -575,15 +575,15 @@ describe("frame, on the replies the core writes", () => {
     expect(title.glyphs[3]).toBeCloseTo(18.21875);
   });
 
-  it("parses the main menu: a rounded cursor rect and the five mode names", async () => {
+  it("parses the main menu: a rounded cursor rect, the five mode names and Options", async () => {
     const menu = await parsedFixture("frame-menu.json");
 
     const rects = menu.ops.filter((op) => op.kind === "rect");
     expect(rects).toHaveLength(1);
     expect(rects[0]).toMatchObject({ x: 176, w: 288, radius: 4.8, r: 1 });
     const texts = menu.ops.flatMap((op) => (op.kind === "text" ? [op] : []));
-    expect(texts.map((op) => op.n)).toEqual([6, 8, 6, 5, 7]);
-    expect(texts.map((op) => op.first)).toEqual([0, 6, 14, 20, 25]);
+    expect(texts.map((op) => op.n)).toEqual([6, 8, 8, 6, 5, 7]);
+    expect(texts.map((op) => op.first)).toEqual([0, 6, 14, 22, 28, 33]);
   });
 
   it("parses the character select: portraits of the roster by index", async () => {

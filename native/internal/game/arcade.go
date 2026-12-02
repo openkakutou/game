@@ -21,9 +21,26 @@ func (f *Flow) ContinueSeconds() int {
 	return (f.continueTicks + TickRateHz - 1) / TickRateHz
 }
 
-// isLadder is whether the mode being played fights a ladder of CPU opponents.
+// isLadder is whether the mode being played fights CPU opponents in a row:
+// a ladder, or endless opponents.
 func (f *Flow) isLadder() bool {
-	return f.Mode.Rules.Opponents.Kind == mode.OpponentsLadder
+	kind := f.Mode.Rules.Opponents.Kind
+	return kind == mode.OpponentsLadder || kind == mode.OpponentsEndless
+}
+
+// isEndless is whether the mode being played fights CPU opponents until a
+// loss.
+func (f *Flow) isEndless() bool {
+	return f.Mode.Rules.Opponents.Kind == mode.OpponentsEndless
+}
+
+// RunWins is the number of fights player 1 has won in the endless run being
+// played; ok is false in a mode without endless opponents.
+func (f *Flow) RunWins() (wins int, ok bool) {
+	if !f.isEndless() || f.ladder == nil {
+		return 0, false
+	}
+	return f.runWins, true
 }
 
 // ensureLadder draws the ladder of a ladder mode, once the player has picked
@@ -39,13 +56,14 @@ func (f *Flow) ensureLadder() bool {
 		f.fail(fmt.Sprintf("The %q mode has no opponent to fight: roster.characters.opponents leaves none of the installed characters.", f.Mode.Name))
 		return false
 	}
-	f.ladderPos = 0
+	f.ladderPos, f.runWins, f.carriedLife = 0, 0, 0
 	f.setUpFight()
 	return true
 }
 
 // drawLadder picks the fights of a ladder: Count characters of the opponent
-// pool at random without repeats, then the final, when it is installed. The
+// pool at random without repeats, then the final, when it is installed.
+// Endless opponents take the whole pool. The
 // player's character is left out unless it is all the pool has; the final is
 // left out of the draw as it is fought last anyway.
 func (f *Flow) drawLadder() []int {
@@ -64,6 +82,9 @@ func (f *Flow) drawLadder() []int {
 		j := f.Rand(i + 1)
 		candidates[i], candidates[j] = candidates[j], candidates[i]
 	}
+	if f.isEndless() {
+		return candidates
+	}
 	ladder := candidates[:min(opp.Count, len(candidates))]
 	if final >= 0 {
 		ladder = append(ladder, final)
@@ -71,16 +92,27 @@ func (f *Flow) drawLadder() []int {
 	return ladder
 }
 
-// setUpFight makes the ladder's current opponent player 2's character and
-// draws a visible stage for the fight.
+// setUpFight makes the ladder's current opponent player 2's character and,
+// unless the player picks the stage on a stageSelect step, draws a visible
+// stage for the fight.
 func (f *Flow) setUpFight() {
 	f.Picks[1] = f.ladder[f.ladderPos]
-	f.StageNo = f.stageView[f.Rand(len(f.stageView))]
+	if !slices.ContainsFunc(f.Mode.Flow, func(s mode.Step) bool { return s.Screen == mode.ScreenStageSelect }) {
+		f.StageNo = f.stageView[f.Rand(len(f.stageView))]
+	}
 }
 
 // nextOpponent follows a won ladder fight: the VS screen of the next opponent,
-// or the victory screen after the last one.
+// or the victory screen after the last one. Endless opponents draw the pool
+// again when it runs out, as Ikemen GO's survival roster does
+// (start.lua:1840-1845 @ 54d4148a).
 func (f *Flow) nextOpponent() {
+	if f.isEndless() {
+		f.runWins++
+		if f.ladderPos+1 >= len(f.ladder) {
+			f.ladder = append(f.ladder, f.drawLadder()...)
+		}
+	}
 	if f.ladderPos+1 >= len(f.ladder) {
 		f.enterScreen(mode.ScreenVictory, "The game mode ends on victory but has no victory screen.")
 		return
@@ -105,6 +137,14 @@ func (f *Flow) navContinue(n Nav) {
 		}
 		f.gameOver()
 	}
+}
+
+// retryRun starts a new endless run with the same character and stage: a
+// fresh draw of the opponents, full life, no win counted.
+func (f *Flow) retryRun() {
+	f.ladder = nil
+	i := slices.IndexFunc(f.Mode.Flow, func(s mode.Step) bool { return s.Screen == mode.ScreenVersus || s.Screen == mode.ScreenMatch })
+	f.enter(i, false)
 }
 
 // gameOver plays the game over sound and shows the main menu.

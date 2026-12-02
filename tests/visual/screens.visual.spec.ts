@@ -65,10 +65,10 @@ async function press(page: Page, ...keys: string[]) {
   }
 }
 
-/** Versus from the title: the second mode's two entries down, both fighters, the stage. Ends on the match setup. */
+/** Versus from the title: three entries down (after Arcade, Survival, Training), both fighters, the stage. Ends on the match setup. */
 async function openSetup(page: Page) {
   const canvas = await openGame(page);
-  await press(page, "Enter", "ArrowDown", "ArrowDown", "Enter"); // Versus
+  await press(page, "Enter", "ArrowDown", "ArrowDown", "ArrowDown", "Enter"); // Versus
   await press(page, "Enter", "Enter"); // both fighters
   await press(page, "Enter"); // the stage
   await settle(page);

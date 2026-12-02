@@ -231,17 +231,34 @@ type resultTexts struct {
 	built          bool
 	winner         match.Side
 	wins           [2]int
+	runWins        int
+	inRun          bool
 	message, score string
 }
 
+// update builds the texts again when what they show changed: the winner and
+// the rounds won, or, at the end of an endless run, the fights won.
 func (c *resultTexts) update(f *game.Flow) {
 	wins := f.Match.Progress.Wins
-	if c.built && c.winner == f.ResultWinner && c.wins == wins {
+	runWins, inRun := f.RunWins()
+	if c.built && c.winner == f.ResultWinner && c.wins == wins && c.runWins == runWins && c.inRun == inRun {
 		return
 	}
-	c.built, c.winner, c.wins = true, f.ResultWinner, wins
+	c.built, c.winner, c.wins, c.runWins, c.inRun = true, f.ResultWinner, wins, runWins, inRun
+	if inRun {
+		c.message, c.score = "Survival over", fightsWon(runWins)
+		return
+	}
 	c.message = fmt.Sprintf("Player %d wins", int(f.ResultWinner)+1)
 	c.score = fmt.Sprintf("%d - %d", wins[0], wins[1])
+}
+
+// fightsWon is the count of fights won an endless run ends with.
+func fightsWon(n int) string {
+	if n == 1 {
+		return "1 win"
+	}
+	return fmt.Sprintf("%d wins", n)
 }
 
 func (s *Screens) results(dst *DrawList, l *Layout, f *game.Flow, view View, portraits PortraitSizes, ms int) {

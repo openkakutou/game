@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A Survival mode, as in Ikemen GO: pick a fighter and a stage, then beat one-round fights against random CPU opponents until you lose, starting each fight with the life the last one left; the results screen counts the fights won and offers to try again. Mode files can use these rules too, with endless opponents and life carried between fights.
+
 ## [0.34.0] - 2026-12-02
 
 ### Changed

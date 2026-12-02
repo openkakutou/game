@@ -142,6 +142,11 @@ type Flow struct {
 	// been made (see ensureLadder).
 	ladder    []int
 	ladderPos int
+	// runWins counts the fights won in an endless run (see RunWins).
+	runWins int
+	// carriedLife is the life player 1 starts the next fight of a run with,
+	// under the persistLife rule; 0 starts it at full life.
+	carriedLife int
 	// ContinueCursor is the highlighted ContinueItems entry; continueTicks
 	// counts down the continue screen.
 	ContinueCursor int
@@ -385,6 +390,9 @@ func (f *Flow) Setup() Setup {
 	sides := f.Mode.Rules.Sides
 	cpu := [2]bool{sides[0].Control == mode.ControlCPU, sides[1].Control == mode.ControlCPU || f.Player2CPU}
 	setup := Setup{Rounds: f.roundOpts[f.RoundIdx], TimeLimitSeconds: f.timeOpts[f.TimeIdx], Training: f.Mode.Rules.Training}
+	if f.Mode.Rules.PersistLife {
+		setup.Start[0].Life = f.carriedLife
+	}
 	for i, isCPU := range cpu {
 		if isCPU {
 			setup.AILevel[i] = f.AILevel()
@@ -642,21 +650,34 @@ func (f *Flow) navVersus(n Nav) {
 // and stage), then back to the character select.
 var resultItems = []string{"Rematch", "Back to selection"}
 
+// runResultItems are the entries of the result screen that ends an endless
+// run: a new run with the same character and stage, then back to the
+// character select.
+var runResultItems = []string{"Try again", "Back to selection"}
+
 // ResultItems are the entries the result screen offers.
-func (f *Flow) ResultItems() []string { return resultItems }
+func (f *Flow) ResultItems() []string {
+	if f.isEndless() {
+		return runResultItems
+	}
+	return resultItems
+}
 
 func (f *Flow) navResult(n Nav) {
 	switch n {
 	case NavUp:
-		f.ResultCursor = wrap(f.ResultCursor, -1, len(resultItems))
+		f.ResultCursor = wrap(f.ResultCursor, -1, len(f.ResultItems()))
 	case NavDown:
-		f.ResultCursor = wrap(f.ResultCursor, 1, len(resultItems))
+		f.ResultCursor = wrap(f.ResultCursor, 1, len(f.ResultItems()))
 	case NavConfirm:
-		if f.ResultCursor == 0 {
+		switch {
+		case f.ResultCursor != 0:
+			f.toSelect()
+		case f.isEndless():
+			f.retryRun()
+		default:
 			f.startMatch()
-			return
 		}
-		f.toSelect()
 	case NavCancel:
 		f.toSelect()
 	}
@@ -683,6 +704,7 @@ func (f *Flow) finishMatch() {
 	outcome := f.Mode.Rules.OnLose
 	if f.Match.Winner == match.SideP1 {
 		outcome = f.Mode.Rules.OnWin
+		f.carryLife()
 	}
 	switch outcome {
 	case mode.OutcomeResults:
@@ -694,6 +716,17 @@ func (f *Flow) finishMatch() {
 	case mode.OutcomeGameOver:
 		f.toMenu()
 	}
+}
+
+// carryLife keeps, under the persistLife rule, the life player 1 won the
+// match with for the run's next fight, as Ikemen GO keeps a fighter's life
+// that was not KOed (start.lua:1744 @ 54d4148a). A win with no life left (a
+// double KO) carries 1, the least Ikemen GO revives with (start.lua:1740).
+func (f *Flow) carryLife() {
+	if !f.Mode.Rules.PersistLife {
+		return
+	}
+	f.carriedLife = max(f.Match.State.Fighters[0].Health, 1)
 }
 
 // enterScreen shows the flow's first step of the screen type s, or the error

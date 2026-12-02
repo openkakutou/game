@@ -56,10 +56,15 @@ type OpponentsKind string
 const (
 	OpponentsChosen OpponentsKind = "chosen" // picked on the select screen
 	OpponentsLadder OpponentsKind = "ladder" // Count CPU opponents in a row
+	// OpponentsEndless is CPU opponents in a row until a loss: the opponent
+	// pool in random order, drawn again each time it runs out (Ikemen GO's
+	// survival roster, default survivalmaxmatches -1, start.lua:44-66,
+	// 1840-1845 @ 54d4148a).
+	OpponentsEndless OpponentsKind = "endless"
 )
 
 // OpponentsKinds lists every OpponentsKind.
-var OpponentsKinds = []OpponentsKind{OpponentsChosen, OpponentsLadder}
+var OpponentsKinds = []OpponentsKind{OpponentsChosen, OpponentsLadder, OpponentsEndless}
 
 // Outcome is what follows a won or lost match.
 type Outcome string
@@ -120,6 +125,9 @@ type Rules struct {
 	// Training turns on the training behaviour: life refills and no round
 	// ends by KO.
 	Training bool `json:"training,omitempty"`
+	// PersistLife starts player 1's next fight of a run with the life the
+	// last one left (Ikemen GO's main.persistLife, start.lua:1689-1750).
+	PersistLife bool `json:"persistLife,omitempty"`
 }
 
 // Roster says which characters and stages the mode shows (roadmap decision
@@ -397,7 +405,7 @@ func (v *validator) params(path string, screen Screen, x any) []string {
 }
 
 func (v *validator) rules(x any) Rules {
-	obj := v.object("rules", x, []string{"sides", "rounds", "timeLimitSeconds", "opponents", "onWin", "onLose"}, "roster", "training")
+	obj := v.object("rules", x, []string{"sides", "rounds", "timeLimitSeconds", "opponents", "onWin", "onLose"}, "roster", "training", "persistLife")
 	if obj == nil {
 		return Rules{}
 	}
@@ -438,6 +446,9 @@ func (v *validator) rules(x any) Rules {
 	}
 	if training, ok := obj["training"]; ok {
 		r.Training = v.boolean("rules.training", training)
+	}
+	if persist, ok := obj["persistLife"]; ok {
+		r.PersistLife = v.boolean("rules.persistLife", persist)
 	}
 	return r
 }

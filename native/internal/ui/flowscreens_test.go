@@ -12,7 +12,7 @@ import (
 )
 
 // testFlow is a flow on the title over two characters and one stage, with
-// the built-in modes (Arcade, Training, Versus, Watch, in file-name order).
+// the built-in modes (Arcade, Survival, Training, Versus, Watch, in file-name order).
 func testFlow(t *testing.T) *game.Flow {
 	t.Helper()
 	modes, err := mode.BuiltIn()
@@ -33,7 +33,7 @@ func navAll(f *game.Flow, ns ...game.Nav) {
 // inVersus walks the flow from the title into the Versus mode's first screen.
 func inVersus(t *testing.T, f *game.Flow) {
 	t.Helper()
-	navAll(f, game.NavConfirm, game.NavDown, game.NavDown, game.NavConfirm)
+	navAll(f, game.NavConfirm, game.NavDown, game.NavDown, game.NavDown, game.NavConfirm)
 	if f.Screen != game.ScreenSelect {
 		t.Fatalf("screen = %v, want the character select", f.Screen)
 	}
@@ -68,9 +68,15 @@ func TestScreens_TheMainMenuDrawsEachModeThenOptionsAndQuitInOrder(t *testing.T)
 	f := testFlow(t)
 	f.Navigate(game.NavConfirm)
 	got := shownTexts(filled(t, f))
-	want := []string{"Arcade", "Training", "Versus", "Watch", "Options", "Quit"}
-	if !containsInOrder(got, want) {
-		t.Errorf("texts = %q, want %q in order", got, want)
+	// The default pack shows 6 entries at once: Quit is below them.
+	want := []string{"Arcade", "Survival", "Training", "Versus", "Watch", "Options"}
+	if !containsInOrder(got, want) || slices.Contains(got, "Quit") {
+		t.Errorf("texts = %q, want %q in order, Quit scrolled out", got, want)
+	}
+	f.Navigate(game.NavUp) // wraps to Quit
+	got = shownTexts(filled(t, f))
+	if want := []string{"Survival", "Training", "Versus", "Watch", "Options", "Quit"}; !containsInOrder(got, want) || slices.Contains(got, "Arcade") {
+		t.Errorf("texts on Quit = %q, want the window scrolled to %q", got, want)
 	}
 }
 
@@ -157,6 +163,22 @@ func TestScreens_TheResultNamesTheWinnerAndShowsTheScoreAndChoices(t *testing.T)
 	}
 }
 
+func TestScreens_TheResultOfASurvivalRunCountsTheFightsWonThenOffersANewRun(t *testing.T) {
+	f := testFlow(t)
+	f.Rand = func(int) int { return 0 }
+	navAll(f, game.NavConfirm, game.NavDown, game.NavConfirm) // Survival
+	navAll(f, game.NavConfirm, game.NavConfirm)               // kfm, then the arena: the VS screen
+	if f.Screen != game.ScreenVersus {
+		t.Fatalf("screen = %v (%q), want the VS screen", f.Screen, f.Message)
+	}
+	f.Screen, f.Match, f.ResultWinner = game.ScreenResult, &game.Match{}, match.SideP2
+	got := shownTexts(filled(t, f))
+	want := []string{"SURVIVAL OVER", "0 wins", "Try again", "Back to selection"}
+	if !containsInOrder(got, want) {
+		t.Errorf("texts = %q, want %q in order", got, want)
+	}
+}
+
 func TestScreens_TheContinueAsksWithTheCountdownThenYesAndNo(t *testing.T) {
 	f := testFlow(t)
 	f.Screen = game.ScreenContinue
@@ -196,7 +218,7 @@ func TestScreens_TheClockRestartsWhenTheScreenChangesNotWithinOne(t *testing.T) 
 	if s.ElapsedMs() != 700 {
 		t.Errorf("main menu elapsed = %d, want 700, the same screen going on", s.ElapsedMs())
 	}
-	navAll(f, game.NavDown, game.NavDown, game.NavConfirm) // Versus: the select
+	navAll(f, game.NavDown, game.NavDown, game.NavDown, game.NavConfirm) // Versus: the select
 	fillWith(t, &s, f, 2000)
 	if s.ElapsedMs() != 0 {
 		t.Errorf("select elapsed = %d, want 0 on its first frame", s.ElapsedMs())
