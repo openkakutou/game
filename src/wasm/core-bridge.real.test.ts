@@ -104,7 +104,8 @@ async function playToMatch(): Promise<FlowFrame> {
     { confirm: true }, // the title
     { down: true },
     { down: true },
-    { confirm: true }, // Versus is the third mode
+    { down: true },
+    { confirm: true }, // Versus is the fourth mode
     { confirm: true }, // both fighters
     { confirm: true },
     { confirm: true }, // the stage
