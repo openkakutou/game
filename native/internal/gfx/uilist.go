@@ -9,7 +9,7 @@ import (
 	"os"
 	"unsafe"
 
-	"github.com/go-gl/gl/v2.1/gl"
+	"github.com/go-gl/gl/v3.3-core/gl"
 	"github.com/openkakutou/game/native/internal/ui"
 	"golang.org/x/image/font"
 	"golang.org/x/image/math/fixed"
@@ -31,7 +31,8 @@ type glyphEntry struct {
 	dx, dy, w, h   float32
 }
 
-// atlasPage is one alpha texture of an atlas and its free room.
+// atlasPage is one single-channel texture of an atlas (the glyphs'
+// coverage) and its free room.
 type atlasPage struct {
 	tex    *Texture
 	packer shelfPacker
@@ -46,8 +47,8 @@ func newAtlasPage() *atlasPage {
 	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
 	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
 	gl.PixelStorei(gl.UNPACK_ALIGNMENT, 1)
-	gl.TexImage2D(gl.TEXTURE_2D, 0, gl.ALPHA, atlasSize, atlasSize, 0, gl.ALPHA, gl.UNSIGNED_BYTE, nil)
-	return &atlasPage{tex: &Texture{id: id, W: atlasSize, H: atlasSize}, packer: shelfPacker{size: atlasSize}}
+	gl.TexImage2D(gl.TEXTURE_2D, 0, gl.R8, atlasSize, atlasSize, 0, gl.RED, gl.UNSIGNED_BYTE, nil)
+	return &atlasPage{tex: &Texture{id: id, W: atlasSize, H: atlasSize, glyphs: true}, packer: shelfPacker{size: atlasSize}}
 }
 
 // glyphAtlas holds the rasterized glyphs of one font at one pixel size, on as
@@ -87,7 +88,7 @@ func (a *glyphAtlas) add(r rune) glyphEntry {
 	}
 	gl.BindTexture(gl.TEXTURE_2D, a.pages[page].tex.id)
 	gl.PixelStorei(gl.UNPACK_ALIGNMENT, 1)
-	gl.TexSubImage2D(gl.TEXTURE_2D, 0, int32(x), int32(y), int32(w), int32(h), gl.ALPHA, gl.UNSIGNED_BYTE, unsafe.Pointer(&bitmap[0]))
+	gl.TexSubImage2D(gl.TEXTURE_2D, 0, int32(x), int32(y), int32(w), int32(h), gl.RED, gl.UNSIGNED_BYTE, unsafe.Pointer(&bitmap[0]))
 	e := glyphEntry{
 		page: page,
 		u0:   float32(x) / atlasSize, v0: float32(y) / atlasSize,
@@ -120,18 +121,14 @@ func (a *glyphAtlas) glyph(r rune) glyphEntry {
 }
 
 // listPainter executes a ui.DrawList: image textures and glyph atlases are
-// created the first time they are used and kept, and consecutive quads of
-// one texture go out in one draw call, in the list's order.
+// created the first time they are used and kept; the window batches
+// consecutive quads of one texture into one draw call, in the list's order.
 type listPainter struct {
 	win       *Window
 	pack      *ui.Pack
 	portraits *portraitCache
 	textures  map[ui.Asset]*Texture
 	atlases   map[atlasKey]*glyphAtlas
-	// batch holds textured vertices (x, y, u, v, r, g, b, a) of batchTex.
-	batch       []float32
-	batchTex    *Texture
-	batchRepeat [2]bool // wrap each axis instead of clamping, for tiled images
 }
 
 func newListPainter(win *Window, pack *ui.Pack, portraits *portraitCache) *listPainter {
@@ -139,7 +136,6 @@ func newListPainter(win *Window, pack *ui.Pack, portraits *portraitCache) *listP
 		win: win, pack: pack, portraits: portraits,
 		textures: map[ui.Asset]*Texture{},
 		atlases:  map[atlasKey]*glyphAtlas{},
-		batch:    make([]float32, 0, 8*6*1024),
 	}
 }
 
@@ -165,7 +161,6 @@ func (p *listPainter) draw(list *ui.DrawList) {
 		op := &list.Ops[i]
 		switch op.Kind {
 		case ui.OpRect:
-			p.flushBatch()
 			p.win.RoundRect(op.X, op.Y, op.W, op.H, op.Radius, Color(op.Color))
 		case ui.OpImage:
 			if tex := p.texture(op.Asset); tex != nil {
@@ -180,7 +175,6 @@ func (p *listPainter) draw(list *ui.DrawList) {
 			p.text(list, op)
 		}
 	}
-	p.flushBatch()
 }
 
 func (p *listPainter) text(list *ui.DrawList, op *ui.Op) {
@@ -206,46 +200,9 @@ func (p *listPainter) text(list *ui.DrawList, op *ui.Op) {
 	}
 }
 
-// quad queues a textured rectangle, after flushing what another texture or
-// the colored batch still holds, to keep the draw order.
+// quad queues a textured rectangle.
 func (p *listPainter) quad(tex *Texture, repeat [2]bool, x0, y0, x1, y1, u0, v0, u1, v1 float32, c ui.Color) {
-	if p.batchTex != tex || p.batchRepeat != repeat {
-		p.flushBatch()
-		p.batchTex, p.batchRepeat = tex, repeat
-	}
-	p.win.Flush()
-	p.batch = append(p.batch,
-		x0, y0, u0, v0, c.R, c.G, c.B, c.A, x1, y0, u1, v0, c.R, c.G, c.B, c.A, x1, y1, u1, v1, c.R, c.G, c.B, c.A,
-		x0, y0, u0, v0, c.R, c.G, c.B, c.A, x1, y1, u1, v1, c.R, c.G, c.B, c.A, x0, y1, u0, v1, c.R, c.G, c.B, c.A)
-}
-
-// flushBatch draws the queued textured vertices in one call.
-func (p *listPainter) flushBatch() {
-	if len(p.batch) == 0 {
-		return
-	}
-	const stride = 8 * 4
-	gl.Enable(gl.TEXTURE_2D)
-	gl.BindTexture(gl.TEXTURE_2D, p.batchTex.id)
-	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrapMode(p.batchRepeat[0]))
-	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrapMode(p.batchRepeat[1]))
-	gl.EnableClientState(gl.TEXTURE_COORD_ARRAY)
-	gl.VertexPointer(2, gl.FLOAT, stride, unsafe.Pointer(&p.batch[0]))
-	gl.TexCoordPointer(2, gl.FLOAT, stride, unsafe.Pointer(&p.batch[2]))
-	gl.ColorPointer(4, gl.FLOAT, stride, unsafe.Pointer(&p.batch[4]))
-	gl.DrawArrays(gl.TRIANGLES, 0, int32(len(p.batch)/8))
-	gl.DisableClientState(gl.TEXTURE_COORD_ARRAY)
-	gl.Disable(gl.TEXTURE_2D)
-	p.batch = p.batch[:0]
-}
-
-// wrapMode is how a texture axis wraps: repeating for a tiled image, else
-// clamped so a scaled image or sprite frame never bleeds across its edges.
-func wrapMode(repeat bool) int32 {
-	if repeat {
-		return gl.REPEAT
-	}
-	return gl.CLAMP_TO_EDGE
+	p.win.TexturedQuad(tex, repeat, x0, y0, x1, y1, u0, v0, u1, v1, Color(c))
 }
 
 // texture returns an asset's texture, decoded and uploaded the first time.

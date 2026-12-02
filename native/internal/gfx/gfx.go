@@ -1,9 +1,10 @@
-// Package gfx is the native renderer: a raw go-gl (OpenGL 2.1) + SDL2 window
-// that draws colored quads, textured sprites and bitmap text. It draws what
-// the game package describes and holds no game rules. See the project's
-// "Native rendering performance constraints": the batch buffer below is
-// reused every frame (no per-frame allocation) and all colored geometry
-// goes out in a single draw call.
+// Package gfx is the native renderer: a raw go-gl (OpenGL 3.3 core) + SDL2
+// window that draws colored quads, textured sprites and bitmap text through
+// one shader program. It draws what the game package describes and holds no
+// game rules. See the project's "Native rendering performance constraints":
+// the batch buffer (batch.go) is reused every frame (no per-frame
+// allocation), and consecutive quads of one texture and blend go out in a
+// single draw call.
 package gfx
 
 import (
@@ -16,7 +17,7 @@ import (
 	"unicode"
 	"unsafe"
 
-	"github.com/go-gl/gl/v2.1/gl"
+	"github.com/go-gl/gl/v3.3-core/gl"
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/veandco/go-sdl2/sdl"
 )
@@ -33,10 +34,12 @@ type Color struct{ R, G, B, A float32 }
 // Rgb builds an opaque color from 0..255 components.
 func Rgb(r, g, b uint8) Color { return Color{float32(r) / 255, float32(g) / 255, float32(b) / 255, 1} }
 
-// Texture is an uploaded sprite image.
+// Texture is an uploaded sprite image, or a glyph atlas page.
 type Texture struct {
 	id   uint32
 	W, H int
+	// glyphs marks a glyph atlas page: one channel, the glyphs' coverage.
+	glyphs bool
 }
 
 // Window owns the SDL window and its OpenGL context.
@@ -45,23 +48,32 @@ type Window struct {
 	ctx  sdl.GLContext
 	W, H int32
 	// view is the letterboxed VWxVH viewport in window pixels (x, y, w, h).
-	view  [4]int32
+	view [4]int32
+	// verts are the queued vertices (floatsPerVertex each) of state.
 	verts []float32
+	state batchState
+	// blend is the blend the context is set to.
+	blend Blend
+	gl    pipeline
 	// shiftY is the vertical offset BeginShift applies, which Clip follows.
 	shiftY float32
 	// round is RoundRect's reused triangle buffer.
-	round  []float32
-	nverts int
+	round []float32
 }
 
-// NewWindow opens a window (hidden if headless is true is not needed:
-// Xvfb provides a display) with an OpenGL 2.1 context; ApplyVideo sets vsync and fullscreen.
+// requiredGL names the OpenGL version the renderer needs.
+const requiredGL = "OpenGL 3.3 (core profile)"
+
+// NewWindow opens a window with an OpenGL 3.3 core context (Xvfb provides a
+// display when headless); ApplyVideo sets vsync and fullscreen.
 func NewWindow(title string, w, h int32) (*Window, error) {
 	if err := sdl.Init(sdl.INIT_VIDEO); err != nil {
 		return nil, fmt.Errorf("initializing SDL: %w", err)
 	}
-	sdl.GLSetAttribute(sdl.GL_CONTEXT_MAJOR_VERSION, 2)
-	sdl.GLSetAttribute(sdl.GL_CONTEXT_MINOR_VERSION, 1)
+	sdl.GLSetAttribute(sdl.GL_CONTEXT_MAJOR_VERSION, 3)
+	sdl.GLSetAttribute(sdl.GL_CONTEXT_MINOR_VERSION, 3)
+	sdl.GLSetAttribute(sdl.GL_CONTEXT_PROFILE_MASK, sdl.GL_CONTEXT_PROFILE_CORE)
+	sdl.GLSetAttribute(sdl.GL_CONTEXT_FLAGS, sdl.GL_CONTEXT_FORWARD_COMPATIBLE_FLAG) // macOS only opens a core context this way
 	win, err := sdl.CreateWindow(title, sdl.WINDOWPOS_CENTERED, sdl.WINDOWPOS_CENTERED, w, h,
 		sdl.WINDOW_OPENGL|sdl.WINDOW_RESIZABLE)
 	if err != nil {
@@ -72,16 +84,26 @@ func NewWindow(title string, w, h int32) (*Window, error) {
 	if err != nil {
 		win.Destroy()
 		sdl.Quit()
-		return nil, fmt.Errorf("creating OpenGL context: %w", err)
+		return nil, fmt.Errorf("this game needs %s, which this machine's graphics driver does not provide: %w", requiredGL, err)
+	}
+	fail := func(err error) (*Window, error) {
+		sdl.GLDeleteContext(ctx)
+		win.Destroy()
+		sdl.Quit()
+		return nil, err
 	}
 	if err := gl.Init(); err != nil {
-		return nil, fmt.Errorf("loading OpenGL: %w", err)
+		return fail(fmt.Errorf("loading %s: %w", requiredGL, err))
+	}
+	p, err := newPipeline()
+	if err != nil {
+		return fail(fmt.Errorf("preparing %s: %w", requiredGL, err))
 	}
 	gl.Enable(gl.BLEND)
-	gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
-	gl.EnableClientState(gl.VERTEX_ARRAY)
-	gl.EnableClientState(gl.COLOR_ARRAY)
-	return &Window{win: win, ctx: ctx, W: w, H: h, verts: make([]float32, 0, 6*6*4096)}, nil
+	applyBlend(BlendNormal)
+	gl.ActiveTexture(gl.TEXTURE0)
+	open = &Window{win: win, ctx: ctx, W: w, H: h, gl: p, verts: make([]float32, 0, floatsPerVertex*6*4096)}
+	return open, nil
 }
 
 // ApplyVideo applies the video settings: fullscreen (the desktop's own
@@ -112,13 +134,16 @@ func (w *Window) ApplyVideo(fullscreen, vsync bool, width, height int32) error {
 
 // Close releases the window and SDL.
 func (w *Window) Close() {
+	open = nil
 	sdl.GLDeleteContext(w.ctx)
 	w.win.Destroy()
 	sdl.Quit()
 }
 
-// Renderer returns the OpenGL renderer string (useful to log).
-func (w *Window) Renderer() string { return gl.GoStr(gl.GetString(gl.RENDERER)) }
+// Renderer returns the OpenGL renderer and version strings (useful to log).
+func (w *Window) Renderer() string {
+	return gl.GoStr(gl.GetString(gl.RENDERER)) + ", OpenGL " + gl.GoStr(gl.GetString(gl.VERSION))
+}
 
 // BeginFrame clears the screen and sets a VWxVH virtual coordinate space,
 // letterboxed to keep the 4:3 aspect ratio.
@@ -133,23 +158,14 @@ func (w *Window) BeginFrame() {
 	gl.ClearColor(0, 0, 0, 1)
 	gl.Clear(gl.COLOR_BUFFER_BIT)
 	w.view = [4]int32{(dw - vw) / 2, (dh - vh) / 2, vw, vh}
-	w.useVirtualSpace()
-	w.nverts = 0
 	w.verts = w.verts[:0]
+	w.useVirtualSpace()
 }
 
 // useVirtualSpace draws in the letterboxed VWxVH space.
 func (w *Window) useVirtualSpace() {
 	gl.Viewport(w.view[0], w.view[1], w.view[2], w.view[3])
-	w.setOrtho(VW, VH)
-}
-
-func (w *Window) setOrtho(width, height float64) {
-	gl.MatrixMode(gl.PROJECTION)
-	gl.LoadIdentity()
-	gl.Ortho(0, width, height, 0, -1, 1)
-	gl.MatrixMode(gl.MODELVIEW)
-	gl.LoadIdentity()
+	w.gl.setOrtho(VW, VH)
 }
 
 // BeginPixels switches to window pixels over the whole window, for screens
@@ -158,7 +174,7 @@ func (w *Window) setOrtho(width, height float64) {
 func (w *Window) BeginPixels() (width, height int) {
 	w.Flush()
 	gl.Viewport(0, 0, w.W, w.H)
-	w.setOrtho(float64(w.W), float64(w.H))
+	w.gl.setOrtho(float64(w.W), float64(w.H))
 	return int(w.W), int(w.H)
 }
 
@@ -166,19 +182,6 @@ func (w *Window) BeginPixels() (width, height int) {
 func (w *Window) EndPixels() {
 	w.Flush()
 	w.useVirtualSpace()
-}
-
-// Flush draws every batched colored quad in one call.
-func (w *Window) Flush() {
-	if w.nverts == 0 {
-		return
-	}
-	gl.Disable(gl.TEXTURE_2D)
-	gl.VertexPointer(2, gl.FLOAT, 6*4, unsafe.Pointer(&w.verts[0]))
-	gl.ColorPointer(4, gl.FLOAT, 6*4, unsafe.Pointer(&w.verts[2]))
-	gl.DrawArrays(gl.TRIANGLES, 0, int32(w.nverts))
-	w.nverts = 0
-	w.verts = w.verts[:0]
 }
 
 // EndFrame flushes pending geometry and presents the frame.
@@ -189,11 +192,8 @@ func (w *Window) EndFrame() {
 
 // Rect queues a filled rectangle in virtual coordinates.
 func (w *Window) Rect(x, y, wd, ht float32, c Color) {
-	x2, y2 := x+wd, y+ht
-	w.verts = append(w.verts,
-		x, y, c.R, c.G, c.B, c.A, x2, y, c.R, c.G, c.B, c.A, x2, y2, c.R, c.G, c.B, c.A,
-		x, y, c.R, c.G, c.B, c.A, x2, y2, c.R, c.G, c.B, c.A, x, y2, c.R, c.G, c.B, c.A)
-	w.nverts += 6
+	w.use(batchState{shade: shadeColor})
+	w.quad(box(x, y, x+wd, y+ht), 0, 0, 0, 0, c)
 }
 
 // Text queues s at (x, y) in virtual coordinates; scale is the pixel size of one font pixel.
@@ -240,44 +240,37 @@ func (t *Texture) smooth() {
 	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
 }
 
-// Delete frees the texture.
-func (t *Texture) Delete() { gl.DeleteTextures(1, &t.id) }
+// open is the window the textures draw into (a process opens one): Delete
+// draws its pending quads first when they use the texture.
+var open *Window
+
+// Delete frees the texture, after drawing the queued quads that use it.
+func (t *Texture) Delete() {
+	if open != nil && open.state.tex == t {
+		open.Flush()
+	}
+	gl.DeleteTextures(1, &t.id)
+}
 
 // Sprite draws tex with its top-left at (x, y), optionally mirrored horizontally.
-// Pending colored quads are flushed first so draw order is preserved.
 func (w *Window) Sprite(t *Texture, x, y float32, flip bool) {
 	w.SpriteSized(t, x, y, float32(t.W), float32(t.H), flip)
 }
 
 // SpriteSized draws t with its top-left at x,y stretched to wd x ht.
 func (w *Window) SpriteSized(t *Texture, x, y, wd, ht float32, flip bool) {
-	w.Flush()
-	gl.Enable(gl.TEXTURE_2D)
-	gl.BindTexture(gl.TEXTURE_2D, t.id)
-	gl.Color4f(1, 1, 1, 1)
-	gl.DisableClientState(gl.COLOR_ARRAY)
-	texturedQuad(x, y, wd, ht, flip)
-	gl.EnableClientState(gl.COLOR_ARRAY)
-	gl.Disable(gl.TEXTURE_2D)
+	w.SpriteRotated(t, x, y, wd, ht, flip, BlendNormal, 1, 0, 0, 0)
 }
 
-// texturedQuad draws the bound texture over x, y, wd, ht, mirrored when flip.
-func texturedQuad(x, y, wd, ht float32, flip bool) {
+// sprite queues t over corners (top-left first, clockwise), mirrored when
+// flip, with s's shade and blend.
+func (w *Window) sprite(t *Texture, corners [4][2]float32, flip bool, sh shade, blend Blend, c Color) {
+	w.use(batchState{tex: t, shade: sh, blend: blend})
 	u0, u1 := float32(0), float32(1)
 	if flip {
 		u0, u1 = 1, 0
 	}
-	x2, y2 := x+wd, y+ht
-	gl.Begin(gl.QUADS)
-	gl.TexCoord2f(u0, 0)
-	gl.Vertex2f(x, y)
-	gl.TexCoord2f(u1, 0)
-	gl.Vertex2f(x2, y)
-	gl.TexCoord2f(u1, 1)
-	gl.Vertex2f(x2, y2)
-	gl.TexCoord2f(u0, 1)
-	gl.Vertex2f(x, y2)
-	gl.End()
+	w.quad(corners, u0, 0, u1, 1, c)
 }
 
 // SpriteTinted is Sprite with its colours multiplied by mul and add added
@@ -289,33 +282,15 @@ func (w *Window) SpriteTinted(t *Texture, x, y float32, flip, additive bool, mul
 
 // SpriteTintedSized is SpriteTinted stretched to wd x ht.
 func (w *Window) SpriteTintedSized(t *Texture, x, y, wd, ht float32, flip, additive bool, mul, add [3]float32) {
-	w.Flush()
+	blend := BlendNormal
 	if additive {
-		gl.BlendFunc(gl.SRC_ALPHA, gl.ONE)
-		defer gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+		blend = BlendAdd
 	}
-	gl.Enable(gl.TEXTURE_2D)
-	gl.BindTexture(gl.TEXTURE_2D, t.id)
-	gl.DisableClientState(gl.COLOR_ARRAY)
-	gl.Color4f(mul[0], mul[1], mul[2], 1)
-	texturedQuad(x, y, wd, ht, flip)
+	corners := box(x, y, x+wd, y+ht)
+	w.sprite(t, corners, flip, shadeTexture, blend, Color{mul[0], mul[1], mul[2], 1})
 	if add != [3]float32{} {
-		gl.TexEnvi(gl.TEXTURE_ENV, gl.TEXTURE_ENV_MODE, gl.COMBINE)
-		gl.TexEnvi(gl.TEXTURE_ENV, gl.COMBINE_RGB, gl.REPLACE)
-		gl.TexEnvi(gl.TEXTURE_ENV, gl.SOURCE0_RGB, gl.PRIMARY_COLOR)
-		gl.TexEnvi(gl.TEXTURE_ENV, gl.COMBINE_ALPHA, gl.REPLACE)
-		gl.TexEnvi(gl.TEXTURE_ENV, gl.SOURCE0_ALPHA, gl.TEXTURE)
-		gl.BlendFunc(gl.SRC_ALPHA, gl.ONE)
-		gl.Color4f(add[0], add[1], add[2], 1)
-		texturedQuad(x, y, wd, ht, flip)
-		if !additive {
-			gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
-		}
-		gl.TexEnvi(gl.TEXTURE_ENV, gl.TEXTURE_ENV_MODE, gl.MODULATE)
+		w.sprite(t, corners, flip, shadeAddPass, BlendAdd, Color{add[0], add[1], add[2], 1})
 	}
-	gl.Color4f(1, 1, 1, 1)
-	gl.EnableClientState(gl.COLOR_ARRAY)
-	gl.Disable(gl.TEXTURE_2D)
 }
 
 // Blend is how a sprite mixes with what is behind it.
@@ -336,47 +311,35 @@ func (w *Window) SpriteBlended(t *Texture, x, y, wd, ht float32, flip bool, blen
 // SpriteRotated is SpriteBlended turned deg degrees counter-clockwise on
 // screen around px, py.
 func (w *Window) SpriteRotated(t *Texture, x, y, wd, ht float32, flip bool, blend Blend, alpha, px, py, deg float32) {
-	w.Flush()
+	corners := box(x, y, x+wd, y+ht)
 	if deg != 0 {
-		gl.PushMatrix()
-		gl.Translatef(px, py, 0)
-		gl.Rotatef(-deg, 0, 0, 1) // y points down: a negative turn is counter-clockwise
-		gl.Translatef(-px, -py, 0)
-		defer gl.PopMatrix()
+		corners = turned(corners, px, py, deg)
 	}
-	switch blend {
-	case BlendAdd:
-		gl.BlendFunc(gl.SRC_ALPHA, gl.ONE)
-	case BlendSub:
-		gl.BlendFunc(gl.SRC_ALPHA, gl.ONE)
-		gl.BlendEquation(gl.FUNC_REVERSE_SUBTRACT)
-	}
-	gl.Enable(gl.TEXTURE_2D)
-	gl.BindTexture(gl.TEXTURE_2D, t.id)
-	gl.Color4f(1, 1, 1, alpha)
-	gl.DisableClientState(gl.COLOR_ARRAY)
-	texturedQuad(x, y, wd, ht, flip)
-	gl.EnableClientState(gl.COLOR_ARRAY)
-	gl.Disable(gl.TEXTURE_2D)
-	gl.Color4f(1, 1, 1, 1)
-	gl.BlendEquation(gl.FUNC_ADD)
-	gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+	w.sprite(t, corners, flip, shadeTexture, blend, Color{1, 1, 1, alpha})
 }
 
 // SpriteAdd is Sprite drawn additively: the sprite's colours are added to
 // what is behind it, as an .air frame's A blend asks.
 func (w *Window) SpriteAdd(t *Texture, x, y float32, flip bool) {
-	w.Flush()
-	gl.BlendFunc(gl.SRC_ALPHA, gl.ONE)
-	w.Sprite(t, x, y, flip)
-	gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+	w.SpriteBlended(t, x, y, float32(t.W), float32(t.H), flip, BlendAdd, 1)
+}
+
+// TexturedQuad queues the u0, v0 to u1, v1 part of t over x0, y0 to x1, y1,
+// tinted by c, each axis wrapping when repeat says so; a glyph atlas page
+// colours c through its single channel.
+func (w *Window) TexturedQuad(t *Texture, repeat [2]bool, x0, y0, x1, y1, u0, v0, u1, v1 float32, c Color) {
+	sh := shadeTexture
+	if t.glyphs {
+		sh = shadeGlyph
+	}
+	w.use(batchState{tex: t, shade: sh, repeat: repeat})
+	w.quad(box(x0, y0, x1, y1), u0, v0, u1, v1, c)
 }
 
 // additiveBlend reports whether an .air frame's blend adds the sprite (A,
 // A1, AS…D…).
 // shortcut: the source/destination weights of AS…D… and the S
-// (subtractive) blend are not applied; upgrade with the shader renderer
-// (decision 028).
+// (subtractive) blend are not applied.
 func additiveBlend(blend string) bool {
 	b := strings.TrimSpace(blend)
 	return b != "" && (b[0] == 'A' || b[0] == 'a')
@@ -434,15 +397,10 @@ func writePNG(path string, img image.Image) error {
 // BeginShift moves everything drawn until EndShift down by dy virtual
 // pixels, clips included.
 func (w *Window) BeginShift(dy float32) {
-	w.Flush()
-	gl.PushMatrix()
-	gl.Translatef(0, dy, 0)
 	w.shiftY = dy
 }
 
 // EndShift ends BeginShift.
 func (w *Window) EndShift() {
-	w.Flush()
-	gl.PopMatrix()
 	w.shiftY = 0
 }

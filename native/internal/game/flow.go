@@ -134,8 +134,8 @@ type Flow struct {
 	menuLabels []string // mode names, then "Options" and "Quit" (see MainMenuItems)
 	// Step is the index in Mode.Flow of the step being shown.
 	Step int
-	// Rand returns a random number in [0, n) for n > 0: the ladder's draw
-	// and each fight's stage. The host seeds it from the clock.
+	// Rand returns a random number in [0, n) for n > 0: the ladder's draw,
+	// each fight's stage and the CPUs' jams. The host seeds it from the clock.
 	Rand func(n int) int
 	// ladder is the roster indexes of the fights of the ladder being played,
 	// ladderPos the one in progress; ladder is nil until the player's pick has
@@ -757,10 +757,16 @@ func (f *Flow) start(chars [2]Entry, se Entry) {
 		}
 	}
 	f.Match, f.Screen, f.RoundOverTicks, f.Announcer, f.Combos = m, ScreenMatch, 0, Announcer{}, [2]ComboCounter{}
+	// The CPUs draw from the flow's random source, as Ikemen GO's AI draws
+	// from its one Rand.
+	var draw func(lo, hi int) int
+	if f.Rand != nil {
+		draw = func(lo, hi int) int { return lo + f.Rand(hi-lo+1) }
+	}
 	for i, level := range setup.AILevel {
 		f.cpus[i] = nil
 		if level > 0 {
-			f.cpus[i] = NewCPU(level, nil)
+			f.cpus[i] = NewCPU(level, draw)
 		}
 	}
 }

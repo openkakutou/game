@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The desktop game now draws with OpenGL 3.3 (core profile) shaders, the base the 3D characters will build on; every screen looks exactly as before, sprites are drawn in fewer batches, and a machine without OpenGL 3.3 gets a message saying so instead of a broken window.
+- A run with `-frames` (tests) now plays the same way every time: one tick per frame, the screens' animations following the frames, and a fixed random seed.
+
 ## [0.33.1] - 2026-12-02
 
 ### Fixed

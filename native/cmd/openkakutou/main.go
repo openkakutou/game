@@ -144,8 +144,14 @@ func run() error {
 	}
 	flow.Settings = settings
 	flow.MaxPowerMode, flow.HideLifebars, flow.RunAILevel = run.MaxPowerMode, run.HideLifebars, run.AILevel
-	flow.Rand = rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0)).IntN // the arcade ladder and stages
-	defer flow.SaveOpenConcern()                                             // a closed window keeps the changes of the open screen
+	// The arcade ladder, the stages and the CPUs; a fixed seed under -frames,
+	// so that a capture is the same on every run.
+	seed := uint64(time.Now().UnixNano())
+	if frames > 0 {
+		seed = 1
+	}
+	flow.Rand = rand.New(rand.NewPCG(seed, 0)).IntN
+	defer flow.SaveOpenConcern() // a closed window keeps the changes of the open screen
 	settings.NoteScreenpack(packNotices)
 	settings.NoteLifebar(lifebarNotices)
 	flow.Packs, flow.Lifebars, flow.Lifebar = packNames, lifebars, hud
@@ -175,6 +181,10 @@ func run() error {
 	}
 	applyVideo(width, height)
 	renderer := gfx.NewRenderer(win, pack, loadPack)
+	drawn := 0 // frames drawn, the screens' clock under -frames
+	if frames > 0 {
+		renderer.Clock = func() int { return drawn * 1000 / 60 }
+	}
 
 	var aud *audio.Player // nil plays nothing (-nosound)
 	if _, off := cl.Flags["-nosound"]; !off {
@@ -205,6 +215,9 @@ func run() error {
 	for n := 0; !flow.Quit && gfx.PollEvents(flow, pads, bindings); n++ {
 		now := time.Now()
 		ticks := game.Ticks(&acc, float64(now.Sub(last).Microseconds())/1000)
+		if frames > 0 {
+			ticks = 1 // -frames: one tick per frame, so a capture is the same on every run
+		}
 		last = now
 		bindings.Update(settings)
 		gfx.Held(&held, pads, bindings)
@@ -235,6 +248,7 @@ func run() error {
 		aud.Update(flow)
 		win.BeginFrame()
 		renderer.Draw(flow)
+		drawn++
 		lastFrame := frames > 0 && n+1 >= frames
 		if lastFrame && capture != "" {
 			if err := win.SavePNG(capture); err != nil { // before the swap: the back buffer is still defined

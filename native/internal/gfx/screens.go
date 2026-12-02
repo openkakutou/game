@@ -85,6 +85,9 @@ type Renderer struct {
 	// its clock.
 	screens ui.Screens
 	start   time.Time
+	// Clock, when set, replaces the wall clock of the screens (milliseconds),
+	// so that a capture is the same on every run (-frames).
+	Clock func() int
 }
 
 // NewRenderer builds a renderer for win drawing the screens of pack; load

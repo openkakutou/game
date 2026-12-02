@@ -19,7 +19,7 @@ A missing or version-mismatched WASM asset at runtime (a CDN/cache served a stal
 
 ## Native: Windows / Mac / Linux
 
-A second, independent Go program in `native/` (`go-gl` + `veandco/go-sdl2`, no WASM, no webview) importing `character`/`stage`/`sff`/`engine` as native Go packages. Android is out of scope (roadmap decision `027`).
+A second, independent Go program in `native/` (`go-gl` on OpenGL 3.3 core + `veandco/go-sdl2`, no WASM, no webview; a machine without OpenGL 3.3 gets a message naming it at startup) importing `character`/`stage`/`sff`/`engine` as native Go packages. Android is out of scope (roadmap decision `027`).
 
 Everything native is built and tested inside a Docker image (`native/Dockerfile`: Go, SDL2 and SDL2_mixer headers, `pkg-config`, Xvfb, mingw-w64 plus the SDL2 and SDL2_mixer mingw development files), so a fresh checkout needs only Docker:
 

@@ -62,6 +62,10 @@ The real game core tests (`src/wasm/core-bridge.real.test.ts`, `src/roster/disco
 - Extends `web-ui-kit`'s shared Playwright visual-testing preset (`createVisualProjectConfig`), with a stricter diff threshold (`maxDiffPixelRatio: 0.005`).
 - Runs in CI (`.github/workflows/ci.yml`) on every push to `main` and every pull request: lint, then the visual suite only, uploading the diff as a build artifact on failure.
 
+## Native renderer captures
+
+`native/scripts/captures.sh <binary> <out dir>` (inside `native/scripts/docker.sh`) takes 26 in-program screenshots of a Linux build with `-frames N -capture`: the title screen, a still match on the test content and on Kung Fu Man, and two CPU fights (hits, falls, KO, the test lifebar's damage trail). With `-frames` the captures are the same on every run, so two builds compare pixel by pixel (`compare -metric AE`). Item 071 checked the OpenGL 3.3 core renderer this way against the OpenGL 2.1 one: 0 pixels differ on all 26, and on the 36 of the smoke test's 40 key-driven screenshots that do not depend on when a key lands. The smoke test also checks that a driver limited to OpenGL 2.1 (`MESA_GL_VERSION_OVERRIDE=2.1`) stops the game with a message naming OpenGL 3.3.
+
 ## Native audio tests
 
 `scripts/copy-common.test.mjs` checks the copy of `common/` into `public/common/` (a removed file does not linger, a missing source fails with its own error) and that the `predev`/`prebuild` npm hooks run it. `native/internal/core/probe_test.go` pins `MissingFiles`' exact lists: the `stcommon` candidates of a `.cns` character, a `.zss` character's missing scripts, a state file one or two folders deep in a folder nothing is mounted in, a folder mounted under another case, a reference the loader rejects (`../`) never listed, and the mounted files left unchanged.

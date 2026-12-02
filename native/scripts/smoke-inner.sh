@@ -291,6 +291,13 @@ relaunch=$(convert "$out/27-title-alt.png" -format '%[hex:u.p{200,100}]' info:)
 ./dist/openkakutou-linux-amd64 -content "$content" -frames 5 -capture "$out/7-capture.png"
 ./dist/openkakutou-linux-amd64 -content /nonexistent -frames 5 -capture "$out/8-error.png"
 
+# 2b. A driver without OpenGL 3.3 core: the game stops with a message naming
+# the version it needs (backlog item 071).
+if MESA_GL_VERSION_OVERRIDE=2.1 ./dist/openkakutou-linux-amd64 -content "$content" -frames 5 -capture "$out/8b-gl21.png" >"$out/gl21.log" 2>&1; then
+  echo "the game started on OpenGL 2.1"; exit 1
+fi
+grep -q 'needs OpenGL 3.3' "$out/gl21.log" || { echo "no clear OpenGL 3.3 message:"; cat "$out/gl21.log"; exit 1; }
+
 # 3. Quick versus: two characters on the command line start the match with
 # no menu (Ikemen GO's command line), so frame 30 already shows the fight.
 ./dist/openkakutou-linux-amd64 fighter rival -content "$content" -s arena -rounds 1 -p2.ai 1 -frames 30 -capture "$out/11-quick-versus.png"

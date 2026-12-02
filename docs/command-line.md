@@ -57,7 +57,7 @@ The diagram shows what the game does with its arguments: two characters skip the
 | `-fight <path>` | Lifebar of this run: a `fight.def`, found as given, then under `lifebars/` and `common/`. Not found: the selected lifebar stays, with a notice. |
 | `-r <name>` | Screenpack of this run. Ikemen GO names a motif folder or `system.def`; OpenKakutou screenpacks have their own format, so `<name>` is a `screenpacks/` folder (an unknown one falls back to `default` with a notice). |
 | `-content <folder>` | OpenKakutou only: the folder holding `chars/`, `stages/` and `common/` (default: the program's folder). |
-| `-frames <num>`, `-capture <file.png>` | OpenKakutou only: quit after that many frames, saving the last one (tests). |
+| `-frames <num>`, `-capture <file.png>` | OpenKakutou only: quit after that many frames, saving the last one (tests). Each frame then plays exactly one tick, the screens' animations follow the frames instead of the clock and the random draws (CPU, arcade ladder, stages) start from a fixed seed, so a capture is the same on every run. |
 
 ## Ikemen GO options not supported yet
 

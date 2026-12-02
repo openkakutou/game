@@ -8,8 +8,13 @@ import (
 )
 
 // nowMs is the renderer's clock for the screens, in milliseconds since it was
-// built.
-func (r *Renderer) nowMs() int { return int(time.Since(r.start).Milliseconds()) }
+// built, or Clock's when set.
+func (r *Renderer) nowMs() int {
+	if r.Clock != nil {
+		return r.Clock()
+	}
+	return int(time.Since(r.start).Milliseconds())
+}
 
 // drawPack draws a screenpack screen over the whole window, in pixels.
 func (r *Renderer) drawPack(f *game.Flow) {

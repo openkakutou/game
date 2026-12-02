@@ -1,0 +1,244 @@
+package gfx
+
+import (
+	"fmt"
+	"math"
+	"strings"
+	"unsafe"
+
+	"github.com/go-gl/gl/v3.3-core/gl"
+)
+
+// floatsPerVertex is one vertex of the batch: x, y, u, v, r, g, b, a.
+const floatsPerVertex = 8
+
+// shade is how the fragment shader colours a batch.
+type shade int32
+
+const (
+	// shadeColor is the vertex colour alone (no texture).
+	shadeColor shade = iota
+	// shadeTexture is the texture multiplied by the vertex colour.
+	shadeTexture
+	// shadeGlyph is the vertex colour, its alpha multiplied by the texture's
+	// single channel (a glyph atlas page).
+	shadeGlyph
+	// shadeAddPass is the vertex colour with the texture's alpha: a PalFX
+	// add colour painted through the sprite's shape.
+	shadeAddPass
+)
+
+const vertexShader = `#version 330 core
+layout(location = 0) in vec2 pos;
+layout(location = 1) in vec2 uv;
+layout(location = 2) in vec4 color;
+uniform mat4 proj;
+out vec2 vUV;
+out vec4 vColor;
+void main() {
+	gl_Position = proj * vec4(pos, 0.0, 1.0);
+	vUV = uv;
+	vColor = color;
+}
+` + "\x00"
+
+const fragmentShader = `#version 330 core
+in vec2 vUV;
+in vec4 vColor;
+uniform sampler2D tex;
+uniform int mode;
+out vec4 frag;
+void main() {
+	if (mode == 0) {
+		frag = vColor;
+	} else if (mode == 1) {
+		frag = texture(tex, vUV) * vColor;
+	} else if (mode == 2) {
+		frag = vec4(vColor.rgb, vColor.a * texture(tex, vUV).r);
+	} else {
+		frag = vec4(vColor.rgb, texture(tex, vUV).a);
+	}
+}
+` + "\x00"
+
+// batchState is what every vertex of one draw call shares.
+type batchState struct {
+	tex    *Texture // nil for shadeColor
+	shade  shade
+	blend  Blend
+	repeat [2]bool // wrap each axis instead of clamping, for tiled images
+}
+
+// pipeline is the one shader program and vertex buffer every draw goes
+// through.
+type pipeline struct {
+	program, vao, vbo uint32
+	proj, mode        int32 // uniform locations
+}
+
+// newPipeline compiles the shaders and sets up the vertex layout.
+func newPipeline() (pipeline, error) {
+	vs, err := compileShader(vertexShader, gl.VERTEX_SHADER)
+	if err != nil {
+		return pipeline{}, fmt.Errorf("vertex shader: %w", err)
+	}
+	fs, err := compileShader(fragmentShader, gl.FRAGMENT_SHADER)
+	if err != nil {
+		return pipeline{}, fmt.Errorf("fragment shader: %w", err)
+	}
+	program := gl.CreateProgram()
+	gl.AttachShader(program, vs)
+	gl.AttachShader(program, fs)
+	gl.LinkProgram(program)
+	gl.DeleteShader(vs)
+	gl.DeleteShader(fs)
+	var status int32
+	gl.GetProgramiv(program, gl.LINK_STATUS, &status)
+	if status == gl.FALSE {
+		return pipeline{}, fmt.Errorf("linking the shaders: %s", programLog(program))
+	}
+	p := pipeline{program: program}
+	gl.UseProgram(program)
+	p.proj = gl.GetUniformLocation(program, gl.Str("proj\x00"))
+	p.mode = gl.GetUniformLocation(program, gl.Str("mode\x00"))
+	gl.Uniform1i(gl.GetUniformLocation(program, gl.Str("tex\x00")), 0)
+	gl.GenVertexArrays(1, &p.vao)
+	gl.BindVertexArray(p.vao)
+	gl.GenBuffers(1, &p.vbo)
+	gl.BindBuffer(gl.ARRAY_BUFFER, p.vbo)
+	const stride = floatsPerVertex * 4
+	gl.EnableVertexAttribArray(0)
+	gl.VertexAttribPointerWithOffset(0, 2, gl.FLOAT, false, stride, 0)
+	gl.EnableVertexAttribArray(1)
+	gl.VertexAttribPointerWithOffset(1, 2, gl.FLOAT, false, stride, 2*4)
+	gl.EnableVertexAttribArray(2)
+	gl.VertexAttribPointerWithOffset(2, 4, gl.FLOAT, false, stride, 4*4)
+	return p, nil
+}
+
+func compileShader(source string, kind uint32) (uint32, error) {
+	shader := gl.CreateShader(kind)
+	src, free := gl.Strs(source)
+	gl.ShaderSource(shader, 1, src, nil)
+	free()
+	gl.CompileShader(shader)
+	var status int32
+	gl.GetShaderiv(shader, gl.COMPILE_STATUS, &status)
+	if status == gl.FALSE {
+		var n int32
+		gl.GetShaderiv(shader, gl.INFO_LOG_LENGTH, &n)
+		log := strings.Repeat("\x00", int(n+1))
+		gl.GetShaderInfoLog(shader, n, nil, gl.Str(log))
+		gl.DeleteShader(shader)
+		return 0, fmt.Errorf("%s", strings.TrimRight(log, "\x00"))
+	}
+	return shader, nil
+}
+
+func programLog(program uint32) string {
+	var n int32
+	gl.GetProgramiv(program, gl.INFO_LOG_LENGTH, &n)
+	log := strings.Repeat("\x00", int(n+1))
+	gl.GetProgramInfoLog(program, n, nil, gl.Str(log))
+	return strings.TrimRight(log, "\x00")
+}
+
+// setOrtho maps x 0..width and y 0..height (down) to the viewport, as
+// gl.Ortho(0, width, height, 0, -1, 1) did.
+func (p *pipeline) setOrtho(width, height float64) {
+	m := [16]float32{ // column-major
+		float32(2 / width), 0, 0, 0,
+		0, float32(-2 / height), 0, 0,
+		0, 0, -1, 0,
+		-1, 1, 0, 1,
+	}
+	gl.UniformMatrix4fv(p.proj, 1, false, &m[0])
+}
+
+// use switches the batch to s, drawing what was queued under the previous
+// state first so the draw order is kept.
+func (w *Window) use(s batchState) {
+	if s != w.state {
+		w.Flush()
+		w.state = s
+	}
+}
+
+// vertex queues one vertex, moved down by the current shift.
+func (w *Window) vertex(x, y, u, v float32, c Color) {
+	w.verts = append(w.verts, x, y+w.shiftY, u, v, c.R, c.G, c.B, c.A)
+}
+
+// quad queues a rectangle with its four corners (top-left, top-right,
+// bottom-right, bottom-left) and their texture coordinates, as two
+// triangles.
+func (w *Window) quad(corners [4][2]float32, u0, v0, u1, v1 float32, c Color) {
+	w.vertex(corners[0][0], corners[0][1], u0, v0, c)
+	w.vertex(corners[1][0], corners[1][1], u1, v0, c)
+	w.vertex(corners[2][0], corners[2][1], u1, v1, c)
+	w.vertex(corners[0][0], corners[0][1], u0, v0, c)
+	w.vertex(corners[2][0], corners[2][1], u1, v1, c)
+	w.vertex(corners[3][0], corners[3][1], u0, v1, c)
+}
+
+// box is the corners of the axis-aligned rectangle x0, y0 to x1, y1.
+func box(x0, y0, x1, y1 float32) [4][2]float32 {
+	return [4][2]float32{{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}}
+}
+
+// turned is corners turned deg degrees counter-clockwise on screen around px,
+// py (y points down).
+func turned(corners [4][2]float32, px, py, deg float32) [4][2]float32 {
+	sin, cos := math.Sincos(float64(-deg) * math.Pi / 180)
+	s, c := float32(sin), float32(cos)
+	for i, p := range corners {
+		dx, dy := p[0]-px, p[1]-py
+		corners[i] = [2]float32{px + dx*c - dy*s, py + dx*s + dy*c}
+	}
+	return corners
+}
+
+// Flush draws every queued vertex in one call.
+func (w *Window) Flush() {
+	if len(w.verts) == 0 {
+		return
+	}
+	s := w.state
+	if s.blend != w.blend {
+		applyBlend(s.blend)
+		w.blend = s.blend
+	}
+	gl.Uniform1i(w.gl.mode, int32(s.shade))
+	if s.tex != nil {
+		gl.BindTexture(gl.TEXTURE_2D, s.tex.id)
+		gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrapMode(s.repeat[0]))
+		gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrapMode(s.repeat[1]))
+	}
+	gl.BufferData(gl.ARRAY_BUFFER, len(w.verts)*4, unsafe.Pointer(&w.verts[0]), gl.STREAM_DRAW)
+	gl.DrawArrays(gl.TRIANGLES, 0, int32(len(w.verts)/floatsPerVertex))
+	w.verts = w.verts[:0]
+}
+
+// applyBlend sets how the next draws mix with what is behind them.
+func applyBlend(b Blend) {
+	switch b {
+	case BlendAdd:
+		gl.BlendEquation(gl.FUNC_ADD)
+		gl.BlendFunc(gl.SRC_ALPHA, gl.ONE)
+	case BlendSub:
+		gl.BlendEquation(gl.FUNC_REVERSE_SUBTRACT)
+		gl.BlendFunc(gl.SRC_ALPHA, gl.ONE)
+	default:
+		gl.BlendEquation(gl.FUNC_ADD)
+		gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+	}
+}
+
+// wrapMode is how a texture axis wraps: repeating for a tiled image, else
+// clamped so a scaled image or sprite frame never bleeds across its edges.
+func wrapMode(repeat bool) int32 {
+	if repeat {
+		return gl.REPEAT
+	}
+	return gl.CLAMP_TO_EDGE
+}

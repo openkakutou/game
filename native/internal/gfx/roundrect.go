@@ -40,9 +40,9 @@ func (w *Window) RoundRect(x, y, wd, ht, r float32, c Color) {
 		w.Rect(x, y, wd, ht, c)
 		return
 	}
+	w.use(batchState{shade: shadeColor})
 	w.round = roundedTriangles(x, y, wd, ht, r, w.round)
 	for i := 0; i < len(w.round); i += 2 {
-		w.verts = append(w.verts, w.round[i], w.round[i+1], c.R, c.G, c.B, c.A)
+		w.vertex(w.round[i], w.round[i+1], 0, 0, c)
 	}
-	w.nverts += len(w.round) / 2
 }
