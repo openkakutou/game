@@ -147,6 +147,13 @@ type Flow struct {
 	// carriedLife is the life player 1 starts the next fight of a run with,
 	// under the persistLife rule; 0 starts it at full life.
 	carriedLife int
+	// runTicks is the fight time of the run so far, under the recordTime
+	// rule; newBest is whether the cleared run beat the character's best.
+	runTicks int
+	newBest  bool
+	// Records are the best run times; the host replaces them with the saved
+	// ones.
+	Records *Records
 	// ContinueCursor is the highlighted ContinueItems entry; continueTicks
 	// counts down the continue screen.
 	ContinueCursor int
@@ -253,7 +260,7 @@ type Flow struct {
 // in the main menu. An empty roster or stage list goes straight to an error
 // screen instead of an unusable menu.
 func NewFlow(fsys fs.FS, chars, stages []Entry, l Loader, modes []mode.Mode) *Flow {
-	f := &Flow{FS: fsys, Chars: chars, Stages: stages, Loader: l, Modes: modes, Settings: NewSettings(), CommonSounds: NewCommonSounds(fsys)}
+	f := &Flow{FS: fsys, Chars: chars, Stages: stages, Loader: l, Modes: modes, Settings: NewSettings(), Records: NewRecords(), CommonSounds: NewCommonSounds(fsys)}
 	for _, m := range modes {
 		f.menuLabels = append(f.menuLabels, m.Name)
 	}
@@ -650,14 +657,14 @@ func (f *Flow) navVersus(n Nav) {
 // and stage), then back to the character select.
 var resultItems = []string{"Rematch", "Back to selection"}
 
-// runResultItems are the entries of the result screen that ends an endless
-// run: a new run with the same character and stage, then back to the
-// character select.
+// runResultItems are the entries of the result screen that ends a run (an
+// endless one, or one whose time is recorded): a new run with the same
+// character, then back to the character select.
 var runResultItems = []string{"Try again", "Back to selection"}
 
 // ResultItems are the entries the result screen offers.
 func (f *Flow) ResultItems() []string {
-	if f.isEndless() {
+	if f.isRun() {
 		return runResultItems
 	}
 	return resultItems
@@ -673,7 +680,7 @@ func (f *Flow) navResult(n Nav) {
 		switch {
 		case f.ResultCursor != 0:
 			f.toSelect()
-		case f.isEndless():
+		case f.isRun():
 			f.retryRun()
 		default:
 			f.startMatch()
@@ -701,6 +708,9 @@ func (f *Flow) toSelect() {
 // player 2 winning is player 1 losing).
 func (f *Flow) finishMatch() {
 	f.ResultWinner = f.Match.Winner
+	if f.Mode.Rules.RecordTime {
+		f.runTicks += f.Match.FightTicks()
+	}
 	outcome := f.Mode.Rules.OnLose
 	if f.Match.Winner == match.SideP1 {
 		outcome = f.Mode.Rules.OnWin

@@ -152,6 +152,7 @@ function frameObject(
     match: snapshotObject(hudValues),
     defs: ["chars/a/a.def", "chars/b/b.def", "stages/s.def"],
     cues: [],
+    saves: [],
     ...overrides,
   };
 }
@@ -223,6 +224,22 @@ describe("frame", () => {
     await frame(frameRequest, loadOptions);
 
     expect(JSON.parse(core.frame.mock.calls[0][0])).toEqual(frameRequest);
+  });
+
+  it("hands over the files the game wrote, by name and text", async () => {
+    core.frame.mockReturnValue(
+      JSON.stringify(
+        frameObject({ saves: [["save/records.json", '{"formatVersion":1}']] }),
+      ),
+    );
+
+    const result = await frame(frameRequest, loadOptions);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data.saves).toEqual([
+      { name: "save/records.json", text: '{"formatVersion":1}' },
+    ]);
   });
 
   it("returns the match, its files and the screen of a match frame", async () => {
@@ -503,6 +520,10 @@ describe("frame", () => {
     ],
     ["the glyphs are not pairs", { glyphs: [65] }],
     ["a cue is not a pair of strings", { cues: [["move"]] }],
+    ["the saves are missing", { saves: undefined }],
+    ["a save is not a pair", { saves: [["save/records.json"]] }],
+    ["a save's text is not a string", { saves: [["save/records.json", 3]] }],
+    ["a save has no name", { saves: [["", "{}"]] }],
     ["the defs are not three names", { defs: ["a", "b"] }],
     [
       "a portrait op is not told whether it is large",
@@ -582,8 +603,8 @@ describe("frame, on the replies the core writes", () => {
     expect(rects).toHaveLength(1);
     expect(rects[0]).toMatchObject({ x: 176, w: 288, radius: 4.8, r: 1 });
     const texts = menu.ops.flatMap((op) => (op.kind === "text" ? [op] : []));
-    expect(texts.map((op) => op.n)).toEqual([6, 8, 8, 6, 5, 7]);
-    expect(texts.map((op) => op.first)).toEqual([0, 6, 14, 22, 28, 33]);
+    expect(texts.map((op) => op.n)).toEqual([6, 8, 11, 8, 6, 5]);
+    expect(texts.map((op) => op.first)).toEqual([0, 6, 14, 25, 33, 39]);
   });
 
   it("parses the character select: portraits of the roster by index", async () => {

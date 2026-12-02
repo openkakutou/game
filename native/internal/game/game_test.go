@@ -278,7 +278,7 @@ func versusMode(t *testing.T) mode.Mode {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := builtins[3] // versus.jsonc, fourth in file-name order (arcade, survival, training, versus)
+	m := builtins[4] // versus.jsonc, fifth in file-name order (arcade, survival, timeattack, training, versus)
 	return m
 }
 

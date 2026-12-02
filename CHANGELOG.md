@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A Time Attack mode, as in Ikemen GO: the Arcade ladder against the clock. The fight time of every round counts, lost fights before a continue included; clearing the ladder shows your clear time and your best time with that character, which the game keeps between sessions (on disk for the desktop game, in the browser's storage on the web). Mode files can time their runs too.
+
 ## [0.35.0] - 2026-12-02
 
 ### Added

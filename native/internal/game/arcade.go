@@ -43,6 +43,33 @@ func (f *Flow) RunWins() (wins int, ok bool) {
 	return f.runWins, true
 }
 
+// isRun is whether the mode's result screen ends a run rather than a match:
+// endless opponents, or a recorded time.
+func (f *Flow) isRun() bool {
+	return f.isEndless() || f.Mode.Rules.RecordTime
+}
+
+// RunTime is the time of a run under the recordTime rule.
+type RunTime struct {
+	// Ticks is the fight time of the run's rounds, lost fights included;
+	// Best is the character's best time, this run's when it beat it (NewBest).
+	Ticks, Best int
+	NewBest     bool
+}
+
+// RunTime is the time of the run being played; ok is false in a mode
+// without the recordTime rule.
+func (f *Flow) RunTime() (RunTime, bool) {
+	if !f.Mode.Rules.RecordTime || f.ladder == nil {
+		return RunTime{}, false
+	}
+	best, _ := f.Records.BestTime(f.Mode.ID, f.runner())
+	return RunTime{Ticks: f.runTicks, Best: best, NewBest: f.newBest}, true
+}
+
+// runner is the key player 1's character keeps its records under.
+func (f *Flow) runner() string { return CharacterKey(f.Chars[f.Picks[0]].DefPath) }
+
 // ensureLadder draws the ladder of a ladder mode, once the player has picked
 // (it is nil again whenever the flow goes back to the select or the mode is
 // entered), and sets up its first fight. It reports false after showing the
@@ -56,7 +83,7 @@ func (f *Flow) ensureLadder() bool {
 		f.fail(fmt.Sprintf("The %q mode has no opponent to fight: roster.characters.opponents leaves none of the installed characters.", f.Mode.Name))
 		return false
 	}
-	f.ladderPos, f.runWins, f.carriedLife = 0, 0, 0
+	f.ladderPos, f.runWins, f.carriedLife, f.runTicks, f.newBest = 0, 0, 0, 0, false
 	f.setUpFight()
 	return true
 }
@@ -103,7 +130,7 @@ func (f *Flow) setUpFight() {
 }
 
 // nextOpponent follows a won ladder fight: the VS screen of the next opponent,
-// or the victory screen after the last one. Endless opponents draw the pool
+// or, after the last one, the clear of the run. Endless opponents draw the pool
 // again when it runs out, as Ikemen GO's survival roster does
 // (start.lua:1840-1845 @ 54d4148a).
 func (f *Flow) nextOpponent() {
@@ -114,7 +141,7 @@ func (f *Flow) nextOpponent() {
 		}
 	}
 	if f.ladderPos+1 >= len(f.ladder) {
-		f.enterScreen(mode.ScreenVictory, "The game mode ends on victory but has no victory screen.")
+		f.clearRun()
 		return
 	}
 	f.ladderPos++
@@ -124,6 +151,21 @@ func (f *Flow) nextOpponent() {
 		i = slices.IndexFunc(f.Mode.Flow, func(s mode.Step) bool { return s.Screen == mode.ScreenMatch })
 	}
 	f.enter(i, false)
+}
+
+// clearRun ends a cleared ladder: the time recorded, when the mode records
+// it, as Ikemen GO ranks a time attack run only once cleared
+// (hiscore_rank.go:179-182 @ 54d4148a), then the victory screen, or the
+// results screen of a flow without one.
+func (f *Flow) clearRun() {
+	if f.Mode.Rules.RecordTime {
+		f.newBest = f.Records.OfferTime(f.Mode.ID, f.runner(), f.runTicks)
+	}
+	if !slices.ContainsFunc(f.Mode.Flow, func(s mode.Step) bool { return s.Screen == mode.ScreenVictory }) {
+		f.enterScreen(mode.ScreenResults, "The game mode ends on victory but has no victory or results screen.")
+		return
+	}
+	f.enterScreen(mode.ScreenVictory, "")
 }
 
 func (f *Flow) navContinue(n Nav) {
@@ -139,8 +181,9 @@ func (f *Flow) navContinue(n Nav) {
 	}
 }
 
-// retryRun starts a new endless run with the same character and stage: a
-// fresh draw of the opponents, full life, no win counted.
+// retryRun starts a new run with the same character (and stage, when the
+// player picked it): a fresh draw of the opponents, full life, no win or
+// time counted.
 func (f *Flow) retryRun() {
 	f.ladder = nil
 	i := slices.IndexFunc(f.Mode.Flow, func(s mode.Step) bool { return s.Screen == mode.ScreenVersus || s.Screen == mode.ScreenMatch })

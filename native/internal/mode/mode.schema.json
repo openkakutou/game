@@ -171,6 +171,10 @@
           "type": "boolean",
           "description": "Player 1 starts each next fight of a run with the life the last one left. Default false."
         },
+        "recordTime": {
+          "type": "boolean",
+          "description": "Counts the fight time of every round of a run, shows it on the results screen when the run is cleared, and keeps the best time per character. Default false."
+        },
         "training": {
           "type": "boolean",
           "description": "Training behaviour: a fighter not hit for 1 second gets its life back, and no round ends by KO. Default false."

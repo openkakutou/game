@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/game/native/internal/ui"
 )
 
@@ -42,6 +43,7 @@ type frameOf struct {
 	Match         map[string]any `json:"match"`
 	Defs          []string       `json:"defs"`
 	Cues          [][]string     `json:"cues"`
+	Saves         [][]string     `json:"saves"`
 }
 
 func frame(t *testing.T, c *Core, req string) frameOf {
@@ -176,7 +178,8 @@ func TestFrame_TitleListsThePressStartScreen(t *testing.T) {
 func TestFrame_ConfirmOpensTheMainMenuWithoutQuit(t *testing.T) {
 	c := startedFlow(t)
 	f := press(t, c, "confirm")
-	want := []string{"Arcade", "Survival", "Training", "Versus", "Watch", "Options"}
+	// The default pack shows 6 entries at once: Options is below them.
+	want := []string{"Arcade", "Survival", "Time Attack", "Training", "Versus", "Watch"}
 	if !slices.Equal(f.texts(), want) {
 		t.Errorf("menu = %q, want %q", f.texts(), want)
 	}
@@ -184,13 +187,17 @@ func TestFrame_ConfirmOpensTheMainMenuWithoutQuit(t *testing.T) {
 		t.Errorf("cues = %v, want the confirm sound once", f.Cues)
 	}
 	fixture(t, "frame-menu.json", c.Frame(`{}`))
+	last := press(t, c, "up") // wraps to the last entry: Options, no Quit
+	if want := []string{"Survival", "Time Attack", "Training", "Versus", "Watch", "Options"}; !slices.Equal(last.texts(), want) {
+		t.Errorf("menu on the last entry = %q, want %q", last.texts(), want)
+	}
 }
 
 func TestFrame_VersusWalksFromTheMenuToTheMatch(t *testing.T) {
 	c := startedFlow(t)
 	var screens []string
 	for _, step := range [][]string{
-		{"confirm"}, {"down", "down", "down", "confirm"}, // Versus is the fourth mode
+		{"confirm"}, {"down", "down", "down", "down", "confirm"}, // Versus is the fifth mode
 		{"confirm", "right", "confirm"}, // both fighters: player 2 picks the second one, rival
 		{"confirm"},                     // the stage
 		{"confirm"},                     // the setup opens on Start
@@ -226,7 +233,7 @@ func TestFrame_VersusWalksFromTheMenuToTheMatch(t *testing.T) {
 
 func TestFrame_BackPausesTheMatch(t *testing.T) {
 	c := startedFlow(t)
-	press(t, c, "confirm", "down", "down", "down", "confirm", "confirm", "confirm", "confirm", "confirm")
+	press(t, c, "confirm", "down", "down", "down", "down", "confirm", "confirm", "confirm", "confirm", "confirm")
 	f := frame(t, c, `{"elapsedMs":16.7}`)
 	for i := 0; f.Screen == "versus" && i < 600; i++ {
 		f = frame(t, c, `{"elapsedMs":16.7}`)
@@ -247,7 +254,7 @@ func TestFrame_BackPausesTheMatch(t *testing.T) {
 
 func TestFrame_OptionsHaveNeitherControlsNorVideoAndKeepTheChanges(t *testing.T) {
 	c := startedFlow(t)
-	f := press(t, c, "confirm", "down", "down", "down", "down", "down", "confirm")
+	f := press(t, c, "confirm", "down", "down", "down", "down", "down", "down", "confirm")
 	if f.Screen != "options" {
 		t.Fatalf("screen = %q, want options", f.Screen)
 	}
@@ -274,9 +281,9 @@ func TestFrame_CarriesTheAudioVolumesAndFollowsTheAudioOptions(t *testing.T) {
 	if !maps.Equal(f.Audio, want) {
 		t.Fatalf("audio = %v, want the defaults %v", f.Audio, want)
 	}
-	press(t, c, "confirm", "down", "down", "down", "down", "down", "confirm") // Options
-	press(t, c, "down", "confirm")                                            // Audio
-	press(t, c, "left")                                                       // the first row: Master
+	press(t, c, "confirm", "down", "down", "down", "down", "down", "down", "confirm") // Options
+	press(t, c, "down", "confirm")                                                    // Audio
+	press(t, c, "left")                                                               // the first row: Master
 	f = frame(t, c, `{}`)
 	if f.Audio["master"] >= 100 || f.Audio["music"] != 100 || f.Audio["effects"] != 100 {
 		t.Errorf("audio after lowering the master = %v, want master below 100 only", f.Audio)
@@ -438,7 +445,7 @@ func TestFrame_SelectDrawsThePortraits(t *testing.T) {
 	c := loaded(t)
 	withKFM(t, c)
 	c.StartFlow(kfmFlowReq)
-	press(t, c, "confirm", "down", "down", "down", "confirm")
+	press(t, c, "confirm", "down", "down", "down", "down", "confirm")
 	frame(t, c, `{}`)
 	fixture(t, "frame-select.json", c.Frame(`{}`))
 	f := frame(t, c, `{}`)
@@ -480,5 +487,39 @@ func TestSameFrame_ToleratesTheLastDigitsOfFloatsOnly(t *testing.T) {
 		if err := sameFrame(base, other); err == nil {
 			t.Errorf("%s must differ", name)
 		}
+	}
+}
+
+func TestFrame_CarriesTheFilesTheGameWroteOnceThenTheHostMountsThemBack(t *testing.T) {
+	c := startedFlow(t)
+	if f := frame(t, c, `{}`); len(f.Saves) != 0 {
+		t.Fatalf("saves = %q before any write, want none", f.Saves)
+	}
+	c.flow.flow.Records.OfferTime("timeattack", "kfm", 5940)
+	c.flow.flow.Records.OfferTime("timeattack", "kfm", 5000) // the last content goes out, once
+	f := frame(t, c, `{}`)
+	if len(f.Saves) != 1 || f.Saves[0][0] != game.RecordsFile || !strings.Contains(f.Saves[0][1], `"kfm": 5000`) {
+		t.Fatalf("saves = %q, want %s with the last best time", f.Saves, game.RecordsFile)
+	}
+	if again := frame(t, c, `{}`); len(again.Saves) != 0 {
+		t.Errorf("saves = %q on the next frame, want none: each write goes out once", again.Saves)
+	}
+	// A new start in the same page reads what the game wrote.
+	if got := decode(t, c.StartFlow(flowReq)); got["ok"] != true {
+		t.Fatalf("startFlow again: %v", got)
+	}
+	if best, _ := c.flow.flow.Records.BestTime("timeattack", "kfm"); best != 5000 {
+		t.Errorf("best after a new start = %d, want 5000", best)
+	}
+	// The host keeps the file and mounts it before the next StartFlow.
+	next := loaded(t)
+	if got := decode(t, next.Mount(f.Saves[0][0], []byte(f.Saves[0][1]))); got["ok"] != true {
+		t.Fatalf("mount: %v", got)
+	}
+	if got := decode(t, next.StartFlow(flowReq)); got["ok"] != true {
+		t.Fatalf("startFlow: %v", got)
+	}
+	if best, ok := next.flow.flow.Records.BestTime("timeattack", "kfm"); !ok || best != 5000 {
+		t.Errorf("best after the remount = %d, %v, want 5000", best, ok)
 	}
 }

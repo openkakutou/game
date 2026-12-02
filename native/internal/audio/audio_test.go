@@ -53,7 +53,7 @@ func matchFlow(t *testing.T) *game.Flow {
 	if err != nil {
 		t.Fatal(err)
 	}
-	versus := builtins[3] // versus.jsonc, fourth in file-name order (arcade, survival, training, versus)
+	versus := builtins[4] // versus.jsonc, fifth in file-name order (arcade, survival, timeattack, training, versus)
 	f := game.NewFlow(fsys, chars, stages, game.DefaultLoader(fsys), []mode.Mode{versus})
 	f.Navigate(game.NavConfirm) // title -> main menu
 	f.Navigate(game.NavConfirm) // Versus

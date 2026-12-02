@@ -19,6 +19,7 @@ import type {
   MenuCue,
   PackSource,
   RoundOutcome,
+  SavedFile,
   SoundCue,
 } from "./core-types.ts";
 import type { StageResult, StageSummary } from "./stage-types.ts";
@@ -628,6 +629,10 @@ function parseFrameReply(
   if (!match.ok) return match;
   const defs = parseDefs(reply.defs);
   if (!defs.ok) return defs;
+  const saves = parseSaves(reply.saves);
+  if (saves === null) {
+    return { ok: false, error: "frame saves are not [name, text] pairs" };
+  }
   return {
     ok: true,
     data: {
@@ -644,8 +649,28 @@ function parseFrameReply(
       match: match.data,
       defs: defs.data,
       cues,
+      saves,
     },
   };
+}
+
+/** The frame's `saves`, `[[name, text], ...]`, or `null` when malformed. */
+function parseSaves(raw: unknown): SavedFile[] | null {
+  if (!Array.isArray(raw)) return null;
+  const saves: SavedFile[] = [];
+  for (const pair of raw) {
+    if (
+      !Array.isArray(pair) ||
+      pair.length !== 2 ||
+      typeof pair[0] !== "string" ||
+      pair[0] === "" ||
+      typeof pair[1] !== "string"
+    ) {
+      return null;
+    }
+    saves.push({ name: pair[0], text: pair[1] });
+  }
+  return saves;
 }
 
 /**

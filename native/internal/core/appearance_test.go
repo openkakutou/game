@@ -53,7 +53,7 @@ func TestAppearance_ChangingTheScreenpackSwitchesThePackTheFramesAreDrawnWith(t 
 	if got := decode(t, c.StartFlow(flowReq)); got["ok"] != true {
 		t.Fatalf("startFlow: %v", got)
 	}
-	f := press(t, c, "confirm", "down", "down", "down", "down", "down", "confirm") // Options
+	f := press(t, c, "confirm", "down", "down", "down", "down", "down", "down", "confirm") // Options
 	if f.Pack != "default" || f.AppearanceGen != 0 {
 		t.Fatalf("pack %q, gen %d, want the built-in pack at generation 0", f.Pack, f.AppearanceGen)
 	}

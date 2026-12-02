@@ -1,0 +1,30 @@
+// Time Attack: Arcade against the clock (item 087, Ikemen GO's time attack,
+// main.lua:2602 @ 54d4148a). The fight time of every round of the run is
+// counted, lost fights before a continue included; clearing the ladder shows
+// the total and the character's best time on the results screen, and keeps it
+// when it beats the best.
+{
+  "$schema": "mode.schema.json",
+  "formatVersion": 1,
+  "id": "timeattack",
+  "name": "Time Attack",
+  "flow": [
+    { "screen": "characterSelect", "params": { "sides": ["p1"] } },
+    { "screen": "versus" },
+    { "screen": "match" },
+    { "screen": "continue" }, // after a loss
+    { "screen": "results" } // after the last opponent
+  ],
+  "rules": {
+    "sides": [
+      { "control": "human", "characters": 1 },
+      { "control": "cpu", "characters": 1 }
+    ],
+    "rounds": 3,
+    "timeLimitSeconds": 99,
+    "opponents": { "kind": "ladder", "count": 6 },
+    "onWin": "nextOpponent",
+    "onLose": "continue",
+    "recordTime": true
+  }
+}

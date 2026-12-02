@@ -279,6 +279,8 @@ type Match struct {
 	slowLeft  int
 	slowAcc   float64
 	roundOver bool
+	// fightTicks is the fight time of the match's rounds so far.
+	fightTicks int
 
 	starting [2]match.FighterState
 	// cam is the match's own camera, in stage units: Ikemen GO's camera is
@@ -577,6 +579,14 @@ func (m *Match) advance(in [2]input.TickInput, cfg engine.TickConfig) (engine.Ti
 	// life and power, ResetPositions) goes in, the tick's changes come back.
 	m.runner.State, m.runner.Runtimes = m.State, m.runtimes
 	decidedBefore := m.runner.Decided.Outcome != round.OutcomeNone
+	// The tick counts as fight time when the round timer would run in it:
+	// fighting (the round's clock leaves the fight once the round is
+	// decided), no pause or super pause (engine Tick; Ikemen GO counts the
+	// timer, or the play time of an untimed round, the same way,
+	// system.go:3376-3381, timeElapsed 3259-3266 @ 54d4148a).
+	if m.RoundState() == 2 && m.State.PauseTime <= 0 && m.State.SuperTime <= 0 {
+		m.fightTicks++
+	}
 	if err := m.runner.Step(in, cfg); err != nil {
 		return engine.TickResult{}, err
 	}
@@ -739,6 +749,10 @@ func screenMargins(st *stage.Stage, width float64) [2]float64 {
 	}
 	return margins
 }
+
+// FightTicks is the fight time of the match's rounds so far, in ticks: from
+// "Fight!" to the round's decision, pauses and super pauses left out.
+func (m *Match) FightTicks() int { return m.fightTicks }
 
 // Ticks is how many ticks the current round has simulated.
 func (m *Match) Ticks() int { return m.tick }

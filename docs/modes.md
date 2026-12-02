@@ -1,11 +1,11 @@
 # Game modes
 
-A **mode** is a data file, not code: the sequence of built-in screens a player goes through, and the rules of the matches (roadmap decision `030`). The game ships Arcade (a ladder of CPU opponents), Survival (CPU opponents until the first loss), Training (one player against a dummy, no time limit, life refilled), Versus and Watch (two CPUs fight, the player picks both fighters) built in; further modes are new files in the same format. A mode cannot script anything: it only combines what the game offers.
+A **mode** is a data file, not code: the sequence of built-in screens a player goes through, and the rules of the matches (roadmap decision `030`). The game ships Arcade (a ladder of CPU opponents), Survival (CPU opponents until the first loss), Time Attack (the Arcade ladder against the clock), Training (one player against a dummy, no time limit, life refilled), Versus and Watch (two CPUs fight, the player picks both fighters) built in; further modes are new files in the same format. A mode cannot script anything: it only combines what the game offers.
 
 Versus (a mode) is not quick versus: quick versus starts one match straight from the command line, without any menu, as MUGEN and Ikemen GO do (see [command-line.md](command-line.md)).
 
-- Examples: [`native/internal/mode/arcade.jsonc`](../native/internal/mode/arcade.jsonc), [`native/internal/mode/survival.jsonc`](../native/internal/mode/survival.jsonc), [`native/internal/mode/training.jsonc`](../native/internal/mode/training.jsonc), [`native/internal/mode/versus.jsonc`](../native/internal/mode/versus.jsonc), [`native/internal/mode/watch.jsonc`](../native/internal/mode/watch.jsonc)
-- Where the game reads it: the desktop game reads every `.json` or `.jsonc` file of the `modes/` folder in its game folder (folder and extension in any case). It lists them in the main menu, in file-name order ignoring case, then Quit. A file that is not a valid mode is left out and its error (file, field, reason) is printed on stderr, as is a second file with the id of an earlier one. The built-in modes are Arcade, Survival, Training, Versus and Watch: for each one, when no valid mode has its id (`arcade`, `survival`, `training`, `versus`, `watch`), the built-in (the same file as the shipped `modes/<id>.jsonc`) is added after the others, with a notice on stderr, e.g. `modes/watch.jsonc not found or invalid, using the built-in Watch mode`.
+- Examples: [`native/internal/mode/arcade.jsonc`](../native/internal/mode/arcade.jsonc), [`native/internal/mode/survival.jsonc`](../native/internal/mode/survival.jsonc), [`native/internal/mode/timeattack.jsonc`](../native/internal/mode/timeattack.jsonc), [`native/internal/mode/training.jsonc`](../native/internal/mode/training.jsonc), [`native/internal/mode/versus.jsonc`](../native/internal/mode/versus.jsonc), [`native/internal/mode/watch.jsonc`](../native/internal/mode/watch.jsonc)
+- Where the game reads it: the desktop game reads every `.json` or `.jsonc` file of the `modes/` folder in its game folder (folder and extension in any case). It lists them in the main menu, in file-name order ignoring case, then Quit. A file that is not a valid mode is left out and its error (file, field, reason) is printed on stderr, as is a second file with the id of an earlier one. The built-in modes are Arcade, Survival, Time Attack, Training, Versus and Watch: for each one, when no valid mode has its id (`arcade`, `survival`, `timeattack`, `training`, `versus`, `watch`), the built-in (the same file as the shipped `modes/<id>.jsonc`) is added after the others, with a notice on stderr, e.g. `modes/watch.jsonc not found or invalid, using the built-in Watch mode`.
 - JSON Schema: [`native/internal/mode/mode.schema.json`](../native/internal/mode/mode.schema.json)
 - Loader: `native/internal/mode` (Go), imported by the native game and by the game core that `core.wasm` runs on the web; the web gets the built-in modes from it. `native/cmd/mode-wasm` still builds the loader alone to WebAssembly, but the web game no longer loads it.
 
@@ -82,6 +82,7 @@ Title, main menu, options, pause and move list belong to the game itself, not to
 | `roster` | object, optional | Which characters and stages the mode shows, see below. Absent: everything. |
 | `training` | boolean, optional | `true` turns on the training behaviour, see Training. Default `false`. |
 | `persistLife` | boolean, optional | `true`: player 1 starts each next fight of a run with the life the last one left, see Survival. Default `false`. |
+| `recordTime` | boolean, optional | `true`: the fight time of the run is counted, shown when the run is cleared and kept as the character's best time, see Time Attack. Default `false`. |
 
 ### Pause entries
 
@@ -104,7 +105,7 @@ A KO the engine reports in the tick it happens is dropped, not undone: the fight
 
 A mode whose `opponents.kind` is `ladder` draws its ladder once the player has picked (the first `versus` or `match` screen after the `characterSelect`; going back to the select draws it again): `count` characters at random, without repeats, from the opponent pool (`roster.characters.opponents`) less the `final` and less the player's own character, which is fought only when nothing else is left; then the `final`, when it is installed (a `final` that is not is reported on stderr at startup and skipped). A pool with fewer candidates than `count` gives a shorter ladder, and a ladder with nobody to fight shows an error screen. Every fight is on a stage drawn at random among the visible stages (`roster.stages.select`), unless the flow has a `stageSelect` step: then every fight is on the stage the player picked. The game seeds its random source from the clock.
 
-- `onWin: nextOpponent`: the `versus` screen of the next opponent (the `match` screen when the flow has no `versus`), and after the last one the `victory` screen, then the main menu. Without a `victory` step in the flow the mode shows an error screen.
+- `onWin: nextOpponent`: the `versus` screen of the next opponent (the `match` screen when the flow has no `versus`), and after the last one the `victory` screen, then the main menu; a flow without a `victory` step ends on its `results` screen (see Time Attack). With neither the mode shows an error screen.
 - `onLose: continue`: the `continue` screen shows the player's character, "Continue?", a 10 second countdown (one `tick` sound each second) and Yes / No, laid out as the screenpack's `continue.json` says (horizontal menus follow `direction: "horizontal"`; left and right choose). Yes fights the same opponent again, on the same stage; No, or the end of the countdown, plays the `gameOver` sound and shows the main menu. Without a `continue` step the mode shows an error screen.
 - `gameOver`: straight to the main menu.
 - The `victory` screen shows the player's character and name and a message for the screenpack's `durationMs` (default 8000), then the main menu; confirm skips it.
@@ -120,6 +121,17 @@ A mode whose `opponents.kind` is `endless` fights CPU opponents in a row until t
 - `persistLife: true`: player 1 starts the next fight with the life the last one left, as Ikemen GO keeps the life of a fighter who was not KOed (`start.lua:1744`). A single fighter gets no recovery between fights: Ikemen GO's recovery (`Options.Turns.Recovery`) applies to a KOed team member, which comes with team play. A win with no life left (a double KO) carries 1.
 
 The built-in Survival mode picks the character and the stage, then plays one-round fights of 99 seconds: `onWin: nextOpponent`, `onLose: results`, `persistLife: true`. Survival Co-op waits on two players on one side (backlog items 083 and 085).
+
+### Time Attack
+
+`rules.recordTime: true` times a run, as Ikemen GO's time attack (`external/script/main.lua:2602`, ranking in `src/hiscore_rank.go:60-105, 179-182` at the reference commit `54d4148a`):
+
+- The run's time is the fight time of every round of every fight, from "Fight!" to the round's decision, pauses and super pauses left out; a fight lost before a continue counts too. It starts again at 0 when the ladder is drawn again (a new run).
+- Clearing the ladder (the last opponent beaten) records the time: it becomes the character's best time in this mode when there is none or it is faster. A run that ends on a game over records nothing.
+- The `results` screen of a cleared run shows "Clear time" with the time as minutes, seconds and hundredths (`01:23.45`, Ikemen GO's `%m:%s.%x`), then the character's best time, or "New best time!" when the run just set it. Try again starts a new run with the same character (a new draw, time at 0); Back to selection goes to the character select.
+- Best times are kept per mode id and per character (the `.def` file name in lower case, without its extension, Ikemen GO's ranking key) in `save/records.json` of the game folder natively, and in the browser's storage on the web. An unreadable or invalid file is ignored, with a notice on stderr, and replaced by the next best time; a file that cannot be written is a notice, the best time stays for the session.
+
+The built-in Time Attack mode is the Arcade ladder (6 opponents, 3 rounds, 99 seconds, a continue after a loss) whose flow ends on `results` instead of `victory`. Ikemen GO shows its time on a dedicated results screen and keeps a ranking table; here the results screen carries the time, and only the best time is kept.
 
 ### Roster filter
 

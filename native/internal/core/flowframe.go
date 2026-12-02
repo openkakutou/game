@@ -22,7 +22,8 @@ const (
 //
 //	{"ok":true,"screen":"title","pack":"default","appearanceGen":0,"audio":{"master":100,"music":100,"effects":100},
 //	 "ops":[[0,...],...],"glyphs":[rune,x,rune,x,...],"match":<snapshot>|null,
-//	 "defs":["p1.def","p2.def","stage.def"]|null,"cues":[["move","title"],...]}
+//	 "defs":["p1.def","p2.def","stage.def"]|null,"cues":[["move","title"],...],
+//	 "saves":[["save/records.json","{...}"],...]}
 //
 // audio are the volumes of the settings, from 0 to 100: the master multiplies
 // the music and the effects volume, as the native player applies them.
@@ -33,7 +34,9 @@ const (
 // HUD values of a match start, while a match is shown (as long as it owns the
 // music, see game.Flow.MatchOwnsMusic: under the pause menu, Options opened
 // from it and the results too), whose files defs name; cues are the menu
-// sounds to play, [sound, screen].
+// sounds to play, [sound, screen]; saves are the files the game wrote since
+// the last frame, [name, content], for the host to keep and mount again
+// before the next StartFlow.
 func (s *flowSession) appendFrame(b []byte, pack *ui.Pack) []byte {
 	f := s.flow
 	b = append(b, `{"ok":true,"screen":`...)
@@ -93,6 +96,18 @@ func (s *flowSession) appendFrame(b []byte, pack *ui.Pack) []byte {
 		b = appendString(b, cue.Screen)
 		b = append(b, ']')
 	}
+	b = append(b, `],"saves":[`...)
+	for i, file := range s.saves {
+		if i > 0 {
+			b = append(b, ',')
+		}
+		b = append(b, '[')
+		b = appendString(b, file.name)
+		b = append(b, ',')
+		b = appendString(b, file.data)
+		b = append(b, ']')
+	}
+	s.saves = s.saves[:0]
 	return append(b, `]}`...)
 }
 

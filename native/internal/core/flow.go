@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"math/rand/v2"
 	"strings"
+	"testing/fstest"
 	"time"
 
 	"github.com/openkakutou/game/native/internal/game"
@@ -44,7 +45,26 @@ type flowSession struct {
 	// match reads the flow's match, to give the snapshot of its state.
 	match    session
 	menuCues []game.MenuCue
-	buf      []byte
+	// saves are the files the game wrote since the last frame, for the host
+	// to keep (game.RecordsFile), each name once with its last content.
+	saves []savedFile
+	buf   []byte
+}
+
+// savedFile is a file the game wrote: a name relative to the game folder and
+// its content.
+type savedFile struct{ name, data string }
+
+// keep queues a file the game wrote for the host to keep: it goes out with
+// the next frame.
+func (s *flowSession) keep(name string, data []byte) {
+	for i := range s.saves {
+		if s.saves[i].name == name {
+			s.saves[i].data = string(data)
+			return
+		}
+	}
+	s.saves = append(s.saves, savedFile{name, string(data)})
 }
 
 // flowRequest is StartFlow's request: the roster and stage lists as the web
@@ -132,6 +152,13 @@ func (c *Core) newFlowSession(chars, stages []game.Entry, view ui.View) *flowSes
 		packs: map[string]*packView{pack.Name(): {pack, ui.NewLayout(pack)}}, active: pack.Name(), drawn: pack,
 		appearanceGen: settings.AppearanceGen, portraits: &portraitSizes{flow: flow, sizes: map[ui.PortraitRef][2]int{}},
 	}
+	// A written file replaces the mounted one too, so a later StartFlow of
+	// this page reads it, and goes out to the host.
+	flow.Records = game.LoadRecords(c.files, func(name string, data []byte) error {
+		c.files[name] = &fstest.MapFile{Data: data}
+		s.keep(name, data)
+		return nil
+	}, nil)
 	s.in.held[0].Buttons = make(map[string]bool, len(buttonNames))
 	s.in.held[1].Buttons = make(map[string]bool, len(buttonNames))
 	return s

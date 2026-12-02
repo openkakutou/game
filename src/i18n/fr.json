@@ -10,7 +10,9 @@
     "startingGame": "Démarrage du jeu…",
     "gameStartError": "Impossible de démarrer le jeu : {{error}}",
     "noCanvas": "Impossible de démarrer le jeu : ce navigateur ne sait pas dessiner sur un canvas.",
-    "gameStopped": "Le jeu s'est arrêté : {{error}}"
+    "gameStopped": "Le jeu s'est arrêté : {{error}}",
+    "savesNotRead": "Les meilleurs temps enregistrés n'ont pas pu être lus : {{error}}",
+    "saveError": "Le meilleur temps n'a pas pu être enregistré : {{error}}"
   },
   "hud": {
     "playerHealth": "Santé du joueur {{number}}",

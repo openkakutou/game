@@ -10,7 +10,9 @@
     "startingGame": "Starting the game…",
     "gameStartError": "Could not start the game: {{error}}",
     "noCanvas": "Could not start the game: this browser cannot draw on a canvas.",
-    "gameStopped": "The game stopped: {{error}}"
+    "gameStopped": "The game stopped: {{error}}",
+    "savesNotRead": "Saved best times could not be read: {{error}}",
+    "saveError": "The best time could not be saved: {{error}}"
   },
   "hud": {
     "playerHealth": "Player {{number}} health",

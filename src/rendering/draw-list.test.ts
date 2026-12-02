@@ -163,6 +163,7 @@ function frameOf(ops: DrawOp[], overrides: Partial<FlowFrame> = {}): FlowFrame {
     match: null,
     defs: null,
     cues: [],
+    saves: [],
     ...overrides,
   };
 }

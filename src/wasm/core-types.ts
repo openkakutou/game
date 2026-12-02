@@ -215,6 +215,14 @@ export interface FlowFrame {
   /** The files of the match, while one is shown. */
   defs: MatchDefs | null;
   cues: MenuCue[];
+  /** The files the game wrote since the last frame, for the page to keep. */
+  saves: SavedFile[];
+}
+
+/** A file the game wrote: its name relative to the game folder and its text. */
+export interface SavedFile {
+  name: string;
+  text: string;
 }
 
 /** The menu inputs pressed since the last frame. */

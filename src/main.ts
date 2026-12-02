@@ -28,6 +28,10 @@ import {
   type FetchRosterManifestOptions,
   fetchRosterManifest,
 } from "./roster/manifest.ts";
+import {
+  type SavedFileStore,
+  createSavedFileStore,
+} from "./saves/saved-files.ts";
 import { discoverStages } from "./stage/discovery.ts";
 import {
   type FetchStageManifestOptions,
@@ -84,6 +88,8 @@ export interface RenderAppOptions {
   createMenuAudio?: () => MenuAudio;
   /** Overrides the keyboard/gamepad menu input -- for testing. */
   createMenuInput?: () => MenuInputSource;
+  /** Overrides where the files the game writes (the best run times) are kept -- for testing. */
+  createSavedFileStore?: () => SavedFileStore;
   /** Overrides the keyboard/gamepad input held in a match -- for testing. */
   createTickInputSource?: () => TickInputSource;
   requestAnimationFrame?: (callback: (timestamp: number) => void) => number;
@@ -267,6 +273,22 @@ async function startGame(
     (_entry, index) => stages[index].status === "ok",
   );
   status.textContent = t("status.startingGame", "Starting the game…");
+  // The files the game wrote on an earlier visit go back where it reads them.
+  const savedFiles = (options.createSavedFileStore ?? createSavedFileStore)();
+  // A refused file costs its best times, not the game: the notice shows
+  // once the game runs.
+  let savesNotice = "";
+  const kept = savedFiles.load();
+  if (kept.length > 0) {
+    const mounted = await mountFiles(kept);
+    if (!mounted.ok) {
+      savesNotice = t(
+        "status.savesNotRead",
+        "Saved best times could not be read: {{error}}",
+        { error: mounted.error },
+      );
+    }
+  }
   const flow = await startFlow({
     characters: characters.map(flowEntry),
     stages: playableStages.map(flowEntry),
@@ -292,7 +314,7 @@ async function startGame(
     return null;
   }
   const context: CanvasRenderingContext2D = ctx;
-  status.textContent = "";
+  status.textContent = savesNotice;
   canvas.hidden = false;
 
   let stopped = false;
@@ -395,6 +417,14 @@ async function startGame(
       }
       menuAudio.setVolumes(played.data.audio);
       menuAudio.play(played.data.cues, played.data.pack);
+      const notKept = savedFiles.save(played.data.saves);
+      if (notKept !== null) {
+        status.textContent = t(
+          "status.saveError",
+          "The best time could not be saved: {{error}}",
+          { error: notKept },
+        );
+      }
       await show(played.data);
       inMatch = played.data.screen === "match";
     } catch (err: unknown) {

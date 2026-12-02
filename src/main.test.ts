@@ -11,6 +11,7 @@ import type {
   FlowRequest,
   FrameRequest,
   MenuInput,
+  SavedFile,
 } from "./wasm/core-types.ts";
 import type { StageResult } from "./wasm/stage-types.ts";
 
@@ -99,6 +100,7 @@ function frameOf(overrides: Partial<FlowFrame> = {}): FlowFrame {
     match: null,
     defs: null,
     cues: [],
+    saves: [],
     ...overrides,
   };
 }
@@ -126,10 +128,14 @@ const noMenu: MenuInput = {
 
 /** The game core and the browser, faked: the app's own wiring runs for real against them. */
 function fakes() {
-  const mountFiles = vi.fn(async (_files: readonly CoreFile[]) => ({
-    ok: true as const,
-    data: {} as Record<string, never>,
-  }));
+  const mountFiles = vi.fn(
+    async (
+      _files: readonly CoreFile[],
+    ): Promise<CoreResult<Record<string, never>>> => ({
+      ok: true,
+      data: {},
+    }),
+  );
   const rafCallbacks: ((timestamp: number) => void)[] = [];
   const requestAnimationFrame = vi.fn((callback: (ts: number) => void) => {
     rafCallbacks.push(callback);
@@ -151,6 +157,10 @@ function fakes() {
   const matchRenderer = { draw: vi.fn(async () => {}), end: vi.fn() };
   const rendererOptions: MatchRendererOptions[] = [];
   const context = { clearRect: vi.fn() };
+  const savedStore = {
+    load: vi.fn((): CoreFile[] => []),
+    save: vi.fn((_files: readonly SavedFile[]): string | null => null),
+  };
   return {
     options: {
       manifestOptions: { fetchManifestSource: async () => manifestSource },
@@ -185,10 +195,12 @@ function fakes() {
         read: () => [p1, p2] as never,
         dispose: matchDispose,
       }),
+      createSavedFileStore: () => savedStore,
       requestAnimationFrame,
       cancelAnimationFrame: vi.fn(),
     },
     mountFiles,
+    savedStore,
     frame,
     rafCallbacks,
     menuRead,
@@ -217,6 +229,61 @@ async function runFrame(
   });
   for (let i = 0; i < 20; i++) await Promise.resolve();
 }
+
+describe("renderApp keeps the files the game writes", () => {
+  const kept: CoreFile = {
+    name: "save/records.json",
+    bytes: new TextEncoder().encode("{}"),
+  };
+
+  it("mounts the kept files before starting the flow", async () => {
+    const f = fakes();
+    f.savedStore.load.mockReturnValue([kept]);
+
+    await renderApp(document.createElement("div"), "0.1.0", f.options);
+
+    expect(f.mountFiles).toHaveBeenCalledWith([kept]);
+    const mountOrder = f.mountFiles.mock.invocationCallOrder.at(-1) ?? 0;
+    const startOrder =
+      vi.mocked(f.options.startFlow).mock.invocationCallOrder[0] ?? 0;
+    expect(mountOrder).toBeLessThan(startOrder);
+  });
+
+  it("starts the game with a notice when a kept file is refused", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    f.savedStore.load.mockReturnValue([kept]);
+    f.mountFiles.mockImplementation(async (files: readonly CoreFile[]) =>
+      files.includes(kept)
+        ? { ok: false as const, error: "bad name" }
+        : { ok: true as const, data: {} as Record<string, never> },
+    );
+
+    const handle = await renderApp(root, "0.1.0", f.options);
+
+    expect(handle).not.toBeNull();
+    expect(f.options.startFlow).toHaveBeenCalled();
+    expect(root.querySelector("main")?.textContent).toContain(
+      "Saved best times could not be read: bad name",
+    );
+  });
+
+  it("keeps the files a frame hands over, and says when the browser refuses one", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    const saves = [{ name: "save/records.json", text: "{}" }];
+    f.frame.mockResolvedValue({ ok: true, data: frameOf({ saves }) });
+    f.savedStore.save.mockReturnValue("save/records.json: quota exceeded");
+
+    await renderApp(root, "0.1.0", f.options);
+    await runFrame(f, 0);
+
+    expect(f.savedStore.save).toHaveBeenCalledWith(saves);
+    expect(root.querySelector("main")?.textContent).toContain(
+      "The best time could not be saved: save/records.json: quota exceeded",
+    );
+  });
+});
 
 describe("renderApp", () => {
   it("mounts a wuik-app-shell root frame with a toolbar showing the title and version", async () => {

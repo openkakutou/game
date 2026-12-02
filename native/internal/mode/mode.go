@@ -128,6 +128,10 @@ type Rules struct {
 	// PersistLife starts player 1's next fight of a run with the life the
 	// last one left (Ikemen GO's main.persistLife, start.lua:1689-1750).
 	PersistLife bool `json:"persistLife,omitempty"`
+	// RecordTime counts the fight time of every round of a run, shows it when
+	// the run is cleared, and keeps the best one per character (Ikemen GO's
+	// time attack ranking, hiscore_rank.go:60-105 @ 54d4148a).
+	RecordTime bool `json:"recordTime,omitempty"`
 }
 
 // Roster says which characters and stages the mode shows (roadmap decision
@@ -405,7 +409,7 @@ func (v *validator) params(path string, screen Screen, x any) []string {
 }
 
 func (v *validator) rules(x any) Rules {
-	obj := v.object("rules", x, []string{"sides", "rounds", "timeLimitSeconds", "opponents", "onWin", "onLose"}, "roster", "training", "persistLife")
+	obj := v.object("rules", x, []string{"sides", "rounds", "timeLimitSeconds", "opponents", "onWin", "onLose"}, "roster", "training", "persistLife", "recordTime")
 	if obj == nil {
 		return Rules{}
 	}
@@ -449,6 +453,9 @@ func (v *validator) rules(x any) Rules {
 	}
 	if persist, ok := obj["persistLife"]; ok {
 		r.PersistLife = v.boolean("rules.persistLife", persist)
+	}
+	if record, ok := obj["recordTime"]; ok {
+		r.RecordTime = v.boolean("rules.recordTime", record)
 	}
 	return r
 }

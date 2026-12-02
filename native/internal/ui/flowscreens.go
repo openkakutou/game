@@ -233,24 +233,41 @@ type resultTexts struct {
 	wins           [2]int
 	runWins        int
 	inRun          bool
+	time           game.RunTime
+	timed          bool
 	message, score string
 }
 
 // update builds the texts again when what they show changed: the winner and
-// the rounds won, or, at the end of an endless run, the fights won.
+// the rounds won, at the end of an endless run the fights won, or, at the
+// end of a timed run, its time and the best one.
 func (c *resultTexts) update(f *game.Flow) {
 	wins := f.Match.Progress.Wins
 	runWins, inRun := f.RunWins()
-	if c.built && c.winner == f.ResultWinner && c.wins == wins && c.runWins == runWins && c.inRun == inRun {
+	time, timed := f.RunTime()
+	if c.built && c.winner == f.ResultWinner && c.wins == wins && c.runWins == runWins && c.inRun == inRun && c.time == time && c.timed == timed {
 		return
 	}
-	c.built, c.winner, c.wins, c.runWins, c.inRun = true, f.ResultWinner, wins, runWins, inRun
+	c.built, c.winner, c.wins, c.runWins, c.inRun, c.time, c.timed = true, f.ResultWinner, wins, runWins, inRun, time, timed
+	if timed {
+		c.message, c.score = "Clear time "+game.FormatRunTime(time.Ticks), bestTime(time)
+		return
+	}
 	if inRun {
 		c.message, c.score = "Survival over", fightsWon(runWins)
 		return
 	}
 	c.message = fmt.Sprintf("Player %d wins", int(f.ResultWinner)+1)
 	c.score = fmt.Sprintf("%d - %d", wins[0], wins[1])
+}
+
+// bestTime is the line under a timed run's clear time: the character's best
+// time, or that the run just set it.
+func bestTime(t game.RunTime) string {
+	if t.NewBest {
+		return "New best time!"
+	}
+	return "Best " + game.FormatRunTime(t.Best)
 }
 
 // fightsWon is the count of fights won an endless run ends with.

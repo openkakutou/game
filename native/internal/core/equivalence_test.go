@@ -102,7 +102,7 @@ func playNatively(t *testing.T, mounts [][2]string) (requests, replies []string)
 	menu := func(inputs ...string) string { return `{"menu":{"` + strings.Join(inputs, `":true,"`) + `":true}}` }
 	// Title, main menu, Versus, both fighters, the stage, the setup, then the VS screen.
 	requests = []string{
-		`{}`, menu("confirm"), menu("down"), menu("down"), menu("down"),
+		`{}`, menu("confirm"), menu("down"), menu("down"), menu("down"), menu("down"),
 		menu("confirm"), menu("confirm"), menu("confirm"), menu("confirm"), menu("confirm"),
 	}
 	var reached struct{ match, results bool }

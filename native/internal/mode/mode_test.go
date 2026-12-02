@@ -101,6 +101,7 @@ func TestParse_InvalidMode_ReturnsAnErrorNamingFileFieldAndReason(t *testing.T) 
 		{"count on endless opponents", `"kind": "ladder", "count": 8`, `"kind": "endless", "count": 8`, "rules.opponents.count", "ladder"},
 		{"final on endless opponents", `"kind": "ladder", "count": 8`, `"kind": "endless", "final": "boss"`, "rules.opponents.final", "ladder"},
 		{"persistLife that is not a boolean", `"onLose": "continue"`, `"onLose": "continue", "persistLife": 1`, "rules.persistLife", "boolean"},
+		{"recordTime that is not a boolean", `"onLose": "continue"`, `"onLose": "continue", "recordTime": "yes"`, "rules.recordTime", "boolean"},
 		{"final on chosen opponents", `"kind": "ladder", "count": 8`, `"kind": "chosen", "final": "boss"`, "rules.opponents.final", "ladder"},
 		{"future format", `"formatVersion": 1`, `"formatVersion": 2`, "formatVersion", "1"},
 		{"bad side param", `"sides": ["p1"]}`, `"sides": ["p3"]}`, "flow[0].params.sides[0]", "p3"},
@@ -152,7 +153,7 @@ func TestParse_JSONCTrailingCommas_AreAccepted(t *testing.T) {
 	}
 }
 
-func TestBuiltIn_ListsArcadeSurvivalTrainingVersusThenWatchParsed(t *testing.T) {
+func TestBuiltIn_ListsArcadeSurvivalTimeAttackTrainingVersusThenWatchParsed(t *testing.T) {
 	modes, err := BuiltIn()
 	if err != nil {
 		t.Fatal(err)
@@ -161,10 +162,10 @@ func TestBuiltIn_ListsArcadeSurvivalTrainingVersusThenWatchParsed(t *testing.T) 
 	for _, m := range modes {
 		ids = append(ids, m.ID)
 	}
-	if want := []string{"arcade", "survival", "training", "versus", "watch"}; !reflect.DeepEqual(ids, want) {
+	if want := []string{"arcade", "survival", "timeattack", "training", "versus", "watch"}; !reflect.DeepEqual(ids, want) {
 		t.Fatalf("ids = %v, want %v", ids, want)
 	}
-	w := modes[4]
+	w := modes[5]
 	if w.Name != "Watch" || w.Rules.Sides[0].Control != ControlCPU || w.Rules.Sides[1].Control != ControlCPU || len(w.Flow) != 6 || w.Flow[0].Screen != ScreenCharacterSelect {
 		t.Errorf("watch = %+v, want two cpu sides and a 6-step flow starting with character select", w)
 	}
@@ -191,6 +192,30 @@ func TestBuiltIn_SurvivalIsOneRoundFightsAgainstEndlessOpponentsWithLifeCarried(
 	}
 	if !reflect.DeepEqual(s.Rules, wantRules) {
 		t.Errorf("rules = %+v, want %+v", s.Rules, wantRules)
+	}
+}
+
+func TestBuiltIn_TimeAttackIsTheArcadeLadderEndingOnTheResultsWithItsTimeRecorded(t *testing.T) {
+	modes, err := BuiltIn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ta := modes[2]
+	want := []Step{
+		{Screen: ScreenCharacterSelect, Sides: []string{"p1"}}, {Screen: ScreenVersus}, {Screen: ScreenMatch},
+		{Screen: ScreenContinue}, {Screen: ScreenResults},
+	}
+	if ta.ID != "timeattack" || ta.Name != "Time Attack" || !reflect.DeepEqual(ta.Flow, want) {
+		t.Errorf("time attack = %q %q, flow %+v, want timeattack, Time Attack and %+v", ta.ID, ta.Name, ta.Flow, want)
+	}
+	wantRules := Rules{
+		Sides:  [2]Side{{Control: ControlHuman, Characters: 1}, {Control: ControlCPU, Characters: 1}},
+		Rounds: 3, TimeLimitSeconds: 99,
+		Opponents: Opponents{Kind: OpponentsLadder, Count: 6},
+		OnWin:     OutcomeNextOpponent, OnLose: OutcomeContinue, RecordTime: true,
+	}
+	if !reflect.DeepEqual(ta.Rules, wantRules) {
+		t.Errorf("rules = %+v, want %+v", ta.Rules, wantRules)
 	}
 }
 
@@ -338,7 +363,7 @@ func TestBuiltIn_TrainingPicksBothFightersThenPlaysAMatchThatNeverEnds(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	tr := modes[2]
+	tr := modes[3]
 	want := []Step{{Screen: ScreenCharacterSelect, Sides: []string{"p1", "p2"}}, {Screen: ScreenStageSelect}, {Screen: ScreenMatch}}
 	if tr.Name != "Training" || !reflect.DeepEqual(tr.Flow, want) {
 		t.Errorf("training = %q, flow %+v, want Training and %+v", tr.Name, tr.Flow, want)

@@ -8,7 +8,7 @@ This project is in early-stage development. Available now:
 In both the web game and the desktop game:
 
 - The same screens, in the same order, for the same inputs: title screen, main menu, character and stage select, match setup, VS screen, match, pause menu, results, continue, victory and Options. They are drawn from the screenpack, with its backgrounds, fonts, cursors and menu sounds.
-- Five game modes. Versus: two players pick their fighters and a stage. Arcade: you fight a ladder of random CPU opponents on random stages, with a continue countdown after a loss and a victory screen at the end. Survival: one-round fights against random CPU opponents until you lose, your life carried from one fight to the next, then the number of fights won. Training: you face a dummy with no time limit and life that refills, and the pause menu can reset positions and set how the dummy acts. Watch: two CPU fighters of your choice fight each other.
+- Six game modes. Versus: two players pick their fighters and a stage. Arcade: you fight a ladder of random CPU opponents on random stages, with a continue countdown after a loss and a victory screen at the end. Survival: one-round fights against random CPU opponents until you lose, your life carried from one fight to the next, then the number of fights won. Time Attack: the Arcade ladder against the clock, ending on your clear time and your best time with that character, kept between sessions. Training: you face a dummy with no time limit and life that refills, and the pause menu can reset positions and set how the dummy acts. Watch: two CPU fighters of your choice fight each other.
 - Matches play as in Ikemen GO: round intros, a "Round" and "Fight!" banner, KO slow motion, win poses, and the rounds and time chosen in match setup. Fighters walk, jump, guard, throw and fire projectiles, and each character uses its own life, power and physics.
 - Many community MUGEN and Ikemen GO characters and stages load and play. Stages show their background and foreground layers, animated parts and distant layers that scroll slower, and follow their own camera, high-resolution stages included.
 - A CPU opponent that plays like Ikemen GO's, at a Difficulty from 1 to 8. A character with its own AI plays with it.
@@ -38,7 +38,7 @@ In the desktop game:
 Planned:
 
 - Web settings saved between visits, and a Controls page on the web.
-- More game modes: team, survival, co-op, time attack, free battle and bonus games.
+- More game modes: team, co-op, free battle and bonus games.
 - An Android build (see [docs/deployment.md](docs/deployment.md)).
 <!-- vibe:end:features -->
 
