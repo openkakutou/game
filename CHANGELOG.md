@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-03
+
 ### Added
 
 - A Time Attack mode, as in Ikemen GO: the Arcade ladder against the clock. The fight time of every round counts, lost fights before a continue included; clearing the ladder shows your clear time and your best time with that character, which the game keeps between sessions (on disk for the desktop game, in the browser's storage on the web). Mode files can time their runs too.
@@ -315,7 +317,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.35.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.36.0...HEAD
+[0.36.0]: https://github.com/openkakutou/game/compare/v0.35.0...v0.36.0
 [0.35.0]: https://github.com/openkakutou/game/compare/v0.34.0...v0.35.0
 [0.34.0]: https://github.com/openkakutou/game/compare/v0.33.1...v0.34.0
 [0.33.1]: https://github.com/openkakutou/game/compare/v0.33.0...v0.33.1
