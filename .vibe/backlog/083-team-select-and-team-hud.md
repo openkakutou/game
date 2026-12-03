@@ -10,7 +10,10 @@ Roadmap decision `050`. Before a team match, each side picks its team mode (Sing
 Needs `engine` item 089 (several fighters per side) and `lifebar` item 004 (team layouts) released.
 
 ## Acceptance Criteria
-- [ ] The select screen offers the five team modes and the number of fighters each allows, from the screenpack's select screen
+- [ ] The select screen offers the four team modes and the number of fighters each allows, from the screenpack's select screen
 - [ ] A Simul and a Tag match show every fighter's bars from the selected lifebar's team layouts
 - [ ] Turns shows who is next and updates when a fighter enters
 - [ ] Native and web draw the same screens (item 066's equivalence test)
+
+## Notes
+The engine's team API arrived with `engine` item 089: `TeamRunner` (Simul, Tag, Turns), `LoadTagFighterProgram` and `LoadTurnsFighterProgram` (every fighter of a match with a Turns side loads Ikemen GO's `system.zss`), and `TurnsMatchWins`. Bumping the engine past v2.81.0 also changes `differential.Frame.P` from two fighters to a list, which `native/internal/differential` reads.
