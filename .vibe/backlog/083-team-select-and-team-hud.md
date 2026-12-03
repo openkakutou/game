@@ -20,4 +20,4 @@ The engine's team API arrived with `engine` item 089: `TeamRunner` (Simul, Tag, 
 
 ## Blocked
 2026-12-03 - Needs `screenpack#010` (team menu and per-member portraits): the screenpack format has no team menu, and the first criterion asks for one from the screenpack's select screen; unknown fields are refused. Also needs `game#061`: the web match does not draw the real lifebar yet, so it cannot draw the team layouts of the second criterion.
-
+2026-12-04 - `screenpack` v0.8.0 (its item 010) adds the team menu (`characterSelect.teamMenu`) and the member portraits (`teamPortraits` on the select and VS screens); the game pins it. Still needs `game#061`.
