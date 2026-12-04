@@ -114,6 +114,7 @@ const matchFrame = (screen = "match") =>
     defs: {
       p1: "roster/ryu/character.def",
       p2: "roster/ken/character.def",
+      mates: [],
       stage: "stages/training-room/stage.def",
     },
   });

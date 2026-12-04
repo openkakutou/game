@@ -11,9 +11,9 @@ import (
 
 // Cue is one sound effect the engine asked a fighter to play (PlaySnd).
 type Cue struct {
-	// Side is the slot of the fighter that plays it (its side in a
-	// one-on-one match).
-	Side          match.Side
+	// Slot is the fighter that plays it: its side in a
+	// one-on-one match, else 2*member+side.
+	Slot          int
 	Group, Sample int
 	// Common is true for an F-prefixed PlaySnd: the sample is read from
 	// common/common.snd, not from the character's own sounds.
@@ -24,18 +24,18 @@ type Cue struct {
 	LowPriority bool
 	// Lifebar is a lifebar call's sound, read from its fight.snd.
 	Lifebar bool
-	// Stop is a StopSnd: halt Side's sound on Channel, every fighter sound
+	// Stop is a StopSnd: halt Slot's sound on Channel, every fighter sound
 	// for a Channel of -1, instead of playing one.
 	Stop bool
 }
 
-// queueStop queues a StopSnd of side (channel, -1 for every fighter sound).
-func (m *Match) queueStop(side match.Side, e evaluator.ControllerEvent) {
+// queueStop queues a StopSnd of slot (channel, -1 for every fighter sound).
+func (m *Match) queueStop(slot int, e evaluator.ControllerEvent) {
 	channel := -1
 	if v := e.Param("channel").Values; len(v) > 0 {
 		channel = int(v[0])
 	}
-	m.cues = append(m.cues, Cue{Side: side, Channel: channel, Stop: true})
+	m.cues = append(m.cues, Cue{Slot: slot, Channel: channel, Stop: true})
 }
 
 // QueueLifebarSound queues a lifebar call's sound (group, sample).
@@ -47,7 +47,7 @@ func (m *Match) QueueLifebarSound(ref sharedlifebar.SoundRef) {
 func (m *Match) queueCues(sounds [match.MaxPlayers][]evaluator.SoundEvent) {
 	for slot, evs := range sounds {
 		for _, e := range evs {
-			m.cues = append(m.cues, Cue{Side: match.Side(slot), Group: e.Group, Sample: e.Sample, Common: e.Common, Channel: e.Channel, LowPriority: e.LowPriority})
+			m.cues = append(m.cues, Cue{Slot: slot, Group: e.Group, Sample: e.Sample, Common: e.Common, Channel: e.Channel, LowPriority: e.LowPriority})
 		}
 	}
 }

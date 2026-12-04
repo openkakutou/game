@@ -11,7 +11,6 @@ import (
 	"log"
 	"runtime"
 
-	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/game/native/internal/ui"
 	"github.com/veandco/go-sdl2/mix"
@@ -29,9 +28,10 @@ const (
 )
 
 // chunkKey identifies one character sample, or one common sample when
-// common is true (side is then ignored).
+// common is true (sheet is then ignored); sheet is the member of the match
+// the sample is from (see game.Match.SheetOf).
 type chunkKey struct {
-	side            match.Side
+	sheet           int
 	group, sample   int
 	common, lifebar bool
 }
@@ -388,15 +388,15 @@ func (p *Player) loadMenuChunk(asset ui.Asset) *mix.Chunk {
 }
 
 func (p *Player) playCue(f *game.Flow, c game.Cue) {
-	key := chunkKey{c.Side, c.Group, c.Sample, c.Common, c.Lifebar}
+	key := chunkKey{f.CueSheet(c), c.Group, c.Sample, c.Common, c.Lifebar}
 	if c.Common {
-		key.side = 0
+		key.sheet = 0
 	}
 	chunk, seen := p.chunks[key]
 	if !seen {
 		var err error
 		if chunk, err = loadChunk(f, c); err != nil {
-			p.warnf("audio: skipping sound %d,%d of player %d: %v", c.Group, c.Sample, int(c.Side)+1, err)
+			p.warnf("audio: skipping sound %d,%d of player %d: %v", c.Group, c.Sample, c.Slot+1, err)
 			chunk = nil
 		}
 		p.chunks[key] = chunk
@@ -415,18 +415,18 @@ func (p *Player) playCue(f *game.Flow, c game.Cue) {
 		return
 	}
 	p.started++
-	p.slots[channel] = game.SoundSlot{Side: c.Side, ChannelNo: c.Channel, Playing: true, Started: p.started}
+	p.slots[channel] = game.SoundSlot{Fighter: c.Slot, ChannelNo: c.Channel, Playing: true, Started: p.started}
 }
 
 // stopCue is a StopSnd (stopSnd.Run): every fighter sound for channel -1,
-// else the side's sound on that channel.
+// else the fighter's sound on that channel.
 func (p *Player) stopCue(c game.Cue) {
 	if c.Channel < 0 {
 		mix.HaltGroup(fighterGroup)
 		return
 	}
 	for i, s := range p.slots {
-		if s.Side == c.Side && s.ChannelNo == c.Channel {
+		if s.Fighter == c.Slot && s.ChannelNo == c.Channel {
 			mix.HaltChannel(i)
 		}
 	}
@@ -444,7 +444,7 @@ func (p *Player) requestChannel(c game.Cue) int {
 	for i := range p.slots {
 		p.slots[i].Playing = mix.Playing(i) != 0
 	}
-	return game.RequestSlot(p.slots, c.Side, c.Channel, c.LowPriority)
+	return game.RequestSlot(p.slots, c.Slot, c.Channel, c.LowPriority)
 }
 
 func loadChunk(f *game.Flow, c game.Cue) (*mix.Chunk, error) {

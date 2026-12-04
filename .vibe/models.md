@@ -80,8 +80,8 @@ Defined in: `src/wasm/stage-types.ts`; mirrors the core's `loadStage` reply (`na
 | over, winner, roundWinner | boolean / `-1 \| 0 \| 1` | The match is decided and by whom; who won the round that ended (-1 for a draw or while fighting) |
 | wins | `[number, number]` | Rounds won by each side |
 | camX | number | Where the camera looks (middle of the view), in view pixels |
-| fighters | `[FighterSnapshot, FighterSnapshot]` | `{x, y, facing (1 / -1), animOwner, frame, stateNo, health, power, lifeMax, powerMax}`; `animOwner` is the side whose sprites the fighter shows (its opponent's when thrown); `frame` is the `.air` frame it shows (`FighterFrame`: group, image, x, y, flip, blend), picked by the core's `Match.AnimFrame` (decision 036), or null when the owner has no such animation; `lifeMax`/`powerMax` are the character's full-bar caps; y is up, 0 the ground |
-| cues | `SoundCue[]` | Fighter sounds of the frame: `{side, group, sample, channel, common, stop, lowPriority, lifebar}` |
+| fighters | `FighterSnapshot[]` (2 to 8) | `{slot, side, sheet, standby, x, y, facing (1 / -1), animOwner, frame, stateNo, health, power, lifeMax, powerMax}`; `animOwner` is the slot whose sprites the fighter shows (its opponent's when thrown); `sheet` is the member (`2*member+side`) whose character it is, `standby` a Tag partner not drawn; `frame` is the `.air` frame it shows (`FighterFrame`: group, image, x, y, flip, blend), picked by the core's `Match.AnimFrame` (decision 036), or null when the owner has no such animation; `lifeMax`/`powerMax` are the character's full-bar caps; y is up, 0 the ground |
+| cues | `SoundCue[]` | Fighter sounds of the frame: `{slot, group, sample, channel, common, stop, lowPriority, lifebar}` |
 | layers | `[number, number][]` | The sprite `[group, image]` each stage element shows, in `.def` order; `[-1, -1]` draws nothing (`.vibe/decisions/032`) |
 | roundTimerTicks, roundsToWin | number | `FlowMatch` only: the HUD's once-per-match values |
 | stageScale, stageShift, groundY | number | `FlowMatch` only: how the match fits the native 320x240 view (view pixels per stage unit, how far down the stage is drawn, the fighters' ground row) |
@@ -98,7 +98,7 @@ Defined in: `src/wasm/core-types.ts`; written by `native/internal/core/snapshot.
 | audio | `AudioVolumes` | `{master, music, effects}`, 0..100; the master multiplies the other two |
 | ops | `DrawOp[]` | The draw list, in paint order |
 | glyphs | `number[]` | `[code, x, code, x, …]` pairs that text ops index |
-| match, defs | `FlowMatch \| null`, `MatchDefs \| null` | The match while one is shown, and its `{p1, p2, stage}` `.def` names |
+| match, defs | `FlowMatch \| null`, `MatchDefs \| null` | The match while one is shown, and its `{p1, p2, stage, mates}` `.def` names (`mates`: the members after each side's first, by sheet from 2) |
 | cues | `MenuCue[]` | Menu sounds to play, `{sound, screen}` |
 Defined in: `src/wasm/core-types.ts`; written by `native/internal/core/flowframe.go` (ops sent as arrays starting with an op code), parsed by `src/wasm/core-bridge.ts`.
 

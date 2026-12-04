@@ -568,9 +568,9 @@ func (m *Match) syncAnim() {
 			continue
 		}
 		ctx := &m.runtime(slot).Context
-		owner := match.Side(slot)
+		owner := slot
 		if ctx.AnimFromOpponent {
-			owner = match.Side(m.opponentSlot(slot))
+			owner = m.opponentSlot(slot)
 		}
 		m.Anim[slot] = Anim{No: ctx.Anim, Time: ctx.AnimElapsed, Owner: owner}
 	}
@@ -655,7 +655,7 @@ func (m *Match) startEvents(slot int, events []evaluator.ControllerEvent) {
 			m.StagePalFX.Start(e)
 			m.AllPalFX = true
 		case "StopSnd":
-			m.queueStop(match.Side(slot), e)
+			m.queueStop(slot, e)
 		}
 	}
 }

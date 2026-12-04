@@ -12,12 +12,12 @@ import (
 const maxAfterImageLength = 60
 
 // Anim is a fighter's animation as drawn: its number, the ticks elapsed in
-// it (engine Context.AnimElapsed) and the side whose animations and sprites
+// it (engine Context.AnimElapsed) and the slot whose animations and sprites
 // it is drawn from -- the fighter's own, or its opponent's when it shows
 // the thrower's (ChangeAnim2 in a custom state).
 type Anim struct {
 	No, Time int
-	Owner    match.Side
+	Owner    int
 }
 
 // Ghost is one recorded frame of an afterimage: the fighter's animation,

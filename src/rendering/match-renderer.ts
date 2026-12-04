@@ -8,7 +8,12 @@ import {
   loadStage as defaultLoadStage,
   resolveSprites as defaultResolveSprites,
 } from "../wasm/core-bridge.ts";
-import type { AudioVolumes, FlowMatch, MatchDefs } from "../wasm/core-types.ts";
+import type {
+  AudioVolumes,
+  FighterSnapshot,
+  FlowMatch,
+  MatchDefs,
+} from "../wasm/core-types.ts";
 import type { SpriteRef, StageSummary } from "../wasm/stage-types.ts";
 import type { CharacterSummary, Sound, Sprite } from "../wasm/types.ts";
 // The match scene on the canvas: draws the match the core's frame carries --
@@ -89,16 +94,19 @@ export interface MatchRenderer {
 }
 
 /** What a match needs once, loaded when it starts. */
+interface PreparedCharacter {
+  /** The name of its `.sff` sprite sheet in the core's file system. */
+  sheet: string;
+  spriteMeta: Map<string, Sprite>;
+  sounds: Map<string, Sound>;
+  cache: ReturnType<typeof createSpritePixelCache>;
+}
+
 interface PreparedMatch {
-  sheets: readonly [string, string];
+  /** The characters of the match by sheet (`2 * member + side`, see `FighterSnapshot.sheet`); undefined where the match has none. */
+  characters: readonly (PreparedCharacter | undefined)[];
   stage: StageSummary;
   stageSheet: string;
-  spriteMeta: [Map<string, Sprite>, Map<string, Sprite>];
-  sounds: [Map<string, Sound>, Map<string, Sound>];
-  characterCaches: readonly [
-    ReturnType<typeof createSpritePixelCache>,
-    ReturnType<typeof createSpritePixelCache>,
-  ];
   stageCache: ReturnType<typeof createSpritePixelCache>;
   audio: MatchAudio;
   hud: Hud;
@@ -111,7 +119,7 @@ type Preparation =
 
 /** The identity of a match: the core's own, which changes on a rematch or a restart over the same files. */
 function matchKey(view: MatchView): string {
-  return `${view.match.matchGen}|${view.defs.p1}|${view.defs.p2}|${view.defs.stage}`;
+  return `${view.match.matchGen}|${view.defs.p1}|${view.defs.p2}|${view.defs.stage}|${view.defs.mates.join("|")}`;
 }
 
 export function createMatchRenderer(
@@ -132,36 +140,38 @@ export function createMatchRenderer(
     defs: MatchDefs,
     match: FlowMatch,
   ): Promise<PreparedMatch | string> {
-    const [first, second, loadedStage] = await Promise.all([
-      loadCharacter(defs.p1),
-      loadCharacter(defs.p2),
+    const characterDefs = [defs.p1, defs.p2, ...defs.mates];
+    const [loadedStage, ...loaded] = await Promise.all([
       loadStage(defs.stage),
+      ...characterDefs.map((def) =>
+        def === "" ? Promise.resolve(null) : loadCharacter(def),
+      ),
     ]);
-    if (!first.ok) return first.error;
-    if (!second.ok) return second.error;
     if (!loadedStage.ok) return loadedStage.error;
-    const sheet1 = options.content.characterSheets.get(defs.p1);
-    const sheet2 = options.content.characterSheets.get(defs.p2);
-    if (sheet1 === undefined || sheet2 === undefined) {
-      return "the match has a character the roster does not list";
+    const characters: (PreparedCharacter | undefined)[] = [];
+    for (const [sheet, result] of loaded.entries()) {
+      if (result === null) continue;
+      if (!result.ok) return result.error;
+      const sff = options.content.characterSheets.get(
+        characterDefs[sheet] ?? "",
+      );
+      if (sff === undefined) {
+        return "the match has a character the roster does not list";
+      }
+      characters[sheet] = {
+        sheet: sff,
+        spriteMeta: buildSpriteMetaByKey(result.character),
+        sounds: buildSoundLookup(result.character),
+        cache: createSpritePixelCache(),
+      };
     }
     const stage = loadedStage.stage;
-    const characters = [first.character, second.character] as const;
     return {
-      sheets: [sheet1, sheet2],
+      characters,
       stage,
       stageSheet: coreName(
         resolveStageAssetPath(defs.stage, stage.bgDef.spriteFile),
       ),
-      spriteMeta: [
-        buildSpriteMetaByKey(characters[0]),
-        buildSpriteMetaByKey(characters[1]),
-      ],
-      sounds: [
-        buildSoundLookup(characters[0]),
-        buildSoundLookup(characters[1]),
-      ],
-      characterCaches: [createSpritePixelCache(), createSpritePixelCache()],
       stageCache: createSpritePixelCache(),
       audio: createAudio(),
       hud: makeHud({ bestOf: 2 * match.roundsToWin - 1 }),
@@ -225,25 +235,36 @@ export function createMatchRenderer(
   }
 
   // A thrown fighter may show its thrower's animation (ChangeAnim2): its
-  // sprite sheet, cache and sprite metadata are the owner's.
+  // sprite sheet, cache and sprite metadata are the owner's. -1 when the
+  // owner is not on the field.
+  function spriteSheetOf(match: FlowMatch, fighter: FighterSnapshot): number {
+    const owner = match.fighters.find((f) => f.slot === fighter.animOwner);
+    return owner === undefined ? -1 : owner.sheet;
+  }
+
+  // A fighter on standby (a Tag partner waiting) is not drawn.
+  function fieldFighters(match: FlowMatch): FighterSnapshot[] {
+    return match.fighters.filter((fighter) => !fighter.standby);
+  }
+
   async function resolveFighterSprites(
     prepared: PreparedMatch,
     match: FlowMatch,
   ): Promise<void> {
     await Promise.all(
-      match.fighters.slice(0, 2).map((fighter) => {
-        const { frame, animOwner } = fighter;
-        // shortcut: a fighter drawn from a team member's animations is not drawn yet (item 083, drawing the field)
+      fieldFighters(match).map((fighter) => {
+        const { frame } = fighter;
+        const character = prepared.characters[spriteSheetOf(match, fighter)];
         if (
-          animOwner > 1 ||
+          character === undefined ||
           frame === null ||
           frame.group < 0 ||
           frame.image < 0
         ) {
           return Promise.resolve();
         }
-        return prepared.characterCaches[animOwner].resolveMissing(
-          prepared.sheets[animOwner],
+        return character.cache.resolveMissing(
+          character.sheet,
           [[frame.group, frame.image]],
           resolveSprites,
         );
@@ -286,9 +307,11 @@ export function createMatchRenderer(
     for (const cue of match.cues) {
       // shortcut: stops, common sounds and the announcer's are not played yet (backlog item 077); playing their group and sample from the fighter's own sounds would be the wrong sound.
       if (cue.stop || cue.common || cue.lifebar) continue;
-      // shortcut: the sounds of a team's other members are not played yet (item 083, drawing the field)
-      if (cue.side > 1) continue;
-      const sound = findSound(prepared.sounds[cue.side], cue);
+      const fighter = match.fighters.find((f) => f.slot === cue.slot);
+      if (fighter === undefined) continue;
+      const lookup = prepared.characters[fighter.sheet]?.sounds;
+      if (lookup === undefined) continue;
+      const sound = findSound(lookup, cue);
       if (sound) prepared.audio.playSound(sound);
     }
   }
@@ -301,21 +324,20 @@ export function createMatchRenderer(
     const { match } = view;
     await resolveFighterSprites(prepared, match);
     const animSprites = await resolveStageSprites(prepared, match);
-    const fighters = match.fighters.slice(0, 2).map((fighter) => ({
-      position: { x: fighter.x, y: fighter.y },
-      facing: fighter.facing,
-      frame: fighter.frame,
-      owner: fighter.animOwner,
-    })) as [FighterRenderInput, FighterRenderInput];
+    const fighters: FighterRenderInput[] = fieldFighters(match).map(
+      (fighter) => ({
+        position: { x: fighter.x, y: fighter.y },
+        facing: fighter.facing,
+        frame: fighter.frame,
+        sheet: spriteSheetOf(match, fighter),
+      }),
+    );
     const plan = buildMatchDrawPlan({
       elements: prepared.stage.elements,
       resolvedAnimSpriteByElementIndex: animSprites,
       fighters,
-      fighterSpriteMetaByKey: prepared.spriteMeta,
-      fighterPixelsByKey: [
-        prepared.characterCaches[0].resolved,
-        prepared.characterCaches[1].resolved,
-      ],
+      fighterSpriteMetaByKey: prepared.characters.map((c) => c?.spriteMeta),
+      fighterPixelsByKey: prepared.characters.map((c) => c?.cache.resolved),
       stagePixelsByKey: prepared.stageCache.resolved,
       groundY: match.groundY,
       viewWidth: NATIVE_VIEW_WIDTH,

@@ -266,8 +266,9 @@ func TestSnapshot_ListsEveryFighterOfATeamMatchWithItsSlotAndSide(t *testing.T) 
 	var reply struct {
 		Wins     []int `json:"wins"`
 		Fighters []struct {
-			Slot, Side int
-			X          float64
+			Slot, Side, Sheet int
+			Standby           bool
+			X                 float64
 		} `json:"fighters"`
 	}
 	if err := json.Unmarshal(s.appendSnapshot(nil, 0, false), &reply); err != nil {
@@ -275,9 +276,10 @@ func TestSnapshot_ListsEveryFighterOfATeamMatchWithItsSlotAndSide(t *testing.T) 
 	}
 	// Side 1 has two members, side 2 one: slots 0, 1 and 2 (Ikemen GO places P3 25 behind P1, stage.go:1352).
 	want := []struct {
-		Slot, Side int
-		X          float64
-	}{{0, 0, -70}, {1, 1, 70}, {2, 0, -95}}
+		Slot, Side, Sheet int
+		Standby           bool
+		X                 float64
+	}{{0, 0, 0, false, -70}, {1, 1, 1, false, 70}, {2, 0, 2, false, -95}}
 	if len(reply.Fighters) != len(want) {
 		t.Fatalf("fighters = %+v, want %d", reply.Fighters, len(want))
 	}

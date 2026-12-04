@@ -22,7 +22,7 @@ const (
 //
 //	{"ok":true,"screen":"title","pack":"default","appearanceGen":0,"audio":{"master":100,"music":100,"effects":100},
 //	 "ops":[[0,...],...],"glyphs":[rune,x,rune,x,...],"match":<snapshot>|null,
-//	 "defs":["p1.def","p2.def","stage.def"]|null,"lifebar":<see appendLifebar>|null,"cues":[["move","title"],...],
+//	 "defs":["p1.def","p2.def","stage.def","sheet2.def",...]|null,"lifebar":<see appendLifebar>|null,"cues":[["move","title"],...],
 //	 "saves":[["save/records.json","{...}"],...]}
 //
 // audio are the volumes of the settings, from 0 to 100: the master multiplies
@@ -33,7 +33,9 @@ const (
 // indexes, change with it); match is the snapshot Tick replies with, plus the
 // HUD values of a match start, while a match is shown (as long as it owns the
 // music, see game.Flow.MatchOwnsMusic: under the pause menu, Options opened
-// from it and the results too), whose files defs name; cues are the menu
+// from it and the results too), whose files defs name (a team's other
+// members after the stage, by sheet up to the last there is, "" for none, see
+// game.Match.SheetOf); cues are the menu
 // sounds to play, [sound, screen]; saves are the files the game wrote since
 // the last frame, [name, content], for the host to keep and mount again
 // before the next StartFlow.
@@ -80,6 +82,15 @@ func (s *flowSession) appendFrame(b []byte, pack *ui.Pack) []byte {
 		b = appendString(b, chars[1])
 		b = append(b, ',')
 		b = appendString(b, stageDef)
+		mates := f.MatchMates()
+		used := len(mates)
+		for used > 0 && mates[used-1] == "" {
+			used--
+		}
+		for _, def := range mates[:used] {
+			b = append(b, ',')
+			b = appendString(b, def)
+		}
 		b = append(b, ']')
 	} else {
 		b = append(b, `null,"defs":null`...)

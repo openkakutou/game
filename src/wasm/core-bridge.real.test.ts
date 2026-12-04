@@ -230,6 +230,7 @@ describe("the real game core's screen flow through the bridge", () => {
     expect(shown.defs).toEqual({
       p1: "chars/fighter/fighter.def",
       p2: "chars/fighter/fighter.def",
+      mates: [],
       stage: "stages/arena.def",
     });
     expect(shown.match?.round).toBe(1);

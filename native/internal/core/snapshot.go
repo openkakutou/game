@@ -75,8 +75,8 @@ func (s *session) appendSnapshot(b []byte, id int, hud bool) []byte {
 			b = append(b, ',')
 		}
 		b = append(b, '{')
-		b = appendKey(b, "side")
-		b = strconv.AppendInt(b, int64(cue.Side), 10)
+		b = appendKey(b, "slot")
+		b = strconv.AppendInt(b, int64(cue.Slot), 10)
 		b = appendInt(b, "group", cue.Group)
 		b = appendInt(b, "sample", cue.Sample)
 		b = appendInt(b, "channel", cue.Channel)
@@ -111,7 +111,9 @@ func appendLayer(b []byte, st *stage.Stage, e stage.BGElement, ticks int) []byte
 }
 
 // appendFighter writes the fighter in slot: its side (slot&1) and slot are
-// 0 and 1 in a one-on-one match and tell the members of a team apart.
+// 0 and 1 in a one-on-one match and tell the members of a team apart; sheet
+// is the member whose character it is (Match.SheetOf), standby a Tag partner
+// that waits out of the fight.
 func (s *session) appendFighter(b []byte, i int) []byte {
 	f := s.match.FighterState(i)
 	facing := 1
@@ -121,6 +123,8 @@ func (s *session) appendFighter(b []byte, i int) []byte {
 	b = append(b, `{"slot":`...)
 	b = strconv.AppendInt(b, int64(i), 10)
 	b = appendInt(b, "side", i&1)
+	b = appendInt(b, "sheet", s.match.SheetOf(i))
+	b = appendBool(b, "standby", s.match.Standby(i))
 	b = append(b, `,"x":`...)
 	b = appendFloat(b, f.Position.X)
 	b = append(b, `,"y":`...)

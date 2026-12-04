@@ -374,7 +374,7 @@ func TestUpdate_SameChannelCutsTheFightersPreviousSound(t *testing.T) {
 	p, _ := newPlayer(t)
 	f := matchFlow(t)
 	withSample(f, 0)
-	c := game.Cue{Side: 0, Group: 5, Sample: 0, Channel: 0}
+	c := game.Cue{Slot: 0, Group: 5, Sample: 0, Channel: 0}
 	p.playCue(f, c)
 	p.playCue(f, c)
 	if n := mix.Playing(-1); n != 1 {

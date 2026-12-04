@@ -18,7 +18,7 @@ import (
 type HitSpark struct {
 	Anim   int
 	Own    bool
-	Side   match.Side
+	Slot   int
 	X, Y   float64
 	Facing match.Facing
 	Age    int
@@ -31,7 +31,7 @@ type Sparks struct {
 
 // Add starts the sparks of one tick's events; facing is each slot's facing.
 func (s *Sparks) Add(events [match.MaxPlayers][]evaluator.ControllerEvent, facing [match.MaxPlayers]match.Facing) {
-	for side, evs := range events {
+	for slot, evs := range events {
 		for _, e := range evs {
 			if e.Type != "HitSpark" {
 				continue
@@ -41,7 +41,7 @@ func (s *Sparks) Add(events [match.MaxPlayers][]evaluator.ControllerEvent, facin
 			if !ok || len(x) != 1 || len(y) != 1 {
 				continue
 			}
-			s.Live = append(s.Live, HitSpark{Anim: anim, Own: own, Side: match.Side(side), X: x[0], Y: y[0], Facing: facing[side]})
+			s.Live = append(s.Live, HitSpark{Anim: anim, Own: own, Slot: slot, X: x[0], Y: y[0], Facing: facing[slot]})
 		}
 	}
 }
@@ -54,7 +54,7 @@ func (s *Sparks) Step(common []air.Animation, own [match.MaxPlayers][]air.Animat
 		sp.Age++
 		anims := common
 		if sp.Own {
-			anims = own[sp.Side]
+			anims = own[sp.Slot]
 		}
 		if length, ok := animationLength(anims, sp.Anim); ok && sp.Age < length {
 			kept = append(kept, sp)
@@ -116,18 +116,18 @@ func (m *Match) SetCommonAnimations(raw []byte) error {
 // CommonAnimations are the common fightfx animations the sparks play.
 func (m *Match) CommonAnimations() []air.Animation { return m.commonAnims }
 
-// Projectiles are side's live projectiles, playing its own animations.
-func (m *Match) Projectiles(side match.Side) []engine.Projectile {
-	return m.runtime(int(side)).Projectiles
+// Projectiles are slot's live projectiles, playing its own animations.
+func (m *Match) Projectiles(slot int) []engine.Projectile {
+	return m.runtime(slot).Projectiles
 }
 
-// Helpers are side's live helpers, drawn like a fighter with its
+// Helpers are slot's live helpers, drawn like a fighter with its
 // animations.
-func (m *Match) Helpers(side match.Side) []engine.Helper {
-	return m.runtime(int(side)).Helpers
+func (m *Match) Helpers(slot int) []engine.Helper {
+	return m.runtime(slot).Helpers
 }
 
-// Explods are side's live explods.
-func (m *Match) Explods(side match.Side) []engine.Explod {
-	return m.runtime(int(side)).Explods
+// Explods are slot's live explods.
+func (m *Match) Explods(slot int) []engine.Explod {
+	return m.runtime(slot).Explods
 }

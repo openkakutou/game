@@ -22,6 +22,9 @@ export interface ResolvedSpritePixels {
   height: number;
 }
 
+/** The sprites of a sheet the match has no character for: none, so its fighters are placeholders. */
+const NO_SPRITES = new Map<string, never>();
+
 /** Fixed placeholder box size (canvas pixels) for a reference with no metadata at all to size a placeholder from. */
 export const PLACEHOLDER_SIZE = 32;
 
@@ -264,8 +267,8 @@ export interface FighterRenderInput {
   position: Position;
   facing: Facing;
   frame: FighterFrame | null;
-  /** The side whose sprites `frame` comes from: the fighter's own, or its thrower's (ChangeAnim2). */
-  owner: 0 | 1;
+  /** The sheet (member of the match) whose sprites `frame` comes from: the fighter's own, or its thrower's (ChangeAnim2). */
+  sheet: number;
 }
 
 export interface BuildMatchDrawPlanInput {
@@ -273,25 +276,22 @@ export interface BuildMatchDrawPlanInput {
   elements: readonly BGElement[];
   /** This tick's resolved current sprite for each `"anim"` element, keyed by its index in `elements`. */
   resolvedAnimSpriteByElementIndex: ReadonlyMap<number, SpriteRef | null>;
-  /** Both fighters, indexed `[P1, P2]`. */
-  fighters: readonly [FighterRenderInput, FighterRenderInput];
+  /** Every fighter on the field, drawn in this order (slot order: a later one is over an earlier one). */
+  fighters: readonly FighterRenderInput[];
   /**
-   * Each fighter's own sprite metadata/pixel lookups, indexed `[P1, P2]` —
-   * never one shared map for both. A `(group, image)` reference is only
+   * Each sheet's own sprite metadata/pixel lookups, indexed by sheet —
+   * never one shared map for all. A `(group, image)` reference is only
    * unique *within* one character's own `.sff` sheet; two different
    * characters routinely reuse the same numbering for a completely
    * different sprite, so merging both fighters' data into a single map
    * would risk one shadowing the other's metadata. The stage's own sheet
    * is a third, separately-keyed source for the same reason.
    */
-  fighterSpriteMetaByKey: readonly [
-    ReadonlyMap<string, Sprite>,
-    ReadonlyMap<string, Sprite>,
-  ];
-  fighterPixelsByKey: readonly [
-    ReadonlyMap<string, ResolvedSpritePixels>,
-    ReadonlyMap<string, ResolvedSpritePixels>,
-  ];
+  fighterSpriteMetaByKey: readonly (ReadonlyMap<string, Sprite> | undefined)[];
+  fighterPixelsByKey: readonly (
+    | ReadonlyMap<string, ResolvedSpritePixels>
+    | undefined
+  )[];
   stagePixelsByKey: ReadonlyMap<string, ResolvedSpritePixels>;
   /** The row of the fighters' ground in the view. */
   groundY: number;
@@ -345,8 +345,8 @@ export function buildMatchDrawPlan(
       fighter.position,
       fighter.facing,
       fighter.frame,
-      input.fighterSpriteMetaByKey[fighter.owner],
-      input.fighterPixelsByKey[fighter.owner],
+      input.fighterSpriteMetaByKey[fighter.sheet] ?? NO_SPRITES,
+      input.fighterPixelsByKey[fighter.sheet] ?? NO_SPRITES,
       input.groundY,
       input.viewWidth,
       input.fighterCameraX,

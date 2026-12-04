@@ -46,6 +46,10 @@ export interface FighterSnapshot {
   x: number;
   y: number;
   facing: Facing;
+  /** The member of the match whose character this fighter is, as `2 * member + side`: its slot, except when a Turns side sends its next member in. `MatchDefs` names the character of each sheet. */
+  sheet: number;
+  /** A Tag partner waiting out of the fight: it is listed for the HUD and not drawn. */
+  standby: boolean;
   /** The fighter's own slot, or its opponent's when it shows the thrower's animation (a thrown fighter, ChangeAnim2). */
   animOwner: number;
   /** The frame its animation shows now, resolved by the core from the owner's animations; null when the owner has no such animation. */
@@ -61,7 +65,7 @@ export interface FighterSnapshot {
 /** A sound a fighter triggered this tick (`PlaySnd`): the same (group, sample) reference its decoded sounds are keyed by. */
 export interface SoundCue {
   /** The slot of the fighter that plays it. */
-  side: number;
+  slot: number;
   group: number;
   sample: number;
   /** The PlaySnd channel, -1 for none. */
@@ -126,6 +130,8 @@ export interface MatchDefs {
   p1: string;
   p2: string;
   stage: string;
+  /** The characters of the members after each side's first, by sheet from 2 (`2 * member + side`), "" where a sheet has none. */
+  mates: string[];
 }
 
 /** Where a screenpack file comes from: the pack's own files, or the built-in default's. */

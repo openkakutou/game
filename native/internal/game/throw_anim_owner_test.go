@@ -44,7 +44,7 @@ func throwKfm(t *testing.T) *Match {
 // owner of the animations and sprites to draw.
 func TestMatch_AThrownKfmsAnimationAndGhostNameTheThrower(t *testing.T) {
 	m := throwKfm(t)
-	if got := m.Anim[match.SideP2]; got.Owner != match.SideP1 || got.No != m.runtimes[match.SideP2].Context.Anim {
+	if got := m.Anim[match.SideP2]; got.Owner != 0 || got.No != m.runtimes[match.SideP2].Context.Anim {
 		t.Errorf("P2's animation = %+v, want anim %d owned by P1", got, m.runtimes[match.SideP2].Context.Anim)
 	}
 	a := &m.AfterImages[match.SideP2]

@@ -298,6 +298,12 @@ function parseFighter(value: unknown, index: number): FighterSnapshot | string {
   if (!isSlot(value.slot) || value.side !== (value.slot as number) % 2) {
     return `fighter ${index} has no slot with its side`;
   }
+  if (!isSlot(value.sheet)) {
+    return `fighter ${index} has no sheet`;
+  }
+  if (typeof value.standby !== "boolean") {
+    return `fighter ${index} has no standby flag`;
+  }
   if (!isSlot(value.animOwner)) {
     return `fighter ${index} has no animOwner slot`;
   }
@@ -324,7 +330,7 @@ function isLayer(value: unknown): value is [number, number] {
 
 function parseCue(value: unknown): SoundCue | string {
   if (!isRecord(value)) return "a sound cue is not an object";
-  if (!isSlot(value.side)) return "a sound cue has no fighter slot";
+  if (!isSlot(value.slot)) return "a sound cue has no fighter slot";
   if (!isFiniteNumber(value.group) || !isFiniteNumber(value.sample)) {
     return "a sound cue has no numeric group and sample";
   }
@@ -607,18 +613,18 @@ function parseMenuCue(raw: unknown): MenuCue | null {
 
 function parseDefs(raw: unknown): CoreResult<MatchDefs | null> {
   if (raw === null) return { ok: true, data: null };
-  if (!Array.isArray(raw) || raw.length !== 3) {
-    return { ok: false, error: "frame defs are not three file names" };
+  const error = `frame defs are not three to ${MAX_FIGHTERS + 1} file names`;
+  if (!Array.isArray(raw) || raw.length < 3 || raw.length > MAX_FIGHTERS + 1) {
+    return { ok: false, error };
   }
-  const [p1, p2, stage] = raw;
-  if (
-    typeof p1 !== "string" ||
-    typeof p2 !== "string" ||
-    typeof stage !== "string"
-  ) {
-    return { ok: false, error: "frame defs are not three file names" };
+  if (!raw.every((name) => typeof name === "string")) {
+    return { ok: false, error };
   }
-  return { ok: true, data: { p1, p2, stage } };
+  const [p1, p2, stage, ...mates] = raw as string[];
+  return {
+    ok: true,
+    data: { p1: p1 as string, p2: p2 as string, stage: stage as string, mates },
+  };
 }
 
 function parseFrameMatch(raw: unknown): CoreResult<FlowMatch | null> {

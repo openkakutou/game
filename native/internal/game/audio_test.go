@@ -25,8 +25,8 @@ func TestDrainCues_ReturnsQueuedSoundsOnceInSideOrderAcrossTicks(t *testing.T) {
 	m.queueCues([match.MaxPlayers][]evaluator.SoundEvent{nil, {ev(0, 0)}})
 	got := m.DrainCues(nil)
 	want := []Cue{
-		{match.SideP1, 5, 0, false, 0, false, false, false}, {match.SideP1, 5, 1, false, 0, false, false, false}, {match.SideP2, 20, 3, false, 0, false, false, false},
-		{match.SideP2, 0, 0, false, 0, false, false, false},
+		{0, 5, 0, false, 0, false, false, false}, {0, 5, 1, false, 0, false, false, false}, {1, 20, 3, false, 0, false, false, false},
+		{1, 0, 0, false, 0, false, false, false},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("cues = %v, want %v", got, want)
@@ -44,7 +44,7 @@ func TestDrainCues_TruncatesDstAndReusesItsCapacity(t *testing.T) {
 		dst[i] = Cue{Group: 99}
 	}
 	got := m.DrainCues(dst)
-	if len(got) != 1 || got[0] != (Cue{match.SideP1, 1, 2, false, 0, false, false, false}) {
+	if len(got) != 1 || got[0] != (Cue{0, 1, 2, false, 0, false, false, false}) {
 		t.Fatalf("got %v, want only the pending cue", got)
 	}
 	if &got[0] != &dst[0] {
@@ -268,8 +268,23 @@ func TestMatch_AttackStatePlaySndQueuesCueForTheAttackingSideOnly(t *testing.T) 
 			break
 		}
 	}
-	want := []Cue{{Side: match.SideP1, Group: 5, Sample: 0, Channel: -1}}
+	want := []Cue{{Slot: 0, Group: 5, Sample: 0, Channel: -1}}
 	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("cues = %v, want %v", got, want)
+	}
+}
+
+func TestMatch_ATeammatesSoundCarriesItsSlot(t *testing.T) {
+	a, b := loadPair(t)
+	m, err := NewMatch(a, b, closeStage(), Setup{Rounds: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sounds [match.MaxPlayers][]evaluator.SoundEvent
+	sounds[2] = []evaluator.SoundEvent{{Group: 7, Sample: 1, Channel: 4}}
+	m.queueCues(sounds)
+	want := []Cue{{Slot: 2, Group: 7, Sample: 1, Channel: 4}}
+	if got := m.DrainCues(nil); !reflect.DeepEqual(got, want) {
 		t.Fatalf("cues = %v, want %v", got, want)
 	}
 }

@@ -190,12 +190,35 @@ func (m *Match) Standby(slot int) bool {
 	return m.team != nil && m.team.Match.State.IsStandby(slot)
 }
 
+// OnField reports that the fighter of slot is drawn and heard: it is present,
+// not waiting out of the fight, and its character is loaded.
+func (m *Match) OnField(slot int) bool {
+	return m.Present(slot) && !m.Standby(slot) && m.Fighter(slot) != nil
+}
+
 // Fighter is the character on the field in slot: the member a Turns side has
 // in the fight, else the member the slot is.
 func (m *Match) Fighter(slot int) *Fighter {
+	return m.Member(m.SheetOf(slot))
+}
+
+// SheetOf is the member of the match that fights in slot, as its index in the
+// sheets the match's characters make: 2*member+side. It is slot in a
+// one-on-one match and in Simul or Tag, and moves as the members of a Turns
+// side enter.
+func (m *Match) SheetOf(slot int) int {
 	side, member := slot&1, slot>>1
 	if m.team != nil && m.teams[side].Mode == mode.TeamTurns {
 		member = m.team.MemberOnField(match.Side(side))
+	}
+	return member*2 + side
+}
+
+// Member is the character of the sheet, nil when the match has none.
+func (m *Match) Member(sheet int) *Fighter {
+	side, member := sheet&1, sheet>>1
+	if member >= len(m.members[side]) {
+		return nil
 	}
 	return m.members[side][member]
 }

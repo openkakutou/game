@@ -264,6 +264,9 @@ type Flow struct {
 	// lastChars/lastStage are what the running match was started with, for
 	// Restart.
 	lastChars [2]Entry
+	// mateDefs are the .def files of the members after each side's first,
+	// by sheet (2*member+side) less two, "" for none.
+	mateDefs  [match.MaxPlayers - 2]string
 	lastStage Entry
 	// Quit is set when the player asks to leave the game.
 	Quit bool
@@ -815,6 +818,11 @@ func (f *Flow) MatchDefs() (chars [2]string, stageDef string) {
 	return [2]string{f.lastChars[0].DefPath, f.lastChars[1].DefPath}, f.lastStage.DefPath
 }
 
+// MatchMates are the names of the .def files of the running match's members
+// after each side's first, by sheet (see Match.SheetOf) from 2, "" where
+// there is none.
+func (f *Flow) MatchMates() [match.MaxPlayers - 2]string { return f.mateDefs }
+
 // teamEntries are the characters of side's team, leader first: chars[side]
 // then the members the flow picked.
 func (f *Flow) teamEntries(chars [2]Entry, side int) []Entry {
@@ -867,6 +875,7 @@ func (l Loader) load(kind programKind, defName string) (*Fighter, error) {
 // when a side has a team (Teams, Member).
 func (f *Flow) start(chars [2]Entry, se Entry) {
 	f.lastChars, f.lastStage, f.Paused = chars, se, false
+	f.mateDefs = [match.MaxPlayers - 2]string{}
 	teams := f.Teams
 	var sides [2]TeamSide
 	for side := range chars {
@@ -875,7 +884,10 @@ func (f *Flow) start(chars [2]Entry, se Entry) {
 		}
 		sides[side].Team = teams[side]
 		kind := kindFor(teams, side)
-		for _, e := range f.teamEntries(chars, side) {
+		for member, e := range f.teamEntries(chars, side) {
+			if member > 0 {
+				f.mateDefs[2*(member-1)+side] = e.DefPath
+			}
 			fighter, err := f.Loader.load(kind, e.DefPath)
 			if err != nil {
 				f.fail(fmt.Sprintf("Could not load character %q: %v", e.Name, err))

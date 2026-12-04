@@ -245,3 +245,70 @@ func TestTeamMatch_ASideWithTheWrongNumberOfFightersIsRefused(t *testing.T) {
 		t.Error("a team of two with one fighter was accepted")
 	}
 }
+
+func TestTeamMatch_SheetsAreTheMembersAndFollowTheTurnsSideInTheFight(t *testing.T) {
+	f := teamMatchFlow(t, [2]Team{simul2, turns2}, false)
+	m := f.Match
+	// Simul: a slot is its own member. Turns: one slot on the field, member 0.
+	for slot, want := range map[int]int{0: 0, 1: 1, 2: 2} {
+		if got := m.SheetOf(slot); got != want {
+			t.Errorf("sheet of slot %d = %d, want %d", slot, got, want)
+		}
+	}
+	if m.Member(1) == nil || m.Member(3) == nil || m.Member(5) != nil || m.Member(8) != nil {
+		t.Error("members of the sheets: side 2 has its two Turns members, no third")
+	}
+	tickUntil(t, f, 2000, inFight(f))
+	knockOut(f, 1)
+	tickUntil(t, f, 3000, func() bool { return m.RoundEnded() })
+	if err := m.NextRound(); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.SheetOf(1); got != 3 {
+		t.Errorf("sheet of slot 1 after the next Turns member entered = %d, want 3 (member 2, side 2)", got)
+	}
+	if m.Fighter(1) != m.Member(3) {
+		t.Error("the fighter in slot 1 is not the second member's")
+	}
+}
+
+func TestTeamMatch_OnlyThePresentFightersNotOnStandbyAreOnTheField(t *testing.T) {
+	f := teamMatchFlow(t, [2]Team{tag2, simul2}, true)
+	tickUntil(t, f, 2000, inFight(f))
+	for range 300 {
+		f.Tick([2]input.TickInput{})
+	}
+	m := f.Match
+	// Tag against Simul: slots 0, 2 (Tag) and 1, 3 (Simul) are present; one Tag member waits.
+	if m.Standby(0) == m.Standby(2) {
+		t.Fatalf("standby = %v and %v, want exactly one Tag member waiting", m.Standby(0), m.Standby(2))
+	}
+	want := map[int]bool{0: !m.Standby(0), 1: true, 2: !m.Standby(2), 3: true}
+	for slot := range match.MaxPlayers {
+		if got := m.OnField(slot); got != want[slot] {
+			t.Errorf("slot %d on the field = %v, want %v", slot, got, want[slot])
+		}
+	}
+}
+
+func TestMatch_OneOnOneHasTwoFightersOnTheField(t *testing.T) {
+	a, b := loadPair(t)
+	m, err := NewMatch(a, b, closeStage(), Setup{Rounds: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for slot := range match.MaxPlayers {
+		if got, want := m.OnField(slot), slot < 2; got != want {
+			t.Errorf("slot %d on the field = %v, want %v", slot, got, want)
+		}
+	}
+}
+
+func TestTeamMatch_MatesAreNamedBySheetForTheWebToLoadThem(t *testing.T) {
+	f := teamMatchFlow(t, [2]Team{simul2, simul2}, false)
+	// Sheets 2 and 3 are the second members of sides 1 and 2, the rest are none.
+	want := [match.MaxPlayers - 2]string{"chars/kfm/kfm.def", "chars/kfm/kfm.def"}
+	if got := f.MatchMates(); got != want {
+		t.Errorf("mates = %q, want %q", got, want)
+	}
+}

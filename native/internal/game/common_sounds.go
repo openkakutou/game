@@ -118,9 +118,18 @@ func (f *Flow) FindCueSound(c Cue) (character.Sound, error) {
 // match.
 func (f *Flow) cueFighter(c Cue) *Fighter {
 	if f.Match != nil {
-		return f.Match.Fighter(int(c.Side))
+		return f.Match.Fighter(c.Slot)
 	}
-	return f.Fighters[c.Side]
+	return f.Fighters[c.Slot]
+}
+
+// CueSheet is the member of the match the sample of c comes from, the key of
+// what a player caches: a slot's fighter changes when a Turns member enters.
+func (f *Flow) CueSheet(c Cue) int {
+	if f.Match != nil {
+		return f.Match.SheetOf(c.Slot)
+	}
+	return c.Slot
 }
 
 // findIn looks c up in file, its error when the file cannot be used.

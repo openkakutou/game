@@ -27,7 +27,7 @@ func TestSparks_AHitSparkIsShownUntilItsAnimationEnds(t *testing.T) {
 		t.Fatalf("sparks = %+v, want one", s.Live)
 	}
 	sp := s.Live[0]
-	if sp.Anim != 2 || sp.Own || sp.Side != match.SideP1 || sp.X != 10 || sp.Y != 30 || sp.Facing != match.FacingRight {
+	if sp.Anim != 2 || sp.Own || sp.Slot != 0 || sp.X != 10 || sp.Y != 30 || sp.Facing != match.FacingRight {
 		t.Errorf("spark = %+v", sp)
 	}
 	for range 4 {
@@ -98,28 +98,28 @@ func TestMatch_ProjectilesAndHelpersAreShownAndClearedOnTheNextRound(t *testing.
 	m.runtimes[0].Projectiles = []engine.Projectile{{Anim: 0, Position: match.Position{X: 50}}}
 	m.runtimes[1].Helpers = []engine.Helper{{}}
 	m.runtimes[1].Explods = []engine.Explod{{ID: 3}}
-	if got := m.Explods(match.SideP2); len(got) != 1 || got[0].ID != 3 {
+	if got := m.Explods(1); len(got) != 1 || got[0].ID != 3 {
 		t.Fatalf("P2 explods = %+v, want explod 3", got)
 	}
-	if got := m.Helpers(match.SideP2); len(got) != 1 {
+	if got := m.Helpers(1); len(got) != 1 {
 		t.Fatalf("P2 helpers = %d, want 1", len(got))
 	}
-	if got := m.Projectiles(match.SideP1); len(got) != 1 || got[0].Position.X != 50 {
+	if got := m.Projectiles(0); len(got) != 1 || got[0].Position.X != 50 {
 		t.Fatalf("projectiles = %+v, want the one at 50", got)
 	}
-	if got := m.Projectiles(match.SideP2); len(got) != 0 {
+	if got := m.Projectiles(1); len(got) != 0 {
 		t.Errorf("P2 projectiles = %+v, want none", got)
 	}
 	if err := m.reset(2); err != nil {
 		t.Fatal(err)
 	}
-	if got := m.Projectiles(match.SideP1); len(got) != 0 {
+	if got := m.Projectiles(0); len(got) != 0 {
 		t.Errorf("after the round reset: %+v, want none", got)
 	}
-	if got := m.Helpers(match.SideP2); len(got) != 0 {
+	if got := m.Helpers(1); len(got) != 0 {
 		t.Errorf("helpers after the round reset: %d, want none", len(got))
 	}
-	if got := m.Explods(match.SideP2); len(got) != 0 {
+	if got := m.Explods(1); len(got) != 0 {
 		t.Errorf("explods after the round reset: %d, want none", len(got))
 	}
 }
@@ -134,7 +134,29 @@ func TestMatch_AnimOwnerFollowsChangeAnim2(t *testing.T) {
 	}
 	m.runtimes[1].Context.AnimFromOpponent = true
 	m.syncAnim()
-	if m.Anim[0].Owner != match.SideP1 || m.Anim[1].Owner != match.SideP1 {
+	if m.Anim[0].Owner != 0 || m.Anim[1].Owner != 0 {
 		t.Errorf("animations = %+v, want P1 owning both", m.Anim)
+	}
+}
+
+func TestSparks_ATeammatesHitSparkCarriesItsSlotAndFacing(t *testing.T) {
+	var s Sparks
+	var events [match.MaxPlayers][]evaluator.ControllerEvent
+	events[3] = []evaluator.ControllerEvent{sparkEvent("S2", 7, 9)}
+	facing := [match.MaxPlayers]match.Facing{match.FacingRight, match.FacingLeft, match.FacingRight, match.FacingLeft}
+	s.Add(events, facing)
+	if len(s.Live) != 1 {
+		t.Fatalf("sparks = %+v, want one", s.Live)
+	}
+	if sp := s.Live[0]; sp.Slot != 3 || !sp.Own || sp.Facing != match.FacingLeft {
+		t.Errorf("spark = %+v, want slot 3, own, facing left", sp)
+	}
+	var own [match.MaxPlayers][]air.Animation
+	own[3] = shortSpark
+	for range 4 {
+		s.Step(nil, own)
+	}
+	if len(s.Live) != 1 {
+		t.Errorf("a spark of slot 3 ended early: it plays slot 3's animations, not another's (%+v)", s.Live)
 	}
 }

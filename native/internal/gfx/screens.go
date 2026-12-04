@@ -172,14 +172,18 @@ func (r *Renderer) loadSprites(f *game.Flow) {
 	r.loadStageSprites(f)
 	r.loadSparkSprites(f)
 	r.loadFaces(f)
-	for i, fighter := range f.Fighters {
+	for sheet := range match.MaxPlayers {
+		fighter := f.Match.Member(sheet)
+		if fighter == nil {
+			continue
+		}
 		file, err := openSprites(f.FS, fighter.SffPath)
 		if err != nil {
 			continue
 		}
 		for _, a := range fighter.Char.Animations {
 			for _, fr := range a.Frames {
-				k := spriteKey{i, fr.Group, fr.Image}
+				k := spriteKey{sheet, fr.Group, fr.Image}
 				if fr.IsBlank() || r.sprites[k] != nil {
 					continue
 				}
@@ -267,11 +271,12 @@ func (r *Renderer) drawSparks(f *game.Flow, groundY, camX float32) {
 	m := f.Match
 	for _, sp := range m.Sparks.Live {
 		anims, sheet := m.CommonAnimations(), commonFXSheet
-		if sp.Own && int(sp.Side) >= len(f.Fighters) {
-			continue // shortcut: the sparks of a team's other members are not drawn yet (item 083, drawing the field)
-		}
 		if sp.Own {
-			anims, sheet = f.Fighters[sp.Side].Char.Animations, int(sp.Side)
+			fighter := m.Fighter(sp.Slot)
+			if fighter == nil {
+				continue
+			}
+			anims, sheet = fighter.Char.Animations, m.SheetOf(sp.Slot)
 		}
 		fr, ok := game.CurrentFrame(anims, sp.Anim, sp.Age)
 		if !ok || fr.IsBlank() {
@@ -284,7 +289,7 @@ func (r *Renderer) drawSparks(f *game.Flow, groundY, camX float32) {
 		}
 		axis, ok := r.fxAxis[k]
 		if sp.Own {
-			meta, found := spriteMeta(f.Fighters[sp.Side], fr)
+			meta, found := spriteMeta(m.Fighter(sp.Slot), fr)
 			axis, ok = [2]int{meta.AxisX, meta.AxisY}, found
 		}
 		if !ok {
@@ -302,38 +307,40 @@ func (r *Renderer) drawSparks(f *game.Flow, groundY, camX float32) {
 	}
 }
 
-// drawProjectiles draws each side's live helpers and projectiles with that
-// side's own animations and sprites.
+// drawProjectiles draws each fighter's live helpers and projectiles with that
+// fighter's own animations and sprites.
 func (r *Renderer) drawProjectiles(f *game.Flow, groundY, camX float32) {
-	for side := range f.Fighters {
-		for _, h := range f.Match.Helpers(match.Side(side)) {
-			c := &h.Context
-			r.drawOwnAnim(f, side, c.Anim, c.AnimElapsed, angleDrawn(c.Position, c.Facing, c), groundY, camX)
+	for slot := range match.MaxPlayers {
+		if !f.Match.OnField(slot) {
+			continue
 		}
-		for _, p := range f.Match.Projectiles(match.Side(side)) {
-			r.drawOwnAnim(f, side, p.Anim, p.AnimTime, unscaled(p.Position, p.Facing), groundY, camX)
+		for _, h := range f.Match.Helpers(slot) {
+			c := &h.Context
+			r.drawOwnAnim(f, slot, c.Anim, c.AnimElapsed, angleDrawn(c.Position, c.Facing, c), groundY, camX)
+		}
+		for _, p := range f.Match.Projectiles(slot) {
+			r.drawOwnAnim(f, slot, p.Anim, p.AnimTime, unscaled(p.Position, p.Facing), groundY, camX)
 		}
 	}
 }
 
-// drawGhosts draws side's afterimage ghosts behind it, oldest first, each
+// drawGhosts draws slot's afterimage ghosts behind it, oldest first, each
 // tinted as its step asks.
-func (r *Renderer) drawGhosts(f *game.Flow, side int, groundY, camX float32) {
-	r.ghosts = f.Match.Ghosts(side, r.ghosts)
+func (r *Renderer) drawGhosts(f *game.Flow, slot int, groundY, camX float32) {
+	r.ghosts = f.Match.Ghosts(slot, r.ghosts)
 	for k := len(r.ghosts) - 1; k >= 0; k-- {
 		g := r.ghosts[k]
 		// A ghost of a thrown fighter is drawn from the thrower's
 		// animations and sprites, as the fighter is.
-		owner := int(g.Anim.Owner)
-		if owner >= len(f.Fighters) {
-			continue // shortcut: the ghosts of a team's other members are not drawn yet (item 083)
+		fighter := f.Match.Fighter(g.Anim.Owner)
+		if fighter == nil {
+			continue
 		}
-		fighter := f.Fighters[owner]
 		fr, ok := f.Match.AnimFrame(g.Anim)
 		if !ok || fr.IsBlank() {
 			continue
 		}
-		t := r.sprites[spriteKey{owner, fr.Group, fr.Image}]
+		t := r.sprites[spriteKey{f.Match.SheetOf(g.Anim.Owner), fr.Group, fr.Image}]
 		sp, found := spriteMeta(fighter, fr)
 		if t == nil || !found {
 			continue
@@ -342,7 +349,7 @@ func (r *Renderer) drawGhosts(f *game.Flow, side int, groundY, camX float32) {
 		ox := spriteOffsetX(fr.X, sp.Width, sp.AxisX, flip)
 		sx := VW/2 + float32(g.Position.X) - camX
 		sy := fighterScreenY(groundY, float32(g.Position.Y))
-		r.win.SpriteTinted(t, sx+ox, sy+float32(fr.Y-sp.AxisY), flip, f.Match.AfterImages[side].Additive, g.Mul, g.Add)
+		r.win.SpriteTinted(t, sx+ox, sy+float32(fr.Y-sp.AxisY), flip, f.Match.AfterImages[slot].Additive, g.Mul, g.Add)
 	}
 }
 
@@ -378,8 +385,11 @@ func (l explodLayer) has(e engine.Explod) bool {
 // sheet, the others with their side's sprites.
 // shortcut: vfacing (upside down) is not drawn.
 func (r *Renderer) drawExplods(f *game.Flow, layer explodLayer, groundY, camX float32) {
-	for side := range f.Fighters {
-		for _, e := range f.Match.Explods(match.Side(side)) {
+	for slot := range match.MaxPlayers {
+		if !f.Match.OnField(slot) {
+			continue
+		}
+		for _, e := range f.Match.Explods(slot) {
 			if !layer.has(e) {
 				continue
 			}
@@ -387,7 +397,7 @@ func (r *Renderer) drawExplods(f *game.Flow, layer explodLayer, groundY, camX fl
 				r.drawCommonAnim(f, e.Anim, e.AnimTime, placed{pos: e.Position, facing: e.Facing, scale: e.Scale, trans: e.Trans, alpha: e.Alpha}, groundY, camX)
 				continue
 			}
-			r.drawOwnAnim(f, side, e.Anim, e.AnimTime, placed{pos: e.Position, facing: e.Facing, scale: e.Scale, trans: e.Trans, alpha: e.Alpha}, groundY, camX)
+			r.drawOwnAnim(f, slot, e.Anim, e.AnimTime, placed{pos: e.Position, facing: e.Facing, scale: e.Scale, trans: e.Trans, alpha: e.Alpha}, groundY, camX)
 		}
 	}
 }
@@ -485,13 +495,13 @@ func spriteBlend(trans string, alpha [2]int, frameBlend string) (Blend, float32)
 
 // drawOwnAnim draws side's animation anim, animTime ticks in, at a world
 // position and facing, with side's sprites.
-func (r *Renderer) drawOwnAnim(f *game.Flow, side, anim, animTime int, at placed, groundY, camX float32) {
-	fighter := f.Fighters[side]
+func (r *Renderer) drawOwnAnim(f *game.Flow, slot, anim, animTime int, at placed, groundY, camX float32) {
+	fighter := f.Match.Fighter(slot)
 	fr, ok := game.CurrentFrame(fighter.Char.Animations, anim, animTime)
 	if !ok || fr.IsBlank() {
 		return
 	}
-	t := r.sprites[spriteKey{side, fr.Group, fr.Image}]
+	t := r.sprites[spriteKey{f.Match.SheetOf(slot), fr.Group, fr.Image}]
 	if t == nil {
 		return
 	}
@@ -603,8 +613,6 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 		w.Rect(0, groundY, VW, VH-groundY, floor)
 	}
 
-	p1 := m.State.Fighters[match.SideP1]
-	p2 := m.State.Fighters[match.SideP2]
 	r.camX = game.ViewCamX(m) // the match's camera, in view pixels
 	camX := float32(r.camX)
 	// The screen shake moves the whole match view, not the HUD.
@@ -627,7 +635,11 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 		return
 	}
 	r.drawExplods(f, explodsBehind, groundY, camX)
-	for i, fs := range []match.FighterState{p1, p2} {
+	for i := range match.MaxPlayers {
+		if !m.OnField(i) {
+			continue
+		}
+		fs := m.FighterState(i)
 		r.drawGhosts(f, i, groundY, camX)
 		// An Offset moves the drawing, x not mirrored (char.go:10441-10445).
 		off := m.FighterContext(i).DrawOffset
@@ -638,10 +650,10 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 		// A thrown fighter may show its thrower's animation, drawn with the
 		// thrower's sprites.
 		anim := m.Anim[i]
-		owner := int(anim.Owner)
-		if fr, ok := m.AnimFrame(anim); ok && !fr.IsBlank() {
-			if t := r.sprites[spriteKey{owner, fr.Group, fr.Image}]; t != nil {
-				if sp, ok := spriteMeta(f.Fighters[owner], fr); ok {
+		owner := m.Fighter(anim.Owner)
+		if fr, ok := m.AnimFrame(anim); ok && !fr.IsBlank() && owner != nil {
+			if t := r.sprites[spriteKey{m.SheetOf(anim.Owner), fr.Group, fr.Image}]; t != nil {
+				if sp, ok := spriteMeta(owner, fr); ok {
 					ox := spriteOffsetX(fr.X, sp.Width, sp.AxisX, flip)
 					x, y := sx+ox, sy+float32(fr.Y-sp.AxisY)
 					trans, transAlpha := m.Trans(i)
@@ -667,7 +679,7 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 		}
 		if !drawn { // no sprite available: a placeholder body keeps the fighter visible
 			col := blue
-			if i == 1 {
+			if i&1 == 1 {
 				col = red
 			}
 			w.Rect(sx-8, sy-60, 16, 60, col)

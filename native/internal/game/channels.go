@@ -1,7 +1,5 @@
 package game
 
-import "github.com/openkakutou/engine/v2/match"
-
 // WavChannels is Ikemen GO's default sound channel count
 // (src/resources/defaultConfig.ini WavChannels = 32): the size of the
 // effect pool, and the bound of a PlaySnd channel number.
@@ -9,7 +7,7 @@ const WavChannels = 32
 
 // SoundSlot is one mixer channel of the fighters' effect pool.
 type SoundSlot struct {
-	Side match.Side
+	Fighter int // the slot of the fighter that plays it
 	// ChannelNo is the PlaySnd channel the slot plays, -1 for none.
 	ChannelNo int
 	Playing   bool
@@ -23,13 +21,13 @@ type SoundSlot struct {
 // report): the fighter's own slot on that channel is reused, cutting its
 // sound unless lowPriority; else a free slot; else, unless lowPriority, the
 // oldest unnumbered sound is cut, then the oldest numbered one.
-func RequestSlot(slots []SoundSlot, side match.Side, channelNo int, lowPriority bool) int {
+func RequestSlot(slots []SoundSlot, slot, channelNo int, lowPriority bool) int {
 	if channelNo < 0 || channelNo >= WavChannels {
 		channelNo = -1
 	}
 	if channelNo >= 0 {
 		for i, s := range slots {
-			if s.Side != side || s.ChannelNo != channelNo {
+			if s.Fighter != slot || s.ChannelNo != channelNo {
 				continue
 			}
 			if s.Playing && lowPriority {

@@ -126,7 +126,7 @@ func TestRounds_SoundCuesAppearOnceThenAreDrained(t *testing.T) {
 	f := attack(t, c, func(f frameOf) bool { return len(f.Match["cues"].([]any)) > 0 })
 	cues := f.Match["cues"].([]any)
 	cue := cues[0].(map[string]any)
-	if len(cues) != 1 || cue["side"] != 0.0 || cue["group"] != 5.0 || cue["sample"] != 0.0 {
+	if len(cues) != 1 || cue["slot"] != 0.0 || cue["group"] != 5.0 || cue["sample"] != 0.0 {
 		t.Fatalf("cues = %v, want player 1's sound 5,0 once", cues)
 	}
 	// A frame that runs no tick has none left to give.

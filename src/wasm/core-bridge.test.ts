@@ -101,6 +101,8 @@ function snapshotObject(
       {
         slot: 0,
         side: 0,
+        sheet: 0,
+        standby: false,
         x: -70,
         y: 0,
         facing: 1,
@@ -115,6 +117,8 @@ function snapshotObject(
       {
         slot: 1,
         side: 1,
+        sheet: 1,
+        standby: false,
         x: 70,
         y: 0,
         facing: -1,
@@ -127,7 +131,7 @@ function snapshotObject(
         powerMax: 3000,
       },
     ],
-    cues: [{ side: 1, group: 5, sample: 0, ...plainCue }],
+    cues: [{ slot: 1, group: 5, sample: 0, ...plainCue }],
     layers: [
       [-1, -1],
       [2, 1],
@@ -281,6 +285,7 @@ describe("frame", () => {
       p1: "chars/a/a.def",
       p2: "chars/b/b.def",
       stage: "stages/s.def",
+      mates: [],
     });
     expect(result.data.match?.roundsToWin).toBe(2);
     expect(result.data.match?.roundTimerTicks).toBe(5940);
@@ -296,7 +301,7 @@ describe("frame", () => {
     });
     expect(result.data.match?.fighters[1].health).toBe(900);
     expect(result.data.match?.cues).toEqual([
-      { side: 1, group: 5, sample: 0, ...plainCue },
+      { slot: 1, group: 5, sample: 0, ...plainCue },
     ]);
     expect(result.data.match?.paused).toBe(false);
     expect(result.data.match?.matchGen).toBe(1);
@@ -342,31 +347,31 @@ describe("frame", () => {
     ["the camera position is missing", { camX: undefined }],
     [
       "a cue names a fighter slot that does not exist",
-      { cues: [{ side: 8, group: 0, sample: 0, ...plainCue }] },
+      { cues: [{ slot: 8, group: 0, sample: 0, ...plainCue }] },
     ],
     [
       "a cue has no channel",
       {
         cues: [
-          { side: 0, group: 0, sample: 0, ...plainCue, channel: undefined },
+          { slot: 0, group: 0, sample: 0, ...plainCue, channel: undefined },
         ],
       },
     ],
     [
       "a cue's common flag is not a boolean",
-      { cues: [{ side: 0, group: 0, sample: 0, ...plainCue, common: 1 }] },
+      { cues: [{ slot: 0, group: 0, sample: 0, ...plainCue, common: 1 }] },
     ],
     [
       "a cue has no stop flag",
       {
-        cues: [{ side: 0, group: 0, sample: 0, ...plainCue, stop: undefined }],
+        cues: [{ slot: 0, group: 0, sample: 0, ...plainCue, stop: undefined }],
       },
     ],
     [
       "a cue's low priority flag is a string",
       {
         cues: [
-          { side: 0, group: 0, sample: 0, ...plainCue, lowPriority: "no" },
+          { slot: 0, group: 0, sample: 0, ...plainCue, lowPriority: "no" },
         ],
       },
     ],
@@ -374,7 +379,7 @@ describe("frame", () => {
       "a cue has no lifebar flag",
       {
         cues: [
-          { side: 0, group: 0, sample: 0, ...plainCue, lifebar: undefined },
+          { slot: 0, group: 0, sample: 0, ...plainCue, lifebar: undefined },
         ],
       },
     ],
@@ -417,7 +422,7 @@ describe("frame", () => {
       const base = (
         snapshotObject(hudValues).fighters as Record<string, unknown>[]
       )[0];
-      return { ...base, slot, side: slot % 2, animOwner: slot };
+      return { ...base, slot, side: slot % 2, sheet: slot, animOwner: slot };
     };
 
     it("returns every fighter of the field with its slot and side", async () => {
@@ -436,7 +441,52 @@ describe("frame", () => {
       ]);
     });
 
+    it("returns each fighter's sheet and standby flag, and the characters of the members after the first", async () => {
+      const match = snapshotObject(hudValues);
+      match.fighters = [
+        slotFighter(0),
+        { ...slotFighter(1), sheet: 3 },
+        { ...slotFighter(2), standby: true },
+      ];
+      const defs = [
+        "chars/a/a.def",
+        "chars/b/b.def",
+        "stages/s.def",
+        "chars/c/c.def",
+        "",
+        "chars/d/d.def",
+      ];
+      core.frame.mockReturnValue(JSON.stringify(frameObject({ match, defs })));
+      const result = await frame(frameRequest, loadOptions);
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(
+        result.data.match?.fighters.map((f) => [f.sheet, f.standby]),
+      ).toEqual([
+        [0, false],
+        [3, false],
+        [2, true],
+      ]);
+      expect(result.data.defs?.mates).toEqual([
+        "chars/c/c.def",
+        "",
+        "chars/d/d.def",
+      ]);
+    });
+
     it.each([
+      [
+        "a fighter with no sheet",
+        [slotFighter(0), { ...slotFighter(1), sheet: undefined }],
+      ],
+      [
+        "a fighter with a sheet beyond 7",
+        [slotFighter(0), { ...slotFighter(1), sheet: 8 }],
+      ],
+      [
+        "a fighter with no standby flag",
+        [slotFighter(0), { ...slotFighter(1), standby: undefined }],
+      ],
       [
         "more than 8 fighters",
         [0, 1, 2, 3, 4, 5, 6, 7, 7].map((s) => slotFighter(s)),
@@ -605,6 +655,11 @@ describe("frame", () => {
     ["a save's text is not a string", { saves: [["save/records.json", 3]] }],
     ["a save has no name", { saves: [["", "{}"]] }],
     ["the defs are not three names", { defs: ["a", "b"] }],
+    ["a def is not a name", { defs: ["a", "b", "c", 4] }],
+    [
+      "the defs name more than 8 characters",
+      { defs: ["a", "b", "c", "", "", "", "", "", "", "d"] },
+    ],
     [
       "a portrait op is not told whether it is large",
       { ops: [[3, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 0, 2]] },
@@ -744,6 +799,7 @@ describe("frame, on the replies the core writes", () => {
       p1: "chars/fighter/fighter.def",
       p2: "chars/rival/rival.def",
       stage: "stages/arena.def",
+      mates: [],
     });
     expect(match.match).toMatchObject({
       round: 1,
