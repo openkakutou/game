@@ -211,6 +211,41 @@ describe("the lifebar painter", () => {
     ]);
   });
 
+  it("lifts a clip before the next clip starts, so clips never nest", async () => {
+    const { deps } = makeDeps();
+    const { ctx, calls } = fakeContext();
+
+    await createLifebarPainter(view, deps).paint(
+      ctx,
+      lifebar({
+        ops: [
+          [4, 0, 0, 10, 10],
+          [0, 1, 0, 8, 8, 132, 12, 0],
+          [4, 20, 0, 10, 10],
+          [0, 2, 0, 8, 8, 132, 12, 0],
+          [5],
+        ],
+      }),
+      "m1",
+    );
+
+    const order = calls
+      .map((c) => c[0])
+      .filter((n) => ["save", "restore", "clip", "drawImage"].includes(n));
+    expect(order).toEqual([
+      "save",
+      "save",
+      "clip",
+      "drawImage",
+      "restore",
+      "save",
+      "clip",
+      "drawImage",
+      "restore",
+      "restore",
+    ]);
+  });
+
   it("lifts a clip the ops left open at the end of the frame", async () => {
     const { deps } = makeDeps();
     const { ctx, calls } = fakeContext();

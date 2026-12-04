@@ -207,6 +207,16 @@ export interface MenuCue {
  */
 export type LifebarOp = readonly number[];
 
+/** The codes of a lifebar op, the first number of each (the Go side's `lifebarview.Kind`). */
+export const LIFEBAR_OP = {
+  SPRITE: 0,
+  FACE: 1,
+  GLYPH: 2,
+  TEXT: 3,
+  CLIP: 4,
+  NO_CLIP: 5,
+} as const;
+
 /** The lifebar a frame shows: what the core draws over the match, or over the appearance screen's sample. */
 export interface LifebarFrame {
   /** The mounted sprite sheet the ops' sprites are in; "" when the lifebar has none. */

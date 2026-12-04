@@ -161,7 +161,7 @@ function fakeHud() {
   return {
     element: document.createElement("div"),
     update: vi.fn(),
-    setHidden: vi.fn(),
+    setBarsHidden: vi.fn(),
     dispose: vi.fn(),
   };
 }
@@ -389,7 +389,7 @@ describe("starting a match", () => {
     expect(h.huds[0].update).toHaveBeenCalledWith(viewOf().match);
   });
 
-  it("hides the HUD, and stops updating it, while the core's lifebar is drawn", async () => {
+  it("hides the HUD's bars, and keeps updating it so rounds stay announced, while the core's lifebar is drawn", async () => {
     const h = harness();
     const renderer = createMatchRenderer(h.options);
     await renderer.draw(asContext(ctx), viewOf());
@@ -397,8 +397,8 @@ describe("starting a match", () => {
 
     await renderer.draw(asContext(ctx), viewOf({ lifebarShown: true }));
 
-    expect(h.huds[0].setHidden).toHaveBeenLastCalledWith(true);
-    expect(h.huds[0].update).not.toHaveBeenCalled();
+    expect(h.huds[0].setBarsHidden).toHaveBeenLastCalledWith(true);
+    expect(h.huds[0].update).toHaveBeenCalledTimes(1);
   });
 
   it("shows the HUD again when a later frame has no lifebar", async () => {
@@ -410,8 +410,8 @@ describe("starting a match", () => {
 
     await renderer.draw(asContext(ctx), viewOf({ lifebarShown: false }));
 
-    expect(h.huds[0].setHidden).toHaveBeenLastCalledWith(false);
-    expect(h.huds[0].update).toHaveBeenCalledTimes(1);
+    expect(h.huds[0].setBarsHidden).toHaveBeenLastCalledWith(false);
+    expect(h.huds[0].update).toHaveBeenCalledTimes(2);
   });
 
   it.each([

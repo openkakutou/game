@@ -23,6 +23,7 @@ import {
   startFlow,
 } from "./core-bridge.ts";
 import type { CoreFile } from "./core-bridge.ts";
+import { LIFEBAR_OP } from "./core-types.ts";
 import type { FlowFrame, FrameRequest, MenuInput } from "./core-types.ts";
 
 const publicWasmDir = path.resolve(
@@ -266,6 +267,35 @@ describe("the real game core's screen flow through the bridge", () => {
       realCore,
     );
     expect(sprite.ok).toBe(true);
+  });
+
+  it("accepts a match frame of the full lifebar carrying all six op kinds, with the face and glyph fields the core derives", async () => {
+    const appearance = {
+      name: "config/appearance.json",
+      bytes: new Uint8Array(
+        Buffer.from('{"screenpack":"default","lifebar":"full"}'),
+      ),
+    };
+    const set = await mountFiles([appearance], realCore);
+    if (!set.ok) throw new Error(set.error);
+    try {
+      const shown = await playToMatch();
+
+      expect(shown.lifebar?.sheet).toBe("lifebars/full/fight.sff");
+      expect(shown.lifebar?.calls).toBe(true);
+      const codes = new Set(shown.lifebar?.ops.map((op) => op[0]));
+      expect([...codes].sort()).toEqual([0, 1, 2, 3, 4, 5]);
+      const ofCode = (code: number) =>
+        shown.lifebar?.ops.filter((op) => op[0] === code) ?? [];
+      expect(ofCode(LIFEBAR_OP.FACE)[0]).toEqual([1, 0, 5, 11, 57, 103, 0]);
+      expect(ofCode(LIFEBAR_OP.GLYPH)[0]).toEqual([
+        2, 1, 0, 57, 150.5, 10, 9, 13,
+      ]);
+    } finally {
+      // The bridge mounts a name once per page: a fresh core drops the appearance.
+      resetCoreBridgeForTests();
+      await mountFiles(contentFiles(contentRoot), realCore);
+    }
   });
 
   it("has no lifebar on the title, where the web's own bars are never wanted", async () => {

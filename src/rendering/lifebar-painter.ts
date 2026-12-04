@@ -11,6 +11,7 @@ import {
   lifebarGlyph as defaultLifebarGlyph,
   resolveSprites as defaultResolveSprites,
 } from "../wasm/core-bridge.ts";
+import { LIFEBAR_OP } from "../wasm/core-types.ts";
 import type { LifebarFrame, LifebarOp } from "../wasm/core-types.ts";
 import type { SpritePixelResult } from "../wasm/types.ts";
 import type { ResolveSpritesFn } from "./sprite-pixel-cache.ts";
@@ -21,12 +22,7 @@ const NATIVE_VIEW_HEIGHT = 240;
 /** The native built-in font's cell is 6x7 view pixels. */
 const TEXT_FONT = "7px monospace";
 
-const SPRITE = 0;
-const FACE = 1;
-const GLYPH = 2;
-const TEXT = 3;
-const CLIP = 4;
-const NO_CLIP = 5;
+const { SPRITE, FACE, GLYPH, TEXT, CLIP, NO_CLIP } = LIFEBAR_OP;
 
 export interface LifebarPainterDeps {
   resolveSprites: ResolveSpritesFn;

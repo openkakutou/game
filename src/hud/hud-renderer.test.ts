@@ -32,24 +32,54 @@ function snapshot(
   };
 }
 
-describe("createHud, shown or hidden", () => {
-  it("is shown when created", () => {
+describe("createHud, bars shown or hidden", () => {
+  it("shows its bars when created", () => {
     const hud = createHud({ bestOf: 3 });
+    const bars = hud.element.querySelector<HTMLElement>(".hud__content");
 
-    expect(hud.element.hidden).toBe(false);
-    expect(hud.element.getAttribute("aria-hidden")).toBeNull();
+    expect(bars?.hidden).toBe(false);
+    expect(bars?.getAttribute("aria-hidden")).toBeNull();
   });
 
-  it("is hidden from the page and from assistive technology when told, and shown again after", () => {
+  it("hides only its bars from the page and assistive technology when told, and shows them again after", () => {
     const hud = createHud({ bestOf: 3 });
+    const bars = hud.element.querySelector<HTMLElement>(".hud__content");
 
-    hud.setHidden(true);
-    expect(hud.element.hidden).toBe(true);
-    expect(hud.element.getAttribute("aria-hidden")).toBe("true");
-
-    hud.setHidden(false);
+    hud.setBarsHidden(true);
+    expect(bars?.hidden).toBe(true);
+    expect(bars?.getAttribute("aria-hidden")).toBe("true");
     expect(hud.element.hidden).toBe(false);
     expect(hud.element.getAttribute("aria-hidden")).toBeNull();
+
+    hud.setBarsHidden(false);
+    expect(bars?.hidden).toBe(false);
+    expect(bars?.getAttribute("aria-hidden")).toBeNull();
+  });
+
+  it("keeps announcing a round change while its bars are hidden", () => {
+    const hud = createHud({ bestOf: 3 });
+    const announcement = hud.element.querySelector(".hud__announcement");
+    hud.update(
+      snapshot(1, [
+        { health: 1000, power: 0 },
+        { health: 1000, power: 0 },
+      ]),
+    );
+    hud.setBarsHidden(true);
+
+    hud.update(
+      snapshot(
+        2,
+        [
+          { health: 1000, power: 0 },
+          { health: 1000, power: 0 },
+        ],
+        [1, 0],
+      ),
+    );
+
+    expect(announcement?.textContent).toContain("Round 2");
+    expect(hud.element.hidden).toBe(false);
   });
 });
 

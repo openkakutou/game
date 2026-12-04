@@ -51,8 +51,8 @@ export interface Hud {
   element: HTMLElement;
   /** Applies one rendered frame's match snapshot. */
   update(snapshot: Pick<MatchSnapshot, "round" | "wins" | "fighters">): void;
-  /** Hides the HUD from the page and from assistive technology, or shows it again: the core's lifebar replaces it while a frame carries one. */
-  setHidden(hidden: boolean): void;
+  /** Hides the bars from the page and from assistive technology, or shows them again: the core's lifebar replaces them while a frame carries one. The round announcement stays. */
+  setBarsHidden(hidden: boolean): void;
   /** Releases this HUD's locale-change subscription. Call once when the match scene is torn down. */
   dispose(): void;
 }
@@ -290,12 +290,12 @@ export function createHud(options: HudOptions): Hud {
     });
   }
 
-  function setHidden(hidden: boolean): void {
-    element.hidden = hidden;
+  function setBarsHidden(hidden: boolean): void {
+    content.hidden = hidden;
     if (hidden) {
-      element.setAttribute("aria-hidden", "true");
+      content.setAttribute("aria-hidden", "true");
     } else {
-      element.removeAttribute("aria-hidden");
+      content.removeAttribute("aria-hidden");
     }
   }
 
@@ -313,7 +313,7 @@ export function createHud(options: HudOptions): Hud {
   return {
     element,
     update,
-    setHidden,
+    setBarsHidden,
     dispose: unsubscribe,
   };
 }

@@ -23,6 +23,7 @@ import type {
   SavedFile,
   SoundCue,
 } from "./core-types.ts";
+import { LIFEBAR_OP } from "./core-types.ts";
 import type { StageResult, StageSummary } from "./stage-types.ts";
 import type {
   CharacterResult,
@@ -520,12 +521,12 @@ function parseOp(raw: unknown, index: number): DrawOp | string {
 
 /** The number of fields of each lifebar op, by code (see `native/internal/core/lifebar.go`). */
 const LIFEBAR_OP_LENGTHS: Readonly<Record<number, number>> = {
-  0: 8,
-  1: 7,
-  2: 8,
-  3: 4,
-  4: 5,
-  5: 1,
+  [LIFEBAR_OP.SPRITE]: 8,
+  [LIFEBAR_OP.FACE]: 7,
+  [LIFEBAR_OP.GLYPH]: 8,
+  [LIFEBAR_OP.TEXT]: 4,
+  [LIFEBAR_OP.CLIP]: 5,
+  [LIFEBAR_OP.NO_CLIP]: 1,
 };
 
 /** What is wrong with one lifebar op, or null when it is well formed. */
@@ -543,7 +544,7 @@ function lifebarOpFault(
   if (!numbersAt(raw, 0, length - 1)) {
     return `lifebar op ${index} has a non-numeric field`;
   }
-  const isText = raw[0] === 3;
+  const isText = raw[0] === LIFEBAR_OP.TEXT;
   if (
     isText &&
     (!Number.isInteger(raw[1]) || raw[1] < 0 || raw[1] >= textCount)
