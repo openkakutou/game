@@ -39,19 +39,20 @@ func TestLoadFace_ReportsWhyThereIsNoFace(t *testing.T) {
 	noLifebar := faceFlow(t)
 	noLifebar.Lifebar = nil
 	for _, c := range []struct {
-		name string
-		f    *game.Flow
-		side int
-		want string
+		name     string
+		f        *game.Flow
+		portrait int
+		want     string
 	}{
-		{"side out of range", faceFlow(t), 2, "no fighter 2"},
-		{"negative side", faceFlow(t), -1, "no fighter -1"},
+		{"sheet without a fighter", faceFlow(t), 2, "no fighter 2"},
+		{"portrait out of range", faceFlow(t), 16, "no portrait 16"},
+		{"negative portrait", faceFlow(t), -1, "no portrait -1"},
 		{"no lifebar", noLifebar, 0, "no lifebar"},
 		{"face.spr not named", noSpr, 0, "no face sprite"},
 		{"sprite not in the sheet", missing, 0, ""},
 		{"fighter sheet missing", noSheet, 0, ""},
 	} {
-		got, err := LoadFace(c.f, c.side)
+		got, err := LoadFace(c.f, c.portrait)
 		if err == nil || got.Pixels != nil {
 			t.Errorf("%s: got %+v, err %v; want an error", c.name, got, err)
 			continue

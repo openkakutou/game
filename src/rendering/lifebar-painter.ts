@@ -26,7 +26,7 @@ const { SPRITE, FACE, GLYPH, TEXT, CLIP, NO_CLIP } = LIFEBAR_OP;
 
 export interface LifebarPainterDeps {
   resolveSprites: ResolveSpritesFn;
-  lifebarFace(side: number): Promise<SpritePixelResult>;
+  lifebarFace(portrait: number): Promise<SpritePixelResult>;
   lifebarGlyph(
     font: number,
     bank: number,
@@ -146,12 +146,12 @@ export function createLifebarPainter(
       } else if (op[0] === FACE) {
         if (!faces.has(op[1])) {
           faces.set(op[1], null);
-          const side = op[1];
+          const portrait = op[1];
           loads.push(
             deps
-              .lifebarFace(side)
+              .lifebarFace(portrait)
               .then((result) =>
-                store(faces, side, `face of side ${side}`, result),
+                store(faces, portrait, `portrait ${portrait}`, result),
               ),
           );
         }

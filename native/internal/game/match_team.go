@@ -295,3 +295,17 @@ func (m *Match) PowerMaxOf(slot int) int {
 	}
 	return m.runtime(slot).Context.PowerMax()
 }
+
+// Team is how side fights: a one-on-one match has only single sides.
+func (m *Match) Team(side int) Team {
+	if m.teams[side].Size == 0 {
+		return singleTeam
+	}
+	return m.teams[side]
+}
+
+// PowerShared reports that the members of a Simul or Tag side draw on one
+// power (Options.Team.PowerShare): its bar is the first member's.
+func (m *Match) PowerShared() bool {
+	return m.team != nil && m.team.Match.State.Options.PowerShare
+}

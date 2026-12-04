@@ -11,6 +11,7 @@ import (
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/round"
 	"github.com/openkakutou/game/native/internal/mode"
+	sharedlifebar "github.com/openkakutou/lifebar"
 	"github.com/openkakutou/stage"
 )
 
@@ -310,5 +311,42 @@ func TestTeamMatch_MatesAreNamedBySheetForTheWebToLoadThem(t *testing.T) {
 	want := [match.MaxPlayers - 2]string{"chars/kfm/kfm.def", "chars/kfm/kfm.def"}
 	if got := f.MatchMates(); got != want {
 		t.Errorf("mates = %q, want %q", got, want)
+	}
+}
+
+func TestMatchTeam_ReportsEachSidesTeamAndWhetherPowerIsShared(t *testing.T) {
+	f := teamMatchFlow(t, [2]Team{simul2, singleTeam}, false)
+	if got := f.Match.Team(0); got != simul2 {
+		t.Errorf("side 1 team = %+v, want %+v", got, simul2)
+	}
+	if got := f.Match.Team(1); got != singleTeam {
+		t.Errorf("side 2 team = %+v, want %+v", got, singleTeam)
+	}
+	if !f.Match.PowerShared() {
+		t.Error("PowerShared = false, want true (Options.Team.PowerShare is on by default)")
+	}
+	one := toMatch(t)
+	if got := one.Match.Team(0); got != singleTeam || one.Match.PowerShared() {
+		t.Errorf("one-on-one: team %+v, shared %v; want single, not shared", got, one.Match.PowerShared())
+	}
+}
+
+func TestHUDLifebarTeamLayout_PicksTheLayoutOfTheMode(t *testing.T) {
+	hud := &HUDLifebar{Lifebar: &sharedlifebar.Lifebar{}}
+	marked := func(n int) sharedlifebar.TeamLayout {
+		return sharedlifebar.TeamLayout{Life: make([]sharedlifebar.PlayerLife, n)}
+	}
+	hud.Simul, hud.Simul3P, hud.Simul4P = marked(8), marked(6), marked(7)
+	hud.Tag, hud.Turns = marked(5), marked(2)
+	for _, c := range []struct {
+		team Team
+		want int
+	}{
+		{Team{mode.TeamSimul, 2}, 8}, {Team{mode.TeamSimul, 3}, 6}, {Team{mode.TeamSimul, 4}, 7},
+		{Team{mode.TeamTag, 2}, 5}, {Team{mode.TeamTurns, 3}, 2}, {singleTeam, len(hud.Life)},
+	} {
+		if got := len(hud.TeamLayout(c.team).Life); got != c.want {
+			t.Errorf("%+v: %d life slots, want %d", c.team, got, c.want)
+		}
 	}
 }

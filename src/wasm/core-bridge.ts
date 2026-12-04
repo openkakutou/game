@@ -53,7 +53,7 @@ interface OpenKakutouCoreGlobal {
     sound: string,
   ): { data: Uint8Array | null; error: string | null };
   portrait(character: number, large: boolean): RawSpritePixelResult;
-  lifebarFace(side: number): RawSpritePixelResult;
+  lifebarFace(portrait: number): RawSpritePixelResult;
   lifebarGlyph(
     font: number,
     bank: number,
@@ -894,15 +894,15 @@ export async function portrait(
   }
 }
 
-/** The RGBA pixels of the face of fighter `side` in the lifebar shown by the last frame (a new match has new faces). */
+/** The RGBA pixels of lifebar portrait number `portrait` (a face op's first number: a sheet, plus 8 for a Turns teammate's face) in the lifebar shown by the last frame (a new match has new faces). */
 export async function lifebarFace(
-  side: number,
+  portrait: number,
   options: CoreWasmBridgeOptions = {},
 ): Promise<SpritePixelResult> {
   const ready = await ensureGoRuntimeReadyOrError(options);
   if (!ready.ok) return ready;
   try {
-    return spritePixelResult(getCore().lifebarFace(side), "lifebarFace");
+    return spritePixelResult(getCore().lifebarFace(portrait), "lifebarFace");
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     return { ok: false, error: `game core lifebarFace failed: ${message}` };

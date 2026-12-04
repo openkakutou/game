@@ -31,6 +31,31 @@ func newFixtureView(t *testing.T) *View {
 	return New(fixtureHUD(t), os.DirFS(content))
 }
 
+// oneOnOneFrame is the frame of a one-on-one match: both sides single, a
+// fighter of 1000 life at health each.
+func oneOnOneFrame(hud *game.HUDLifebar, health [2]int) frame {
+	var fr frame
+	for side := range fr.sides {
+		sf := &fr.sides[side]
+		sf.layout = hud.TeamLayout(game.Team{})
+		sf.count = 1
+		sf.bars[0] = seat{health: health[side], lifeMax: 1000, sheet: side}
+	}
+	return fr
+}
+
+// stepTo sets the one-on-one fighters' life and life max in v's frame and
+// steps its meters to tick.
+func stepTo(v *View, tick int, health, lifeMax [2]int) {
+	for side := range v.fr.sides {
+		sf := &v.fr.sides[side]
+		sf.layout = v.hud.TeamLayout(game.Team{})
+		sf.count = 1
+		sf.bars[0].health, sf.bars[0].lifeMax = health[side], lifeMax[side]
+	}
+	v.step(tick, &v.fr)
+}
+
 func sprite(group, image int, x, y, w, h float32) Op {
 	return Op{Kind: OpSprite, Group: group, Image: image, X: x, Y: y, W: w, H: h}
 }
@@ -81,7 +106,11 @@ func TestPaint_ClipsTheFillsToLifeAndPower(t *testing.T) {
 	var l List
 	half := lifebar.Meter{Top: 0.5, Mid: 1}
 	power := PowerLevel{Value: 2500, Max: 5000}
-	newFixtureView(t).paint(&l, 0, [2]lifebar.Meter{half, half}, [2]PowerLevel{power, power}, [2]string{"A", "B"}, "50")
+	v := newFixtureView(t)
+	fr := oneOnOneFrame(v.hud, [2]int{})
+	fr.meters[0], fr.meters[1] = half, half
+	fr.sides[0].bars[0].power, fr.sides[1].bars[0].power = power, power
+	v.paint(&l, 0, &fr, "50")
 	var got []Op
 	for _, op := range l.Ops {
 		if op.Kind == OpClip {
@@ -107,7 +136,10 @@ func TestPaint_PlacesTextsInTheLifebarFont(t *testing.T) {
 	hud := fixtureHUD(t)
 	hud.Fonts = map[int]*bmfont.Font{1: font}
 	var l List
-	New(hud, os.DirFS(content)).paint(&l, 0, [2]lifebar.Meter{}, [2]PowerLevel{}, [2]string{"10", "10"}, "10")
+	v := New(hud, os.DirFS(content))
+	fr := oneOnOneFrame(hud, [2]int{})
+	fr.sides[0].bars[0].name, fr.sides[1].bars[0].name = "10", "10"
+	v.paint(&l, 0, &fr, "10")
 	var got []Op
 	for _, op := range l.Ops {
 		if op.Kind == OpGlyph {
@@ -193,28 +225,28 @@ func countKind(ops []Op, k Kind) int {
 func TestStep_FollowsLifeAndTrailsAFall(t *testing.T) {
 	v := newFixtureView(t)
 	full := [2]int{1000, 1000}
-	v.step(0, full, full)
-	v.step(1, [2]int{500, 1000}, full)
-	if v.meters[0].Top != 0.75 || v.meters[1].Top != 1 {
-		t.Errorf("tops after a drop to half = %v, %v; want 0.75, 1", v.meters[0].Top, v.meters[1].Top)
+	stepTo(v, 0, full, full)
+	stepTo(v, 1, [2]int{500, 1000}, full)
+	if v.fr.meters[0].Top != 0.75 || v.fr.meters[1].Top != 1 {
+		t.Errorf("tops after a drop to half = %v, %v; want 0.75, 1", v.fr.meters[0].Top, v.fr.meters[1].Top)
 	}
-	if v.meters[0].Mid != 1 || v.meters[1].Mid != 1 {
-		t.Errorf("mids right after the drop = %v, %v; want 1, 1 (trailing)", v.meters[0].Mid, v.meters[1].Mid)
+	if v.fr.meters[0].Mid != 1 || v.fr.meters[1].Mid != 1 {
+		t.Errorf("mids right after the drop = %v, %v; want 1, 1 (trailing)", v.fr.meters[0].Mid, v.fr.meters[1].Mid)
 	}
 	for tick := 2; tick <= 20; tick++ {
-		v.step(tick, [2]int{500, 1000}, full)
+		stepTo(v, tick, [2]int{500, 1000}, full)
 	}
-	if v.meters[0].Mid != 1 {
-		t.Errorf("mid 20 ticks after the drop = %v, want 1 still frozen", v.meters[0].Mid)
+	if v.fr.meters[0].Mid != 1 {
+		t.Errorf("mid 20 ticks after the drop = %v, want 1 still frozen", v.fr.meters[0].Mid)
 	}
 	for tick := 21; tick <= 80; tick++ {
-		v.step(tick, [2]int{500, 1000}, full)
+		stepTo(v, tick, [2]int{500, 1000}, full)
 	}
-	if v.meters[0].Mid >= 0.75 || v.meters[0].Mid < v.meters[0].Top {
-		t.Errorf("mid 80 ticks after the drop = %v, want it caught up below 0.75 and not under top %v", v.meters[0].Mid, v.meters[0].Top)
+	if v.fr.meters[0].Mid >= 0.75 || v.fr.meters[0].Mid < v.fr.meters[0].Top {
+		t.Errorf("mid 80 ticks after the drop = %v, want it caught up below 0.75 and not under top %v", v.fr.meters[0].Mid, v.fr.meters[0].Top)
 	}
-	if v.meters[1].Mid != 1 {
-		t.Errorf("mid of the untouched fighter = %v, want 1", v.meters[1].Mid)
+	if v.fr.meters[1].Mid != 1 {
+		t.Errorf("mid of the untouched fighter = %v, want 1", v.fr.meters[1].Mid)
 	}
 }
 
@@ -222,12 +254,12 @@ func TestStep_FollowsLifeAndTrailsAFall(t *testing.T) {
 // the trailing fill heads down at once, where after a hit it would still be 1.
 func TestStep_TrailingFillFollowsWithoutAHit(t *testing.T) {
 	v := newFixtureView(t)
-	v.step(0, [2]int{500, 500}, [2]int{1000, 1000})
-	if v.meters[0].Top != 0.5 {
-		t.Errorf("top = %v, want 0.5 (a first tick sets the front fill)", v.meters[0].Top)
+	stepTo(v, 0, [2]int{500, 500}, [2]int{1000, 1000})
+	if v.fr.meters[0].Top != 0.5 {
+		t.Errorf("top = %v, want 0.5 (a first tick sets the front fill)", v.fr.meters[0].Top)
 	}
-	if v.meters[0].Mid >= 1 {
-		t.Errorf("mid = %v, want it below 1 (not frozen)", v.meters[0].Mid)
+	if v.fr.meters[0].Mid >= 1 {
+		t.Errorf("mid = %v, want it below 1 (not frozen)", v.fr.meters[0].Mid)
 	}
 }
 
@@ -238,8 +270,8 @@ func TestStep_AdvancesOncePerTickOfAJump(t *testing.T) {
 	v := newFixtureView(t)
 	life := v.hud.Life[0]
 	full := [2]int{1000, 1000}
-	v.step(0, full, full)
-	v.step(3, [2]int{500, 1000}, full)
+	stepTo(v, 0, full, full)
+	stepTo(v, 3, [2]int{500, 1000}, full)
 
 	want := lifebar.NewMeter()
 	hasMid := life.Mid.HasAnim || life.Mid.HasSprite
@@ -247,8 +279,8 @@ func TestStep_AdvancesOncePerTickOfAJump(t *testing.T) {
 	want.Step(life, lifebar.LifeTick{Life: 0.5, GetHit: true, HasMid: hasMid})
 	want.Step(life, lifebar.LifeTick{Life: 0.5, HasMid: hasMid})
 	want.Step(life, lifebar.LifeTick{Life: 0.5, HasMid: hasMid})
-	if v.meters[0] != want {
-		t.Errorf("meter after a 3-tick jump = %+v, want %+v", v.meters[0], want)
+	if v.fr.meters[0] != want {
+		t.Errorf("meter after a 3-tick jump = %+v, want %+v", v.fr.meters[0], want)
 	}
 	if want.Top != 0.5+0.5/8 {
 		t.Errorf("hand meter top = %v: the fixture changed under the test", want.Top)
@@ -258,29 +290,29 @@ func TestStep_AdvancesOncePerTickOfAJump(t *testing.T) {
 func TestStep_IgnoresTheSameTick(t *testing.T) {
 	v := newFixtureView(t)
 	full := [2]int{1000, 1000}
-	v.step(5, full, full)
-	v.step(5, [2]int{0, 0}, full)
-	if v.meters[0].Top != 1 {
-		t.Errorf("top = %v, a second step on the same tick must change nothing", v.meters[0].Top)
+	stepTo(v, 5, full, full)
+	stepTo(v, 5, [2]int{0, 0}, full)
+	if v.fr.meters[0].Top != 1 {
+		t.Errorf("top = %v, a second step on the same tick must change nothing", v.fr.meters[0].Top)
 	}
 }
 
 func TestStep_ResetsWhenTheTickGoesBack(t *testing.T) {
 	v := newFixtureView(t)
 	full := [2]int{1000, 1000}
-	v.step(10, full, full)
-	v.step(11, [2]int{0, 0}, full)
-	v.step(0, full, full)
-	if v.meters[0].Top != 1 || v.meters[0].Mid != 1 {
-		t.Errorf("meter after a new round = top %v mid %v, want full", v.meters[0].Top, v.meters[0].Mid)
+	stepTo(v, 10, full, full)
+	stepTo(v, 11, [2]int{0, 0}, full)
+	stepTo(v, 0, full, full)
+	if v.fr.meters[0].Top != 1 || v.fr.meters[0].Mid != 1 {
+		t.Errorf("meter after a new round = top %v mid %v, want full", v.fr.meters[0].Top, v.fr.meters[0].Mid)
 	}
 }
 
 func TestStep_ZeroLifeMaxIsAnEmptyBar(t *testing.T) {
 	v := newFixtureView(t)
-	v.step(0, [2]int{500, 500}, [2]int{0, 0})
-	if v.meters[0].Top != 0 {
-		t.Errorf("top = %v, want 0 for a life max of 0", v.meters[0].Top)
+	stepTo(v, 0, [2]int{500, 500}, [2]int{0, 0})
+	if v.fr.meters[0].Top != 0 {
+		t.Errorf("top = %v, want 0 for a life max of 0", v.fr.meters[0].Top)
 	}
 }
 
@@ -294,7 +326,9 @@ func TestPaint_ATextAtScaleZeroDrawsNoGlyph(t *testing.T) {
 	hud.Fonts = map[int]*bmfont.Font{1: font}
 	hud.Name[0].Name.Layout.Scale = [2]float32{0, 0}
 	var l List
-	New(hud, os.DirFS(content)).paint(&l, 0, [2]lifebar.Meter{}, [2]PowerLevel{}, [2]string{"10", "10"}, "10")
+	fr := oneOnOneFrame(hud, [2]int{})
+	fr.sides[0].bars[0].name, fr.sides[1].bars[0].name = "10", "10"
+	New(hud, os.DirFS(content)).paint(&l, 0, &fr, "10")
 	if got := countKind(l.Ops, OpGlyph); got != 4 {
 		t.Errorf("%d glyph ops, want 4 (the second name and the timer)", got)
 	}

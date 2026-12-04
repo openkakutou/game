@@ -13,19 +13,12 @@ import (
 
 // Match fills l with the lifebar of f's match: the bars and texts, then the
 // faces (sized by faces), win icons, combo counters and calls.
-func (v *View) Match(l *List, f *game.Flow, faces [2]Face) {
+func (v *View) Match(l *List, f *game.Flow, faces *Faces) {
 	m := f.Match
-	var health [2]int
-	var power [2]PowerLevel
-	var names [2]string
-	for i := range power {
-		health[i] = m.State.Fighters[i].Health
-		power[i] = PowerLevel{Value: float64(m.State.Fighters[i].Power), Max: float64(m.PowerMax[i])}
-		names[i] = f.Fighters[i].Char.Name
-	}
-	v.step(m.Ticks(), health, m.LifeMax)
-	v.paint(l, m.Ticks(), v.meters, power, names, TimerText(f.Setup().TimeLimitSeconds, m.State.RoundTimer))
-	v.addFaces(m, faces)
+	v.collect(m)
+	v.step(m.Ticks(), &v.fr)
+	v.paint(l, m.Ticks(), &v.fr, TimerText(m.Setup.TimeLimitSeconds, m.State.RoundTimer))
+	v.addFaces(m.Ticks(), faces)
 	v.addWinIcons(m)
 	v.addCombos(f)
 	v.addCalls(f)
@@ -78,26 +71,60 @@ func (v *View) addCombos(f *game.Flow) {
 	}
 }
 
-// addFaces adds each player's portrait (FightScreenFace.draw,
+// addFaces adds each slot's portrait (FightScreenFace.draw,
 // fs.go:1970-2022): its backgrounds, the face sprite, the KO layer once the
-// player is out, then the top.
+// fighter is out, then the top; a Turns side's teammates before its first.
 // shortcut: palfx sharing, darken sharing and portraitscale are not applied.
-func (v *View) addFaces(m *game.Match, faces [2]Face) {
+func (v *View) addFaces(ticks int, faces *Faces) {
 	s := v.screen()
-	ticks := m.Ticks()
+	fr := &v.fr
 	for layer := range 3 {
-		for i, fa := range v.hud.Face {
-			for _, e := range []lifebar.Element{fa.Bg, fa.Bg0, fa.Bg1, fa.Bg2} {
-				v.addElement(s, e, fa.Pos, layer, ticks)
+		for side := range fr.sides {
+			sf := &fr.sides[side]
+			first, last, step := seatOrder(sf.count, sf.layout.Face[side].LeaderOnTop)
+			for k := first; k != last; k += step {
+				fa := sf.layout.Face[2*k+side]
+				if k == 0 {
+					v.addTeammateFaces(s, sf, sf.layout.Face[side].Teammate, layer, ticks, faces)
+				}
+				seat := sf.bars[k]
+				for _, e := range []lifebar.Element{fa.Bg, fa.Bg0, fa.Bg1, fa.Bg2} {
+					v.addElement(s, e, fa.Pos, layer, ticks)
+				}
+				v.addFace(s, faces, Portrait(seat.sheet, false), fa.FaceLayout, fa.Pos, layer)
+				if seat.health <= 0 {
+					v.addElement(s, fa.Ko, fa.Pos, layer, ticks)
+				}
+				v.addElement(s, fa.Top, fa.Pos, layer, ticks)
 			}
-			if face := faces[i]; face.Size != [2]int{} && fa.FaceLayout.LayerNo == layer {
-				p := s.Place(lifebar.Element{HasSprite: true, Layout: fa.FaceLayout}, air.Frame{}, lifebar.SpriteBox{Axis: face.Axis, Size: face.Size}, fa.Pos)
-				v.out.Ops = append(v.out.Ops, Op{Kind: OpFace, Side: i, X: float32(p.X), Y: float32(p.Y), W: float32(p.W), H: float32(p.H), FlipX: p.FlipX})
-			}
-			if m.State.Fighters[i].Health <= 0 {
-				v.addElement(s, fa.Ko, fa.Pos, layer, ticks)
-			}
-			v.addElement(s, fa.Top, fa.Pos, layer, ticks)
+		}
+	}
+}
+
+// addFace adds portrait at pos, on layer when its layout says so, unless the
+// fighter has no portrait.
+func (v *View) addFace(s lifebar.Screen, faces *Faces, portrait int, lay lifebar.Layout, pos [2]int, layer int) {
+	face := faces[portrait]
+	if face.Size == [2]int{} || lay.LayerNo != layer {
+		return
+	}
+	p := s.Place(lifebar.Element{HasSprite: true, Layout: lay}, air.Frame{}, lifebar.SpriteBox{Axis: face.Axis, Size: face.Size}, pos)
+	v.out.Ops = append(v.out.Ops, Op{Kind: OpFace, Face: portrait, X: float32(p.X), Y: float32(p.Y), W: float32(p.W), H: float32(p.H), FlipX: p.FlipX})
+}
+
+// addTeammateFaces adds a Turns side's waiting members (FightScreenFace.
+// drawTeammates, fs.go:2024-2100): background, face, top, then the KO layer
+// over a member that left.
+func (v *View) addTeammateFaces(s lifebar.Screen, sf *sideFrame, t lifebar.FaceTeammate, layer, ticks int, faces *Faces) {
+	mates, count := sf.teammates(t.KoHide, t.Pos, t.Spacing)
+	for _, mate := range mates[:count] {
+		for _, e := range []lifebar.Element{t.Bg, t.Bg0, t.Bg1, t.Bg2} {
+			v.addElement(s, e, mate.pos, layer, ticks)
+		}
+		v.addFace(s, faces, Portrait(sf.members[mate.member].sheet, true), t.FaceLayout, mate.pos, layer)
+		v.addElement(s, t.Top, mate.pos, layer, ticks)
+		if mate.ko {
+			v.addElement(s, t.Ko, mate.pos, layer, ticks)
 		}
 	}
 }

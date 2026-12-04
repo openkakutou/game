@@ -274,13 +274,22 @@ export function createHud(options: HudOptions): Hud {
     };
   }
 
+  /** The fighter a side's bars follow: the first one of the side that is not waiting out of the fight (its leader in Simul, the member in the fight in Turns and Tag). */
+  function fighterOnField(
+    fighters: MatchSnapshot["fighters"],
+    side: 0 | 1,
+  ): MatchSnapshot["fighters"][number] {
+    const onField = fighters.find((f) => f.side === side && !f.standby);
+    return onField ?? fighters[side];
+  }
+
   function update(
     snapshot: Pick<MatchSnapshot, "round" | "wins" | "fighters">,
   ): void {
     render({
       fighters: [
-        fighterView(snapshot.fighters[0]),
-        fighterView(snapshot.fighters[1]),
+        fighterView(fighterOnField(snapshot.fighters, 0)),
+        fighterView(fighterOnField(snapshot.fighters, 1)),
       ],
       roundInfo: {
         round: snapshot.round,

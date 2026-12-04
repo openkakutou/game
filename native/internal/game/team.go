@@ -5,6 +5,7 @@ import (
 
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/game/native/internal/mode"
+	sharedlifebar "github.com/openkakutou/lifebar"
 )
 
 // minTeamSize is the fewest fighters of a Simul, Turns or Tag team (the
@@ -149,6 +150,20 @@ func (t Team) engine() match.Team {
 		return match.Team{Mode: match.TeamTag, Size: t.Size}
 	}
 	return match.Team{Mode: match.TeamSingle, Size: 1}
+}
+
+// TeamLayout is the layout the lifebar draws a side of team t with: the one place the
+// mode's team names map to the lifebar's team modes.
+func (h *HUDLifebar) TeamLayout(t Team) sharedlifebar.TeamLayout {
+	switch t.Mode {
+	case mode.TeamSimul:
+		return h.Lifebar.Layout(sharedlifebar.Simul, t.Size)
+	case mode.TeamTurns:
+		return h.Lifebar.Layout(sharedlifebar.Turns, t.Size)
+	case mode.TeamTag:
+		return h.Lifebar.Layout(sharedlifebar.Tag, t.Size)
+	}
+	return h.Lifebar.Layout(sharedlifebar.Single, 1)
 }
 
 // single is whether the side has no team: Single, or too few members for one.

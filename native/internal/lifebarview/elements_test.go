@@ -54,7 +54,7 @@ func TestTimerText_CountsSecondsLeftRoundedUp(t *testing.T) {
 func TestAddFaces_PlacesThePortraitsAndTheKOLayerOfAFighterOutOfLife(t *testing.T) {
 	portrait := Face{Size: [2]int{57, 103}, Axis: [2]int{25, 99}}
 	face := func(side int, x float32) Op {
-		return Op{Kind: OpFace, Side: side, X: x, Y: 11, W: 57, H: 103}
+		return Op{Kind: OpFace, Face: side, X: x, Y: 11, W: 57, H: 103}
 	}
 	for _, c := range []struct {
 		name   string
@@ -67,9 +67,8 @@ func TestAddFaces_PlacesThePortraitsAndTheKOLayerOfAFighterOutOfLife(t *testing.
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			v := fullView(t)
-			m := &game.Match{}
-			m.State.Fighters[0].Health, m.State.Fighters[1].Health = c.health[0], c.health[1]
-			v.addFaces(m, [2]Face{portrait, portrait})
+			v.fr = oneOnOneFrame(v.hud, c.health)
+			v.addFaces(0, &Faces{portrait, portrait})
 			equalOps(t, v.out.Ops, c.want)
 		})
 	}
@@ -78,9 +77,8 @@ func TestAddFaces_PlacesThePortraitsAndTheKOLayerOfAFighterOutOfLife(t *testing.
 // A fighter without a portrait draws none, its other face layers stay.
 func TestAddFaces_SkipsAFighterWithoutAPortrait(t *testing.T) {
 	v := fullView(t)
-	m := &game.Match{}
-	m.State.Fighters[0].Health, m.State.Fighters[1].Health = 0, 1000
-	v.addFaces(m, [2]Face{})
+	v.fr = oneOnOneFrame(v.hud, [2]int{0, 1000})
+	v.addFaces(0, &Faces{})
 	equalOps(t, v.out.Ops, []Op{sprite(6, 0, 30, 110, 16, 16)})
 }
 

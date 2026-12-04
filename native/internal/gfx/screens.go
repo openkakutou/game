@@ -52,7 +52,7 @@ type Renderer struct {
 	sprites   map[spriteKey]*Texture
 	loadedFor *game.Match
 	// faces are the fighters' lifebar portraits.
-	faces [2]faceSprite
+	faces [lifebarview.Portraits]faceSprite
 	// ghosts is the buffer of the afterimage ghosts drawn.
 	ghosts []game.GhostDraw
 	// behind/front are the stage's layer indexes, split once per match.
@@ -203,8 +203,8 @@ type faceSprite struct {
 	axis [2]int
 }
 
-// loadFaces uploads each fighter's portrait, the sprite the lifebar's
-// face.spr names in its character's sheet, in its palette.
+// loadFaces uploads each portrait: the sprite the lifebar's face.spr (or
+// teammate.face.spr) names in its character's sheet, in its palette.
 func (r *Renderer) loadFaces(f *game.Flow) {
 	for i := range r.faces {
 		if r.faces[i].tex != nil {
@@ -215,7 +215,7 @@ func (r *Renderer) loadFaces(f *game.Flow) {
 	if f.Lifebar == nil {
 		return
 	}
-	for i := range f.Fighters {
+	for i := range r.faces {
 		face, err := lifebarview.LoadFace(f, i)
 		if err != nil {
 			continue
@@ -737,7 +737,7 @@ func (r *Renderer) drawLifebar(f *game.Flow) {
 		}
 		r.lifebar = newLifebarHUD(f.Lifebar, f.FS)
 	}
-	r.lifebar.draw(r.win, f, r.faces)
+	r.lifebar.draw(r.win, f, &r.faces)
 }
 
 // drawBuiltInBars is the HUD used when no lifebar is installed.

@@ -216,7 +216,7 @@ export interface MenuCue {
 /**
  * One op of a lifebar's draw list, `[code, ...numbers]`, in 320x240 view pixels
  * (see `native/internal/core/lifebar.go`): `[0,group,image,x,y,w,h,flip]` a
- * sprite of the sheet, `[1,side,x,y,w,h,flip]` a fighter's face,
+ * sprite of the sheet, `[1,portrait,x,y,w,h,flip]` a portrait (`lifebarFace(portrait)`: a sheet's face, or 8 more for a Turns teammate's face),
  * `[2,font,bank,codepoint,x,y,w,h]` a glyph, `[3,textIndex,x,y]` a text in
  * the built-in font, `[4,x,y,w,h]` a clip, `[5]` the clip lifted. A flip is 0 or 1.
  */

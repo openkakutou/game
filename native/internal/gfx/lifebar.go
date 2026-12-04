@@ -91,18 +91,19 @@ func (l *lifebarHUD) elements() []lifebar.Element {
 		r.Win[0].Element, r.Win[1].Element, r.Draw.Element)
 }
 
-func (l *lifebarHUD) draw(w *Window, f *game.Flow, faces [2]faceSprite) {
-	l.view.Match(&l.list, f, faceSizes(faces))
+func (l *lifebarHUD) draw(w *Window, f *game.Flow, faces *[lifebarview.Portraits]faceSprite) {
+	sizes := faceSizes(faces)
+	l.view.Match(&l.list, f, &sizes)
 	l.paint(w, faces)
 }
 
 func (l *lifebarHUD) drawSample(w *Window, ticks int) {
 	l.view.Sample(&l.list, ticks)
-	l.paint(w, [2]faceSprite{})
+	l.paint(w, &[lifebarview.Portraits]faceSprite{})
 }
 
-func faceSizes(faces [2]faceSprite) [2]lifebarview.Face {
-	var out [2]lifebarview.Face
+func faceSizes(faces *[lifebarview.Portraits]faceSprite) lifebarview.Faces {
+	var out lifebarview.Faces
 	for i, f := range faces {
 		if f.tex != nil {
 			out[i] = lifebarview.Face{Size: [2]int{f.tex.W, f.tex.H}, Axis: f.axis}
@@ -113,7 +114,7 @@ func faceSizes(faces [2]faceSprite) [2]lifebarview.Face {
 
 // paint executes the list: the sprites uploaded by load, the faces, the font
 // glyphs (uploaded on first use) and the built-in texts.
-func (l *lifebarHUD) paint(w *Window, faces [2]faceSprite) {
+func (l *lifebarHUD) paint(w *Window, faces *[lifebarview.Portraits]faceSprite) {
 	for _, op := range l.list.Ops {
 		switch op.Kind {
 		case lifebarview.OpSprite:
@@ -121,7 +122,7 @@ func (l *lifebarHUD) paint(w *Window, faces [2]faceSprite) {
 				w.SpriteSized(t, op.X, op.Y, op.W, op.H, op.FlipX)
 			}
 		case lifebarview.OpFace:
-			w.SpriteSized(faces[op.Side].tex, op.X, op.Y, op.W, op.H, op.FlipX)
+			w.SpriteSized(faces[op.Face].tex, op.X, op.Y, op.W, op.H, op.FlipX)
 		case lifebarview.OpGlyph:
 			w.SpriteSized(l.glyph(op), op.X, op.Y, op.W, op.H, false)
 		case lifebarview.OpText:

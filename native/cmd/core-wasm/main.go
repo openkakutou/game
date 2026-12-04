@@ -17,8 +17,8 @@
 //	packSound(screen, sound)  {data: Uint8Array|null, error}: the file of a menu sound (a frame's cue) on a
 //	                      screen; null data and error when no file names it
 //	portrait(character, large)  {pixels: Uint8Array|null, width, height, error}: a portrait's RGBA
-//	lifebarFace(side)     {pixels: Uint8Array|null, width, height, error}: the RGBA of fighter side's
-//	                      lifebar portrait, in the fighter's palette
+//	lifebarFace(portrait)  {pixels: Uint8Array|null, width, height, error}: the RGBA of lifebar portrait
+//	                      number portrait (the face op's), in the fighter's palette
 //	lifebarGlyph(font, bank, codepoint)  {pixels: Uint8Array|null, width, height, error}: the RGBA of a
 //	                      glyph of the lifebar font shown in the last frame
 //	resolveSprites(sheet, refs)  refs is [[group, image], ...]; returns an array of
@@ -102,7 +102,7 @@ func portrait(_ js.Value, args []js.Value) any {
 
 func lifebarFace(_ js.Value, args []js.Value) any {
 	if len(args) != 1 || args[0].Type() != js.TypeNumber {
-		return spriteToJS(core.SpritePixels{Err: "lifebarFace(side) takes a number"})
+		return spriteToJS(core.SpritePixels{Err: "lifebarFace(portrait) takes a number"})
 	}
 	return spriteToJS(c.LifebarFace(args[0].Int()))
 }

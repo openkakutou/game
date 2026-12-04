@@ -53,7 +53,7 @@ func (s *flowSession) buildLifebar() {
 		s.lifebar.view.Reset()
 		s.faces = faceBoxes(f)
 	}
-	s.lifebar.view.Match(&s.lbList, f, s.faces)
+	s.lifebar.view.Match(&s.lbList, f, &s.faces)
 	s.shown = f.Lifebar
 }
 
@@ -63,10 +63,10 @@ func (s *flowSession) shiftLifebar(dy float32) {
 	}
 }
 
-// faceBoxes is the size and axis of each fighter's lifebar portrait; a fighter
-// without the sprite has a zero Face.
-func faceBoxes(f *game.Flow) [2]lifebarview.Face {
-	var out [2]lifebarview.Face
+// faceBoxes is the size and axis of each lifebar portrait; a fighter without
+// the sprite has a zero Face.
+func faceBoxes(f *game.Flow) lifebarview.Faces {
+	var out lifebarview.Faces
 	for i := range out {
 		face, err := lifebarview.LoadFace(f, i)
 		if err == nil {
@@ -76,15 +76,15 @@ func faceBoxes(f *game.Flow) [2]lifebarview.Face {
 	return out
 }
 
-// LifebarFace is the straight-alpha RGBA pixels of the lifebar portrait of
-// fighter side (0 or 1) of the match shown: the sprite the lifebar's face.spr
-// names, in the fighter's palette.
-func (c *Core) LifebarFace(side int) SpritePixels {
+// LifebarFace is the straight-alpha RGBA pixels of lifebar portrait number
+// portrait (lifebarview.Portrait) of the match shown: the sprite the
+// lifebar's face.spr or teammate.face.spr names, in the fighter's palette.
+func (c *Core) LifebarFace(portrait int) SpritePixels {
 	s := c.flow
 	if s == nil {
 		return SpritePixels{Err: "no flow started"}
 	}
-	face, err := lifebarview.LoadFace(s.flow, side)
+	face, err := lifebarview.LoadFace(s.flow, portrait)
 	if err != nil {
 		return SpritePixels{Err: err.Error()}
 	}
@@ -148,7 +148,7 @@ func (s *flowSession) appendLifebar(b []byte) []byte {
 // lifebarview.Kind value. Positions and sizes are view pixels, flip is 0 or 1:
 //
 //	[0,group,image,x,y,w,h,flip]  a sprite of the lifebar's sheet
-//	[1,side,x,y,w,h,flip]         the portrait of fighter side (see LifebarFace)
+//	[1,portrait,x,y,w,h,flip]     portrait number portrait (see LifebarFace)
 //	[2,font,bank,codepoint,x,y,w,h]  a glyph of a lifebar font (see LifebarGlyph)
 //	[3,index,x,y]                 "texts"[index] in the built-in font, its top left at x,y
 //	[4,x,y,w,h]                   limits the next ops to this rectangle
@@ -162,7 +162,7 @@ func appendLifebarOp(b []byte, op *lifebarview.Op) []byte {
 		b = appendCount(b, op.Image)
 		b = appendBoxFlip(b, op)
 	case lifebarview.OpFace:
-		b = appendCount(b, op.Side)
+		b = appendCount(b, op.Face)
 		b = appendBoxFlip(b, op)
 	case lifebarview.OpGlyph:
 		b = appendCount(b, op.Font)

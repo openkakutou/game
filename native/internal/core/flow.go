@@ -46,7 +46,7 @@ type flowSession struct {
 	lifebar, sample lifebarViewOf
 	lbList          lifebarview.List
 	lbMatch         *game.Match
-	faces           [2]lifebarview.Face
+	faces           lifebarview.Faces
 	shown           *game.HUDLifebar
 	// acc is the tick accumulator, clock the time of the screens in ms.
 	acc, clock float64

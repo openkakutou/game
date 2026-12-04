@@ -195,9 +195,9 @@ func TestLifebarFace_ReportsMissingOnes(t *testing.T) {
 	if got := c.LifebarFace(1); got.Err == "" || got.Pixels != nil {
 		t.Errorf("a fighter without the sprite: %+v, want an error", got)
 	}
-	for _, side := range []int{-1, 2} {
-		if got := c.LifebarFace(side); !strings.Contains(got.Err, "no fighter") {
-			t.Errorf("LifebarFace(%d) = %+v, want no fighter", side, got)
+	for portrait, want := range map[int]string{-1: "no portrait", 2: "no fighter", 16: "no portrait"} {
+		if got := c.LifebarFace(portrait); !strings.Contains(got.Err, want) {
+			t.Errorf("LifebarFace(%d) = %+v, want %q", portrait, got, want)
 		}
 	}
 	if got := New().LifebarFace(0); got.Err == "" {

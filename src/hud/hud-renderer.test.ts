@@ -352,3 +352,64 @@ describe("createHud", () => {
     });
   });
 });
+
+describe("createHud, a team match", () => {
+  function fighter(
+    slot: number,
+    values: Partial<MatchSnapshot["fighters"][number]>,
+  ): MatchSnapshot["fighters"][number] {
+    return {
+      slot,
+      side: (slot % 2) as 0 | 1,
+      sheet: slot,
+      standby: false,
+      lifeMax: 1000,
+      powerMax: 3000,
+      health: 1000,
+      power: 0,
+      ...values,
+    } as MatchSnapshot["fighters"][number];
+  }
+
+  function healthOf(hud: ReturnType<typeof createHud>, player: 1 | 2): string {
+    const bar = hud.element.querySelector(
+      `[aria-label="Player ${player} health"]`,
+    );
+    return bar?.getAttribute("aria-valuenow") ?? "";
+  }
+
+  it("shows the leader of a Simul side, not its partner", () => {
+    const hud = createHud({ bestOf: 3 });
+
+    hud.update({
+      round: 1,
+      wins: [0, 0],
+      fighters: [
+        fighter(0, { health: 800 }),
+        fighter(1, { health: 700 }),
+        fighter(2, { health: 100 }),
+        fighter(3, { health: 200 }),
+      ],
+    });
+
+    expect(healthOf(hud, 1)).toBe("800");
+    expect(healthOf(hud, 2)).toBe("700");
+  });
+
+  it("shows the Tag member on the field when the first member waits", () => {
+    const hud = createHud({ bestOf: 3 });
+
+    hud.update({
+      round: 1,
+      wins: [0, 0],
+      fighters: [
+        fighter(0, { health: 100, standby: true }),
+        fighter(1, { health: 700 }),
+        fighter(2, { health: 900 }),
+      ],
+    });
+
+    expect(healthOf(hud, 1)).toBe("900");
+    expect(healthOf(hud, 2)).toBe("700");
+  });
+});

@@ -6,7 +6,10 @@ import (
 	"image/color"
 	"io/fs"
 
+	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/game/native/internal/game"
+	"github.com/openkakutou/game/native/internal/mode"
+	"github.com/openkakutou/lifebar"
 	"github.com/openkakutou/sff"
 )
 
@@ -17,20 +20,25 @@ type FacePixels struct {
 	Face
 }
 
-// LoadFace decodes the sprite the lifebar's face.spr names in the sheet of
-// fighter side of f's match, in the fighter's palette.
-func LoadFace(f *game.Flow, side int) (FacePixels, error) {
+// LoadFace decodes the sprite the lifebar names for portrait (see Portrait)
+// in the sheet of its fighter in f's match, in the fighter's palette: the
+// layout's face.spr, or its teammate.face.spr for a teammate face.
+func LoadFace(f *game.Flow, portrait int) (FacePixels, error) {
 	if f.Lifebar == nil {
 		return FacePixels{}, fmt.Errorf("no lifebar")
 	}
-	if side < 0 || side >= len(f.Fighters) {
-		return FacePixels{}, fmt.Errorf("no fighter %d", side)
+	if portrait < 0 || portrait >= Portraits {
+		return FacePixels{}, fmt.Errorf("no portrait %d", portrait)
 	}
-	ref := f.Lifebar.Face[side].FaceSprite
+	sheet := portrait % match.MaxPlayers
+	fighter := fighterOf(f, sheet)
+	if fighter == nil {
+		return FacePixels{}, fmt.Errorf("no fighter %d", sheet)
+	}
+	ref := faceRef(f, sheet, portrait >= match.MaxPlayers)
 	if ref.Group < 0 {
 		return FacePixels{}, fmt.Errorf("the lifebar names no face sprite")
 	}
-	fighter := f.Fighters[side]
 	data, err := fs.ReadFile(f.FS, fighter.SffPath)
 	if err != nil {
 		return FacePixels{}, err
@@ -48,6 +56,40 @@ func LoadFace(f *game.Flow, side int) (FacePixels, error) {
 		return FacePixels{}, err
 	}
 	return FacePixels{Pixels: pixels, Face: Face{Size: [2]int{w, h}, Axis: axis}}, nil
+}
+
+// fighterOf is the character of sheet: a side's first, else the match's.
+func fighterOf(f *game.Flow, sheet int) *game.Fighter {
+	if sheet < len(f.Fighters) {
+		return f.Fighters[sheet]
+	}
+	if f.Match == nil {
+		return nil
+	}
+	return f.Match.Member(sheet)
+}
+
+// faceRef is the sprite of sheet's portrait: the face of the slot the sheet
+// draws in (a Turns side has one slot, whoever is on the field), or the
+// teammate face of the side.
+func faceRef(f *game.Flow, sheet int, mate bool) lifebar.SpriteRef {
+	side := sheet & 1
+	var team game.Team
+	if f.Match != nil {
+		team = f.Match.Team(side)
+	}
+	faces := f.Lifebar.TeamLayout(team).Face
+	if mate {
+		return faces[side].Teammate.FaceSprite
+	}
+	slot := sheet
+	if team.Mode == mode.TeamTurns {
+		slot = side
+	}
+	if slot >= len(faces) {
+		return lifebar.SpriteRef{Group: -1}
+	}
+	return faces[slot].FaceSprite
 }
 
 // spriteAxis is a sprite's axis in its sheet.

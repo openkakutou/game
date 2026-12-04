@@ -12,6 +12,7 @@ import (
 	"os"
 
 	"github.com/openkakutou/engine/v2/evaluator"
+	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/game/native/internal/bmfont"
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/lifebar"
@@ -39,7 +40,7 @@ type Kind uint8
 const (
 	// OpSprite draws sprite Group, Image of the lifebar's sheet into X, Y, W, H.
 	OpSprite Kind = iota
-	// OpFace draws the portrait of fighter Side into X, Y, W, H.
+	// OpFace draws portrait Face (see Portrait) into X, Y, W, H.
 	OpFace
 	// OpGlyph draws the glyph of Rune in bank Bank of lifebar font Font into X, Y, W, H.
 	OpGlyph
@@ -58,7 +59,7 @@ type Op struct {
 	X, Y, W, H   float32
 	FlipX        bool
 	Group, Image int
-	Side         int
+	Face         int
 	Font, Bank   int
 	Rune         rune
 	Text         int
@@ -80,6 +81,22 @@ func (l *List) reset() {
 // Face is the size and axis of a fighter's portrait; a zero Size is a fighter
 // without one.
 type Face struct{ Size, Axis [2]int }
+
+// Portraits is how many portraits a match has: two for each sheet.
+const Portraits = 2 * match.MaxPlayers
+
+// Faces are a match's portraits, by Portrait.
+type Faces [Portraits]Face
+
+// Portrait numbers a sheet's portrait: its lifebar face, or with mate its
+// teammate face (a Turns side's waiting members). The sheet is the one of
+// game.Match.SheetOf, so one-on-one portraits are 0 and 1.
+func Portrait(sheet int, mate bool) int {
+	if mate {
+		return match.MaxPlayers + sheet
+	}
+	return sheet
+}
 
 // PowerLevel is a fighter's power and its power cap.
 type PowerLevel struct{ Value, Max float64 }
@@ -110,8 +127,8 @@ type spriteBox = lifebar.SpriteBox
 type View struct {
 	hud    *game.HUDLifebar
 	sheet  map[spriteID]spriteBox
-	meters [2]lifebar.Meter
-	health [2]int
+	fr     frame
+	health [match.MaxPlayers]int
 	tick   int
 	placed []bmfont.Placed
 	out    *List
@@ -160,33 +177,39 @@ func (v *View) screen() lifebar.Screen {
 
 // step advances the life meters once per simulated tick since the last call;
 // a tick going back means a new round, which starts full.
-func (v *View) step(tick int, health, lifeMax [2]int) {
+func (v *View) step(tick int, fr *frame) {
 	if tick == v.tick {
 		return
 	}
 	steps := 1
 	if tick < v.tick || v.tick < 0 {
-		for i := range v.meters {
-			v.meters[i] = lifebar.NewMeter()
-			v.health[i] = health[i]
+		for i := range fr.meters {
+			fr.meters[i] = lifebar.NewMeter()
+			v.health[i] = fr.healthOf(i)
 		}
 	} else {
 		steps = tick - v.tick
 	}
 	for range steps {
-		v.stepMeters(health, lifeMax)
+		v.stepMeters(fr)
 	}
 	v.tick = tick
 }
 
-func (v *View) stepMeters(health, lifeMax [2]int) {
-	for i := range v.meters {
-		// The engine exposes no move type: a drop in life stands in for
-		// Ikemen GO's getHit, which freezes the trailing fill.
-		hit := health[i] < v.health[i]
-		mid := v.hud.Life[i].Mid
-		v.meters[i].Step(v.hud.Life[i], lifebar.LifeTick{Life: float32(LifeFraction(health[i], lifeMax[i])), GetHit: hit, HasMid: mid.HasAnim || mid.HasSprite})
-		v.health[i] = health[i]
+func (v *View) stepMeters(fr *frame) {
+	for side := range fr.sides {
+		sf := &fr.sides[side]
+		for k := range sf.count {
+			slot := 2*k + side
+			health := sf.bars[k].health
+			// The engine exposes no move type: a drop in life stands in for
+			// Ikemen GO's getHit, which freezes the trailing fill.
+			hit := health < v.health[slot]
+			life := sf.layout.Life[slot]
+			mid := life.Mid
+			fr.meters[slot].Step(life, lifebar.LifeTick{Life: float32(LifeFraction(health, sf.bars[k].lifeMax)), GetHit: hit, HasMid: mid.HasAnim || mid.HasSprite})
+			v.health[slot] = health
+		}
 	}
 }
 
@@ -199,42 +222,101 @@ const sampleTimer = "99"
 // Sample fills l with the lifebar as the appearance screen previews it: both
 // life bars full, the power bars empty, ticks into the animations.
 func (v *View) Sample(l *List, ticks int) {
-	full := [2]lifebar.Meter{lifebar.NewMeter(), lifebar.NewMeter()}
-	full[0].Top, full[1].Top = 1, 1
-	empty := PowerLevel{Max: evaluator.DefaultPowerMax}
-	v.paint(l, ticks, full, [2]PowerLevel{empty, empty}, sampleNames, sampleTimer)
+	var fr frame
+	for side := range fr.sides {
+		sf := &fr.sides[side]
+		sf.layout = v.hud.TeamLayout(game.Team{})
+		sf.count = 1
+		sf.bars[0] = seat{name: sampleNames[side], power: PowerLevel{Max: evaluator.DefaultPowerMax}}
+		fr.meters[side] = lifebar.NewMeter()
+		fr.meters[side].Top = 1
+	}
+	v.paint(l, ticks, &fr, sampleTimer)
 }
 
 // paint adds the lifebar in Ikemen GO's order: layer by layer, life then
 // power bars, each one's backgrounds, trailing fill, front fill, top
-// (FightScreen.draw, fightscreen.go:5757).
-func (v *View) paint(l *List, ticks int, life [2]lifebar.Meter, power [2]PowerLevel, names [2]string, timer string) {
+// (FightScreen.draw, fightscreen.go:5757), side by side and slot by slot.
+func (v *View) paint(l *List, ticks int, fr *frame, timer string) {
 	l.reset()
 	v.out = l
 	s := v.screen()
 	for layer := range 3 {
-		for i := range 2 {
-			bar := atValue(v.hud.Life[i].Bar, float64(life[i].Top)*100, 100)
-			v.addBar(s, bar, layer, ticks, life[i].Top, life[i].Mid)
+		for side := range fr.sides {
+			v.addLifeBars(s, fr, side, layer, ticks)
 		}
-		for i := range 2 {
-			bar := atValue(v.hud.Power[i].Bar, min(power[i].Value, power[i].Max), power[i].Max)
-			fill := float32(power[i].Fraction())
-			v.addBar(s, bar, layer, ticks, fill, fill)
+		for side := range fr.sides {
+			v.addPowerBars(s, fr, side, layer, ticks)
 		}
-		for i := range 2 {
-			n := v.hud.Name[i]
-			v.addElement(s, n.Bg, n.Pos, layer, ticks)
+		for side := range fr.sides {
+			v.addNameBgs(s, fr, side, layer, ticks)
 		}
 		v.addElement(s, v.hud.Time.Bg, v.hud.Time.Pos, layer, ticks)
 	}
-	v.addTexts(s, names, timer)
+	v.addTexts(s, fr, timer)
 	for layer := range 3 {
-		for i := range 2 {
-			n := v.hud.Name[i]
-			v.addElement(s, n.Top, n.Pos, layer, ticks)
+		for side := range fr.sides {
+			sf := &fr.sides[side]
+			first, last, step := seatOrder(sf.count, sf.layout.Name[side].LeaderOnTop)
+			for k := first; k != last; k += step {
+				n := sf.layout.Name[2*k+side]
+				v.addElement(s, n.Top, n.Pos, layer, ticks)
+			}
 		}
 		v.addElement(s, v.hud.Time.Top, v.hud.Time.Pos, layer, ticks)
+	}
+}
+
+// seatOrder is the order a side's slots are drawn in: the first one first, or
+// last when the layout puts the leader on top.
+func seatOrder(count int, leaderOnTop bool) (first, last, step int) {
+	if leaderOnTop {
+		return count - 1, -1, -1
+	}
+	return 0, count, 1
+}
+
+func (v *View) addLifeBars(s lifebar.Screen, fr *frame, side, layer, ticks int) {
+	sf := &fr.sides[side]
+	first, last, step := seatOrder(sf.count, sf.layout.Life[side].LeaderOnTop)
+	for k := first; k != last; k += step {
+		slot := 2*k + side
+		m := fr.meters[slot]
+		bar := atValue(sf.layout.Life[slot].Bar, float64(m.Top)*100, 100)
+		v.addBar(s, bar, layer, ticks, m.Top, m.Mid)
+	}
+}
+
+// addPowerBars adds side's power bars; a side sharing its power has only its
+// first one (fightscreen.go:5785).
+func (v *View) addPowerBars(s lifebar.Screen, fr *frame, side, layer, ticks int) {
+	sf := &fr.sides[side]
+	first, last, step := seatOrder(sf.count, sf.layout.Power[side].LeaderOnTop)
+	for k := first; k != last; k += step {
+		if k != 0 && sf.sharedPower {
+			continue
+		}
+		p := sf.bars[k].power
+		bar := atValue(sf.layout.Power[2*k+side].Bar, min(p.Value, p.Max), p.Max)
+		fill := float32(p.Fraction())
+		v.addBar(s, bar, layer, ticks, fill, fill)
+	}
+}
+
+// addNameBgs adds the backgrounds of side's names, and of its Turns
+// teammates' names.
+func (v *View) addNameBgs(s lifebar.Screen, fr *frame, side, layer, ticks int) {
+	sf := &fr.sides[side]
+	first, last, step := seatOrder(sf.count, sf.layout.Name[side].LeaderOnTop)
+	for k := first; k != last; k += step {
+		n := sf.layout.Name[2*k+side]
+		if k == 0 {
+			mates, count := sf.teammates(n.Teammate.KoHide, n.Teammate.Pos, n.Teammate.Spacing)
+			for _, mate := range mates[:count] {
+				v.addElement(s, n.Teammate.Bg, mate.pos, layer, ticks)
+			}
+		}
+		v.addElement(s, n.Bg, n.Pos, layer, ticks)
 	}
 }
 
@@ -291,10 +373,21 @@ func (v *View) addElement(s lifebar.Screen, e lifebar.Element, pos [2]int, layer
 
 // addTexts adds the names and the timer where the lifebar places them, in the
 // lifebar's own font, else the built-in one.
-func (v *View) addTexts(s lifebar.Screen, names [2]string, timer string) {
-	for i, name := range v.hud.Name {
-		if name.Name.Font.No >= 0 {
-			v.addText(s, name.Name, name.Pos, names[i])
+func (v *View) addTexts(s lifebar.Screen, fr *frame, timer string) {
+	for side := range fr.sides {
+		sf := &fr.sides[side]
+		first, last, step := seatOrder(sf.count, sf.layout.Name[side].LeaderOnTop)
+		for k := first; k != last; k += step {
+			n := sf.layout.Name[2*k+side]
+			if k == 0 && n.Teammate.Name.Font.No >= 0 {
+				mates, count := sf.teammates(n.Teammate.KoHide, n.Teammate.Pos, n.Teammate.Spacing)
+				for _, mate := range mates[:count] {
+					v.addText(s, n.Teammate.Name, mate.pos, sf.members[mate.member].name)
+				}
+			}
+			if n.Name.Font.No >= 0 {
+				v.addText(s, n.Name, n.Pos, sf.bars[k].name)
+			}
 		}
 	}
 	if v.hud.Time.Counter.Font.No >= 0 {

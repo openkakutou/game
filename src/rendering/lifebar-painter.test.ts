@@ -70,7 +70,9 @@ function makeDeps(overrides: Partial<LifebarPainterDeps> = {}): {
     async (_sheet: string, refs: readonly (readonly [number, number])[]) =>
       refs.map(([group, image]) => pixelsOf(group * 10 + image)),
   );
-  const lifebarFace = vi.fn(async (side: number) => pixelsOf(100 + side));
+  const lifebarFace = vi.fn(async (portrait: number) =>
+    pixelsOf(100 + portrait),
+  );
   const lifebarGlyph = vi.fn(
     async (_font: number, _bank: number, codepoint: number) =>
       pixelsOf(codepoint),
@@ -371,6 +373,25 @@ describe("the lifebar painter", () => {
     const faces = drawn(calls);
     expect(faces.map(markerOf)).toEqual([101, 101]);
     expect(faces[0].slice(2)).toEqual([20, 12, 40, 40]);
+  });
+
+  it("fetches each portrait of a team match by its number, once", async () => {
+    const { deps, lifebarFace } = makeDeps();
+    const painter = createLifebarPainter(view, deps);
+    const { ctx, calls } = fakeContext();
+    // portrait 3: the second member of side 2; 12: a Turns teammate face of sheet 4
+    const frame = lifebar({
+      ops: [
+        [1, 3, 20, 12, 40, 40, 0],
+        [1, 12, 60, 12, 20, 20, 0],
+        [1, 3, 90, 12, 40, 40, 0],
+      ],
+    });
+
+    await painter.paint(ctx, frame, "m1");
+
+    expect(lifebarFace.mock.calls).toEqual([[3], [12]]);
+    expect(drawn(calls).map(markerOf)).toEqual([103, 112, 103]);
   });
 
   it("fetches the faces again for another match", async () => {
