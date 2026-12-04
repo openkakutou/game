@@ -162,6 +162,7 @@ function frameOf(ops: DrawOp[], overrides: Partial<FlowFrame> = {}): FlowFrame {
     glyphs: [72, 0, 105, 12.5],
     match: null,
     defs: null,
+    lifebar: null,
     cues: [],
     saves: [],
     ...overrides,

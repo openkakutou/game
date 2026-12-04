@@ -1,5 +1,5 @@
 ---
-status: todo
+status: in_progress
 depends_on: [060]
 ---
 # Parse lifebars through the shared `lifebar` library

@@ -77,6 +77,8 @@ export interface MatchView {
   defs: MatchDefs;
   /** The volumes of the settings. */
   audio: AudioVolumes;
+  /** The frame carries the core's lifebar, which replaces the web's own HUD. */
+  lifebarShown: boolean;
 }
 
 export interface MatchRenderer {
@@ -323,7 +325,8 @@ export function createMatchRenderer(
     if (prepared.stage.elements.length === 0) paintBackdrop(ctx, match.groundY);
     drawScene(ctx, plan, { scale: match.stageScale, shift: match.stageShift });
     ctx.restore();
-    prepared.hud.update(match);
+    prepared.hud.setHidden(view.lifebarShown);
+    if (!view.lifebarShown) prepared.hud.update(match);
     prepared.audio.setVolumes(view.audio);
     playCues(prepared, match);
     prepared.audio.setPaused(match.paused);

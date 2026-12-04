@@ -32,6 +32,27 @@ function snapshot(
   };
 }
 
+describe("createHud, shown or hidden", () => {
+  it("is shown when created", () => {
+    const hud = createHud({ bestOf: 3 });
+
+    expect(hud.element.hidden).toBe(false);
+    expect(hud.element.getAttribute("aria-hidden")).toBeNull();
+  });
+
+  it("is hidden from the page and from assistive technology when told, and shown again after", () => {
+    const hud = createHud({ bestOf: 3 });
+
+    hud.setHidden(true);
+    expect(hud.element.hidden).toBe(true);
+    expect(hud.element.getAttribute("aria-hidden")).toBe("true");
+
+    hud.setHidden(false);
+    expect(hud.element.hidden).toBe(false);
+    expect(hud.element.getAttribute("aria-hidden")).toBeNull();
+  });
+});
+
 describe("createHud", () => {
   it("renders both players' health/power bars with the real placeholder ranges on the first update", () => {
     const hud = createHud({ bestOf: 3 });

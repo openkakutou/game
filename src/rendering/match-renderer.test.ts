@@ -131,6 +131,7 @@ function viewOf(overrides: Partial<MatchView> = {}): MatchView {
     match: match(),
     defs,
     audio: { master: 100, music: 100, effects: 100 },
+    lifebarShown: false,
     ...overrides,
   };
 }
@@ -160,6 +161,7 @@ function fakeHud() {
   return {
     element: document.createElement("div"),
     update: vi.fn(),
+    setHidden: vi.fn(),
     dispose: vi.fn(),
   };
 }
@@ -385,6 +387,31 @@ describe("starting a match", () => {
     expect(h.createHud).toHaveBeenCalledWith({ bestOf: 3 });
     expect(h.hudRoot.contains(h.huds[0].element)).toBe(true);
     expect(h.huds[0].update).toHaveBeenCalledWith(viewOf().match);
+  });
+
+  it("hides the HUD, and stops updating it, while the core's lifebar is drawn", async () => {
+    const h = harness();
+    const renderer = createMatchRenderer(h.options);
+    await renderer.draw(asContext(ctx), viewOf());
+    await settle();
+
+    await renderer.draw(asContext(ctx), viewOf({ lifebarShown: true }));
+
+    expect(h.huds[0].setHidden).toHaveBeenLastCalledWith(true);
+    expect(h.huds[0].update).not.toHaveBeenCalled();
+  });
+
+  it("shows the HUD again when a later frame has no lifebar", async () => {
+    const h = harness();
+    const renderer = createMatchRenderer(h.options);
+    await renderer.draw(asContext(ctx), viewOf());
+    await settle();
+    await renderer.draw(asContext(ctx), viewOf({ lifebarShown: true }));
+
+    await renderer.draw(asContext(ctx), viewOf({ lifebarShown: false }));
+
+    expect(h.huds[0].setHidden).toHaveBeenLastCalledWith(false);
+    expect(h.huds[0].update).toHaveBeenCalledTimes(1);
   });
 
   it.each([

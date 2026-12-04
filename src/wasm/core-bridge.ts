@@ -2,7 +2,7 @@
 // `core-wasm_exec.js`, instantiates `core.wasm` and wraps the global
 // `OpenKakutouCore` calls in typed, never-throwing functions. Injectable
 // fetch, `Function`-executed glue, unawaited `go.run`.
-// Every core call but `resolveSprites`, `packFile`, `packSound` and `portrait` returns a
+// Every core call but `resolveSprites`, `packFile`, `packSound`, `portrait`, `lifebarFace` and `lifebarGlyph` returns a
 // JSON string, either `{"ok":true,...}` or `{"ok":false,"error":{"reason"}}`;
 // this bridge parses it and validates the frame, so what reaches the UI is
 // always well formed.
@@ -14,6 +14,7 @@ import type {
   FlowMatch,
   FlowRequest,
   FrameRequest,
+  LifebarFrame,
   MatchDefs,
   MatchSnapshot,
   MenuCue,
@@ -51,6 +52,12 @@ interface OpenKakutouCoreGlobal {
     sound: string,
   ): { data: Uint8Array | null; error: string | null };
   portrait(character: number, large: boolean): RawSpritePixelResult;
+  lifebarFace(side: number): RawSpritePixelResult;
+  lifebarGlyph(
+    font: number,
+    bank: number,
+    codepoint: number,
+  ): RawSpritePixelResult;
   loadCharacter(def: string): string;
   characterName(def: string): string;
   missingFiles(def: string): string;
@@ -511,6 +518,65 @@ function parseOp(raw: unknown, index: number): DrawOp | string {
   };
 }
 
+/** The number of fields of each lifebar op, by code (see `native/internal/core/lifebar.go`). */
+const LIFEBAR_OP_LENGTHS: Readonly<Record<number, number>> = {
+  0: 8,
+  1: 7,
+  2: 8,
+  3: 4,
+  4: 5,
+  5: 1,
+};
+
+/** What is wrong with one lifebar op, or null when it is well formed. */
+function lifebarOpFault(
+  raw: unknown,
+  index: number,
+  textCount: number,
+): string | null {
+  if (!Array.isArray(raw)) return `lifebar op ${index} is not a list`;
+  const length = LIFEBAR_OP_LENGTHS[raw[0]];
+  if (length === undefined) return `lifebar op ${index} has an unknown code`;
+  if (raw.length !== length) {
+    return `lifebar op ${index} does not have ${length} fields`;
+  }
+  if (!numbersAt(raw, 0, length - 1)) {
+    return `lifebar op ${index} has a non-numeric field`;
+  }
+  const isText = raw[0] === 3;
+  if (
+    isText &&
+    (!Number.isInteger(raw[1]) || raw[1] < 0 || raw[1] >= textCount)
+  ) {
+    return `lifebar op ${index} names a text the lifebar does not carry`;
+  }
+  return null;
+}
+
+function parseLifebar(raw: unknown): CoreResult<LifebarFrame | null> {
+  if (raw === null) return { ok: true, data: null };
+  if (!isRecord(raw))
+    return { ok: false, error: "frame lifebar is not an object" };
+  const { sheet, calls, ops, texts } = raw;
+  if (typeof sheet !== "string" || typeof calls !== "boolean") {
+    return { ok: false, error: "frame lifebar has no sheet and calls flag" };
+  }
+  if (!Array.isArray(texts) || !texts.every((t) => typeof t === "string")) {
+    return { ok: false, error: "frame lifebar texts are not strings" };
+  }
+  if (!Array.isArray(ops)) {
+    return { ok: false, error: "frame lifebar has no ops list" };
+  }
+  for (const [index, op] of ops.entries()) {
+    const fault = lifebarOpFault(op, index, texts.length);
+    if (fault !== null) return { ok: false, error: fault };
+  }
+  return {
+    ok: true,
+    data: { sheet, calls, ops: ops as number[][], texts: texts as string[] },
+  };
+}
+
 function parseMenuCue(raw: unknown): MenuCue | null {
   if (!Array.isArray(raw) || raw.length !== 2) return null;
   if (typeof raw[0] !== "string" || typeof raw[1] !== "string") return null;
@@ -629,6 +695,8 @@ function parseFrameReply(
   if (!match.ok) return match;
   const defs = parseDefs(reply.defs);
   if (!defs.ok) return defs;
+  const lifebar = parseLifebar(reply.lifebar);
+  if (!lifebar.ok) return lifebar;
   const saves = parseSaves(reply.saves);
   if (saves === null) {
     return { ok: false, error: "frame saves are not [name, text] pairs" };
@@ -648,6 +716,7 @@ function parseFrameReply(
       glyphs: glyphs as number[],
       match: match.data,
       defs: defs.data,
+      lifebar: lifebar.data,
       cues,
       saves,
     },
@@ -794,6 +863,41 @@ export async function portrait(
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     return { ok: false, error: `game core portrait failed: ${message}` };
+  }
+}
+
+/** The RGBA pixels of the face of fighter `side` in the lifebar shown by the last frame (a new match has new faces). */
+export async function lifebarFace(
+  side: number,
+  options: CoreWasmBridgeOptions = {},
+): Promise<SpritePixelResult> {
+  const ready = await ensureGoRuntimeReadyOrError(options);
+  if (!ready.ok) return ready;
+  try {
+    return spritePixelResult(getCore().lifebarFace(side), "lifebarFace");
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { ok: false, error: `game core lifebarFace failed: ${message}` };
+  }
+}
+
+/** The RGBA pixels of a glyph of a font of the lifebar shown by the last frame. */
+export async function lifebarGlyph(
+  font: number,
+  bank: number,
+  codepoint: number,
+  options: CoreWasmBridgeOptions = {},
+): Promise<SpritePixelResult> {
+  const ready = await ensureGoRuntimeReadyOrError(options);
+  if (!ready.ok) return ready;
+  try {
+    return spritePixelResult(
+      getCore().lifebarGlyph(font, bank, codepoint),
+      "lifebarGlyph",
+    );
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { ok: false, error: `game core lifebarGlyph failed: ${message}` };
   }
 }
 

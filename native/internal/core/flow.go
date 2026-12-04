@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/openkakutou/game/native/internal/game"
+	"github.com/openkakutou/game/native/internal/lifebarview"
 	"github.com/openkakutou/game/native/internal/ui"
 	"github.com/openkakutou/screenpack"
 )
@@ -39,6 +40,14 @@ type flowSession struct {
 	screens       ui.Screens
 	list          ui.DrawList
 	portraits     *portraitSizes
+	// lifebar builds the match's lifebar draw list, sample the appearance
+	// screen's; lbList is the list of the frame, drawn from shown (nil when the
+	// frame has none), with the face sizes of lbMatch.
+	lifebar, sample lifebarViewOf
+	lbList          lifebarview.List
+	lbMatch         *game.Match
+	faces           [2]lifebarview.Face
+	shown           *game.HUDLifebar
 	// acc is the tick accumulator, clock the time of the screens in ms.
 	acc, clock float64
 	in         frameInput
@@ -230,6 +239,7 @@ func (c *Core) Frame(req string) string {
 	}
 	s.drawn = v.pack
 	s.screens.Fill(&s.list, v.layout, s.flow, s.view, s.portraits, int(s.clock))
+	s.buildLifebar()
 	s.buf = s.appendFrame(s.buf[:0], v.pack)
 	return string(s.buf)
 }

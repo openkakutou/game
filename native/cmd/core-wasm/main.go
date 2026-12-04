@@ -17,12 +17,16 @@
 //	packSound(screen, sound)  {data: Uint8Array|null, error}: the file of a menu sound (a frame's cue) on a
 //	                      screen; null data and error when no file names it
 //	portrait(character, large)  {pixels: Uint8Array|null, width, height, error}: a portrait's RGBA
+//	lifebarFace(side)     {pixels: Uint8Array|null, width, height, error}: the RGBA of fighter side's
+//	                      lifebar portrait, in the fighter's palette
+//	lifebarGlyph(font, bank, codepoint)  {pixels: Uint8Array|null, width, height, error}: the RGBA of a
+//	                      glyph of the lifebar font shown in the last frame
 //	resolveSprites(sheet, refs)  refs is [[group, image], ...]; returns an array of
 //	                      {pixels: Uint8Array|null, width, height, error: string|null}
 //
 // Every function returns a JSON string, {"ok":true,...} or
 // {"ok":false,"error":{"reason"}}, and never throws, except resolveSprites,
-// packFile, packSound and portrait: their bytes are not JSON, so they return the objects
+// packFile, packSound, portrait, lifebarFace and lifebarGlyph: their bytes are not JSON, so they return the objects
 // above (a bad call is an error string, or one entry with an error). See package core.
 package main
 
@@ -96,6 +100,20 @@ func portrait(_ js.Value, args []js.Value) any {
 	return spriteToJS(c.Portrait(args[0].Int(), args[1].Bool()))
 }
 
+func lifebarFace(_ js.Value, args []js.Value) any {
+	if len(args) != 1 || args[0].Type() != js.TypeNumber {
+		return spriteToJS(core.SpritePixels{Err: "lifebarFace(side) takes a number"})
+	}
+	return spriteToJS(c.LifebarFace(args[0].Int()))
+}
+
+func lifebarGlyph(_ js.Value, args []js.Value) any {
+	if len(args) != 3 || args[0].Type() != js.TypeNumber || args[1].Type() != js.TypeNumber || args[2].Type() != js.TypeNumber {
+		return spriteToJS(core.SpritePixels{Err: "lifebarGlyph(font, bank, codepoint) takes three numbers"})
+	}
+	return spriteToJS(c.LifebarGlyph(args[0].Int(), args[1].Int(), rune(args[2].Int())))
+}
+
 // spriteToJS is the object the web reads a decoded sprite or portrait from.
 func spriteToJS(sp core.SpritePixels) map[string]any {
 	if sp.Err != "" {
@@ -164,6 +182,8 @@ func main() {
 		"packFile":       js.FuncOf(packFile),
 		"packSound":      js.FuncOf(packSound),
 		"portrait":       js.FuncOf(portrait),
+		"lifebarFace":    js.FuncOf(lifebarFace),
+		"lifebarGlyph":   js.FuncOf(lifebarGlyph),
 	}))
 	select {}
 }

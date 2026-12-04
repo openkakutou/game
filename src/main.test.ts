@@ -10,6 +10,7 @@ import type {
   FlowMatch,
   FlowRequest,
   FrameRequest,
+  LifebarFrame,
   MenuInput,
   SavedFile,
 } from "./wasm/core-types.ts";
@@ -99,6 +100,7 @@ function frameOf(overrides: Partial<FlowFrame> = {}): FlowFrame {
     glyphs: [],
     match: null,
     defs: null,
+    lifebar: null,
     cues: [],
     saves: [],
     ...overrides,
@@ -115,6 +117,13 @@ const matchFrame = (screen = "match") =>
       stage: "stages/training-room/stage.def",
     },
   });
+
+const lifebarOf = (calls = false): LifebarFrame => ({
+  sheet: "lifebars/default/fight.sff",
+  calls,
+  ops: [[0, 1, 0, 8, 8, 132, 12, 0]],
+  texts: [],
+});
 
 const noMenu: MenuInput = {
   up: false,
@@ -154,6 +163,7 @@ function fakes() {
   const p2 = { buttons: { a: true } };
   const menuAudio = { play: vi.fn(), setVolumes: vi.fn(), stop: vi.fn() };
   const painter = { paint: vi.fn() };
+  const lifebarPainter = { paint: vi.fn(async () => {}) };
   const matchRenderer = { draw: vi.fn(async () => {}), end: vi.fn() };
   const rendererOptions: MatchRendererOptions[] = [];
   const context = { clearRect: vi.fn() };
@@ -167,7 +177,8 @@ function fakes() {
       stageManifestOptions: {
         fetchManifestSource: async () => stageManifestSource,
       },
-      fetchBytes: async () => new Uint8Array(),
+      lifebarManifestOptions: { fetchManifestSource: async () => "[]" },
+      fetchBytes: async (_filePath: string) => new Uint8Array(),
       mountFiles,
       missingFiles: vi.fn(async () => ({
         ok: true as const,
@@ -185,6 +196,7 @@ function fakes() {
       frame,
       getContext: () => context as unknown as CanvasRenderingContext2D,
       createPainter: () => painter,
+      createLifebarPainter: () => lifebarPainter,
       createMenuAudio: () => menuAudio,
       createMatchRenderer: (options: MatchRendererOptions) => {
         rendererOptions.push(options);
@@ -207,6 +219,7 @@ function fakes() {
     menuDispose,
     matchDispose,
     painter,
+    lifebarPainter,
     menuAudio,
     matchRenderer,
     rendererOptions,
@@ -282,6 +295,87 @@ describe("renderApp keeps the files the game writes", () => {
     expect(root.querySelector("main")?.textContent).toContain(
       "The best time could not be saved: save/records.json: quota exceeded",
     );
+  });
+});
+
+describe("renderApp mounts the lifebars", () => {
+  const manifest = JSON.stringify([
+    { id: "default", files: ["fight.def", "fight.sff"] },
+  ]);
+
+  it("mounts the manifest's lifebar files before starting the flow", async () => {
+    const f = fakes();
+    f.options.lifebarManifestOptions = {
+      fetchManifestSource: async () => manifest,
+    };
+
+    await renderApp(document.createElement("div"), "0.1.0", f.options);
+
+    const names = f.mountFiles.mock.calls.flatMap((call) =>
+      call[0].map((file) => file.name),
+    );
+    expect(names).toEqual(
+      expect.arrayContaining([
+        "lifebars/default/fight.def",
+        "lifebars/default/fight.sff",
+      ]),
+    );
+    const lastMount = f.mountFiles.mock.invocationCallOrder.at(-1) ?? 0;
+    const start = vi.mocked(f.options.startFlow).mock.invocationCallOrder[0];
+    expect(lastMount).toBeLessThan(start);
+  });
+
+  it("starts the game with the built-in bars and says so when the manifest is invalid", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    f.options.lifebarManifestOptions = {
+      fetchManifestSource: async () => '[{"id":""}]',
+    };
+
+    await renderApp(root, "0.1.0", f.options);
+
+    expect(f.options.startFlow).toHaveBeenCalled();
+    expect(root.querySelector("main")?.textContent).toContain(
+      "Could not load the lifebars:",
+    );
+  });
+
+  it("starts the game and names the file when a lifebar file cannot be fetched", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    f.options.lifebarManifestOptions = {
+      fetchManifestSource: async () => manifest,
+    };
+    f.options.fetchBytes = async (filePath: string) => {
+      if (filePath.endsWith("fight.sff")) throw new Error("404 Not Found");
+      return new Uint8Array();
+    };
+
+    await renderApp(root, "0.1.0", f.options);
+
+    expect(f.options.startFlow).toHaveBeenCalled();
+    const text = root.querySelector("main")?.textContent ?? "";
+    expect(text).toContain("lifebars/default/fight.sff");
+    expect(text).toContain("404 Not Found");
+    expect(text).not.toContain("lifebars/default/fight.def");
+  });
+
+  it("keeps the saved-times notice beside the lifebar one", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    f.options.lifebarManifestOptions = {
+      fetchManifestSource: async () => "{}",
+    };
+    f.savedStore.load.mockReturnValue([
+      { name: "save/records.json", bytes: new Uint8Array() },
+    ]);
+    f.mountFiles.mockResolvedValue({ ok: false, error: "bad name" });
+
+    await renderApp(root, "0.1.0", f.options);
+
+    const text = root.querySelector("main")?.textContent ?? "";
+    expect(text).toContain("Could not load the lifebars:");
+    expect(text).toContain("Saved best times could not be read: bad name");
   });
 });
 
@@ -618,8 +712,77 @@ describe("the frame loop", () => {
       match: paused.match,
       defs: paused.defs,
       audio: paused.audio,
+      lifebarShown: false,
     });
     expect(order).toEqual(["match", "list"]);
+  });
+
+  it("draws the lifebar over the match and under the screens over it", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    const lifebar = lifebarOf();
+    const paused = { ...matchFrame("pause"), lifebar };
+    f.frame.mockResolvedValue({ ok: true, data: paused });
+    const order: string[] = [];
+    f.matchRenderer.draw.mockImplementation(async () => {
+      order.push("match");
+    });
+    f.lifebarPainter.paint.mockImplementation(async () => {
+      order.push("lifebar");
+    });
+    f.painter.paint.mockImplementation(() => {
+      order.push("list");
+    });
+    await renderApp(root, "0.1.0", f.options);
+
+    await runFrame(f, 1000);
+
+    expect(order).toEqual(["match", "lifebar", "list"]);
+    expect(f.matchRenderer.draw).toHaveBeenCalledWith(
+      f.context,
+      expect.objectContaining({ lifebarShown: true }),
+    );
+    expect(f.lifebarPainter.paint).toHaveBeenCalledWith(
+      f.context,
+      lifebar,
+      "1|roster/ryu/character.def|roster/ken/character.def|stages/training-room/stage.def",
+    );
+  });
+
+  it("draws the appearance sample's lifebar over the screen, when no match is shown", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    f.frame.mockResolvedValue({
+      ok: true,
+      data: frameOf({ screen: "appearance", lifebar: lifebarOf() }),
+    });
+    const order: string[] = [];
+    f.painter.paint.mockImplementation(() => {
+      order.push("list");
+    });
+    f.lifebarPainter.paint.mockImplementation(async () => {
+      order.push("lifebar");
+    });
+    await renderApp(root, "0.1.0", f.options);
+
+    await runFrame(f, 1000);
+
+    expect(order).toEqual(["list", "lifebar"]);
+  });
+
+  it("paints no lifebar when the frame carries none, and tells the match renderer to keep the web's bars", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    f.frame.mockResolvedValue({ ok: true, data: matchFrame("match") });
+    await renderApp(root, "0.1.0", f.options);
+
+    await runFrame(f, 1000);
+
+    expect(f.lifebarPainter.paint).not.toHaveBeenCalled();
+    expect(f.matchRenderer.draw).toHaveBeenCalledWith(
+      f.context,
+      expect.objectContaining({ lifebarShown: false }),
+    );
   });
 
   it("keeps the match renderer alive over the screens the core still draws the match under, and ends it when the match is gone", async () => {

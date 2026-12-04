@@ -198,6 +198,25 @@ export interface MenuCue {
   screen: string;
 }
 
+/**
+ * One op of a lifebar's draw list, `[code, ...numbers]`, in 320x240 view pixels
+ * (see `native/internal/core/lifebar.go`): `[0,group,image,x,y,w,h,flip]` a
+ * sprite of the sheet, `[1,side,x,y,w,h,flip]` a fighter's face,
+ * `[2,font,bank,codepoint,x,y,w,h]` a glyph, `[3,textIndex,x,y]` a text in
+ * the built-in font, `[4,x,y,w,h]` a clip, `[5]` the clip lifted. A flip is 0 or 1.
+ */
+export type LifebarOp = readonly number[];
+
+/** The lifebar a frame shows: what the core draws over the match, or over the appearance screen's sample. */
+export interface LifebarFrame {
+  /** The mounted sprite sheet the ops' sprites are in; "" when the lifebar has none. */
+  sheet: string;
+  /** The lifebar draws its own round and KO calls. */
+  calls: boolean;
+  ops: LifebarOp[];
+  texts: string[];
+}
+
 /** What one frame of the screen flow shows. */
 export interface FlowFrame {
   /** The screenpack screen shown ("match" for a match with none over it). */
@@ -214,6 +233,8 @@ export interface FlowFrame {
   match: FlowMatch | null;
   /** The files of the match, while one is shown. */
   defs: MatchDefs | null;
+  /** The lifebar drawn over the match or the appearance sample; null when the web's own bars show. */
+  lifebar: LifebarFrame | null;
   cues: MenuCue[];
   /** The files the game wrote since the last frame, for the page to keep. */
   saves: SavedFile[];

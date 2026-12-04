@@ -1,6 +1,10 @@
 package gfx
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/openkakutou/game/native/internal/lifebarview"
+)
 
 // glyphs is a 5x7 bitmap font; each glyph is 7 rows of 5 columns, '#' lit.
 // Lowercase text is drawn with the uppercase glyphs.
@@ -78,7 +82,7 @@ var glyphRows = func() map[rune][7]uint8 {
 }()
 
 // GlyphWidth is the advance in font pixels of one character (5 columns + 1 spacing).
-const GlyphWidth = 6
+const GlyphWidth = lifebarview.BuiltInGlyphWidth
 
 // TextWidth returns the width in font pixels of s at scale 1.
 func TextWidth(s string) int { return len([]rune(s)) * GlyphWidth }

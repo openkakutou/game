@@ -10,6 +10,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import {
   characterName,
   frame,
+  lifebarFace,
+  lifebarGlyph,
   loadCharacter,
   loadStage,
   mountFiles,
@@ -248,6 +250,43 @@ describe("the real game core's screen flow through the bridge", () => {
     const later = await play({}, 34);
 
     expect((later.match?.tick ?? 0) - first).toBe(2);
+  });
+
+  it("draws the lifebar from the mounted lifebar sheet: its ops name sprites the core decodes", async () => {
+    const shown = await playToMatch();
+
+    expect(shown.lifebar?.sheet).toBe("lifebars/default/fight.sff");
+    expect(shown.lifebar?.calls).toBe(false);
+    expect(shown.lifebar?.texts).toEqual(["fighter", "fighter", "99"]);
+    expect(shown.lifebar?.ops[0]).toEqual([0, 1, 0, 8, 8, 132, 12, 0]);
+    expect(shown.lifebar?.ops.at(-1)).toEqual([3, 2, 154, 15]);
+    const [sprite] = await resolveSprites(
+      shown.lifebar?.sheet ?? "",
+      [[1, 0]],
+      realCore,
+    );
+    expect(sprite.ok).toBe(true);
+  });
+
+  it("has no lifebar on the title, where the web's own bars are never wanted", async () => {
+    await startFlow(flowRequest, realCore);
+
+    const title = await play();
+
+    expect(title.lifebar).toBeNull();
+  });
+
+  it("answers for a face and a glyph the test lifebar lacks with the core's reason, without throwing", async () => {
+    await playToMatch();
+
+    const face = await lifebarFace(0, realCore);
+    const glyph = await lifebarGlyph(99, 0, 65, realCore);
+
+    expect(face).toEqual({
+      ok: false,
+      error: "the lifebar names no face sprite",
+    });
+    expect(glyph).toEqual({ ok: false, error: "no lifebar font 99" });
   });
 
   it("pauses the match on back and holds its ticks", async () => {

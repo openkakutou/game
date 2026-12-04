@@ -5,6 +5,8 @@ import {
   characterName,
   coreName,
   frame,
+  lifebarFace,
+  lifebarGlyph,
   loadCharacter,
   loadStage,
   missingFiles,
@@ -37,6 +39,8 @@ interface FakeCore {
   packFile: ReturnType<typeof vi.fn>;
   packSound: ReturnType<typeof vi.fn>;
   portrait: ReturnType<typeof vi.fn>;
+  lifebarFace: ReturnType<typeof vi.fn>;
+  lifebarGlyph: ReturnType<typeof vi.fn>;
   loadCharacter: ReturnType<typeof vi.fn>;
   characterName: ReturnType<typeof vi.fn>;
   missingFiles: ReturnType<typeof vi.fn>;
@@ -52,6 +56,8 @@ function installFakeCore(): FakeCore {
     packFile: vi.fn(),
     packSound: vi.fn(),
     portrait: vi.fn(),
+    lifebarFace: vi.fn(),
+    lifebarGlyph: vi.fn(),
     loadCharacter: vi.fn(),
     characterName: vi.fn(),
     missingFiles: vi.fn(),
@@ -137,6 +143,22 @@ const hudValues = {
   matchGen: 1,
 };
 
+/** A frame's lifebar field with one sprite and one text. */
+function lifebarObject(
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    sheet: "lifebars/default/fight.sff",
+    calls: false,
+    ops: [
+      [0, 1, 0, 8, 8, 132, 12, 0],
+      [3, 0, 40, 4],
+    ],
+    texts: ["99"],
+    ...overrides,
+  };
+}
+
 /** A frame reply with the shape the core writes (see `native/internal/core/flowframe.go`). */
 function frameObject(
   overrides: Record<string, unknown> = {},
@@ -151,6 +173,7 @@ function frameObject(
     glyphs: [],
     match: snapshotObject(hudValues),
     defs: ["chars/a/a.def", "chars/b/b.def", "stages/s.def"],
+    lifebar: null,
     cues: [],
     saves: [],
     ...overrides,
@@ -530,6 +553,42 @@ describe("frame", () => {
       { ops: [[3, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 0, 2]] },
     ],
     ["an op is not a list", { ops: ["rect"] }],
+    ["the lifebar key is missing", { lifebar: undefined }],
+    ["the lifebar is not an object", { lifebar: "bars" }],
+    ["the lifebar has no sheet", { lifebar: lifebarObject({ sheet: 3 }) }],
+    [
+      "the lifebar has no calls flag",
+      { lifebar: lifebarObject({ calls: "no" }) },
+    ],
+    ["the lifebar ops are not a list", { lifebar: lifebarObject({ ops: {} }) }],
+    [
+      "a lifebar op has an unknown code",
+      { lifebar: lifebarObject({ ops: [[6]] }) },
+    ],
+    [
+      "a lifebar sprite op is short of its flip",
+      { lifebar: lifebarObject({ ops: [[0, 1, 0, 8, 8, 132, 12]] }) },
+    ],
+    [
+      "a lifebar clip op has an extra field",
+      { lifebar: lifebarObject({ ops: [[4, 1, 2, 3, 4, 5]] }) },
+    ],
+    [
+      "a lifebar glyph op has a non-numeric field",
+      { lifebar: lifebarObject({ ops: [[2, 0, 0, "A", 1, 1, 6, 7]] }) },
+    ],
+    [
+      "a lifebar text op names a text the lifebar lacks",
+      { lifebar: lifebarObject({ ops: [[3, 1, 0, 0]], texts: ["only"] }) },
+    ],
+    [
+      "a lifebar text op has a fractional index",
+      { lifebar: lifebarObject({ ops: [[3, 0.5, 0, 0]], texts: ["only"] }) },
+    ],
+    [
+      "the lifebar texts are not strings",
+      { lifebar: lifebarObject({ texts: [1] }) },
+    ],
   ])(
     "returns an error instead of a frame when %s",
     async (_name, overrides) => {
@@ -645,6 +704,151 @@ describe("frame, on the replies the core writes", () => {
     });
     expect(match.match?.fighters[0]).toMatchObject({ x: -70, facing: 1 });
     expect(match.match?.fighters[1]).toMatchObject({ x: 70, facing: -1 });
+  });
+});
+
+describe("frame, lifebar", () => {
+  it("parses a lifebar's sheet, calls, ops and texts", async () => {
+    core.frame.mockReturnValue(
+      JSON.stringify(
+        frameObject({
+          lifebar: lifebarObject({
+            calls: true,
+            ops: [
+              [0, 1, 0, 8, 8, 132, 12, 1],
+              [1, 0, 4, 5, 30, 30, 0],
+              [2, 0, 1, 65, 10, 10, 6, 7],
+              [3, 0, 40, 4],
+              [4, 10, 0, 128, 240],
+              [5],
+            ],
+          }),
+        }),
+      ),
+    );
+
+    const result = await frame(frameRequest, loadOptions);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data.lifebar).toEqual({
+      sheet: "lifebars/default/fight.sff",
+      calls: true,
+      ops: [
+        [0, 1, 0, 8, 8, 132, 12, 1],
+        [1, 0, 4, 5, 30, 30, 0],
+        [2, 0, 1, 65, 10, 10, 6, 7],
+        [3, 0, 40, 4],
+        [4, 10, 0, 128, 240],
+        [5],
+      ],
+      texts: ["99"],
+    });
+  });
+
+  it("parses a frame with no lifebar as null", async () => {
+    core.frame.mockReturnValue(JSON.stringify(frameObject()));
+
+    const result = await frame(frameRequest, loadOptions);
+
+    expect(result.ok && result.data.lifebar).toBeNull();
+  });
+
+  it("carries the lifebar the core writes for a match, none for the title", async () => {
+    core.frame.mockReturnValue(sharedFixture("frame-match.json"));
+    const match = await frame(frameRequest, loadOptions);
+    core.frame.mockReturnValue(sharedFixture("frame-title.json"));
+    const title = await frame(frameRequest, loadOptions);
+
+    expect(title.ok && title.data.lifebar).toBeNull();
+    expect(match.ok).toBe(true);
+    if (!match.ok) return;
+    expect(match.data.lifebar?.sheet).toBe("lifebars/default/fight.sff");
+    expect(match.data.lifebar?.ops[0]).toEqual([0, 1, 0, 8, 8, 132, 12, 0]);
+  });
+});
+
+describe("lifebarFace", () => {
+  it("returns the RGBA pixels of the fighter's face", async () => {
+    const pixels = new Uint8Array(16);
+    core.lifebarFace.mockReturnValue({
+      pixels,
+      width: 2,
+      height: 2,
+      error: null,
+    });
+
+    const result = await lifebarFace(1, loadOptions);
+
+    expect(core.lifebarFace).toHaveBeenCalledWith(1);
+    expect(result).toEqual({ ok: true, pixels, width: 2, height: 2 });
+  });
+
+  it("returns the core's error for a fighter with no face", async () => {
+    core.lifebarFace.mockReturnValue({
+      pixels: null,
+      width: 0,
+      height: 0,
+      error: "no face sprite",
+    });
+
+    expect(await lifebarFace(0, loadOptions)).toEqual({
+      ok: false,
+      error: "no face sprite",
+    });
+  });
+
+  it("returns an error instead of throwing when the core call throws", async () => {
+    core.lifebarFace.mockImplementation(() => {
+      throw new Error("runtime exited");
+    });
+
+    expect(await lifebarFace(0, loadOptions)).toEqual({
+      ok: false,
+      error: "game core lifebarFace failed: runtime exited",
+    });
+  });
+});
+
+describe("lifebarGlyph", () => {
+  it("returns the RGBA pixels of a glyph of a lifebar font", async () => {
+    const pixels = new Uint8Array(8);
+    core.lifebarGlyph.mockReturnValue({
+      pixels,
+      width: 1,
+      height: 2,
+      error: null,
+    });
+
+    const result = await lifebarGlyph(2, 1, 65, loadOptions);
+
+    expect(core.lifebarGlyph).toHaveBeenCalledWith(2, 1, 65);
+    expect(result).toEqual({ ok: true, pixels, width: 1, height: 2 });
+  });
+
+  it("returns the core's error for a glyph the font lacks", async () => {
+    core.lifebarGlyph.mockReturnValue({
+      pixels: null,
+      width: 0,
+      height: 0,
+      error: "no glyph",
+    });
+
+    expect(await lifebarGlyph(0, 0, 1, loadOptions)).toEqual({
+      ok: false,
+      error: "no glyph",
+    });
+  });
+
+  it("returns an error instead of throwing when the core call throws", async () => {
+    core.lifebarGlyph.mockImplementation(() => {
+      throw new Error("runtime exited");
+    });
+
+    expect(await lifebarGlyph(0, 0, 1, loadOptions)).toEqual({
+      ok: false,
+      error: "game core lifebarGlyph failed: runtime exited",
+    });
   });
 });
 

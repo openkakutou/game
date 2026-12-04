@@ -1,4 +1,4 @@
-package gfx
+package lifebarview
 
 import (
 	"testing"
@@ -24,8 +24,8 @@ func TestLifeFraction_ClampsAndGuardsTheMaximum(t *testing.T) {
 		{"maximum of zero", 500, 0, 0},
 		{"negative maximum", 500, -10, 0},
 	} {
-		if got := lifeFraction(c.life, c.lifeMax); got != c.want {
-			t.Errorf("%s: lifeFraction(%d, %d) = %v, want %v", c.name, c.life, c.lifeMax, got, c.want)
+		if got := LifeFraction(c.life, c.lifeMax); got != c.want {
+			t.Errorf("%s: LifeFraction(%d, %d) = %v, want %v", c.name, c.life, c.lifeMax, got, c.want)
 		}
 	}
 }
@@ -81,5 +81,42 @@ func TestWinnerName_NamesOnlyARealWinner(t *testing.T) {
 		if got := winnerName(c.fighters, c.r); got != c.want {
 			t.Errorf("%s: winnerName = %q, want %q", c.name, got, c.want)
 		}
+	}
+}
+
+// The power bar fills against the fighter's own PowerMax: a 5000-power
+// character at 3000 is 60% full, not full (engine v2.77.3).
+func TestPowerLevel_FillsAgainstTheFightersPowerMax(t *testing.T) {
+	for _, c := range []struct {
+		p    PowerLevel
+		want float64
+	}{
+		{PowerLevel{Value: 3000, Max: 5000}, 0.6},
+		{PowerLevel{Value: 3000, Max: 3000}, 1},
+		{PowerLevel{Value: 1500, Max: 1000}, 1},
+		{PowerLevel{Value: 0, Max: 0}, 0},
+	} {
+		if got := c.p.Fraction(); got != c.want {
+			t.Errorf("%+v.Fraction() = %v, want %v", c.p, got, c.want)
+		}
+	}
+}
+
+func TestCallText_PutsTheRoundNumber(t *testing.T) {
+	if got := callText("Round %i", 3, ""); got != "Round 3" {
+		t.Errorf("got %q", got)
+	}
+	if got := callText("%s Wins", 3, "Kung Fu Man"); got != "Kung Fu Man Wins" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestAtValue_PicksTheBarsVariants(t *testing.T) {
+	b := lifebar.Bar{Front: lifebar.Element{Anim: 1}, FrontVariants: []lifebar.Variant{{From: 50, Element: lifebar.Element{Anim: 2}}}}
+	if got := atValue(b, 60, 100).Front.Anim; got != 2 {
+		t.Errorf("at 60%%: front anim %d, want 2", got)
+	}
+	if got := atValue(b, 40, 100).Front.Anim; got != 1 {
+		t.Errorf("at 40%%: front anim %d, want 1", got)
 	}
 }

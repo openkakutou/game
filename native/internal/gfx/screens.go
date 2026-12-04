@@ -14,6 +14,7 @@ import (
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/round"
 	"github.com/openkakutou/game/native/internal/game"
+	"github.com/openkakutou/game/native/internal/lifebarview"
 	"github.com/openkakutou/game/native/internal/ui"
 	"github.com/openkakutou/sff"
 	"github.com/openkakutou/stage"
@@ -167,7 +168,7 @@ func (r *Renderer) loadSprites(f *game.Flow) {
 	r.stageScale = game.StageScale(f.Stage, VW)
 	r.shift = game.StageGroundShift(f.Stage, r.stageScale, VH)
 	if r.lifebar != nil {
-		r.lifebar.tick = -1
+		r.lifebar.view.Reset()
 	}
 	r.loadStageSprites(f)
 	r.loadSparkSprites(f)
@@ -752,8 +753,8 @@ func (r *Renderer) drawBuiltInBars(f *game.Flow) {
 	m := f.Match
 	for i := 0; i < 2; i++ {
 		fs := m.State.Fighters[i]
-		frac := float32(lifeFraction(fs.Health, m.LifeMax[i]))
-		pow := float32(powerLevel{value: float64(fs.Power), max: float64(m.PowerMax[i])}.fraction())
+		frac := float32(lifebarview.LifeFraction(fs.Health, m.LifeMax[i]))
+		pow := float32(lifebarview.PowerLevel{Value: float64(fs.Power), Max: float64(m.PowerMax[i])}.Fraction())
 		col := blue
 		if i == 1 {
 			col = red
@@ -788,7 +789,7 @@ func (r *Renderer) drawBuiltInBars(f *game.Flow) {
 			w.Rect(px, 40, 8, 8, c)
 		}
 	}
-	w.Text(VW/2-12, 10, 2, white, timerText(f))
+	w.Text(VW/2-12, 10, 2, white, lifebarview.TimerText(f))
 }
 
 // drawBanner shows the round number during the intros, "Fight!" as the

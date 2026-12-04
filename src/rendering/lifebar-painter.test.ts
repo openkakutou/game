@@ -1,0 +1,423 @@
+import { describe, expect, it, vi } from "vitest";
+import type { LifebarFrame } from "../wasm/core-types.ts";
+import type { SpritePixelResult } from "../wasm/types.ts";
+import {
+  type LifebarPainterDeps,
+  createLifebarPainter,
+} from "./lifebar-painter.ts";
+
+/** A baked image the fake canvas "draws": it carries the first byte of the pixels it was baked from. */
+interface Baked {
+  marker: number;
+  width: number;
+  height: number;
+}
+
+type Call = [string, ...unknown[]];
+
+/** A context that records the calls and property sets the painter makes, in order. */
+function fakeContext(): { ctx: CanvasRenderingContext2D; calls: Call[] } {
+  const calls: Call[] = [];
+  const record =
+    (name: string) =>
+    (...args: unknown[]) => {
+      calls.push([name, ...args]);
+    };
+  const ctx = {
+    save: record("save"),
+    restore: record("restore"),
+    scale: record("scale"),
+    translate: record("translate"),
+    beginPath: record("beginPath"),
+    rect: record("rect"),
+    clip: record("clip"),
+    drawImage: record("drawImage"),
+    fillText: record("fillText"),
+    set fillStyle(value: string) {
+      calls.push(["fillStyle", value]);
+    },
+    set font(value: string) {
+      calls.push(["font", value]);
+    },
+    set textBaseline(value: string) {
+      calls.push(["textBaseline", value]);
+    },
+    set imageSmoothingEnabled(value: boolean) {
+      calls.push(["imageSmoothingEnabled", value]);
+    },
+  } as unknown as CanvasRenderingContext2D;
+  return { ctx, calls };
+}
+
+function pixelsOf(marker: number): SpritePixelResult {
+  return {
+    ok: true,
+    pixels: new Uint8Array([marker, 0, 0, 255]),
+    width: 1,
+    height: 1,
+  };
+}
+
+function makeDeps(overrides: Partial<LifebarPainterDeps> = {}): {
+  deps: LifebarPainterDeps;
+  errors: string[];
+  resolveSprites: ReturnType<typeof vi.fn>;
+  lifebarFace: ReturnType<typeof vi.fn>;
+  lifebarGlyph: ReturnType<typeof vi.fn>;
+} {
+  const errors: string[] = [];
+  const resolveSprites = vi.fn(
+    async (_sheet: string, refs: readonly (readonly [number, number])[]) =>
+      refs.map(([group, image]) => pixelsOf(group * 10 + image)),
+  );
+  const lifebarFace = vi.fn(async (side: number) => pixelsOf(100 + side));
+  const lifebarGlyph = vi.fn(
+    async (_font: number, _bank: number, codepoint: number) =>
+      pixelsOf(codepoint),
+  );
+  const deps: LifebarPainterDeps = {
+    resolveSprites,
+    lifebarFace,
+    lifebarGlyph,
+    bake: (pixels, width, height): CanvasImageSource =>
+      ({ marker: pixels[0], width, height }) as unknown as CanvasImageSource,
+    onAssetError: (message) => errors.push(message),
+    ...overrides,
+  };
+  return { deps, errors, resolveSprites, lifebarFace, lifebarGlyph };
+}
+
+function lifebar(overrides: Partial<LifebarFrame> = {}): LifebarFrame {
+  return {
+    sheet: "lifebars/default/fight.sff",
+    calls: false,
+    ops: [],
+    texts: [],
+    ...overrides,
+  };
+}
+
+const view = { width: 960, height: 720 };
+
+function drawn(calls: Call[]): Call[] {
+  return calls.filter(([name]) => name === "drawImage");
+}
+
+function markerOf(call: Call): number {
+  return (call[1] as Baked).marker;
+}
+
+describe("the lifebar painter", () => {
+  it("draws a sprite of the sheet at its rect, scaled from the 320x240 view to the canvas", async () => {
+    const { deps, resolveSprites } = makeDeps();
+    const { ctx, calls } = fakeContext();
+
+    await createLifebarPainter(view, deps).paint(
+      ctx,
+      lifebar({ ops: [[0, 1, 2, 8, 9, 132, 12, 0]] }),
+      "m1",
+    );
+
+    expect(resolveSprites).toHaveBeenCalledWith("lifebars/default/fight.sff", [
+      [1, 2],
+    ]);
+    expect(calls).toContainEqual(["scale", 3, 3]);
+    const sprites = drawn(calls);
+    expect(sprites).toHaveLength(1);
+    expect(markerOf(sprites[0])).toBe(12);
+    expect(sprites[0].slice(2)).toEqual([8, 9, 132, 12]);
+  });
+
+  it("restores the context it saved, so the scene's transform is untouched", async () => {
+    const { deps } = makeDeps();
+    const { ctx, calls } = fakeContext();
+
+    await createLifebarPainter(view, deps).paint(
+      ctx,
+      lifebar({ ops: [[0, 1, 2, 8, 9, 132, 12, 0]] }),
+      "m1",
+    );
+
+    expect(calls.filter(([n]) => n === "save")).toHaveLength(1);
+    expect(calls.filter(([n]) => n === "restore")).toHaveLength(1);
+    expect(calls[0][0]).toBe("save");
+    expect(calls[calls.length - 1][0]).toBe("restore");
+  });
+
+  it("mirrors a flipped sprite around the middle of its rect", async () => {
+    const { deps } = makeDeps();
+    const { ctx, calls } = fakeContext();
+
+    await createLifebarPainter(view, deps).paint(
+      ctx,
+      lifebar({ ops: [[0, 1, 0, 180, 8, 132, 12, 1]] }),
+      "m1",
+    );
+
+    const mirrored = calls.slice(
+      calls.findIndex(([n]) => n === "translate") - 1,
+    );
+    expect(mirrored.map((c) => c[0])).toEqual([
+      "save",
+      "translate",
+      "scale",
+      "drawImage",
+      "restore",
+      "restore",
+    ]);
+    expect(mirrored[1]).toEqual(["translate", 312, 8]);
+    expect(mirrored[2]).toEqual(["scale", -1, 1]);
+    expect(mirrored[3].slice(2)).toEqual([0, 0, 132, 12]);
+  });
+
+  it("limits the ops after a clip to its rectangle and lifts it on the lift op", async () => {
+    const { deps } = makeDeps();
+    const { ctx, calls } = fakeContext();
+
+    await createLifebarPainter(view, deps).paint(
+      ctx,
+      lifebar({
+        ops: [
+          [0, 3, 0, 10, 10, 128, 8, 0],
+          [4, 10, 0, 64, 240],
+          [0, 2, 0, 10, 10, 128, 8, 0],
+          [5],
+          [0, 1, 0, 8, 8, 132, 12, 0],
+        ],
+      }),
+      "m1",
+    );
+
+    const names = calls.map((c) => c[0]);
+    const clipAt = names.indexOf("clip");
+    expect(calls.slice(clipAt - 3, clipAt + 1)).toEqual([
+      ["save"],
+      ["beginPath"],
+      ["rect", 10, 0, 64, 240],
+      ["clip"],
+    ]);
+    const sprites = drawn(calls).map(markerOf);
+    expect(sprites).toEqual([30, 20, 10]);
+    const order = calls.filter(([n]) =>
+      ["drawImage", "clip", "restore"].includes(n),
+    );
+    expect(order.map((c) => c[0])).toEqual([
+      "drawImage",
+      "clip",
+      "drawImage",
+      "restore",
+      "drawImage",
+      "restore",
+    ]);
+  });
+
+  it("lifts a clip the ops left open at the end of the frame", async () => {
+    const { deps } = makeDeps();
+    const { ctx, calls } = fakeContext();
+
+    await createLifebarPainter(view, deps).paint(
+      ctx,
+      lifebar({ ops: [[4, 0, 0, 10, 10]] }),
+      "m1",
+    );
+
+    expect(calls.filter(([n]) => n === "save")).toHaveLength(2);
+    expect(calls.filter(([n]) => n === "restore")).toHaveLength(2);
+  });
+
+  it("draws a text in white monospace from its top left", async () => {
+    const { deps } = makeDeps();
+    const { ctx, calls } = fakeContext();
+
+    await createLifebarPainter(view, deps).paint(
+      ctx,
+      lifebar({ ops: [[3, 1, 150, 4]], texts: ["x", "99"] }),
+      "m1",
+    );
+
+    expect(calls).toContainEqual(["fillText", "99", 150, 4]);
+    const font = calls.find(([n]) => n === "font");
+    expect(String(font?.[1])).toMatch(/7px .*monospace/);
+    expect(calls).toContainEqual(["fillStyle", "#fff"]);
+    expect(calls).toContainEqual(["textBaseline", "top"]);
+  });
+
+  it("does not decode a sprite again on later frames", async () => {
+    const { deps, resolveSprites } = makeDeps();
+    const painter = createLifebarPainter(view, deps);
+    const { ctx, calls } = fakeContext();
+    const frame = lifebar({ ops: [[0, 1, 2, 8, 9, 132, 12, 0]] });
+
+    await painter.paint(ctx, frame, "m1");
+    await painter.paint(ctx, frame, "m1");
+
+    expect(resolveSprites).toHaveBeenCalledTimes(1);
+    expect(drawn(calls)).toHaveLength(2);
+  });
+
+  it("asks for all the sprites a frame lacks in one call, each once", async () => {
+    const { deps, resolveSprites } = makeDeps();
+
+    await createLifebarPainter(view, deps).paint(
+      fakeContext().ctx,
+      lifebar({
+        ops: [
+          [0, 1, 0, 0, 0, 1, 1, 0],
+          [0, 3, 0, 0, 0, 1, 1, 0],
+          [0, 1, 0, 5, 5, 1, 1, 0],
+        ],
+      }),
+      "m1",
+    );
+
+    expect(resolveSprites).toHaveBeenCalledTimes(1);
+    expect(resolveSprites.mock.calls[0][1]).toEqual([
+      [1, 0],
+      [3, 0],
+    ]);
+  });
+
+  it("clears its sprites and glyphs when the sheet changes", async () => {
+    const { deps, resolveSprites, lifebarGlyph } = makeDeps();
+    const painter = createLifebarPainter(view, deps);
+    const ops = [
+      [0, 1, 0, 0, 0, 1, 1, 0],
+      [2, 0, 0, 65, 0, 0, 6, 7],
+    ];
+    const { ctx } = fakeContext();
+
+    await painter.paint(
+      ctx,
+      lifebar({ sheet: "lifebars/a/fight.sff", ops }),
+      "m1",
+    );
+    await painter.paint(
+      ctx,
+      lifebar({ sheet: "lifebars/b/fight.sff", ops }),
+      "m1",
+    );
+
+    expect(resolveSprites.mock.calls.map((c) => c[0])).toEqual([
+      "lifebars/a/fight.sff",
+      "lifebars/b/fight.sff",
+    ]);
+    expect(lifebarGlyph).toHaveBeenCalledTimes(2);
+  });
+
+  it("draws a failed sprite as nothing and reports it once, never asking again", async () => {
+    const failing = vi.fn(async () => [
+      { ok: false as const, error: "no sprite 9,9" },
+    ]);
+    const { deps, errors } = makeDeps({ resolveSprites: failing });
+    const painter = createLifebarPainter(view, deps);
+    const { ctx, calls } = fakeContext();
+    const frame = lifebar({ ops: [[0, 9, 9, 0, 0, 1, 1, 0]] });
+
+    await painter.paint(ctx, frame, "m1");
+    await painter.paint(ctx, frame, "m1");
+
+    expect(drawn(calls)).toHaveLength(0);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain("no sprite 9,9");
+    expect(failing).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws the face of a fighter and fetches it once for the match", async () => {
+    const { deps, lifebarFace } = makeDeps();
+    const painter = createLifebarPainter(view, deps);
+    const { ctx, calls } = fakeContext();
+    const frame = lifebar({ ops: [[1, 1, 20, 12, 40, 40, 0]] });
+
+    await painter.paint(ctx, frame, "m1");
+    await painter.paint(ctx, frame, "m1");
+
+    expect(lifebarFace).toHaveBeenCalledTimes(1);
+    expect(lifebarFace).toHaveBeenCalledWith(1);
+    const faces = drawn(calls);
+    expect(faces.map(markerOf)).toEqual([101, 101]);
+    expect(faces[0].slice(2)).toEqual([20, 12, 40, 40]);
+  });
+
+  it("fetches the faces again for another match", async () => {
+    const { deps, lifebarFace } = makeDeps();
+    const painter = createLifebarPainter(view, deps);
+    const frame = lifebar({ ops: [[1, 0, 0, 0, 8, 8, 0]] });
+
+    await painter.paint(fakeContext().ctx, frame, "m1");
+    await painter.paint(fakeContext().ctx, frame, "m2");
+
+    expect(lifebarFace).toHaveBeenCalledTimes(2);
+  });
+
+  it("skips a face the core cannot give and reports it once", async () => {
+    const { deps, errors } = makeDeps({
+      lifebarFace: vi.fn(async () => ({
+        ok: false as const,
+        error: "no face sprite",
+      })),
+    });
+    const painter = createLifebarPainter(view, deps);
+    const { ctx, calls } = fakeContext();
+    const frame = lifebar({ ops: [[1, 0, 0, 0, 8, 8, 0]] });
+
+    await painter.paint(ctx, frame, "m1");
+    await painter.paint(ctx, frame, "m1");
+
+    expect(drawn(calls)).toHaveLength(0);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain("no face sprite");
+    expect(deps.lifebarFace).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws a glyph from the core's pixels at its rect and fetches it once", async () => {
+    const { deps, lifebarGlyph } = makeDeps();
+    const painter = createLifebarPainter(view, deps);
+    const { ctx, calls } = fakeContext();
+    const frame = lifebar({ ops: [[2, 1, 2, 65, 30, 4, 6, 9]] });
+
+    await painter.paint(ctx, frame, "m1");
+    await painter.paint(ctx, frame, "m1");
+
+    expect(lifebarGlyph).toHaveBeenCalledTimes(1);
+    expect(lifebarGlyph).toHaveBeenCalledWith(1, 2, 65);
+    const glyphs = drawn(calls);
+    expect(glyphs.map(markerOf)).toEqual([65, 65]);
+    expect(glyphs[0].slice(2)).toEqual([30, 4, 6, 9]);
+  });
+
+  it("skips a glyph the font lacks and reports it once", async () => {
+    const { deps, errors } = makeDeps({
+      lifebarGlyph: vi.fn(async () => ({
+        ok: false as const,
+        error: "no glyph 65",
+      })),
+    });
+    const painter = createLifebarPainter(view, deps);
+    const frame = lifebar({ ops: [[2, 0, 0, 65, 0, 0, 6, 9]] });
+
+    await painter.paint(fakeContext().ctx, frame, "m1");
+    await painter.paint(fakeContext().ctx, frame, "m1");
+
+    expect(errors).toHaveLength(1);
+    expect(deps.lifebarGlyph).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws the ops in the order the core sent them", async () => {
+    const { deps } = makeDeps();
+    const { ctx, calls } = fakeContext();
+
+    await createLifebarPainter(view, deps).paint(
+      ctx,
+      lifebar({
+        ops: [
+          [0, 2, 0, 0, 0, 1, 1, 0],
+          [2, 0, 0, 65, 0, 0, 6, 9],
+          [0, 1, 0, 0, 0, 1, 1, 0],
+        ],
+      }),
+      "m1",
+    );
+
+    expect(drawn(calls).map(markerOf)).toEqual([20, 65, 10]);
+  });
+});

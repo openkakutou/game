@@ -14,10 +14,19 @@ import {
   type TickInputSource,
   createTickInputSource as createTickInputSourceDefault,
 } from "./input/tick-input-source.ts";
+import { discoverLifebars } from "./lifebar/discovery.ts";
+import {
+  type FetchLifebarManifestOptions,
+  fetchLifebarManifest,
+} from "./lifebar/manifest.ts";
 import {
   type DrawListPainter,
   createDrawListPainter as createDrawListPainterDefault,
 } from "./rendering/draw-list.ts";
+import {
+  type LifebarPainter,
+  createLifebarPainter as createLifebarPainterDefault,
+} from "./rendering/lifebar-painter.ts";
 import {
   type MatchRenderer,
   type MatchRendererOptions,
@@ -63,6 +72,8 @@ export interface RenderAppOptions {
   fetchBytes?: (filePath: string) => Promise<Uint8Array>;
   /** Forwarded to `fetchStageManifest`; injectable for testing. */
   stageManifestOptions?: FetchStageManifestOptions;
+  /** Forwarded to `fetchLifebarManifest`; injectable for testing. */
+  lifebarManifestOptions?: FetchLifebarManifestOptions;
   /**
    * Overrides how the game core is driven, bypassing the real WASM bridge
    * entirely -- the composition/wiring this module owns is tested against
@@ -82,6 +93,8 @@ export interface RenderAppOptions {
   getContext?: (canvas: HTMLCanvasElement) => CanvasRenderingContext2D | null;
   /** Overrides the painter of the screens' draw lists -- for testing. */
   createPainter?: () => DrawListPainter;
+  /** Overrides the painter of the core's lifebar -- for testing. */
+  createLifebarPainter?: () => LifebarPainter;
   /** Overrides the match scene -- for testing. */
   createMatchRenderer?: (options: MatchRendererOptions) => MatchRenderer;
   /** Overrides the menu sounds -- for testing. */
@@ -204,6 +217,30 @@ export async function renderApp(
   return { stop };
 }
 
+/** Mounts the lifebar folders the manifest lists; the notice to show when something could not be, else "". */
+async function mountLifebars(
+  manifestOptions: FetchLifebarManifestOptions | undefined,
+  fetchBytes: (filePath: string) => Promise<Uint8Array>,
+  mountFiles: typeof mountFilesDefault,
+): Promise<string> {
+  const manifest = await fetchLifebarManifest(manifestOptions);
+  if (!manifest.ok) return lifebarNotice(manifest.error);
+  const reports = await discoverLifebars(manifest.entries, {
+    fetchBytes,
+    mountFiles,
+  });
+  if (reports.length === 0) return "";
+  return lifebarNotice(reports.join("; "));
+}
+
+function lifebarNotice(error: string): string {
+  return t(
+    "status.lifebarLoadError",
+    "Could not load the lifebars: {{error}}",
+    { error },
+  );
+}
+
 /**
  * Discovers the content, starts the flow and runs the frame loop on the
  * canvas; null, with the reason in `status`, when it cannot start.
@@ -264,6 +301,14 @@ async function startGame(
     loadStage,
   });
 
+  // A lifebar that cannot be mounted costs the lifebar, not the game: the
+  // built-in bars show, and the notice appears once the game runs.
+  const lifebarNotice = await mountLifebars(
+    options.lifebarManifestOptions,
+    fetchBytes,
+    mountFiles,
+  );
+
   // A character or stage that failed discovery is not in the game: the core
   // lists only what it has files for.
   const characters = rosterManifest.entries.filter(
@@ -314,7 +359,9 @@ async function startGame(
     return null;
   }
   const context: CanvasRenderingContext2D = ctx;
-  status.textContent = savesNotice;
+  status.textContent = [lifebarNotice, savesNotice]
+    .filter((notice) => notice !== "")
+    .join(" ");
   canvas.hidden = false;
 
   let stopped = false;
@@ -337,6 +384,11 @@ async function startGame(
   const menuInput = createMenuInput();
   const matchInput = createTickInputSource();
   const painter = createPainter();
+  const lifebarPainter = (
+    options.createLifebarPainter ??
+    (() =>
+      createLifebarPainterDefault({ width: VIEW_WIDTH, height: VIEW_HEIGHT }))
+  )();
 
   function stop(): void {
     if (stopped) return;
@@ -379,18 +431,33 @@ async function startGame(
     onError: fail,
   });
 
+  /** In a match the lifebar is drawn over it and under the screens over it (pause); the appearance sample is drawn over its screen. */
   async function show(shown: FlowFrame): Promise<void> {
     context.clearRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
+    const { lifebar } = shown;
     if (shown.match !== null && shown.defs !== null) {
       await matchRenderer.draw(context, {
         match: shown.match,
         defs: shown.defs,
         audio: shown.audio,
+        lifebarShown: lifebar !== null,
       });
-    } else {
-      matchRenderer.end();
+      if (lifebar !== null) {
+        const { matchGen } = shown.match;
+        const { p1, p2, stage } = shown.defs;
+        await lifebarPainter.paint(
+          context,
+          lifebar,
+          `${matchGen}|${p1}|${p2}|${stage}`,
+        );
+      }
+      painter.paint(context, shown);
+      return;
     }
+    matchRenderer.end();
     painter.paint(context, shown);
+    if (lifebar !== null)
+      await lifebarPainter.paint(context, lifebar, "sample");
   }
 
   let lastTimestamp: number | null = null;
