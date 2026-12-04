@@ -63,7 +63,7 @@ function stage(overrides: Partial<StageSummary["bgDef"]> = {}): StageSummary {
 function match(overrides: Partial<FlowMatch> = {}): FlowMatch {
   return {
     roundTimerTicks: 5940,
-    roundsToWin: 2,
+    roundsToWin: [2, 2],
     stageScale: 1,
     stageShift: 0,
     groundY: 200,
@@ -949,6 +949,18 @@ describe("leaving a match", () => {
     expect(h.drawScene).toHaveBeenCalledTimes(2);
   });
 
+  it("shows the best of the larger number of rounds a side needs when the sides need different ones", async () => {
+    const h = harness();
+    const renderer = createMatchRenderer(h.options);
+    const unequal = viewOf({ match: match({ roundsToWin: [1, 3] }) });
+
+    await renderer.draw(asContext(ctx), unequal);
+    await settle();
+    await renderer.draw(asContext(ctx), unequal);
+
+    expect(h.createHud).toHaveBeenCalledWith({ bestOf: 5 });
+  });
+
   it("restarts the match when the flow starts another over the same files: new audio and HUD, the old released", async () => {
     const h = harness();
     const renderer = createMatchRenderer(h.options);
@@ -956,7 +968,9 @@ describe("leaving a match", () => {
     await settle();
     await renderer.draw(asContext(ctx), viewOf());
 
-    const rematch = viewOf({ match: match({ matchGen: 2, roundsToWin: 3 }) });
+    const rematch = viewOf({
+      match: match({ matchGen: 2, roundsToWin: [3, 3] }),
+    });
     await renderer.draw(asContext(ctx), rematch);
     await settle();
     await renderer.draw(asContext(ctx), rematch);

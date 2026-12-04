@@ -73,7 +73,7 @@ func fighterOf(f *game.Flow, sheet int) *game.Fighter {
 // draws in (a Turns side has one slot, whoever is on the field), or the
 // teammate face of the side.
 func faceRef(f *game.Flow, sheet int, mate bool) lifebar.SpriteRef {
-	side := sheet & 1
+	side := game.SideOfSlot(sheet)
 	var team game.Team
 	if f.Match != nil {
 		team = f.Match.Team(side)

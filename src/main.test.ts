@@ -67,7 +67,7 @@ function okLoadStage(name: string, spriteFile = "") {
 function matchOf(overrides: Partial<FlowMatch> = {}): FlowMatch {
   return {
     roundTimerTicks: 5940,
-    roundsToWin: 2,
+    roundsToWin: [2, 2],
     stageScale: 1,
     stageShift: 0,
     groundY: 200,

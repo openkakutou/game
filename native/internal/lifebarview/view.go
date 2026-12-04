@@ -200,7 +200,7 @@ func (v *View) stepMeters(fr *frame) {
 	for side := range fr.sides {
 		sf := &fr.sides[side]
 		for k := range sf.count {
-			slot := 2*k + side
+			slot := game.SlotOf(side, k)
 			health := sf.bars[k].health
 			// The engine exposes no move type: a drop in life stands in for
 			// Ikemen GO's getHit, which freezes the trailing fill.
@@ -259,7 +259,7 @@ func (v *View) paint(l *List, ticks int, fr *frame, timer string) {
 			sf := &fr.sides[side]
 			first, last, step := seatOrder(sf.count, sf.layout.Name[side].LeaderOnTop)
 			for k := first; k != last; k += step {
-				n := sf.layout.Name[2*k+side]
+				n := sf.layout.Name[game.SlotOf(side, k)]
 				v.addElement(s, n.Top, n.Pos, layer, ticks)
 			}
 		}
@@ -280,7 +280,7 @@ func (v *View) addLifeBars(s lifebar.Screen, fr *frame, side, layer, ticks int) 
 	sf := &fr.sides[side]
 	first, last, step := seatOrder(sf.count, sf.layout.Life[side].LeaderOnTop)
 	for k := first; k != last; k += step {
-		slot := 2*k + side
+		slot := game.SlotOf(side, k)
 		m := fr.meters[slot]
 		bar := atValue(sf.layout.Life[slot].Bar, float64(m.Top)*100, 100)
 		v.addBar(s, bar, layer, ticks, m.Top, m.Mid)
@@ -297,7 +297,7 @@ func (v *View) addPowerBars(s lifebar.Screen, fr *frame, side, layer, ticks int)
 			continue
 		}
 		p := sf.bars[k].power
-		bar := atValue(sf.layout.Power[2*k+side].Bar, min(p.Value, p.Max), p.Max)
+		bar := atValue(sf.layout.Power[game.SlotOf(side, k)].Bar, min(p.Value, p.Max), p.Max)
 		fill := float32(p.Fraction())
 		v.addBar(s, bar, layer, ticks, fill, fill)
 	}
@@ -309,7 +309,7 @@ func (v *View) addNameBgs(s lifebar.Screen, fr *frame, side, layer, ticks int) {
 	sf := &fr.sides[side]
 	first, last, step := seatOrder(sf.count, sf.layout.Name[side].LeaderOnTop)
 	for k := first; k != last; k += step {
-		n := sf.layout.Name[2*k+side]
+		n := sf.layout.Name[game.SlotOf(side, k)]
 		if k == 0 {
 			mates, count := sf.teammates(n.Teammate.KoHide, n.Teammate.Pos, n.Teammate.Spacing)
 			for _, mate := range mates[:count] {
@@ -378,7 +378,7 @@ func (v *View) addTexts(s lifebar.Screen, fr *frame, timer string) {
 		sf := &fr.sides[side]
 		first, last, step := seatOrder(sf.count, sf.layout.Name[side].LeaderOnTop)
 		for k := first; k != last; k += step {
-			n := sf.layout.Name[2*k+side]
+			n := sf.layout.Name[game.SlotOf(side, k)]
 			if k == 0 && n.Teammate.Name.Font.No >= 0 {
 				mates, count := sf.teammates(n.Teammate.KoHide, n.Teammate.Pos, n.Teammate.Spacing)
 				for _, mate := range mates[:count] {

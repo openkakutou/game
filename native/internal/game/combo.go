@@ -9,18 +9,30 @@ import (
 // Ikemen GO's SCF_over_ko, which ends the combo on it.
 const koLieState = 5150
 
-// ComboHits is the hits side's combo has landed on the opponent, while the
-// opponent stays hit and is not lying knocked out (Ikemen GO receivedHits,
-// fs.go:5593-5603).
+// ComboHits is the hits side's combo has landed on its opponents, added up
+// over the members of the opposing side on the field while they stay hit and
+// are not lying knocked out (Ikemen GO receivedHits, fightscreen.go:5596-5604).
 // shortcut: guarded hits count, as the engine's ghv.hitcount does.
 func (m *Match) ComboHits(side int) int {
 	hits := 0
 	for slot := 1 - side; slot < match.MaxPlayers; slot += 2 {
 		if m.Present(slot) && !m.Standby(slot) {
-			hits = max(hits, m.hitsOn(slot))
+			hits += m.hitsOn(slot)
 		}
 	}
 	return hits
+}
+
+// ComboLife is the life of the opposing side's members on the field added up,
+// which the damage of side's combo is taken from.
+func (m *Match) ComboLife(side int) int {
+	life := 0
+	for slot := 1 - side; slot < match.MaxPlayers; slot += 2 {
+		if m.Present(slot) && !m.Standby(slot) {
+			life += m.FighterState(slot).Health
+		}
+	}
+	return life
 }
 
 // hitsOn is the hits of the combo the fighter in slot is in.

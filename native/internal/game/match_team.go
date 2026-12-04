@@ -19,6 +19,17 @@ import (
 // when the stage library parses them.
 const PartnerSpacing = 25
 
+// SlotOf is the slot of member (from 0) of side: slots 0 and 1 are the two
+// leaders, 2 and 3 the second members. A sheet, the index of a member among
+// the match's characters, has the same numbering.
+func SlotOf(side, member int) int { return member*2 + side }
+
+// SideOfSlot is the side of a slot or sheet.
+func SideOfSlot(slot int) int { return int(match.SideOfSlot(slot)) }
+
+// MemberOfSlot is the member of its side that a slot or sheet is.
+func MemberOfSlot(slot int) int { return slot >> 1 }
+
 // TeamSide is one side of a team match: its team and its fighters, leader
 // first. A Turns side lists every member, the first fights first.
 type TeamSide struct {
@@ -73,6 +84,16 @@ func (m *Match) winsFor(side match.Side) int {
 	return m.Progress.RoundsToWin()
 }
 
+// WinsNeeded is the round wins side needs to win the match: the number of its
+// opponent's members against a Turns side, else the setup's, the same for both
+// sides.
+func (m *Match) WinsNeeded(side int) int {
+	if m.team != nil {
+		return m.winsNeeded[side]
+	}
+	return m.Progress.RoundsToWin()
+}
+
 // teamSetup is side's team for the engine: its members at their starts and,
 // for a Turns side, the members after the first in its queue. Only the first
 // member of a side a person plays loses the round alone when knocked out
@@ -83,8 +104,7 @@ func (m *Match) teamSetup(side int, ts TeamSide) (engine.TeamSetup, error) {
 		if f == nil {
 			return setup, fmt.Errorf("side %d: member %d has no fighter", side+1, member+1)
 		}
-		slot := member*2 + side
-		m.missing[slot] = f.Missing
+		m.missing[SlotOf(side, member)] = f.Missing
 		tm := engine.TeamMember{Program: f.Program, Start: m.memberStart(side, member, f)}
 		tm.LoseOnKO = ts.Team.Mode == mode.TeamSimul && member == 0 && m.Setup.AILevel[side] == 0
 		if ts.Team.Mode == mode.TeamTurns && member > 0 {
@@ -115,10 +135,10 @@ func (m *Match) memberStart(side, member int, f *Fighter) match.FighterState {
 // aiLevel is the level the CPU plays slot at, 0 for the fighter a person
 // plays.
 func (m *Match) aiLevel(slot int) float64 {
-	if slot>>1 > 0 {
+	if MemberOfSlot(slot) > 0 {
 		return m.Setup.MateAILevel
 	}
-	return m.Setup.AILevel[slot&1]
+	return m.Setup.AILevel[SideOfSlot(slot)]
 }
 
 // syncTeam takes what a new round of the team runner gives: the levels the
@@ -171,8 +191,22 @@ func (m *Match) advanceTeam(in *[match.MaxPlayers]input.TickInput, cfg engine.Ti
 		return [match.MaxPlayers][]evaluator.SoundEvent{}, err
 	}
 	m.syncState()
+	m.noteKnockOuts()
 	m.settleRound(m.team.Decided, decidedBefore, m.team.Over)
 	return m.team.Last.Sounds, nil
+}
+
+// noteKnockOuts remembers, for each side, the member that fell last: Ikemen GO
+// sets the win type at each member's KO, so the last one's stays (lifeSet,
+// char.go:8968-8992).
+func (m *Match) noteKnockOuts() {
+	for slot := range match.MaxPlayers {
+		if !m.Present(slot) || m.knockedOut[slot] || m.FighterState(slot).Health > 0 {
+			continue
+		}
+		m.knockedOut[slot] = true
+		m.lastKO[SideOfSlot(slot)] = MemberOfSlot(slot)
+	}
 }
 
 // Present reports that slot holds a fighter on the field: slot 2k+side is
@@ -207,16 +241,16 @@ func (m *Match) Fighter(slot int) *Fighter {
 // one-on-one match and in Simul or Tag, and moves as the members of a Turns
 // side enter.
 func (m *Match) SheetOf(slot int) int {
-	side, member := slot&1, slot>>1
+	side, member := SideOfSlot(slot), MemberOfSlot(slot)
 	if m.team != nil && m.teams[side].Mode == mode.TeamTurns {
 		member = m.team.MemberOnField(match.Side(side))
 	}
-	return member*2 + side
+	return SlotOf(side, member)
 }
 
 // Member is the character of the sheet, nil when the match has none.
 func (m *Match) Member(sheet int) *Fighter {
-	side, member := sheet&1, sheet>>1
+	side, member := SideOfSlot(sheet), MemberOfSlot(sheet)
 	if member >= len(m.members[side]) {
 		return nil
 	}
@@ -253,7 +287,21 @@ func (m *Match) Controlled(side int) int {
 	if m.team == nil {
 		return side
 	}
-	return m.team.Match.State.Leader[side]*2 + side
+	return SlotOf(side, m.team.Match.State.Leader[side])
+}
+
+// Shown is the slot of side whose bars and name the HUD shows: its first
+// fighter that is on the field, so its leader in Simul, the member in the
+// fight in Turns and Tag. The web's bars follow the same rule over the
+// snapshot's fighters.
+func (m *Match) Shown(side int) int {
+	for member := range match.MaxTeamSize {
+		slot := SlotOf(side, member)
+		if m.Present(slot) && !m.Standby(slot) {
+			return slot
+		}
+	}
+	return side
 }
 
 // opponentSlot is the fighter that shows its animations when slot's own is
@@ -261,7 +309,7 @@ func (m *Match) Controlled(side int) int {
 // shortcut: the engine's own P2 is not exposed, the thrower of a team match
 // may be another member than this one.
 func (m *Match) opponentSlot(slot int) int {
-	side := slot&1 ^ 1
+	side := 1 - SideOfSlot(slot)
 	for s := side; s < match.MaxPlayers; s += 2 {
 		if m.Present(s) && !m.Standby(s) {
 			return s

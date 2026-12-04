@@ -635,7 +635,6 @@ function parseFrameMatch(raw: unknown): CoreResult<FlowMatch | null> {
   if (!snapshot.ok) return snapshot;
   for (const key of [
     "roundTimerTicks",
-    "roundsToWin",
     "stageScale",
     "stageShift",
     "groundY",
@@ -645,6 +644,15 @@ function parseFrameMatch(raw: unknown): CoreResult<FlowMatch | null> {
       return { ok: false, error: `frame match has no numeric ${key}` };
     }
   }
+  const roundsToWin = raw.roundsToWin;
+  if (
+    !Array.isArray(roundsToWin) ||
+    roundsToWin.length !== 2 ||
+    !isFiniteNumber(roundsToWin[0]) ||
+    !isFiniteNumber(roundsToWin[1])
+  ) {
+    return { ok: false, error: "frame match has no roundsToWin pair" };
+  }
   if (typeof raw.paused !== "boolean") {
     return { ok: false, error: "frame match has no paused flag" };
   }
@@ -653,7 +661,7 @@ function parseFrameMatch(raw: unknown): CoreResult<FlowMatch | null> {
     data: {
       ...snapshot.data,
       roundTimerTicks: raw.roundTimerTicks as number,
-      roundsToWin: raw.roundsToWin as number,
+      roundsToWin: [roundsToWin[0], roundsToWin[1]],
       stageScale: raw.stageScale as number,
       stageShift: raw.stageShift as number,
       groundY: raw.groundY as number,

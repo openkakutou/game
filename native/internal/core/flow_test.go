@@ -215,7 +215,7 @@ func TestFrame_VersusWalksFromTheMenuToTheMatch(t *testing.T) {
 	if f.Screen != "match" || f.Match == nil || len(f.Ops) != 0 {
 		t.Fatalf("after the VS screen: screen %q, match %v, %d ops; want the match with no screenpack op", f.Screen, f.Match != nil, len(f.Ops))
 	}
-	if f.Match["round"] != 1.0 || f.Match["roundsToWin"] != 2.0 || len(f.Match["fighters"].([]any)) != 2 {
+	if f.Match["round"] != 1.0 || fmt.Sprint(f.Match["roundsToWin"]) != "[2 2]" || len(f.Match["fighters"].([]any)) != 2 {
 		t.Errorf("match = %v", f.Match)
 	}
 	wantDefs := []string{"chars/fighter/fighter.def", "chars/rival/rival.def", "stages/arena.def"}

@@ -83,7 +83,7 @@ func (v *View) addFaces(ticks int, faces *Faces) {
 			sf := &fr.sides[side]
 			first, last, step := seatOrder(sf.count, sf.layout.Face[side].LeaderOnTop)
 			for k := first; k != last; k += step {
-				fa := sf.layout.Face[2*k+side]
+				fa := sf.layout.Face[game.SlotOf(side, k)]
 				if k == 0 {
 					v.addTeammateFaces(s, sf, sf.layout.Face[side].Teammate, layer, ticks, faces)
 				}
@@ -161,7 +161,7 @@ func (v *View) addWinIcons(m *game.Match) {
 		}
 		wins := m.Wins[i]
 		for layer := range 3 {
-			for k := range min(wi.UseIconUpTo, m.Progress.RoundsToWin()) {
+			for k := range min(wi.UseIconUpTo, m.WinsNeeded(i)) {
 				v.addElement(s, wi.Bg0, at(k), layer, ticks)
 			}
 			if len(wins) > wi.UseIconUpTo {
@@ -195,7 +195,7 @@ func (v *View) addCalls(f *game.Flow) {
 			v.addElement(s, a.Element, pos, layer, shown.Elapsed)
 		}
 		if a.Text.Text != "" {
-			v.addText(s, a.Text, pos, callText(a.Text.Text, f.Match.State.Round, winnerName(f.Fighters, f.Announcer.Result())))
+			v.addText(s, a.Text, pos, callText(a.Text.Text, f.Match.State.Round, winnerName(onField(f.Match), f.Announcer.Result())))
 		}
 	}
 }
@@ -207,6 +207,12 @@ func callText(text string, roundNo int, winner string) string {
 	return strings.ReplaceAll(text, "%s", winner)
 }
 
+// onField is the character each side shows: the one of its on-field fighter
+// (a Turns side's changes as its members enter).
+func onField(m *game.Match) [2]*game.Fighter {
+	return [2]*game.Fighter{m.Fighter(m.Shown(0)), m.Fighter(m.Shown(1))}
+}
+
 // winnerName is the name of the round's winner, "" when the round has none:
 // Winner is only set on a KO or a time over (round.RoundResult).
 func winnerName(fighters [2]*game.Fighter, r round.RoundResult) string {
@@ -214,7 +220,7 @@ func winnerName(fighters [2]*game.Fighter, r round.RoundResult) string {
 		return ""
 	}
 	w := int(r.Winner)
-	if w < 0 || w >= len(fighters) || fighters[w].Char == nil {
+	if w < 0 || w >= len(fighters) || fighters[w] == nil || fighters[w].Char == nil {
 		return ""
 	}
 	return fighters[w].Char.Name

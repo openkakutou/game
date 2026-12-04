@@ -67,7 +67,8 @@ func (m *Match) recordWin(r round.RoundResult) {
 	}
 	t := WinTime
 	if r.Outcome == round.OutcomeKO {
-		t = koWinType(&m.runtime(1 - w).Context)
+		loser := 1 - w
+		t = koWinType(&m.runtime(SlotOf(loser, m.lastKO[loser])).Context)
 	}
 	m.Wins[w] = append(m.Wins[w], Win{Type: t, Perfect: m.fullLife(w)})
 }

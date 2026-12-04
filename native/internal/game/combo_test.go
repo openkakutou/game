@@ -95,3 +95,62 @@ func TestMatch_CameraFollowsOnlyMoveCameraFighters(t *testing.T) {
 		t.Error("no fighter followed, want none")
 	}
 }
+
+// Ikemen GO sums the hits and the damage of the combos on the opponent side's
+// members (fightscreen.go:5596-5604).
+func TestMatch_ComboAddsUpTheOpponentSidesFightersOnTheField(t *testing.T) {
+	hit := func(m *Match, slot, hits int) {
+		ctx := &m.runtime(slot).Context
+		ctx.MoveType, ctx.GetHit.HitCount = 'H', hits
+	}
+	for _, c := range []struct {
+		name  string
+		teams [2]Team
+		setup func(m *Match)
+		want  int
+	}{
+		{"a hit on the partner alone", [2]Team{simul2, simul2}, func(m *Match) { hit(m, 3, 3) }, 3},
+		{"both opponents hit", [2]Team{simul2, simul2}, func(m *Match) { hit(m, 1, 2); hit(m, 3, 3) }, 5},
+		{"only the opponent side counts", [2]Team{simul2, simul2}, func(m *Match) { hit(m, 0, 4); hit(m, 3, 3) }, 3},
+		{"a Tag partner on standby is ignored", [2]Team{simul2, tag2}, func(m *Match) {
+			m.team.Match.State.SetStandby(1, true)
+			m.team.Match.State.SetStandby(3, false)
+			hit(m, 1, 6)
+			hit(m, 3, 2)
+		}, 2},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m := teamMatchFlow(t, c.teams, true).Match
+			c.setup(m)
+			if got := m.ComboHits(0); got != c.want {
+				t.Errorf("ComboHits(0) = %d, want %d", got, c.want)
+			}
+		})
+	}
+}
+
+// The life the combo's damage is taken from is the sum of the same members'.
+func TestMatch_ComboLifeAddsUpTheOpponentSidesFightersOnTheField(t *testing.T) {
+	m := teamMatchFlow(t, [2]Team{simul2, tag2}, true).Match
+	m.fighterState(1).Health, m.fighterState(3).Health = 700, 400
+	m.team.Match.State.SetStandby(1, false)
+	m.team.Match.State.SetStandby(3, true)
+	if got := m.ComboLife(0); got != 700 {
+		t.Errorf("Tag side with its second member waiting: life = %d, want its leader's 700", got)
+	}
+	m.team.Match.State.SetStandby(1, true)
+	m.team.Match.State.SetStandby(3, false)
+	if got := m.ComboLife(0); got != 400 {
+		t.Errorf("after the switch: life = %d, want 400", got)
+	}
+	simul := teamMatchFlow(t, [2]Team{simul2, simul2}, true).Match
+	simul.fighterState(1).Health, simul.fighterState(3).Health = 700, 400
+	if got := simul.ComboLife(0); got != 1100 {
+		t.Errorf("Simul side: life = %d, want 700 + 400", got)
+	}
+	one := toMatch(t).Match
+	one.State.Fighters[1].Health = 650
+	if got := one.ComboLife(0); got != 650 {
+		t.Errorf("one-on-one: life = %d, want the opponent's 650", got)
+	}
+}

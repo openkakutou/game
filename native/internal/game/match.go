@@ -305,6 +305,10 @@ type Match struct {
 	teams      [2]Team
 	members    [2][]*Fighter // each side's fighters, leader first
 	winsNeeded [2]int        // the round wins that win the match, by side
+	// knockedOut are the slots seen out of life this round, lastKO the member
+	// of each side knocked out last: its KO decides the round's win type.
+	knockedOut [match.MaxPlayers]bool
+	lastKO     [2]int
 	// slowLeft counts the slow motion's ticks down; slowAcc is how much of
 	// a simulation tick the slowed frames have built up.
 	slowLeft  int
@@ -486,6 +490,7 @@ func (m *Match) startRound() {
 	m.AfterImages = [match.MaxPlayers]AfterImage{}
 	m.Env, m.StagePalFX, m.AllPalFX = EnvColor{}, PalFX{}, false
 	m.LastRound = round.RoundResult{}
+	m.knockedOut, m.lastKO = [match.MaxPlayers]bool{}, [2]int{}
 	m.syncAnim()
 }
 

@@ -113,12 +113,15 @@ func fighterOf(t *testing.T, f frameOf, side int) map[string]any {
 // origin, so the fighters start there, full health, no power.
 func TestSnapshot_ShowsTheMatchTheFlowPlays(t *testing.T) {
 	_, f := matchOn(t, "stages/close.def")
-	want := map[string]any{"roundsToWin": 2.0, "round": 1.0, "roundEnded": false, "over": false,
+	want := map[string]any{"round": 1.0, "roundEnded": false, "over": false,
 		"winner": -1.0, "roundWinner": -1.0, "outcome": "none"}
 	for k, v := range want {
 		if f.Match[k] != v {
 			t.Errorf("%s = %v, want %v", k, f.Match[k], v)
 		}
+	}
+	if got, ok := f.Match["roundsToWin"].([]any); !ok || len(got) != 2 || got[0] != 2.0 || got[1] != 2.0 {
+		t.Errorf("roundsToWin = %v, want [2 2], each side's", f.Match["roundsToWin"])
 	}
 	f0, f1 := fighterOf(t, f, 0), fighterOf(t, f, 1)
 	if f0["x"] != -6.0 || f1["x"] != 6.0 || f0["facing"] != 1.0 || f1["facing"] != -1.0 ||

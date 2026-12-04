@@ -265,7 +265,7 @@ type Flow struct {
 	// Restart.
 	lastChars [2]Entry
 	// mateDefs are the .def files of the members after each side's first,
-	// by sheet (2*member+side) less two, "" for none.
+	// by sheet (SlotOf) less two, "" for none.
 	mateDefs  [match.MaxPlayers - 2]string
 	lastStage Entry
 	// Quit is set when the player asks to leave the game.
@@ -886,7 +886,7 @@ func (f *Flow) start(chars [2]Entry, se Entry) {
 		kind := kindFor(teams, side)
 		for member, e := range f.teamEntries(chars, side) {
 			if member > 0 {
-				f.mateDefs[2*(member-1)+side] = e.DefPath
+				f.mateDefs[SlotOf(side, member-1)] = e.DefPath
 			}
 			fighter, err := f.Loader.load(kind, e.DefPath)
 			if err != nil {
@@ -1050,7 +1050,7 @@ func (f *Flow) Tick(in [2]input.TickInput) {
 	f.queueCallSounds()
 	if f.Lifebar != nil {
 		for i := range f.Combos {
-			f.Combos[i].Step(f.Lifebar.Combo[i], f.Lifebar.Localcoord[0], f.Match.ComboHits(i), f.Match.State.Fighters[1-i].Health)
+			f.Combos[i].Step(f.Lifebar.Combo[i], f.Lifebar.Localcoord[0], f.Match.ComboHits(i), f.Match.ComboLife(i))
 		}
 	}
 	if f.Match.RoundEnded() {

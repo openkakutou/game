@@ -107,7 +107,8 @@ export interface MatchSnapshot {
 /** A match shown by a frame: the state to draw plus the values the HUD needs once. */
 export interface FlowMatch extends MatchSnapshot {
   roundTimerTicks: number;
-  roundsToWin: number;
+  /** The round wins each side needs to win the match: the same for both, but against a Turns side, whose opponent needs one per member. */
+  roundsToWin: [number, number];
   /** How the match fits the native 320x240 view, by the native renderer's own functions: how many view pixels one stage unit spans, how far down the stage is drawn, and the row of the fighters' ground. `camX` is in view pixels. */
   stageScale: number;
   stageShift: number;

@@ -8,6 +8,8 @@ import (
 
 	"github.com/openkakutou/character"
 	"github.com/openkakutou/engine/v2/input"
+	"github.com/openkakutou/engine/v2/match"
+	"github.com/openkakutou/engine/v2/round"
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/game/native/internal/mode"
 	"github.com/openkakutou/stage"
@@ -15,9 +17,9 @@ import (
 
 var turns2 = game.Team{Mode: mode.TeamTurns, Size: 2}
 
-// turnsMatch is a Turns match of two (Ken, then Kai) against Foe, all the
+// turnsMatch is a best of rounds Turns match of two (Ken, then Kai) against Foe, all the
 // reference kung fu man, under the full lifebar: a flow showing it.
-func turnsMatch(t *testing.T) *game.Flow {
+func turnsMatch(t *testing.T, rounds int) *game.Flow {
 	t.Helper()
 	root := t.TempDir()
 	for link, target := range map[string]string{"chars": "../../testdata/reference/chars", "common": "../../../common"} {
@@ -46,7 +48,7 @@ func turnsMatch(t *testing.T) *game.Flow {
 		{Team: single, Fighters: []*game.Fighter{named("Foe")}},
 	}
 	st := &stage.Stage{StageBoundaries: stage.StageBoundaries{Left: -300, Right: 300}}
-	m, err := game.NewTeamMatch(sides, st, game.Setup{Rounds: 3})
+	m, err := game.NewTeamMatch(sides, st, game.Setup{Rounds: rounds})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +104,7 @@ func kfmFace(id int, posX, posY float32) Op {
 // beside the teammate bg 7,0 and top 8,0), once Kai fights. Sheets are
 // 2*member+side: Ken 0, Kai 2, Foe 1; teammate portraits follow Portrait.
 func TestMatch_TurnsShowsTheEnteringMemberAndMarksTheOneThatFell(t *testing.T) {
-	f := turnsMatch(t)
+	f := turnsMatch(t, 3)
 	m := f.Match
 	stepUntil(t, f, func() bool { return m.RoundState() == 2 })
 	ops, names := matchOps(t, f)
@@ -133,5 +135,34 @@ func TestMatch_TurnsShowsTheEnteringMemberAndMarksTheOneThatFell(t *testing.T) {
 	}
 	if names[0] != "Ken" || names[1] != "Kai" || names[2] != "Foe" {
 		t.Errorf("names = %q, want the fallen Ken, the fighter Kai, then Foe", names)
+	}
+}
+
+// Each side shows the rounds it takes to win its match (fightscreen.go:2314
+// draws sys.matchWins[side]): Foe, against the two Turns members, needs 2, Ken's
+// side the 1 of a best of 1.
+func TestAddWinIcons_ShowsTheRoundsEachSideNeedsInATurnsMatch(t *testing.T) {
+	f := turnsMatch(t, 1)
+	v := fullView(t)
+	v.addWinIcons(f.Match)
+	equalOps(t, v.out.Ops, []Op{
+		sprite(7, 0, 20, 30, 12, 12),
+		sprite(7, 0, 300, 30, 12, 12), sprite(7, 0, 286, 30, 12, 12),
+	})
+}
+
+// The round-win call names the character in the winning side's slot, loaded
+// there (fightscreen.go:4247): after Ken fell and Kai came in, Kai.
+func TestWinnerName_IsTheMemberOnTheFieldOfTheWinningSide(t *testing.T) {
+	f := turnsMatch(t, 3)
+	m := f.Match
+	stepUntil(t, f, func() bool { return m.RoundState() == 2 })
+	stepUntil(t, f, m.RoundEnded)
+	if err := m.NextRound(); err != nil {
+		t.Fatal(err)
+	}
+	ko := round.RoundResult{Outcome: round.OutcomeKO, Winner: match.SideP1}
+	if got := winnerName(onField(m), ko); got != "Kai" {
+		t.Errorf("winner name = %q, want Kai, the member of side 1 on the field", got)
 	}
 }

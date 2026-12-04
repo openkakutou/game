@@ -47,11 +47,12 @@ type frame struct {
 
 // healthOf is the life of the fighter in slot.
 func (fr *frame) healthOf(slot int) int {
-	sf := &fr.sides[slot&1]
-	if slot>>1 >= sf.count {
+	sf := &fr.sides[game.SideOfSlot(slot)]
+	member := game.MemberOfSlot(slot)
+	if member >= sf.count {
 		return 0
 	}
-	return sf.bars[slot>>1].health
+	return sf.bars[member].health
 }
 
 // teammate is a Turns teammate's place: its member and where it is drawn.
@@ -106,14 +107,14 @@ func (v *View) collect(m *game.Match) {
 			sf.sharedPower = m.PowerShared()
 		case mode.TeamTurns:
 			sf.size = min(team.Size, match.MaxTeamSize)
-			sf.out = m.SheetOf(side) >> 1
+			sf.out = game.MemberOfSlot(m.SheetOf(side))
 			for i := range sf.size {
-				sheet := 2*i + side
+				sheet := game.SlotOf(side, i)
 				sf.members[i] = member{name: nameOf(m.Member(sheet)), sheet: sheet}
 			}
 		}
 		for k := range sf.count {
-			sf.bars[k] = seatOf(m, 2*k+side)
+			sf.bars[k] = seatOf(m, game.SlotOf(side, k))
 		}
 	}
 }

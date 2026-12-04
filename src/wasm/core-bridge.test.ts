@@ -143,7 +143,7 @@ function snapshotObject(
 /** What a frame's match adds to the snapshot: the HUD values and the fit in the view. */
 const hudValues = {
   roundTimerTicks: 5940,
-  roundsToWin: 2,
+  roundsToWin: [2, 2],
   stageScale: 0.25,
   stageShift: 60,
   groundY: 185,
@@ -287,7 +287,7 @@ describe("frame", () => {
       stage: "stages/s.def",
       mates: [],
     });
-    expect(result.data.match?.roundsToWin).toBe(2);
+    expect(result.data.match?.roundsToWin).toEqual([2, 2]);
     expect(result.data.match?.roundTimerTicks).toBe(5940);
     expect(result.data.match).toMatchObject({
       stageScale: 0.25,
@@ -392,6 +392,9 @@ describe("frame", () => {
     ["a layer holds a string", { layers: [["2", 0]] }],
     ["the HUD round timer is missing", { roundTimerTicks: undefined }],
     ["the rounds to win are missing", { roundsToWin: undefined }],
+    ["the rounds to win are one number", { roundsToWin: 2 }],
+    ["the rounds to win hold a string", { roundsToWin: [2, "2"] }],
+    ["the rounds to win are three", { roundsToWin: [2, 2, 2] }],
     ["the stage scale is missing", { stageScale: undefined }],
     ["the stage shift is not a number", { stageShift: "60" }],
     ["the ground row is missing", { groundY: undefined }],
@@ -803,7 +806,7 @@ describe("frame, on the replies the core writes", () => {
     });
     expect(match.match).toMatchObject({
       round: 1,
-      roundsToWin: 2,
+      roundsToWin: [2, 2],
       roundTimerTicks: 5940,
       timer: 5940,
       stageScale: 1,

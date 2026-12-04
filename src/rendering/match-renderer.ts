@@ -174,7 +174,9 @@ export function createMatchRenderer(
       ),
       stageCache: createSpritePixelCache(),
       audio: createAudio(),
-      hud: makeHud({ bestOf: 2 * match.roundsToWin - 1 }),
+      hud: makeHud({
+        bestOf: 2 * Math.max(match.roundsToWin[0], match.roundsToWin[1]) - 1,
+      }),
     };
   }
 

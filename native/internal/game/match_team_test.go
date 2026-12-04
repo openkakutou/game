@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/round"
@@ -348,5 +349,120 @@ func TestHUDLifebarTeamLayout_PicksTheLayoutOfTheMode(t *testing.T) {
 		if got := len(hud.TeamLayout(c.team).Life); got != c.want {
 			t.Errorf("%+v: %d life slots, want %d", c.team, got, c.want)
 		}
+	}
+}
+
+// A Turns side needs one round win per member of its opponent (main.lua:
+// 1131-1145), so the two sides can need different numbers; else the setup's.
+func TestMatch_WinsNeededIsPerSideAndFollowsTheOpponentsTurnsMembers(t *testing.T) {
+	turns3 := Team{Mode: mode.TeamTurns, Size: 3}
+	for _, c := range []struct {
+		name  string
+		teams [2]Team
+		want  [2]int
+	}{
+		{"turns of 2 against turns of 3", [2]Team{turns2, turns3}, [2]int{3, 2}},
+		{"simul against turns of 3", [2]Team{simul2, turns3}, [2]int{3, 2}},
+		{"turns of 3 against simul", [2]Team{turns3, simul2}, [2]int{2, 3}},
+		{"simul against simul", [2]Team{simul2, simul2}, [2]int{2, 2}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m := teamMatchFlow(t, c.teams, true).Match
+			got := [2]int{m.WinsNeeded(0), m.WinsNeeded(1)}
+			if got != c.want {
+				t.Errorf("WinsNeeded = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// The HUD shows one fighter per side: the first on the field, as the web's
+// bars do over the snapshot (the "Tag member on the field when the first
+// member waits" case of hud-renderer.test.ts).
+func TestMatch_ShownIsTheSidesFirstFighterOnTheField(t *testing.T) {
+	f := teamMatchFlow(t, [2]Team{tag2, simul2}, true)
+	m := f.Match
+	if m.Shown(0) != 0 || m.Shown(1) != 1 {
+		t.Fatalf("at the start shown = %d, %d, want the leaders 0, 1", m.Shown(0), m.Shown(1))
+	}
+	m.team.Match.State.SetStandby(0, true)
+	m.team.Match.State.SetStandby(2, false)
+	if m.Shown(0) != 2 {
+		t.Errorf("Tag side with its first member waiting shows slot %d, want 2", m.Shown(0))
+	}
+	if m.Shown(1) != 1 {
+		t.Errorf("Simul side shows slot %d, want its leader 1", m.Shown(1))
+	}
+	if got := m.Fighter(m.Shown(0)); got != m.members[0][1] {
+		t.Error("the shown Tag fighter is not the second member's character")
+	}
+}
+
+func TestMatch_ShownFollowsTheTurnsMemberAndOneOnOneSlots(t *testing.T) {
+	m := teamMatchFlow(t, [2]Team{turns2, singleTeam}, true).Match
+	if m.Shown(0) != 0 || m.Shown(1) != 1 {
+		t.Errorf("Turns against single shows slots %d, %d, want 0, 1", m.Shown(0), m.Shown(1))
+	}
+	one := toMatch(t).Match
+	if one.Shown(0) != 0 || one.Shown(1) != 1 {
+		t.Errorf("one-on-one shows slots %d, %d, want 0, 1", one.Shown(0), one.Shown(1))
+	}
+}
+
+// finishedBy is a KO'd slot's last hit: not in a hit state, else by the
+// HitDef's attr (lifeSet, char.go:8968-8992).
+func finishedBy(t *testing.T, f *Flow, slot int, attr string) {
+	t.Helper()
+	a, err := evaluator.ParseAttr(attr, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := &f.Match.runtime(slot).Context
+	ctx.MoveType, ctx.GetHit.Attr = 'H', a
+}
+
+// Ikemen GO overwrites the side's win type at each member's KO, so the round
+// takes the type of the member knocked out last, not the first one's.
+func TestTeamMatch_WinTypeIsTheLastKnockedOutMembers(t *testing.T) {
+	f := teamMatchFlow(t, [2]Team{simul2, simul2}, true)
+	tickUntil(t, f, 2000, inFight(f))
+	finishedBy(t, f, 1, "S, NA")
+	knockOut(f, 1)
+	for range 30 {
+		f.Tick([2]input.TickInput{})
+	}
+	finishedBy(t, f, 3, "S, HA")
+	knockOut(f, 3)
+	tickUntil(t, f, 3000, f.Match.RoundEnded)
+	if got := f.Match.Wins[0]; len(got) != 1 || got[0].Type != WinHyper {
+		t.Errorf("wins = %+v, want one hyper win, the last KO's", got)
+	}
+}
+
+// checkPerfect needs every fighter of the winning side at full life
+// (system.go:3546-3556), its partner too.
+func TestTeamMatch_AWinIsPerfectOnlyWhenEveryWinnerIsAtFullLife(t *testing.T) {
+	for _, c := range []struct {
+		name        string
+		partnerHurt bool
+	}{
+		{"all at full life", false},
+		{"a hurt partner", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := teamMatchFlow(t, [2]Team{simul2, simul2}, true)
+			tickUntil(t, f, 2000, inFight(f))
+			if c.partnerHurt {
+				f.Match.fighterState(2).Health = f.Match.LifeMaxOf(2) - 1
+				f.Match.runtime(2).Context.Health = f.Match.LifeMaxOf(2) - 1
+			}
+			knockOut(f, 1)
+			knockOut(f, 3)
+			tickUntil(t, f, 3000, f.Match.RoundEnded)
+			got := f.Match.Wins[0]
+			if len(got) != 1 || got[0].Perfect == c.partnerHurt {
+				t.Errorf("wins = %+v, want one win, perfect = %v", got, !c.partnerHurt)
+			}
+		})
 	}
 }

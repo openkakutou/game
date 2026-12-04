@@ -19,7 +19,11 @@ func (s *session) appendSnapshot(b []byte, id int, hud bool) []byte {
 	}
 	if hud {
 		b = appendInt(b, "roundTimerTicks", s.roundTimerTicks)
-		b = appendInt(b, "roundsToWin", s.roundsToWin)
+		b = append(b, `,"roundsToWin":[`...)
+		b = strconv.AppendInt(b, int64(s.roundsToWin[0]), 10)
+		b = append(b, ',')
+		b = strconv.AppendInt(b, int64(s.roundsToWin[1]), 10)
+		b = append(b, ']')
 		b = append(b, `,"stageScale":`...)
 		b = appendFloat(b, s.scale)
 		b = append(b, `,"stageShift":`...)
@@ -110,7 +114,7 @@ func appendLayer(b []byte, st *stage.Stage, e stage.BGElement, ticks int) []byte
 	return append(b, ']')
 }
 
-// appendFighter writes the fighter in slot: its side (slot&1) and slot are
+// appendFighter writes the fighter in slot: its side and slot are
 // 0 and 1 in a one-on-one match and tell the members of a team apart; sheet
 // is the member whose character it is (Match.SheetOf), standby a Tag partner
 // that waits out of the fight.
@@ -122,7 +126,7 @@ func (s *session) appendFighter(b []byte, i int) []byte {
 	}
 	b = append(b, `{"slot":`...)
 	b = strconv.AppendInt(b, int64(i), 10)
-	b = appendInt(b, "side", i&1)
+	b = appendInt(b, "side", game.SideOfSlot(i))
 	b = appendInt(b, "sheet", s.match.SheetOf(i))
 	b = appendBool(b, "standby", s.match.Standby(i))
 	b = append(b, `,"x":`...)

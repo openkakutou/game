@@ -234,7 +234,7 @@ describe("the real game core's screen flow through the bridge", () => {
       stage: "stages/arena.def",
     });
     expect(shown.match?.round).toBe(1);
-    expect(shown.match?.roundsToWin).toBe(2);
+    expect(shown.match?.roundsToWin).toEqual([2, 2]);
     expect(shown.match?.fighters[1]).toMatchObject({
       health: 1000,
       facing: -1,

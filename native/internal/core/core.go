@@ -40,8 +40,10 @@ type session struct {
 	// one (a rematch, a restart), as the native player's MusicChange sees it.
 	gen  int
 	cues []game.Cue
-	// roundTimerTicks and roundsToWin are what the HUD needs once per match.
-	roundTimerTicks, roundsToWin int
+	// roundTimerTicks and roundsToWin (by side) are what the HUD needs once per
+	// match.
+	roundTimerTicks int
+	roundsToWin     [2]int
 }
 
 // New returns a Core with no content and no flow.

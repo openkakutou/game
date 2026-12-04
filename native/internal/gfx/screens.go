@@ -745,9 +745,10 @@ func (r *Renderer) drawBuiltInBars(f *game.Flow) {
 	w := r.win
 	m := f.Match
 	for i := 0; i < 2; i++ {
-		fs := m.State.Fighters[i]
-		frac := float32(lifebarview.LifeFraction(fs.Health, m.LifeMax[i]))
-		pow := float32(lifebarview.PowerLevel{Value: float64(fs.Power), Max: float64(m.PowerMax[i])}.Fraction())
+		slot := m.Shown(i)
+		fs := m.FighterState(slot)
+		frac := float32(lifebarview.LifeFraction(fs.Health, m.LifeMaxOf(slot)))
+		pow := float32(lifebarview.PowerLevel{Value: float64(fs.Power), Max: float64(m.PowerMaxOf(slot))}.Fraction())
 		col := blue
 		if i == 1 {
 			col = red
@@ -764,13 +765,13 @@ func (r *Renderer) drawBuiltInBars(f *game.Flow) {
 		}
 		w.Rect(bx, 10, fw, 10, green)
 		w.Rect(x, 24, bw*min(pow, 1), 4, gold)
-		name := f.Fighters[i].Char.Name
+		name := m.Fighter(slot).Char.Name
 		if i == 0 {
 			w.Text(x, 31, 1, col, name)
 		} else {
 			w.Text(x+bw-float32(TextWidth(name)), 31, 1, col, name)
 		}
-		for k := 0; k < m.Progress.RoundsToWin(); k++ {
+		for k := 0; k < m.WinsNeeded(i); k++ {
 			c := panel
 			if k < m.Progress.Wins[i] {
 				c = gold
