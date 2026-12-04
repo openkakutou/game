@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -81,10 +82,8 @@ func matchRequest(i int) string {
 	return fmt.Sprintf(`{"elapsedMs":%s,"p1":%s,"p2":%s}`, elapsed, p1, p2)
 }
 
-// playNatively plays the scripted session on a core in this process. It
-// returns the requests and the replies, and fails unless the session reached
-// the match and the results screen and both fighters lost health.
-func playNatively(t *testing.T, mounts [][2]string) (requests, replies []string) {
+// mountedCore is a core with every file of mounts mounted and the flow started.
+func mountedCore(t *testing.T, mounts [][2]string, start string) *Core {
 	t.Helper()
 	c := New()
 	for _, m := range mounts {
@@ -96,17 +95,24 @@ func playNatively(t *testing.T, mounts [][2]string) (requests, replies []string)
 			t.Fatalf("mount %s: %v", m[0], got)
 		}
 	}
-	if got := decode(t, c.StartFlow(kfmFlowReq)); got["ok"] != true {
+	if got := decode(t, c.StartFlow(start)); got["ok"] != true {
 		t.Fatalf("startFlow: %v", got)
 	}
-	menu := func(inputs ...string) string { return `{"menu":{"` + strings.Join(inputs, `":true,"`) + `":true}}` }
-	// Title, main menu, Versus, both fighters, the stage, the setup, then the VS screen.
-	requests = []string{
-		`{}`, menu("confirm"), menu("down"), menu("down"), menu("down"), menu("down"),
-		menu("confirm"), menu("confirm"), menu("confirm"), menu("confirm"), menu("confirm"),
-	}
-	var reached struct{ match, results bool }
-	lowest := [2]int{1 << 30, 1 << 30}
+	return c
+}
+
+func menuRequest(inputs ...string) string {
+	return `{"menu":{"` + strings.Join(inputs, `":true,"`) + `":true}}`
+}
+
+// playUntilResults plays the opening requests, then match frames until the
+// results screen has shown for afterResults frames. It returns the requests
+// and the replies, and fails when no results screen shows. observe sees every
+// reply, decoded, with the frame index.
+func playUntilResults(t *testing.T, c *Core, opening []string, observe func(i int, f sessionFrame)) (requests, replies []string) {
+	t.Helper()
+	requests = opening
+	reachedMatch := false
 	resultsAt := 0
 	for i := 0; ; i++ {
 		if i >= len(requests) {
@@ -114,35 +120,59 @@ func playNatively(t *testing.T, mounts [][2]string) (requests, replies []string)
 				break
 			}
 			if i > maxFrames {
-				t.Fatalf("no results screen after %d frames (match reached: %t)", i, reached.match)
+				t.Fatalf("no results screen after %d frames (match reached: %t)", i, reachedMatch)
 			}
 			requests = append(requests, matchRequest(i))
 		}
 		reply := c.Frame(requests[i])
 		replies = append(replies, reply)
-		var f struct {
-			Screen string
-			Match  *struct{ Fighters []struct{ Health int } }
-		}
+		var f sessionFrame
 		if err := json.Unmarshal([]byte(reply), &f); err != nil {
 			t.Fatalf("frame %d: not JSON: %v", i, err)
 		}
 		if f.Screen == "match" {
-			reached.match = true
+			reachedMatch = true
 		}
-		if f.Screen == "results" && !reached.results {
-			reached.results = true
+		if f.Screen == "results" && resultsAt == 0 {
 			resultsAt = i
 		}
-		if f.Match != nil && len(f.Match.Fighters) == 2 {
-			for p := range lowest {
-				lowest[p] = min(lowest[p], f.Match.Fighters[p].Health)
-			}
+		observe(i, f)
+	}
+	if !reachedMatch || resultsAt == 0 {
+		t.Fatalf("session reached match %t, results %t; want both", reachedMatch, resultsAt > 0)
+	}
+	return requests, replies
+}
+
+// sessionFrame is what the sessions read of a frame reply.
+type sessionFrame struct {
+	Screen string
+	Match  *struct {
+		Fighters []struct{ Slot, Side, Sheet, Health int }
+	}
+	Lifebar *struct{ Ops [][]float64 }
+}
+
+// playNatively plays the scripted versus session on a core in this process.
+// It returns the requests and the replies, and fails unless the session
+// reached the match and the results screen and both fighters lost health.
+func playNatively(t *testing.T, mounts [][2]string) (requests, replies []string) {
+	t.Helper()
+	c := mountedCore(t, mounts, kfmFlowReq)
+	// Title, main menu, Versus, both fighters, the stage, the setup, then the VS screen.
+	opening := []string{
+		`{}`, menuRequest("confirm"), menuRequest("down"), menuRequest("down"), menuRequest("down"), menuRequest("down"),
+		menuRequest("confirm"), menuRequest("confirm"), menuRequest("confirm"), menuRequest("confirm"), menuRequest("confirm"),
+	}
+	lowest := [2]int{1 << 30, 1 << 30}
+	requests, replies = playUntilResults(t, c, opening, func(_ int, f sessionFrame) {
+		if f.Match == nil || len(f.Match.Fighters) != 2 {
+			return
 		}
-	}
-	if !reached.match || !reached.results {
-		t.Fatalf("session reached match %t, results %t; want both", reached.match, reached.results)
-	}
+		for p := range lowest {
+			lowest[p] = min(lowest[p], f.Match.Fighters[p].Health)
+		}
+	})
 	if lowest[0] >= 1000 || lowest[1] >= 1000 {
 		t.Fatalf("lowest health %v; want both fighters hit", lowest)
 	}
@@ -167,10 +197,9 @@ func firstDifference(a, b string) int {
 	return n
 }
 
-// TestEquivalence_WasmRepliesAsNative replays one scripted session (title to
-// the results of a versus match) through the core in this process and through
-// core.wasm under Node, and requires every frame reply to be identical.
-func TestEquivalence_WasmRepliesAsNative(t *testing.T) {
+// requireNodeOnAmd64 skips the test where the wasm replies cannot match.
+func requireNodeOnAmd64(t *testing.T) string {
+	t.Helper()
 	if runtime.GOARCH != "amd64" {
 		t.Skip("arm64 fuses multiply-adds natively and wasm does not, so their float results differ in the last digits; item 096 tracks making them identical")
 	}
@@ -181,11 +210,26 @@ func TestEquivalence_WasmRepliesAsNative(t *testing.T) {
 		}
 		t.Skip("node is not on PATH")
 	}
+	return node
+}
+
+// TestEquivalence_WasmRepliesAsNative replays one scripted session (title to
+// the results of a versus match) through the core in this process and through
+// core.wasm under Node, and requires every frame reply to be identical.
+func TestEquivalence_WasmRepliesAsNative(t *testing.T) {
+	node := requireNodeOnAmd64(t)
 	mounts := sessionMounts(t)
 	requests, native := playNatively(t, mounts)
+	replayThroughWasm(t, node, mounts, kfmFlowReq, requests, native)
+}
 
+// replayThroughWasm replays requests through core.wasm under Node and
+// requires its replies to be the native ones, byte for byte.
+func replayThroughWasm(t *testing.T, node string, mounts [][2]string, start string, requests, native []string) {
+	t.Helper()
+	var err error
 	dir := t.TempDir()
-	session, err := json.Marshal(equivalenceSession{Mounts: mounts, Start: kfmFlowReq, Requests: requests})
+	session, err := json.Marshal(equivalenceSession{Mounts: mounts, Start: start, Requests: requests})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,4 +286,106 @@ func TestEquivalence_WasmRepliesAsNative(t *testing.T) {
 		t.Fatalf("the driver failed: %v\n%s", err, stderr.String())
 	}
 	t.Logf("%d frames compared, identical", compared)
+}
+
+// teamFlowReq is kfmFlowReq with a fixed seed: the Simul partner is a CPU, and
+// its draws must be the same in the two processes.
+const teamFlowReq = `{"characters":[{"id":"kfm","files":{"def":"chars/kfm/kfm.def"}}],
+"stages":[{"id":"arena","files":{"def":"stages/arena.def"}}],"viewWidth":640,"viewHeight":480,"randSeed":7}`
+
+// teamSessionMounts is the versus session's files with versus.jsonc replaced
+// by a mode whose sides offer every team, the full test lifebar chosen as the
+// appearance setting does, and the engine's Tag and Turns common data.
+func teamSessionMounts(t *testing.T) [][2]string {
+	t.Helper()
+	var mounts [][2]string
+	for _, m := range sessionMounts(t) {
+		if m[0] != "modes/versus.jsonc" {
+			mounts = append(mounts, m)
+		}
+	}
+	abs := func(parts ...string) string {
+		p, err := filepath.Abs(filepath.Join(parts...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	mounts = append(mounts, [2]string{"modes/versus.jsonc", abs("testdata", "team", "versus.jsonc")})
+	for _, name := range []string{"system.zss", "tag.zss", "common.cmd", "common.const"} {
+		mounts = append(mounts, [2]string{"common/" + name, abs(commonDir, name)})
+	}
+	appearance := filepath.Join(t.TempDir(), "appearance.json")
+	if err := os.WriteFile(appearance, []byte(`{"screenpack":"default","lifebar":"full"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return append(mounts, [2]string{"config/appearance.json", appearance})
+}
+
+// teamOpening is the title, Versus, then player 1's team menu (Simul, of the
+// 2 it starts at) and two picks, player 2's (Turns of 2) and two picks, the
+// stage, the setup and the VS screen. The menu order is Single, Simul, Turns, Tag.
+func teamOpening() []string {
+	m := menuRequest
+	return []string{
+		`{}`, m("confirm"), m("down"), m("down"), m("down"), m("down"), m("confirm"),
+		m("down"), m("confirm"), m("confirm"), m("confirm"),
+		m("down"), m("down"), m("confirm"), m("confirm"), m("confirm"),
+		m("confirm"), m("confirm"), m("confirm"),
+	}
+}
+
+// bgSimulSecondBar is the op of the second bar's background of a Simul side
+// of two in lifebars/full: sprite 1,0 at 8,28, 132x12 (lifebarview/team_test.go).
+var bgSimulSecondBar = []float64{0, 1, 0, 8, 28, 132, 12, 0}
+
+// playTeamNatively plays the team session and fails unless it reached the
+// team menu, three fighters on the field (Simul of 2 against the Turns member
+// out first), the Turns side's second member, and the Simul lifebar layout.
+func playTeamNatively(t *testing.T, mounts [][2]string) (requests, replies []string) {
+	t.Helper()
+	c := mountedCore(t, mounts, teamFlowReq)
+	var sawMenu, sawSimulBar bool
+	maxFighters := 0
+	turnsSheets := map[int]bool{}
+	requests, replies = playUntilResults(t, c, teamOpening(), func(_ int, f sessionFrame) {
+		if c.flow.flow.TeamMenuOpen() {
+			sawMenu = true
+		}
+		if f.Match == nil {
+			return
+		}
+		maxFighters = max(maxFighters, len(f.Match.Fighters))
+		for _, fighter := range f.Match.Fighters {
+			if fighter.Side == 1 {
+				turnsSheets[fighter.Sheet] = true
+			}
+		}
+		if f.Lifebar != nil && slices.ContainsFunc(f.Lifebar.Ops, func(op []float64) bool { return slices.Equal(op, bgSimulSecondBar) }) {
+			sawSimulBar = true
+		}
+	})
+	if !sawMenu {
+		t.Error("the team menu never opened")
+	}
+	if maxFighters != 3 {
+		t.Errorf("most fighters on the field = %d, want 3 (Simul of 2 and one Turns member)", maxFighters)
+	}
+	if len(turnsSheets) != 2 {
+		t.Errorf("sheets the Turns side fought with = %v, want its two members", turnsSheets)
+	}
+	if !sawSimulBar {
+		t.Errorf("no Simul layout bar %v among the lifebar ops", bgSimulSecondBar)
+	}
+	return requests, replies
+}
+
+// TestEquivalence_TeamSessionWasmRepliesAsNative replays a session of a Simul
+// team of 2 against a Turns team of 2, from the team menus to the results,
+// natively and through core.wasm, with identical replies.
+func TestEquivalence_TeamSessionWasmRepliesAsNative(t *testing.T) {
+	node := requireNodeOnAmd64(t)
+	mounts := teamSessionMounts(t)
+	requests, native := playTeamNatively(t, mounts)
+	replayThroughWasm(t, node, mounts, teamFlowReq, requests, native)
 }

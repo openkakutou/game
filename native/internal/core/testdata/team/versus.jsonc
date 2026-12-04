@@ -1,0 +1,26 @@
+// Versus where both sides may form any team: the mode the team equivalence session mounts in place of the content's versus.jsonc.
+{
+  "$schema": "mode.schema.json",
+  "formatVersion": 1,
+  "id": "versus",
+  "name": "Versus",
+  "flow": [
+    { "screen": "characterSelect", "params": { "sides": ["p1", "p2"] } },
+    { "screen": "stageSelect" },
+    { "screen": "matchSetup" },
+    { "screen": "versus" },
+    { "screen": "match" },
+    { "screen": "results" } // rematch or back to selection
+  ],
+  "rules": {
+    "sides": [
+      { "control": "human", "characters": 1, "teams": ["single", "simul", "turns", "tag"] },
+      { "control": "humanOrCpu", "characters": 1, "teams": ["single", "simul", "turns", "tag"] }
+    ],
+    "rounds": 3,
+    "timeLimitSeconds": 99,
+    "opponents": { "kind": "chosen" },
+    "onWin": "results",
+    "onLose": "results"
+  }
+}

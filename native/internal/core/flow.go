@@ -83,6 +83,9 @@ type flowRequest struct {
 	Stages     []flowEntry `json:"stages"`
 	ViewWidth  int         `json:"viewWidth"`
 	ViewHeight int         `json:"viewHeight"`
+	// RandSeed seeds the flow's random draws (the CPUs'); 0, which the web
+	// sends, seeds them from the clock. A replay sets it to play again as before.
+	RandSeed uint64 `json:"randSeed"`
 }
 
 type flowEntry struct {
@@ -122,7 +125,7 @@ func (c *Core) StartFlow(req string) string {
 	if err != nil {
 		return fail("invalid request: stage %v", err)
 	}
-	c.flow = c.newFlowSession(chars, stages, ui.View{W: r.ViewWidth, H: r.ViewHeight})
+	c.flow = c.newFlowSession(chars, stages, ui.View{W: r.ViewWidth, H: r.ViewHeight}, r.RandSeed)
 	return okReply
 }
 
@@ -141,7 +144,7 @@ func (c *Core) entries(items []flowEntry, build func(fs.FS, string, string) game
 	return out, nil
 }
 
-func (c *Core) newFlowSession(chars, stages []game.Entry, view ui.View) *flowSession {
+func (c *Core) newFlowSession(chars, stages []game.Entry, view ui.View, randSeed uint64) *flowSession {
 	modes, _ := game.DiscoverModes(c.files) // the built-in modes stand in for the missing files
 	flow := game.NewFlow(c.files, chars, stages, matchLoader(c.files), modes)
 	settings := game.LoadSettings(c.files, game.SettingsPlatform("linux"), discardSettings, nil)
@@ -151,7 +154,10 @@ func (c *Core) newFlowSession(chars, stages []game.Entry, view ui.View) *flowSes
 	flow.Settings = settings
 	flow.Packs, _ = ui.DiscoverPacks(c.files)
 	flow.Lifebars, flow.Lifebar = lifebars, hud
-	flow.Rand = rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0)).IntN
+	if randSeed == 0 {
+		randSeed = uint64(time.Now().UnixNano())
+	}
+	flow.Rand = rand.New(rand.NewPCG(randSeed, 0)).IntN
 	flow.OmitQuit, flow.OmitControls, flow.OmitVideo = true, true, true
 	settings.NoteScreenpack(packNotices)
 	settings.NoteLifebar(lifebarNotices)
