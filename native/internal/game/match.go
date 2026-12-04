@@ -278,8 +278,9 @@ type Match struct {
 	// length.
 	PowerMax [2]int
 	// receivedDmg is the life each fighter lost in the combo it is in, and
-	// healthBefore its life at the last tick (see trackDamage).
-	receivedDmg, healthBefore [match.MaxPlayers]int
+	// healthBefore its life and hitCountBefore its hit count (0 outside the
+	// hit state) at the last tick (see trackDamage).
+	receivedDmg, healthBefore, hitCountBefore [match.MaxPlayers]int
 	// Sparks are the hit sparks being shown.
 	Sparks Sparks
 	// Shake is the screen shake (EnvShake, FallEnvShake).

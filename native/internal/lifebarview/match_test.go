@@ -7,6 +7,7 @@ import (
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/round"
 	"github.com/openkakutou/game/native/internal/game"
+	"github.com/openkakutou/game/native/internal/mode"
 	"github.com/openkakutou/lifebar"
 )
 
@@ -81,6 +82,25 @@ func TestWinnerNames_NamesOnlyARealWinner(t *testing.T) {
 	}
 }
 
+// The winning side's names are those of the fighters on the field, leader
+// first: a Turns side only the member in, a Simul side the leader then the
+// partner; a fighter without a character adds none.
+func TestWinnerNames_ListsTheWinningSidesFightersOnTheField(t *testing.T) {
+	won := round.RoundResult{Outcome: round.OutcomeKO, Winner: match.SideP1}
+	turns := turnsMatch(t, 3).Match
+	if got := winnerNames(turns, won, nil); !slices.Equal(got, []string{"Ken"}) {
+		t.Errorf("Turns winner = %q, want only the member in, Ken", got)
+	}
+	simul := teamOfTwoMatch(t, game.Team{Mode: mode.TeamSimul, Size: 2}, game.LoadFighter, 3).Match
+	if got := winnerNames(simul, won, nil); !slices.Equal(got, []string{"Ken", "Kai"}) {
+		t.Errorf("Simul winner = %q, want the leader then the partner", got)
+	}
+	simul.Fighter(game.SlotOf(0, 1)).Char = nil
+	if got := winnerNames(simul, won, nil); !slices.Equal(got, []string{"Ken"}) {
+		t.Errorf("Simul winner whose partner has no character = %q, want Ken alone", got)
+	}
+}
+
 // The power bar fills against the fighter's own PowerMax: a 5000-power
 // character at 3000 is 60% full, not full (engine v2.77.3).
 func TestPowerLevel_FillsAgainstTheFightersPowerMax(t *testing.T) {
@@ -109,6 +129,9 @@ func TestCallText_PutsTheRoundNumber(t *testing.T) {
 	// Each %s takes the next name; with none left it is empty.
 	if got := callText("%s & %s & %s", 3, []string{"Ken", "Kai"}); got != "Ken & Kai & " {
 		t.Errorf("got %q", got)
+	}
+	if got := callText("%s & %s", 3, []string{"Ken", "Kai"}); got != "Ken & Kai" {
+		t.Errorf("two names: got %q", got)
 	}
 }
 

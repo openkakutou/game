@@ -1,6 +1,8 @@
 package game
 
 import (
+	"github.com/openkakutou/engine/v2/input"
+	"github.com/openkakutou/game/native/internal/mode"
 	"testing"
 
 	sharedlifebar "github.com/openkakutou/lifebar"
@@ -200,4 +202,89 @@ func TestFlow_SimulPartnerHitReachesTheCounterOfTheHittingSide(t *testing.T) {
 	if f.Combos[1].Hits != 0 || f.Combos[1].Damage != 0 {
 		t.Errorf("side 1 counter = %d hits for %d, want none", f.Combos[1].Hits, f.Combos[1].Damage)
 	}
+}
+
+// A defender that leaves the hit state and is hit again within one tick never
+// shows a non-hit state to trackDamage; the engine restarts its hit count at 1
+// then (tick.go: hitCount = 1 unless the defender is in MoveType H), so the
+// combo's damage starts afresh with this tick's loss (char.go:12678).
+func TestMatch_ComboDamageStartsAfreshWhenTheHitCountRestartsInOneTick(t *testing.T) {
+	m := teamMatchFlow(t, [2]Team{simul2, simul2}, true).Match
+	m.trackDamage()
+	full := m.FighterState(1).Health
+	hit := func(slot, hits, health int) {
+		ctx := &m.runtime(slot).Context
+		ctx.MoveType, ctx.GetHit.HitCount = 'H', hits
+		m.fighterState(slot).Health, ctx.Health = health, health
+		m.trackDamage()
+	}
+	hit(3, 1, full-50)
+	hit(3, 2, full-120)
+	hit(3, 1, full-150) // recovered and hit again: count back to 1
+	if got := m.ComboDamage(0); got != 30 {
+		t.Errorf("count restarted from 2: damage = %d, want only the new hit's 30", got)
+	}
+	hit(1, 1, full-40)
+	hit(1, 1, full-65) // restarted from a single hit
+	if got := m.ComboDamage(0); got != 30+25 {
+		t.Errorf("count restarted from 1: damage = %d, want 30 + the new hit's 25", got)
+	}
+}
+
+// Life gained while hit (a heal) is not damage and takes none from the combo.
+func TestMatch_ComboDamageIgnoresLifeGainedWhileHit(t *testing.T) {
+	m := teamMatchFlow(t, [2]Team{simul2, simul2}, true).Match
+	m.trackDamage()
+	full := m.FighterState(1).Health
+	hit := func(hits, health int) {
+		ctx := &m.runtime(3).Context
+		ctx.MoveType, ctx.GetHit.HitCount = 'H', hits
+		ctx.Health = health
+		m.trackDamage()
+	}
+	hit(1, full-50)
+	hit(1, full-20)
+	if got := m.ComboDamage(0); got != 50 {
+		t.Errorf("after a heal: damage = %d, want 50", got)
+	}
+}
+
+// A Tag partner waiting on standby adds none of its damage to the combo.
+func TestMatch_ComboDamageIgnoresATagMemberOnStandby(t *testing.T) {
+	m := teamMatchFlow(t, [2]Team{simul2, tag2}, true).Match
+	m.team.Match.State.SetStandby(1, true)
+	m.team.Match.State.SetStandby(3, false)
+	for slot, dmg := range map[int]int{1: 40, 3: 15} {
+		ctx := &m.runtime(slot).Context
+		ctx.MoveType, ctx.GetHit.HitCount = 'H', 2
+		m.receivedDmg[slot] = dmg
+	}
+	if got := m.ComboDamage(0); got != 15 {
+		t.Errorf("damage = %d, want the fighter on the field's 15 without the standby member's 40", got)
+	}
+}
+
+// Through real ticks (StepSlots), a hit's damage reaches the combo: the first
+// hit included, equal to the life the defender lost.
+func TestFlow_RealHitReachesTheComboDamageEqualToTheLifeLost(t *testing.T) {
+	f := teamMatchFlow(t, [2]Team{{Mode: mode.TeamSingle, Size: 1}, {Mode: mode.TeamSingle, Size: 1}}, true)
+	m := f.Match
+	tickUntil(t, f, 2000, inFight(f))
+	start := m.FighterState(1).Health
+	buttons := []string{"x", "y", "z", "a", "b", "c"}
+	for tick := range 3000 {
+		walk := input.TickInput{Right: true, Buttons: map[string]bool{buttons[tick/6%len(buttons)]: true}}
+		f.Tick([2]input.TickInput{walk, {}})
+		lost := start - m.FighterState(1).Health
+		if lost > 0 {
+			if got := m.ComboDamage(0); got != lost {
+				t.Fatalf("ComboDamage(0) = %d, life lost = %d", got, lost)
+			}
+			if m.ComboHits(0) < 1 {
+				t.Fatalf("hit landed but ComboHits = 0")
+			}
+			return
+		}
+	}
+	t.Fatal("no hit landed in 3000 ticks")
 }
