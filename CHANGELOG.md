@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-04
+
 ### Added
 
 - The browser version now draws the real MUGEN / Ikemen GO lifebar, the same one as the desktop game: bars, power, names, timer, faces, win icons, combo counters and round calls, plus the preview on the Appearance page. A site lists its lifebars in a lifebar manifest, like its characters and stages; without one, the browser keeps its simple bars.
@@ -321,7 +323,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.36.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.37.0...HEAD
+[0.37.0]: https://github.com/openkakutou/game/compare/v0.36.0...v0.37.0
 [0.36.0]: https://github.com/openkakutou/game/compare/v0.35.0...v0.36.0
 [0.35.0]: https://github.com/openkakutou/game/compare/v0.34.0...v0.35.0
 [0.34.0]: https://github.com/openkakutou/game/compare/v0.33.1...v0.34.0
