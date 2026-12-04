@@ -1,26 +1,12 @@
 package core
 
 import (
-	"bytes"
 	"fmt"
-	"image/color"
 	"io/fs"
+	"strconv"
 
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/game/native/internal/lifebarview"
-	"github.com/openkakutou/sff"
-)
-
-// Op codes of a frame's lifebar "ops" (see appendLifebar): each op is an
-// array starting with its code. Positions and sizes are view pixels; flip is
-// 0 or 1.
-const (
-	lbSprite = 0 // [0,group,image,x,y,w,h,flip]: a sprite of the lifebar's sheet
-	lbFace   = 1 // [1,side,x,y,w,h,flip]: the portrait of fighter side (see LifebarFace)
-	lbGlyph  = 2 // [2,font,bank,codepoint,x,y,w,h]: a glyph of a lifebar font (see LifebarGlyph)
-	lbText   = 3 // [3,index,x,y]: "texts"[index] in the built-in font, its top left at x,y
-	lbClip   = 4 // [4,x,y,w,h]: limits the next ops to this rectangle
-	lbNoClip = 5 // [5]: lifts the clip
 )
 
 // sampleShift moves the appearance screen's sample lifebar below the page's
@@ -82,57 +68,12 @@ func (s *flowSession) shiftLifebar(dy float32) {
 func faceBoxes(f *game.Flow) [2]lifebarview.Face {
 	var out [2]lifebarview.Face
 	for i := range out {
-		_, w, h, axis, err := faceSprite(f, i)
+		face, err := lifebarview.LoadFace(f, i)
 		if err == nil {
-			out[i] = lifebarview.Face{Size: [2]int{w, h}, Axis: axis}
+			out[i] = face.Face
 		}
 	}
 	return out
-}
-
-// faceSprite decodes the sprite the lifebar's face.spr names in fighter
-// side's sheet, in its palette, with its axis.
-func faceSprite(f *game.Flow, side int) (pixels []color.RGBA, w, h int, axis [2]int, err error) {
-	if f.Lifebar == nil {
-		return nil, 0, 0, axis, fmt.Errorf("no lifebar")
-	}
-	if side < 0 || side >= len(f.Fighters) {
-		return nil, 0, 0, axis, fmt.Errorf("no fighter %d", side)
-	}
-	ref := f.Lifebar.Face[side].FaceSprite
-	if ref.Group < 0 {
-		return nil, 0, 0, axis, fmt.Errorf("the lifebar names no face sprite")
-	}
-	fighter := f.Fighters[side]
-	data, err := fs.ReadFile(f.FS, fighter.SffPath)
-	if err != nil {
-		return nil, 0, 0, axis, err
-	}
-	file := bytes.NewReader(data)
-	pixels, w, h, err = sff.ResolveCharacterSpritePixels(file, ref.Group, ref.Image, fighter.Palette)
-	if err != nil {
-		return nil, 0, 0, axis, err
-	}
-	if w == 0 || h == 0 {
-		return nil, 0, 0, axis, fmt.Errorf("face sprite %d,%d is empty", ref.Group, ref.Image)
-	}
-	return pixels, w, h, spriteAxis(file, ref.Group, ref.Image), nil
-}
-
-// spriteAxis is a sprite's axis in its sheet, 0,0 when it cannot be read.
-func spriteAxis(file *bytes.Reader, group, image int) [2]int {
-	groups, err := sff.Load(file)
-	if err != nil {
-		return [2]int{}
-	}
-	for _, g := range groups {
-		for _, sp := range g.Sprites {
-			if sp.Group == group && sp.Image == image {
-				return [2]int{sp.AxisX, sp.AxisY}
-			}
-		}
-	}
-	return [2]int{}
 }
 
 // LifebarFace is the straight-alpha RGBA pixels of the lifebar portrait of
@@ -143,11 +84,11 @@ func (c *Core) LifebarFace(side int) SpritePixels {
 	if s == nil {
 		return SpritePixels{Err: "no flow started"}
 	}
-	pixels, w, h, _, err := faceSprite(s.flow, side)
+	face, err := lifebarview.LoadFace(s.flow, side)
 	if err != nil {
 		return SpritePixels{Err: err.Error()}
 	}
-	return SpritePixels{Pixels: rgbaBytes(pixels), Width: w, Height: h}
+	return SpritePixels{Pixels: rgbaBytes(face.Pixels), Width: face.Size[0], Height: face.Size[1]}
 }
 
 // LifebarGlyph is the straight-alpha RGBA pixels of the glyph of r in bank of
@@ -177,8 +118,8 @@ func (c *Core) LifebarGlyph(font, bank int, r rune) SpritePixels {
 //
 // sheet is the mounted sprite file ("" when the lifebar has none), calls says
 // the lifebar draws its own round, fight and KO calls (so no banner is
-// needed), ops are in paint order (see the lb op codes), texts are the strings
-// the lbText ops index.
+// needed), ops are in paint order (see appendLifebarOp), texts are the strings
+// the text ops index.
 func (s *flowSession) appendLifebar(b []byte) []byte {
 	if s.shown == nil {
 		return append(b, "null"...)
@@ -203,19 +144,27 @@ func (s *flowSession) appendLifebar(b []byte) []byte {
 	return append(b, `]}`...)
 }
 
+// appendLifebarOp writes an op as an array starting with its code, the
+// lifebarview.Kind value. Positions and sizes are view pixels, flip is 0 or 1:
+//
+//	[0,group,image,x,y,w,h,flip]  a sprite of the lifebar's sheet
+//	[1,side,x,y,w,h,flip]         the portrait of fighter side (see LifebarFace)
+//	[2,font,bank,codepoint,x,y,w,h]  a glyph of a lifebar font (see LifebarGlyph)
+//	[3,index,x,y]                 "texts"[index] in the built-in font, its top left at x,y
+//	[4,x,y,w,h]                   limits the next ops to this rectangle
+//	[5]                           lifts the clip
 func appendLifebarOp(b []byte, op *lifebarview.Op) []byte {
+	b = append(b, '[')
+	b = strconv.AppendInt(b, int64(op.Kind), 10)
 	switch op.Kind {
 	case lifebarview.OpSprite:
-		b = append(b, "[0"...)
 		b = appendCount(b, op.Group)
 		b = appendCount(b, op.Image)
 		b = appendBoxFlip(b, op)
 	case lifebarview.OpFace:
-		b = append(b, "[1"...)
 		b = appendCount(b, op.Side)
 		b = appendBoxFlip(b, op)
 	case lifebarview.OpGlyph:
-		b = append(b, "[2"...)
 		b = appendCount(b, op.Font)
 		b = appendCount(b, op.Bank)
 		b = appendCount(b, int(op.Rune))
@@ -224,18 +173,14 @@ func appendLifebarOp(b []byte, op *lifebarview.Op) []byte {
 		b = appendNum(b, op.W)
 		b = appendNum(b, op.H)
 	case lifebarview.OpText:
-		b = append(b, "[3"...)
 		b = appendCount(b, op.Text)
 		b = appendNum(b, op.X)
 		b = appendNum(b, op.Y)
 	case lifebarview.OpClip:
-		b = append(b, "[4"...)
 		b = appendNum(b, op.X)
 		b = appendNum(b, op.Y)
 		b = appendNum(b, op.W)
 		b = appendNum(b, op.H)
-	case lifebarview.OpNoClip:
-		b = append(b, "[5"...)
 	}
 	return append(b, ']')
 }

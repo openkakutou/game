@@ -204,3 +204,54 @@ func TestLifebarFace_ReportsMissingOnes(t *testing.T) {
 		t.Error("LifebarFace before startFlow: want an error")
 	}
 }
+
+// matchOnFullLifebar is a match whose lifebar is lifebars/full of the test
+// content, chosen as the appearance setting does (config/appearance.json), the
+// lifebar that carries every kind of element.
+func matchOnFullLifebar(t *testing.T) *Core {
+	t.Helper()
+	c := loaded(t)
+	if got := decode(t, c.Mount("config/appearance.json", []byte(`{"screenpack":"default","lifebar":"full"}`))); got["ok"] != true {
+		t.Fatalf("mount appearance: %v", got)
+	}
+	c, _ = matchOnMounted(t, c, "stages/arena.def")
+	return c
+}
+
+// opsOfCode are the ops of the frame that start with code.
+func opsOfCode(lb *lifebarReply, code float64) [][]float64 {
+	var out [][]float64
+	for _, op := range lb.Ops {
+		if op[0].(float64) == code {
+			out = append(out, nums(op))
+		}
+	}
+	return out
+}
+
+// One match frame of the full lifebar carries all six op kinds, each with the
+// field order the web reads. Values are derived from fight.def and the sheets
+// at scale 1: the face sprite of the characters (0,0: 57x103, axis 25,99) at
+// the p1 [Face] pos 30,110 lands at 30-25,110-99; the timer "99" is centered at
+// 160,22 in num1.fnt (9x13 glyphs, 1 px spacing, top 12 above the baseline),
+// its first glyph at 160-19/2.
+func TestFrame_CarriesEveryOpKindWithTheFieldOrderTheWebReads(t *testing.T) {
+	lb := lifebarOf(t, matchOnFullLifebar(t))
+	if lb == nil {
+		t.Fatal("lifebar is null in a match")
+	}
+	if lb.Sheet != "lifebars/full/fight.sff" || !lb.Calls {
+		t.Errorf("sheet %q, calls %v; want lifebars/full/fight.sff, true", lb.Sheet, lb.Calls)
+	}
+	for code, name := range []string{"sprite", "face", "glyph", "text", "clip", "noclip"} {
+		if len(opsOfCode(lb, float64(code))) == 0 {
+			t.Errorf("no %s op (code %d) in the frame", name, code)
+		}
+	}
+	faces := opsOfCode(lb, 1)
+	equalNums(t, faces[0], 1, 0, 5, 11, 57, 103, 0)
+	equalNums(t, faces[1], 1, 1, 265, 11, 57, 103, 0)
+	glyphs := opsOfCode(lb, 2)
+	equalNums(t, glyphs[0], 2, 1, 0, 57, 150.5, 10, 9, 13)
+	equalNums(t, glyphs[1], 2, 1, 0, 57, 160.5, 10, 9, 13)
+}

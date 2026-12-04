@@ -32,7 +32,8 @@ const (
 	BuiltInGlyphHeight = 7
 )
 
-// Kind says which fields of an Op are used.
+// Kind says which fields of an Op are used. Its values are the op codes of
+// the web frame's lifebar ops, so they must not be reordered.
 type Kind uint8
 
 const (
@@ -157,18 +158,28 @@ func (v *View) screen() lifebar.Screen {
 	return v.hud.Screen([2]int{ViewWidth, ViewHeight}, [2]int{ViewWidth, ViewHeight})
 }
 
-// step advances the life meters once per simulated tick; a tick going back
-// means a new round, which starts full.
+// step advances the life meters once per simulated tick since the last call;
+// a tick going back means a new round, which starts full.
 func (v *View) step(tick int, health, lifeMax [2]int) {
 	if tick == v.tick {
 		return
 	}
+	steps := 1
 	if tick < v.tick || v.tick < 0 {
 		for i := range v.meters {
 			v.meters[i] = lifebar.NewMeter()
 			v.health[i] = health[i]
 		}
+	} else {
+		steps = tick - v.tick
 	}
+	for range steps {
+		v.stepMeters(health, lifeMax)
+	}
+	v.tick = tick
+}
+
+func (v *View) stepMeters(health, lifeMax [2]int) {
 	for i := range v.meters {
 		// The engine exposes no move type: a drop in life stands in for
 		// Ikemen GO's getHit, which freezes the trailing fill.
@@ -177,7 +188,6 @@ func (v *View) step(tick int, health, lifeMax [2]int) {
 		v.meters[i].Step(v.hud.Life[i], lifebar.LifeTick{Life: float32(LifeFraction(health[i], lifeMax[i])), GetHit: hit, HasMid: mid.HasAnim || mid.HasSprite})
 		v.health[i] = health[i]
 	}
-	v.tick = tick
 }
 
 // sampleNames and sampleTimer are the texts of the sample lifebar the

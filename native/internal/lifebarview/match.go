@@ -24,19 +24,20 @@ func (v *View) Match(l *List, f *game.Flow, faces [2]Face) {
 		names[i] = f.Fighters[i].Char.Name
 	}
 	v.step(m.Ticks(), health, m.LifeMax)
-	v.paint(l, m.Ticks(), v.meters, power, names, TimerText(f))
+	v.paint(l, m.Ticks(), v.meters, power, names, TimerText(f.Setup().TimeLimitSeconds, m.State.RoundTimer))
 	v.addFaces(m, faces)
 	v.addWinIcons(m)
 	v.addCombos(f)
 	v.addCalls(f)
 }
 
-// TimerText is the match timer's text: the seconds left, "--" without a limit.
-func TimerText(f *game.Flow) string {
-	if f.Setup().TimeLimitSeconds <= 0 {
+// TimerText is the match timer's text: the seconds left of a round timer of
+// ticks, rounded up, "--" without a time limit.
+func TimerText(limitSeconds, ticks int) string {
+	if limitSeconds <= 0 {
 		return "--"
 	}
-	return fmt.Sprintf("%02d", (f.Match.State.RoundTimer+game.TickRateHz-1)/game.TickRateHz)
+	return fmt.Sprintf("%02d", (ticks+game.TickRateHz-1)/game.TickRateHz)
 }
 
 // addCombos adds each side's combo counter where it has slid to

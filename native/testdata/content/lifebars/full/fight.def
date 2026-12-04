@@ -1,0 +1,92 @@
+; OpenKakutou test lifebar with every element kind: bars, names, timer (a
+; lifebar font), faces, win icons, combo counters, the round call (see
+; fixture_test.go). Font 2 is not defined, so its texts use the built-in font.
+[Info]
+name = OpenKakutou test full
+localcoord = 320,240
+
+[Files]
+sff = fight.sff
+font1 = num1.fnt
+
+[Lifebar]
+p1.pos = 8,8
+p1.bg0.spr = 1,0
+p1.mid.spr = 3,0
+p1.mid.offset = 2,2
+p1.front.spr = 2,0
+p1.front.offset = 2,2
+p1.range.x = 129,2
+p2.pos = 180,8
+p2.bg0.spr = 1,0
+p2.mid.spr = 3,0
+p2.mid.offset = 2,2
+p2.front.spr = 2,0
+p2.front.offset = 2,2
+p2.range.x = 2,129
+
+[Powerbar]
+p1.pos = 8,22
+p1.bg0.spr = 5,0
+p1.front.spr = 4,0
+p1.front.offset = 2,2
+p1.range.x = 2,101
+p2.pos = 208,22
+p2.bg0.spr = 5,0
+p2.front.spr = 4,0
+p2.front.offset = 2,2
+p2.range.x = 101,2
+
+[Name]
+p1.pos = 8,42
+p1.name.font = 2,0,1
+p2.pos = 312,42
+p2.name.font = 2,0,-1
+
+[Time]
+pos = 160,22
+counter.font = 1,0,0
+
+[Face]
+p1.pos = 30,110
+p1.face.spr = 0,0
+p1.ko.spr = 6,0
+p2.pos = 290,110
+p2.face.spr = 0,0
+p2.ko.spr = 6,0
+
+[WinIcon]
+p1.pos = 20,30
+p1.iconoffset = 14,0
+p1.bg0.spr = 7,0
+p1.n.spr = 8,0
+p1.s.spr = 9,0
+p1.perfect.spr = 10,0
+p1.counter.font = 2,0,1
+p2.pos = 300,30
+p2.iconoffset = -14,0
+p2.bg0.spr = 7,0
+p2.n.spr = 8,0
+p2.s.spr = 9,0
+p2.perfect.spr = 10,0
+p2.counter.font = 2,0,-1
+
+[Combo]
+team1.pos = 40,100
+team1.start.x = -60
+team1.bg0.spr = 11,0
+team1.counter.font = 2,0,1
+team1.text.text = %i hits %d
+team1.text.font = 2,0,1
+team2.pos = 200,100
+team2.start.x = 300
+team2.bg0.spr = 11,0
+team2.counter.font = 2,0,-1
+
+[Round]
+pos = 160,100
+round.time = 0
+round.default.spr = 12,0
+round.default.displaytime = 30
+round.default.text = Round %i
+round.default.font = 2,0,0

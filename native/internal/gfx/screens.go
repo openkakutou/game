@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"github.com/openkakutou/engine/v2"
-	"io"
 	"io/fs"
 	"path"
 	"time"
@@ -212,37 +211,13 @@ func (r *Renderer) loadFaces(f *game.Flow) {
 	if f.Lifebar == nil {
 		return
 	}
-	for i, fighter := range f.Fighters {
-		ref := f.Lifebar.Face[i].FaceSprite
-		if ref.Group < 0 {
-			continue
-		}
-		file, err := openSprites(f.FS, fighter.SffPath)
+	for i := range f.Fighters {
+		face, err := lifebarview.LoadFace(f, i)
 		if err != nil {
 			continue
 		}
-		px, wd, ht, err := sff.ResolveCharacterSpritePixels(file, ref.Group, ref.Image, fighter.Palette)
-		if err != nil || wd == 0 || ht == 0 {
-			continue
-		}
-		r.faces[i] = faceSprite{tex: NewTexture(px, wd, ht), axis: spriteAxis(file, ref.Group, ref.Image)}
+		r.faces[i] = faceSprite{tex: NewTexture(face.Pixels, face.Size[0], face.Size[1]), axis: face.Axis}
 	}
-}
-
-// spriteAxis is a sprite's axis in its sheet, 0,0 when it cannot be read.
-func spriteAxis(file io.ReaderAt, group, image int) [2]int {
-	groups, err := sff.Load(file)
-	if err != nil {
-		return [2]int{}
-	}
-	for _, g := range groups {
-		for _, sp := range g.Sprites {
-			if sp.Group == group && sp.Image == image {
-				return [2]int{sp.AxisX, sp.AxisY}
-			}
-		}
-	}
-	return [2]int{}
 }
 
 // commonFXSheet is the spriteKey.fighter value of the common fightfx sheet.
@@ -789,7 +764,7 @@ func (r *Renderer) drawBuiltInBars(f *game.Flow) {
 			w.Rect(px, 40, 8, 8, c)
 		}
 	}
-	w.Text(VW/2-12, 10, 2, white, lifebarview.TimerText(f))
+	w.Text(VW/2-12, 10, 2, white, lifebarview.TimerText(f.Setup().TimeLimitSeconds, f.Match.State.RoundTimer))
 }
 
 // drawBanner shows the round number during the intros, "Fight!" as the

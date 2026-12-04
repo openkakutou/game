@@ -36,6 +36,7 @@ type Font struct {
 // glyph by the layout's scale.
 type Placed struct {
 	Glyph *Glyph
+	Rune  rune
 	X, Y  float64
 }
 
@@ -269,7 +270,7 @@ func (f *Font) Layout(text string, b, align int, x, y, scale float64, dst []Plac
 		g := glyphs[r]
 		advance := float64(f.Size[0])
 		if g != nil {
-			dst = append(dst, Placed{Glyph: g, X: x - float64(g.OffX)*scale, Y: y - float64(g.OffY)*scale})
+			dst = append(dst, Placed{Glyph: g, Rune: r, X: x - float64(g.OffX)*scale, Y: y - float64(g.OffY)*scale})
 			advance = float64(g.W)
 		}
 		x += (advance + float64(f.Spacing[0])) * scale

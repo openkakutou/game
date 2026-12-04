@@ -23,15 +23,9 @@ func (v *View) addText(s lifebar.Screen, t lifebar.Text, pos [2]int, text string
 		return
 	}
 	v.placed = f.Layout(text, t.Font.Bank, t.Font.Align, x, y, scale, v.placed)
-	next := 0
-	for _, r := range text {
-		if f.Glyph(t.Font.Bank, r) == nil {
-			continue
-		}
-		p := v.placed[next]
-		next++
+	for _, p := range v.placed {
 		v.out.Ops = append(v.out.Ops, Op{
-			Kind: OpGlyph, Font: t.Font.No, Bank: t.Font.Bank, Rune: r,
+			Kind: OpGlyph, Font: t.Font.No, Bank: t.Font.Bank, Rune: p.Rune,
 			X: float32(p.X), Y: float32(p.Y), W: float32(float64(p.Glyph.W) * scale), H: float32(float64(p.Glyph.H) * scale),
 		})
 	}

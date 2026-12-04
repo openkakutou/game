@@ -186,6 +186,10 @@ func countKind(ops []Op, k Kind) int {
 	return n
 }
 
+// The drop in life is a hit: the front fill falls at once, halfway to the new
+// life each tick (1 -> 0.75), while the trailing fill stays at the life before
+// the hit for mid.delay (30) ticks, then catches up. Without a drop it never
+// freezes and follows the life from the first tick.
 func TestStep_FollowsLifeAndTrailsAFall(t *testing.T) {
 	v := newFixtureView(t)
 	full := [2]int{1000, 1000}
@@ -193,6 +197,61 @@ func TestStep_FollowsLifeAndTrailsAFall(t *testing.T) {
 	v.step(1, [2]int{500, 1000}, full)
 	if v.meters[0].Top != 0.75 || v.meters[1].Top != 1 {
 		t.Errorf("tops after a drop to half = %v, %v; want 0.75, 1", v.meters[0].Top, v.meters[1].Top)
+	}
+	if v.meters[0].Mid != 1 || v.meters[1].Mid != 1 {
+		t.Errorf("mids right after the drop = %v, %v; want 1, 1 (trailing)", v.meters[0].Mid, v.meters[1].Mid)
+	}
+	for tick := 2; tick <= 20; tick++ {
+		v.step(tick, [2]int{500, 1000}, full)
+	}
+	if v.meters[0].Mid != 1 {
+		t.Errorf("mid 20 ticks after the drop = %v, want 1 still frozen", v.meters[0].Mid)
+	}
+	for tick := 21; tick <= 80; tick++ {
+		v.step(tick, [2]int{500, 1000}, full)
+	}
+	if v.meters[0].Mid >= 0.75 || v.meters[0].Mid < v.meters[0].Top {
+		t.Errorf("mid 80 ticks after the drop = %v, want it caught up below 0.75 and not under top %v", v.meters[0].Mid, v.meters[0].Top)
+	}
+	if v.meters[1].Mid != 1 {
+		t.Errorf("mid of the untouched fighter = %v, want 1", v.meters[1].Mid)
+	}
+}
+
+// Without a drop there is no hit to freeze on: from the first tick at half life
+// the trailing fill heads down at once, where after a hit it would still be 1.
+func TestStep_TrailingFillFollowsWithoutAHit(t *testing.T) {
+	v := newFixtureView(t)
+	v.step(0, [2]int{500, 500}, [2]int{1000, 1000})
+	if v.meters[0].Top != 0.5 {
+		t.Errorf("top = %v, want 0.5 (a first tick sets the front fill)", v.meters[0].Top)
+	}
+	if v.meters[0].Mid >= 1 {
+		t.Errorf("mid = %v, want it below 1 (not frozen)", v.meters[0].Mid)
+	}
+}
+
+// A call that jumps several ticks drains the meters as that many single-tick
+// calls do. The expected meter is stepped by hand with the lifebar's own
+// parameters.
+func TestStep_AdvancesOncePerTickOfAJump(t *testing.T) {
+	v := newFixtureView(t)
+	life := v.hud.Life[0]
+	full := [2]int{1000, 1000}
+	v.step(0, full, full)
+	v.step(3, [2]int{500, 1000}, full)
+
+	want := lifebar.NewMeter()
+	hasMid := life.Mid.HasAnim || life.Mid.HasSprite
+	want.Step(life, lifebar.LifeTick{Life: 1, HasMid: hasMid})
+	want.Step(life, lifebar.LifeTick{Life: 0.5, GetHit: true, HasMid: hasMid})
+	want.Step(life, lifebar.LifeTick{Life: 0.5, HasMid: hasMid})
+	want.Step(life, lifebar.LifeTick{Life: 0.5, HasMid: hasMid})
+	if v.meters[0] != want {
+		t.Errorf("meter after a 3-tick jump = %+v, want %+v", v.meters[0], want)
+	}
+	if want.Top != 0.5+0.5/8 {
+		t.Errorf("hand meter top = %v: the fixture changed under the test", want.Top)
 	}
 }
 
@@ -222,5 +281,21 @@ func TestStep_ZeroLifeMaxIsAnEmptyBar(t *testing.T) {
 	v.step(0, [2]int{500, 500}, [2]int{0, 0})
 	if v.meters[0].Top != 0 {
 		t.Errorf("top = %v, want 0 for a life max of 0", v.meters[0].Top)
+	}
+}
+
+// A text whose scale is 0 prints nothing; the other texts still draw.
+func TestPaint_ATextAtScaleZeroDrawsNoGlyph(t *testing.T) {
+	font, err := bmfont.Load(os.DirFS("../../testdata/reference/fonts"), "num1.fnt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hud := fixtureHUD(t)
+	hud.Fonts = map[int]*bmfont.Font{1: font}
+	hud.Name[0].Name.Layout.Scale = [2]float32{0, 0}
+	var l List
+	New(hud, os.DirFS(content)).paint(&l, 0, [2]lifebar.Meter{}, [2]PowerLevel{}, [2]string{"10", "10"}, "10")
+	if got := countKind(l.Ops, OpGlyph); got != 4 {
+		t.Errorf("%d glyph ops, want 4 (the second name and the timer)", got)
 	}
 }
