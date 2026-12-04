@@ -466,3 +466,114 @@ func TestTeamMatch_AWinIsPerfectOnlyWhenEveryWinnerIsAtFullLife(t *testing.T) {
 		})
 	}
 }
+
+func humanInput(button string) input.TickInput {
+	return input.TickInput{Buttons: map[string]bool{button: true}}
+}
+
+func TestSlotInputs_ASimulHumanLeaderGetsTheHumansInputAndItsCPUTeammateItsOwn(t *testing.T) {
+	f := teamMatchFlow(t, [2]Team{simul2, singleTeam}, true)
+	tickUntil(t, f, 2000, inFight(f))
+	slots := f.slotInputs([2]input.TickInput{humanInput("zz"), {}})
+	if !slots[0].Buttons["zz"] {
+		t.Error("the human leader (slot 0) did not get the human's input")
+	}
+	if slots[2].Buttons["zz"] {
+		t.Error("the CPU teammate (slot 2) got the human's input")
+	}
+}
+
+func TestSlotInputs_ATagHumanSideDrivesTheLeaderOnTheFieldAfterASwitch(t *testing.T) {
+	f := teamMatchFlow(t, [2]Team{tag2, singleTeam}, true)
+	tickUntil(t, f, 2000, inFight(f))
+	knockOut(f, 0)
+	tickUntil(t, f, 600, func() bool { return f.Match.Controlled(0) == 2 })
+	if !f.Match.Standby(0) {
+		t.Fatal("slot 0 is not on standby after the switch")
+	}
+	slots := f.slotInputs([2]input.TickInput{humanInput("zz"), {}})
+	if !slots[2].Buttons["zz"] {
+		t.Error("the new leader (slot 2) did not get the human's input")
+	}
+	if slots[0].Buttons["zz"] {
+		t.Error("the standby member (slot 0) got the human's input")
+	}
+}
+
+func TestCueSheet_FollowsTheTurnsMemberThatEnteredAndASimulSlotIsItsOwn(t *testing.T) {
+	f := teamMatchFlow(t, [2]Team{turns2, simul2}, false)
+	m := f.Match
+	if got := f.CueSheet(Cue{Slot: 0}); got != 0 || f.cueFighter(Cue{Slot: 0}) != m.Member(0) {
+		t.Fatalf("before the entry the cue of slot 0 is of sheet %d, want the first member's 0", got)
+	}
+	tickUntil(t, f, 2000, inFight(f))
+	knockOut(f, 0)
+	tickUntil(t, f, 3000, func() bool { return m.RoundEnded() })
+	if err := m.NextRound(); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.CueSheet(Cue{Slot: 0}); got != 2 || f.cueFighter(Cue{Slot: 0}) != m.Member(2) || m.Member(2) == m.Member(0) {
+		t.Errorf("after the entry the cue of slot 0 is of sheet %d, want the second member's 2", got)
+	}
+	if got := f.CueSheet(Cue{Slot: 3}); got != 3 || f.cueFighter(Cue{Slot: 3}) != m.Member(3) {
+		t.Errorf("the cue of the Simul slot 3 is of sheet %d, want its own member 3", got)
+	}
+}
+
+func TestOnField_SimulHasItsFourFightersAndTurnsOnePerSide(t *testing.T) {
+	simul := teamMatchFlow(t, [2]Team{simul2, simul2}, false).Match
+	turns := teamMatchFlow(t, [2]Team{turns2, turns2}, false).Match
+	for slot := range match.MaxPlayers {
+		if want := slot < 4; simul.OnField(slot) != want {
+			t.Errorf("Simul: slot %d on the field = %v, want %v", slot, simul.OnField(slot), want)
+		}
+		if want := slot < 2; turns.OnField(slot) != want {
+			t.Errorf("Turns: slot %d on the field = %v, want %v", slot, turns.OnField(slot), want)
+		}
+	}
+}
+
+func TestNewTeamMatch_ANilMemberIsRefusedByName(t *testing.T) {
+	f := teamMatchFlow(t, [2]Team{simul2, singleTeam}, true)
+	sides := [2]TeamSide{{Team: simul2, Fighters: []*Fighter{f.Match.members[0][0], nil}}, {Team: singleTeam, Fighters: f.Match.members[1]}}
+	_, err := NewTeamMatch(sides, wideStage(), f.Match.Setup)
+	if err == nil || err.Error() != "side 1: member 2 has no fighter" {
+		t.Errorf("error = %v, want %q", err, "side 1: member 2 has no fighter")
+	}
+}
+
+func TestNewTeamMatch_APartnerStartsWithinTheStageBounds(t *testing.T) {
+	f := teamMatchFlow(t, [2]Team{simul2, simul2}, false)
+	narrow := &stage.Stage{StageBoundaries: stage.StageBoundaries{Left: -80, Right: 80}}
+	sides := [2]TeamSide{{Team: simul2, Fighters: f.Match.members[0]}, {Team: simul2, Fighters: f.Match.members[1]}}
+	m, err := NewTeamMatch(sides, narrow, f.Match.Setup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// the leaders at +-70; the partners 25 behind would be at +-95, past the +-80 edges
+	for slot, want := range map[int]float64{0: -70, 1: 70, 2: -80, 3: 80} {
+		if got := m.FighterState(slot).Position.X; got != want {
+			t.Errorf("slot %d starts at x %v, want %v", slot, got, want)
+		}
+	}
+}
+
+func TestKindFor_ChoosesTheCommonDataOfTheSideAndTheOpponent(t *testing.T) {
+	cases := []struct {
+		name  string
+		teams [2]Team
+		want  [2]programKind
+	}{
+		{"plain", [2]Team{singleTeam, simul2}, [2]programKind{plainProgram, plainProgram}},
+		{"tag", [2]Team{tag2, singleTeam}, [2]programKind{tagProgram, plainProgram}},
+		{"turns", [2]Team{singleTeam, turns2}, [2]programKind{turnsProgram, turnsProgram}},
+		{"tag against turns", [2]Team{tag2, turns2}, [2]programKind{tagProgram, turnsProgram}},
+	}
+	for _, c := range cases {
+		for side := range 2 {
+			if got := kindFor(c.teams, side); got != c.want[side] {
+				t.Errorf("%s: side %d kind = %v, want %v", c.name, side, got, c.want[side])
+			}
+		}
+	}
+}

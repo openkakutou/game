@@ -367,20 +367,31 @@ func (p *Pack) style(sc scope, id screenpack.StyleID) screenpack.TextStyle {
 }
 
 // HiddenTeamModes are the team modes each side's team menu hides.
-func (p *Pack) HiddenTeamModes() (hidden [2][]mode.TeamMode) {
+func (p *Pack) HiddenTeamModes() [2][]mode.TeamMode {
+	return p.teamMenuModes(func(m *screenpack.TeamMenu) []string { return m.Hidden })
+}
+
+// TeamModeOrder are the team modes each side's team menu lists first, in order.
+func (p *Pack) TeamModeOrder() [2][]mode.TeamMode {
+	return p.teamMenuModes(func(m *screenpack.TeamMenu) []string { return m.Order })
+}
+
+// teamMenuModes are the team modes a list of entry ids of each side's team
+// menu names.
+func (p *Pack) teamMenuModes(names func(*screenpack.TeamMenu) []string) (modes [2][]mode.TeamMode) {
 	menus := p.resolved.Screens.CharacterSelect.TeamMenu
 	if menus == nil {
-		return hidden
+		return modes
 	}
 	for side, part := range [2]*screenpack.TeamMenu{menus.P1, menus.P2} {
 		if part == nil {
 			continue
 		}
-		for _, name := range part.Hidden {
-			hidden[side] = append(hidden[side], mode.TeamMode(name))
+		for _, name := range names(part) {
+			modes[side] = append(modes[side], mode.TeamMode(name))
 		}
 	}
-	return hidden
+	return modes
 }
 
 // MoveListWindow is how many lines of the move list the screen shows at once.
@@ -440,6 +451,12 @@ func (p *Pack) Sort(screen string) (by string, descending bool) {
 // screen, so the root files only. ok is false when no file names the sound.
 func (p *Pack) Sound(screen, name string) (a Asset, ok bool) {
 	src := screenpack.FromPack
+	if screen == game.TeamMenuScreen {
+		if a, ok := p.teamMenuSound(name); ok {
+			return a, true
+		}
+		screen = "characterSelect"
+	}
 	if screen != "" {
 		if a, ok := p.screenSound(screen, name); ok {
 			return a, true
@@ -463,9 +480,6 @@ func (p *Pack) screenSound(screen, name string) (Asset, bool) {
 			return Asset{menu, string(file)}, true
 		}
 	}
-	if screen == "characterSelect" && name == string(game.SoundValue) {
-		return p.teamValueSound()
-	}
 	src := p.scope(screen, "").src
 	if base := screenBase(&p.screenpack(src).Screens, screen); base != nil {
 		if file, found := base.Sounds[name]; found {
@@ -475,9 +489,9 @@ func (p *Pack) screenSound(screen, name string) (Asset, bool) {
 	return Asset{}, false
 }
 
-// teamValueSound is the file of the team menu's value sound, the first side's
+// teamMenuSound is the file of a sound the team menu names, the first side's
 // that names one.
-func (p *Pack) teamValueSound() (Asset, bool) {
+func (p *Pack) teamMenuSound(name string) (Asset, bool) {
 	src := p.scope("characterSelect", "teamMenu").src
 	menus := p.screenpack(src).Screens.CharacterSelect
 	if menus == nil || menus.TeamMenu == nil {
@@ -487,7 +501,7 @@ func (p *Pack) teamValueSound() (Asset, bool) {
 		if part == nil {
 			continue
 		}
-		if file, found := part.Sounds[string(game.SoundValue)]; found {
+		if file, found := part.Sounds[name]; found {
 			return Asset{src, string(file)}, true
 		}
 	}

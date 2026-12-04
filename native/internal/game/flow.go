@@ -188,6 +188,8 @@ type Flow struct {
 	mates [2][match.MaxTeamSize - 1]int // the members after the leader
 	// TeamHidden are the team modes the screenpack's team menu hides, by side.
 	TeamHidden [2][]mode.TeamMode
+	// TeamOrder are the team modes the screenpack's team menu lists first, by side.
+	TeamOrder [2][]mode.TeamMode
 	// TeamCursor is the highlighted entry of TeamChoices and TeamCount the
 	// number of fighters it is set to, while the team menu is open.
 	TeamCursor, TeamCount int

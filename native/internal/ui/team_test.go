@@ -187,3 +187,66 @@ func TestVersus_ATeamSideShowsOnePortraitPerMemberFromTheVersusTeamLayouts(t *te
 	near(t, "first y", big[0].Y, 151.2)
 	near(t, "first w", big[0].W, 134.4)
 }
+
+const portraitOnlyPart = `"portrait": { "p1": { "size": [null, 45] }, "p2": { "size": [null, 45] } }`
+
+// borrowingLayout is a layout of the pack "mine", whose select and VS screens
+// have a portrait but no teamPortraits: they come from the built-in default.
+func borrowingLayout(t *testing.T) *ui.Layout {
+	t.Helper()
+	game := screenGame(t, "characterSelect", portraitOnlyPart, nil)
+	for _, name := range []string{"screenpack.json", "fonts/NotoSans-Regular.ttf", "s.ogg"} {
+		game["screenpacks/mine/"+name] = game["screenpacks/default/"+name]
+	}
+	for _, screen := range []string{"characterSelect", "versus"} {
+		game["screenpacks/mine/screens/"+screen+".json"] = &fstest.MapFile{Data: []byte(`{"formatVersion": 1, ` + portraitOnlyPart + `}`)}
+	}
+	pack, notices := ui.LoadPack(game, "mine")
+	if len(notices) > 0 {
+		t.Fatalf("pack refused: %v", notices)
+	}
+	return ui.NewLayout(pack)
+}
+
+func TestTeamPortraits_APackWithoutTeamLayoutsTakesTheDefaultScreenpacksOnSelectAndVersus(t *testing.T) {
+	l := borrowingLayout(t)
+	s := ui.SelectState{Roster: roster(5), Cells: cells(5), Portraits: portraits{missing: -1}}
+	s.Sides[0] = ui.SideSelect{Shown: true, Cursor: 3, Team: team(3, 1)}
+	var vs ui.DrawList
+	l.Versus(&vs, view720, ui.VersusState{P2Char: 4, Teams: [2]ui.Members{team(3, 1), {}}, Portraits: portraits{missing: -1}})
+	// the built-in default's layouts: select 18 units = 129.6 px high, the first at x 28.8 then 129.6;
+	// versus 28 units = 201.6 px high, at x 57.6 then 223.2
+	cases := []struct {
+		name          string
+		big           []ui.Op
+		first, second float32
+	}{{"select", portraitOps(drawSelect(l, s), true), 28.8, 129.6}, {"versus", portraitOps(&vs, true), 57.6, 223.2}}
+	for _, c := range cases {
+		if len(c.big) < 2 || c.big[0].Portrait.Character != 3 || c.big[1].Portrait.Character != 1 {
+			t.Fatalf("%s portraits = %+v, want the team 3 1 first", c.name, c.big)
+		}
+		near(t, c.name+" first x", c.big[0].X, c.first)
+		near(t, c.name+" second x", c.big[1].X, c.second)
+	}
+}
+
+func TestTeamPortraits_ASideWithoutTeamLayoutsShowsItsLeadersPortrait(t *testing.T) {
+	// the pack places the first side's team only
+	parts := portraitOnlyPart + `, "teamPortraits": { "p1": [{ "anchor": "left", "size": [null, 18] }, { "anchor": "left", "size": [null, 18] }] }`
+	s := ui.SelectState{Roster: roster(5), Cells: cells(5), Portraits: portraits{missing: -1}}
+	s.Sides[1] = ui.SideSelect{Shown: true, Cursor: 0, Team: team(4, 2)}
+	big := portraitOps(drawSelect(selectLayout(t, parts), s), true)
+	// the single portrait: 45 units = 324 px high, 216 wide, mirrored for player 2
+	if len(big) != 1 || big[0].Portrait.Character != 4 || big[0].U0 != 1 {
+		t.Fatalf("select portraits = %+v, want the leader 4 once, mirrored", big)
+	}
+	near(t, "select w", big[0].W, 216)
+
+	vl := layoutOf(t, screenGame(t, "versus", parts, nil))
+	var vs ui.DrawList
+	vl.Versus(&vs, view720, ui.VersusState{P1Char: 3, P2Char: 0, Teams: [2]ui.Members{{}, team(4, 2)}, Portraits: portraits{missing: -1}})
+	big = portraitOps(&vs, true)
+	if len(big) != 2 || big[0].Portrait.Character != 3 || big[1].Portrait.Character != 4 {
+		t.Fatalf("versus portraits = %+v, want one per side: 3 and the leader 4", big)
+	}
+}

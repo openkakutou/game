@@ -174,9 +174,9 @@ func TestPack_TeamMenuValueSoundIsTheTeamMenusOwn(t *testing.T) {
 		"title":           `"sounds": {}`,
 		"characterSelect": `"teamMenu": { "p1": { "style": "default", "spacing": 5, "sounds": { "value": "menu-confirm.ogg" } } }`,
 	})
-	got, ok := pack.Sound("characterSelect", "value")
+	got, ok := pack.Sound("teamMenu", "value")
 	if !ok || got.Path != "menu-confirm.ogg" || got.Source != screenpack.FromPack {
-		t.Errorf("characterSelect/value = %+v ok=%v, want menu-confirm.ogg from the pack", got, ok)
+		t.Errorf("teamMenu/value = %+v ok=%v, want menu-confirm.ogg from the pack", got, ok)
 	}
 	if got, ok := pack.Sound("title", "value"); ok {
 		t.Errorf("title/value = %+v, want none: only the select has a value sound", got)
@@ -192,5 +192,39 @@ func TestPack_HiddenTeamModesAreTheTeamMenusHiddenEntriesPerSide(t *testing.T) {
 	hidden := pack.HiddenTeamModes()
 	if len(hidden[0]) != 2 || hidden[0][0] != "simul" || hidden[0][1] != "tag" || len(hidden[1]) != 1 || hidden[1][0] != "turns" {
 		t.Errorf("hidden = %v, want [simul tag] and [turns]", hidden)
+	}
+}
+
+func TestPack_TeamModeOrderIsTheTeamMenusOrderPerSide(t *testing.T) {
+	pack := soundPack(t, map[string]string{
+		"title": `"sounds": {}`,
+		"characterSelect": `"teamMenu": { "p1": { "style": "default", "spacing": 5, "order": ["tag", "simul"] },
+		                                   "p2": { "style": "default", "spacing": 5, "order": ["turns"] } }`,
+	})
+	order := pack.TeamModeOrder()
+	if len(order[0]) != 2 || order[0][0] != "tag" || order[0][1] != "simul" || len(order[1]) != 1 || order[1][0] != "turns" {
+		t.Errorf("order = %v, want [tag simul] and [turns]", order)
+	}
+}
+
+func TestPack_TeamMenuSoundsAreItsOwnElseTheSelectScreens(t *testing.T) {
+	pack := soundPack(t, map[string]string{
+		"title": `"sounds": {}`,
+		"characterSelect": `"sounds": { "move": "screen-move.ogg" },
+		                    "teamMenu": { "p1": { "style": "default", "spacing": 5, "sounds": { "confirm": "menu-confirm.ogg" } } }`,
+	})
+	cases := []struct{ name, want string }{
+		{"confirm", "menu-confirm.ogg"}, // the team menu's own
+		{"move", "screen-move.ogg"},     // the select screen's
+		{"cancel", "root-cancel.ogg"},   // the root file's
+	}
+	for _, c := range cases {
+		got, ok := pack.Sound("teamMenu", c.name)
+		if !ok || got.Path != c.want {
+			t.Errorf("teamMenu/%s = %+v ok=%v, want %s", c.name, got, ok, c.want)
+		}
+	}
+	if got, _ := pack.Sound("characterSelect", "confirm"); got.Path != "root-confirm.ogg" {
+		t.Errorf("characterSelect/confirm = %+v, want the root's: the team menu's sounds are its own", got)
 	}
 }

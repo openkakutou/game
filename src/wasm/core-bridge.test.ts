@@ -481,35 +481,44 @@ describe("frame", () => {
       [
         "a fighter with no sheet",
         [slotFighter(0), { ...slotFighter(1), sheet: undefined }],
+        "fighter 1 has no sheet",
       ],
       [
         "a fighter with a sheet beyond 7",
         [slotFighter(0), { ...slotFighter(1), sheet: 8 }],
+        "fighter 1 has no sheet",
       ],
       [
         "a fighter with no standby flag",
         [slotFighter(0), { ...slotFighter(1), standby: undefined }],
+        "fighter 1 has no standby flag",
       ],
       [
         "more than 8 fighters",
         [0, 1, 2, 3, 4, 5, 6, 7, 7].map((s) => slotFighter(s)),
+        "does not have 2 to 8 fighters",
       ],
       [
         "a first pair that is not slots 0 and 1",
         [slotFighter(2), slotFighter(3)],
+        "does not start with the fighters of slots 0 and 1",
       ],
       [
         "a fighter whose side is not its slot's",
         [slotFighter(0), { ...slotFighter(1), side: 0 }],
+        "fighter 1 has no slot with its side",
       ],
       [
         "a fighter with no slot",
         [slotFighter(0), { ...slotFighter(1), slot: undefined }],
+        "fighter 1 has no slot with its side",
       ],
-    ])("refuses %s", async (_name, fighters) => {
+    ])("refuses %s", async (_name, fighters, error) => {
       core.frame.mockReturnValue(withFighters(fighters));
       const result = await frame(frameRequest, loadOptions);
       expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.error).toContain(error);
     });
   });
 

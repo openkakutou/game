@@ -60,10 +60,10 @@ func (f *Flow) cpuSide(side int) bool {
 // offers a choice of team, else a single character.
 func (f *Flow) beginSide() {
 	offered := f.Mode.Rules.Sides[f.Picking].Teams
-	f.teamChoices = f.appendChoices(f.teamChoices[:0], offered, f.TeamHidden[f.Picking])
+	f.teamChoices = f.appendChoices(f.teamChoices[:0], offered, f.TeamHidden[f.Picking], f.TeamOrder[f.Picking])
 	if len(f.teamChoices) == 0 {
 		// the screenpack hides everything the mode offers
-		f.teamChoices = f.appendChoices(f.teamChoices, offered, nil)
+		f.teamChoices = f.appendChoices(f.teamChoices, offered, nil, f.TeamOrder[f.Picking])
 	}
 	f.member = 0
 	if len(f.teamChoices) == 0 || slices.Equal(f.teamChoices, []mode.TeamMode{mode.TeamSingle}) {
@@ -73,10 +73,14 @@ func (f *Flow) beginSide() {
 	f.openTeamMenu()
 }
 
-func (f *Flow) appendChoices(dst, offered, hidden []mode.TeamMode) []mode.TeamMode {
-	for _, m := range mode.TeamModes {
-		if slices.Contains(offered, m) && !slices.Contains(hidden, m) {
-			dst = append(dst, m)
+// appendChoices appends the offered modes that are not hidden: the ordered
+// ones first, then the others in TeamModes order.
+func (f *Flow) appendChoices(dst, offered, hidden, order []mode.TeamMode) []mode.TeamMode {
+	for _, list := range [2][]mode.TeamMode{order, mode.TeamModes} {
+		for _, m := range list {
+			if slices.Contains(offered, m) && !slices.Contains(hidden, m) && !slices.Contains(dst, m) {
+				dst = append(dst, m)
+			}
 		}
 	}
 	return dst

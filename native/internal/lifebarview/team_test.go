@@ -2,6 +2,7 @@ package lifebarview
 
 import (
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/openkakutou/character"
@@ -400,4 +401,47 @@ func TestMatch_EachSideDrawsWithTheLayoutOfItsOwnMode(t *testing.T) {
 		sprite(1, 0, 8, 8, 132, 12), sprite(1, 0, 8, 28, 132, 12),
 		sprite(1, 0, 180, 12, 132, 12),
 	})
+}
+
+// leaderOnTop draws a side's last member first so its leader comes out last,
+// on top; without it the members are drawn in order.
+func TestAddLifeBars_LeaderOnTopDrawsTheLastMemberFirst(t *testing.T) {
+	for _, onTop := range []bool{false, true} {
+		v := fullView(t)
+		fr := teamFrame(v, [2]game.Team{simul2, {}})
+		fr.sides[0].layout.Life = slices.Clone(fr.sides[0].layout.Life)
+		fr.sides[0].layout.Life[0].LeaderOnTop = onTop
+		v.addLifeBars(v.screen(), fr, 0, 0, 0)
+		var ys []float32
+		for _, op := range ofKind(v.out.Ops, OpSprite) {
+			if op.Group == 1 {
+				ys = append(ys, op.Y)
+			}
+		}
+		want := []float32{8, 28} // [Simul Lifebar] p1 then p3
+		if onTop {
+			want = []float32{28, 8}
+		}
+		if !slices.Equal(ys, want) {
+			t.Errorf("leaderOnTop %v: backgrounds at y %v, want %v", onTop, ys, want)
+		}
+	}
+}
+
+func TestAddTexts_LeaderOnTopNamesTheLastMemberFirst(t *testing.T) {
+	for _, onTop := range []bool{false, true} {
+		v := fullView(t)
+		fr := teamFrame(v, [2]game.Team{simul2, {}})
+		fr.sides[0].layout.Name = slices.Clone(fr.sides[0].layout.Name)
+		fr.sides[0].layout.Name[0].LeaderOnTop = onTop
+		fr.sides[0].bars[0].name, fr.sides[0].bars[1].name = "leader", "mate"
+		v.addTexts(v.screen(), fr, "99")
+		want := []string{"leader", "mate"}
+		if onTop {
+			want = []string{"mate", "leader"}
+		}
+		if len(v.out.Texts) < 2 || !slices.Equal(v.out.Texts[:2], want) {
+			t.Errorf("leaderOnTop %v: texts %q, want %q first", onTop, v.out.Texts, want)
+		}
+	}
 }

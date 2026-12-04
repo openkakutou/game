@@ -32,8 +32,21 @@ type MenuCue struct {
 // maxMenuCues bounds the undrained queue (a host without audio never drains it).
 const maxMenuCues = 16
 
+// TeamMenuScreen is the cue screen of the character select's team menu, whose
+// sounds override the select screen's.
+const TeamMenuScreen = "teamMenu"
+
+// cueScreen is the screen the sounds now heard belong to: the team menu while
+// it is open, else the pack screen.
+func (f *Flow) cueScreen() string {
+	if f.teamMenu && f.PackScreen() == "characterSelect" {
+		return TeamMenuScreen
+	}
+	return f.PackScreen()
+}
+
 // cue queues a menu sound on the screen now shown.
-func (f *Flow) cue(s MenuSound) { f.cueOn(s, f.PackScreen()) }
+func (f *Flow) cue(s MenuSound) { f.cueOn(s, f.cueScreen()) }
 
 func (f *Flow) cueOn(s MenuSound, screen string) {
 	if len(f.menuCues) < maxMenuCues {
@@ -133,7 +146,7 @@ func (f *Flow) Navigate(n Nav) { f.NavigateBy(n, 0) }
 // move list opens first.
 func (f *Flow) NavigateBy(n Nav, player int) {
 	f.actor = player
-	before, screen, queued := f.navState(), f.PackScreen(), len(f.menuCues)
+	before, screen, queued := f.navState(), f.cueScreen(), len(f.menuCues)
 	f.navigate(n)
 	if len(f.menuCues) > queued || f.navState() == before {
 		return

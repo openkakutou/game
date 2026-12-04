@@ -85,14 +85,12 @@ func (l *Layout) CharacterSelect(dst *DrawList, view View, s SelectState) {
 		if !shown.Shown || shown.Cursor >= len(s.Cells) {
 			continue
 		}
-		if shown.Team.Count > 0 {
-			l.teamPortraits(dst, view, c.TeamPortraits, c.Portrait, side, shown.Team, s.Portraits, screen)
-		} else if c.Portrait != nil {
-			lay, mirror := c.Portrait.P1, false
-			if side == 1 {
-				lay, mirror = c.Portrait.P2, c.Portrait.MirrorP2 == nil || *c.Portrait.MirrorP2
-			}
-			l.portrait(dst, view, lay, s.Portraits, s.Cells[shown.Cursor], mirror, screen)
+		switch {
+		case shown.Team.Count > 0 && l.teamPortraits(dst, view, c.TeamPortraits, c.Portrait, side, shown.Team, s.Portraits, screen):
+		case shown.Team.Count > 0:
+			l.sidePortrait(dst, view, c.Portrait, side, shown.Team.Roster[0], s.Portraits, screen)
+		default:
+			l.sidePortrait(dst, view, c.Portrait, side, s.Cells[shown.Cursor], s.Portraits, screen)
 		}
 		if c.Name != nil {
 			part := c.Name.P1
@@ -162,21 +160,37 @@ func (l *Layout) teamCount(dst *DrawList, view View, sc scope, c *screenpack.Tea
 
 // teamPortraits draws a team's large portraits, member i, leader first, at
 // layout i of the screen's teamPortraits for the side; a member without a
-// layout is not drawn. mirrorP2 is the screen portrait's.
-func (l *Layout) teamPortraits(dst *DrawList, view View, layouts *screenpack.Sides[[]screenpack.Layout], portrait *screenpack.Portraits, side int, team Members, ps PortraitSizes, screen rect) {
+// layout is not drawn. mirrorP2 is the screen portrait's. It reports whether
+// the screen has team layouts for the side: when it has none, the caller
+// draws the leader's portrait.
+func (l *Layout) teamPortraits(dst *DrawList, view View, layouts *screenpack.Sides[[]screenpack.Layout], portrait *screenpack.Portraits, side int, team Members, ps PortraitSizes, screen rect) bool {
 	if layouts == nil {
-		return
+		return false
 	}
 	list, mirror := layouts.P1, false
 	if side == 1 {
 		list, mirror = layouts.P2, portrait == nil || portrait.MirrorP2 == nil || *portrait.MirrorP2
 	}
 	if list == nil {
-		return
+		return false
 	}
 	for i := range min(team.Count, len(*list)) {
 		l.portrait(dst, view, &(*list)[i], ps, team.Roster[i], mirror, screen)
 	}
+	return true
+}
+
+// sidePortrait draws a side's one large portrait of character at the screen's
+// portrait layout for the side; nothing when the screen has none.
+func (l *Layout) sidePortrait(dst *DrawList, view View, portrait *screenpack.Portraits, side, character int, ps PortraitSizes, screen rect) {
+	if portrait == nil {
+		return
+	}
+	lay, mirror := portrait.P1, false
+	if side == 1 {
+		lay, mirror = portrait.P2, portrait.MirrorP2 == nil || *portrait.MirrorP2
+	}
+	l.portrait(dst, view, lay, ps, character, mirror, screen)
 }
 
 // grid draws the grid's slots: a cell and its small portrait for each

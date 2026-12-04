@@ -780,6 +780,37 @@ describe("drawing a frame", () => {
       expect(h.audios[0].playSound).toHaveBeenCalledTimes(1);
       expect(h.audios[0].playSound).toHaveBeenCalledWith(mate);
     });
+
+    it("draws a placeholder, not a crash, for a fighter whose animation owner is in no snapshot slot", async () => {
+      const h = harness({ resolveSprites: sizedSprites() });
+      // Slot 1 shows the animation of slot 3, which the snapshot lacks.
+      const fighters = [fighterAt(0, -70), fighterAt(1, 70, { animOwner: 3 })];
+
+      await drawnTeam(h, fighters);
+
+      expect(plansOf(h)[0].map((c) => c.kind)).toEqual([
+        "sprite",
+        "placeholder",
+      ]);
+    });
+
+    it("plays nothing for a cue whose slot matches no fighter", async () => {
+      const h = harness({ resolveSprites: sizedSprites() });
+      const renderer = createMatchRenderer(h.options);
+      const view = viewOf({
+        defs: teamDefs,
+        match: match({
+          fighters: [fighterAt(0, -70), fighterAt(1, 70)],
+          cues: [{ slot: 5, group: 5, sample: 0, ...plainCue }],
+        }),
+      });
+      await renderer.draw(asContext(ctx), view);
+      await settle();
+
+      await renderer.draw(asContext(ctx), view);
+
+      expect(h.audios[0].playSound).not.toHaveBeenCalled();
+    });
   });
 
   it("draws a placeholder for a fighter whose animation the core has no frame for", async () => {

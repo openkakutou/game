@@ -281,3 +281,46 @@ func TestTeamSelect_ArcadeLadderOpponentStaysSingle(t *testing.T) {
 		t.Errorf("screen = %v, menu open = %v, teams = %v, want the VS screen with Single of one on both sides", f.Screen, f.TeamMenuOpen(), f.Teams)
 	}
 }
+
+func TestTeamSelect_ScreenpackOrderListsModesFirstAndTheCursorWalksIt(t *testing.T) {
+	f := teamFlow(t, `["single", "simul", "turns", "tag"]`, "", "human")
+	f.TeamOrder[0] = []mode.TeamMode{mode.TeamTag, "unknown", mode.TeamTurns}
+	f.TeamHidden[0] = []mode.TeamMode{mode.TeamSimul}
+	f.setPicker(0)
+	if want := []mode.TeamMode{mode.TeamTag, mode.TeamTurns, mode.TeamSingle}; !slices.Equal(f.TeamChoices(), want) {
+		t.Fatalf("choices = %v, want %v: ordered first, hidden left out, the rest after", f.TeamChoices(), want)
+	}
+	press(f, NavUp, NavUp, NavConfirm) // the cursor starts on single, the last
+	if f.Teams[0].Mode != mode.TeamTag {
+		t.Errorf("two steps up chose %v, want tag (the first in the order)", f.Teams[0].Mode)
+	}
+}
+
+func TestTeamSelect_SoundsAreCuedOnTheTeamMenuScreen(t *testing.T) {
+	f := teamFlow(t, `["single", "simul"]`, "", "human")
+	f.DrainMenuCues(nil)
+	press(f, NavDown, NavRight, NavConfirm)
+	cues := f.DrainMenuCues(nil)
+	want := []MenuCue{{SoundMove, TeamMenuScreen}, {SoundValue, TeamMenuScreen}, {SoundConfirm, TeamMenuScreen}}
+	if !slices.Equal(cues, want) {
+		t.Errorf("cues = %+v, want %+v", cues, want)
+	}
+	press(f, NavRight)
+	if cues = f.DrainMenuCues(nil); len(cues) != 1 || cues[0].Screen != "characterSelect" {
+		t.Errorf("cue after the menu closed = %+v, want one on characterSelect", cues)
+	}
+}
+
+func TestSortRosters_MatesKeepTheirCharacters(t *testing.T) {
+	f := teamFlow(t, `["simul"]`, "", "human") // roster a, boss, c, d, e
+	f.Picks[0], f.mates[0] = 0, [3]int{2, 4, 0}
+	f.Teams[0] = Team{Mode: mode.TeamSimul, Size: 3}
+	f.SortRosters("folder", true, "folder", false) // descending: e, d, c, boss, a
+	var names []string
+	for i := range 3 {
+		names = append(names, f.Chars[f.Member(0, i)].Name)
+	}
+	if !slices.Equal(names, []string{"a", "c", "e"}) {
+		t.Errorf("members after the re-sort = %v, want a, c, e as before", names)
+	}
+}

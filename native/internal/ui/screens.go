@@ -138,18 +138,13 @@ func (l *Layout) Versus(dst *DrawList, view View, s VersusState) {
 	screen, from := view.rect(), len(dst.Ops)
 	l.elements(dst, view, l.pack.scope("versus", ""), v.Background, screen, s.ElapsedMs)
 	for side, char := range [2]int{s.P1Char, s.P2Char} {
-		if s.Teams[side].Count > 0 {
-			l.teamPortraits(dst, view, v.TeamPortraits, v.Portrait, side, s.Teams[side], s.Portraits, screen)
-			continue
+		switch {
+		case s.Teams[side].Count > 0 && l.teamPortraits(dst, view, v.TeamPortraits, v.Portrait, side, s.Teams[side], s.Portraits, screen):
+		case s.Teams[side].Count > 0:
+			l.sidePortrait(dst, view, v.Portrait, side, s.Teams[side].Roster[0], s.Portraits, screen)
+		default:
+			l.sidePortrait(dst, view, v.Portrait, side, char, s.Portraits, screen)
 		}
-		if v.Portrait == nil {
-			continue
-		}
-		lay, mirror := v.Portrait.P1, false
-		if side == 1 {
-			lay, mirror = v.Portrait.P2, v.Portrait.MirrorP2 == nil || *v.Portrait.MirrorP2
-		}
-		l.portrait(dst, view, lay, s.Portraits, char, mirror, screen)
 	}
 	if v.Name != nil {
 		sc := l.pack.scope("versus", "name")
