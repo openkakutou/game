@@ -23,7 +23,7 @@ func trainingFlow(t *testing.T) *Flow {
 	fsys := os.DirFS(content)
 	chars, _ := DiscoverCharacters(fsys, "chars")
 	stages, _ := DiscoverStages(fsys, "stages")
-	f := NewFlow(fsys, chars, stages, DefaultLoader(fsys), builtIns[3:4])
+	f := NewFlow(fsys, chars, stages, DefaultLoader(fsys), builtIns[5:6])
 	inMode(t, f)
 	f.Navigate(NavConfirm) // P1 picks fighter
 	f.Navigate(NavConfirm) // P2 (the dummy) picks fighter

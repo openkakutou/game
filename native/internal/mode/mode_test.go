@@ -153,7 +153,7 @@ func TestParse_JSONCTrailingCommas_AreAccepted(t *testing.T) {
 	}
 }
 
-func TestBuiltIn_ListsArcadeSurvivalTimeAttackTrainingVersusThenWatchParsed(t *testing.T) {
+func TestBuiltIn_ListsTheEightModesParsed(t *testing.T) {
 	modes, err := BuiltIn()
 	if err != nil {
 		t.Fatal(err)
@@ -162,10 +162,10 @@ func TestBuiltIn_ListsArcadeSurvivalTimeAttackTrainingVersusThenWatchParsed(t *t
 	for _, m := range modes {
 		ids = append(ids, m.ID)
 	}
-	if want := []string{"arcade", "survival", "timeattack", "training", "versus", "watch"}; !reflect.DeepEqual(ids, want) {
+	if want := []string{"arcade", "survival", "teamarcade", "teamversus", "timeattack", "training", "versus", "watch"}; !reflect.DeepEqual(ids, want) {
 		t.Fatalf("ids = %v, want %v", ids, want)
 	}
-	w := modes[5]
+	w := modes[7]
 	if w.Name != "Watch" || w.Rules.Sides[0].Control != ControlCPU || w.Rules.Sides[1].Control != ControlCPU || len(w.Flow) != 6 || w.Flow[0].Screen != ScreenCharacterSelect {
 		t.Errorf("watch = %+v, want two cpu sides and a 6-step flow starting with character select", w)
 	}
@@ -200,7 +200,7 @@ func TestBuiltIn_TimeAttackIsTheArcadeLadderEndingOnTheResultsWithItsTimeRecorde
 	if err != nil {
 		t.Fatal(err)
 	}
-	ta := modes[2]
+	ta := modes[4]
 	want := []Step{
 		{Screen: ScreenCharacterSelect, Sides: []string{"p1"}}, {Screen: ScreenVersus}, {Screen: ScreenMatch},
 		{Screen: ScreenContinue}, {Screen: ScreenResults},
@@ -363,7 +363,7 @@ func TestBuiltIn_TrainingPicksBothFightersThenPlaysAMatchThatNeverEnds(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	tr := modes[3]
+	tr := modes[5]
 	want := []Step{{Screen: ScreenCharacterSelect, Sides: []string{"p1", "p2"}}, {Screen: ScreenStageSelect}, {Screen: ScreenMatch}}
 	if tr.Name != "Training" || !reflect.DeepEqual(tr.Flow, want) {
 		t.Errorf("training = %q, flow %+v, want Training and %+v", tr.Name, tr.Flow, want)
@@ -489,5 +489,31 @@ func TestParse_InvalidTeams_ReturnsAnErrorNamingFileFieldAndReason(t *testing.T)
 				t.Errorf("err = %+v, want field %s, reason containing %q", me, c.field, c.reason)
 			}
 		})
+	}
+}
+
+func TestBuiltIn_TeamModesOfferEveryTeamModeToBothSides(t *testing.T) {
+	modes, err := BuiltIn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := []TeamMode{TeamSingle, TeamSimul, TeamTurns, TeamTag}
+	for _, c := range []struct {
+		id, name string
+		kind     OpponentsKind
+	}{{"teamarcade", "Team Arcade", OpponentsLadder}, {"teamversus", "Team Versus", OpponentsChosen}} {
+		i := slices.IndexFunc(modes, func(m Mode) bool { return m.ID == c.id })
+		if i < 0 {
+			t.Fatalf("no built-in %q mode", c.id)
+		}
+		m := modes[i]
+		if m.Name != c.name || m.Rules.Opponents.Kind != c.kind {
+			t.Errorf("%s = %q with opponents %q, want %q with %q", c.id, m.Name, m.Rules.Opponents.Kind, c.name, c.kind)
+		}
+		for side := range m.Rules.Sides {
+			if !slices.Equal(m.Rules.Sides[side].Teams, all) {
+				t.Errorf("%s side %d offers %v, want %v", c.id, side, m.Rules.Sides[side].Teams, all)
+			}
+		}
 	}
 }

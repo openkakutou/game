@@ -88,6 +88,17 @@ func (f *Flow) ensureLadder() bool {
 	return true
 }
 
+// ladderPool is the opponent pool of a ladder less the final, and the final's
+// roster index (-1 when the mode names none or it is not installed).
+func (f *Flow) ladderPool() (pool []int, final int) {
+	final = -1
+	if name := f.Mode.Rules.Opponents.Final; name != "" {
+		final = slices.IndexFunc(f.Chars, func(e Entry) bool { return strings.EqualFold(e.Name, name) })
+	}
+	pool = slices.DeleteFunc(f.OpponentPool(), func(i int) bool { return i == final })
+	return pool, final
+}
+
 // drawLadder picks the fights of a ladder: Count characters of the opponent
 // pool at random without repeats, then the final, when it is installed.
 // Endless opponents take the whole pool. The
@@ -95,11 +106,7 @@ func (f *Flow) ensureLadder() bool {
 // left out of the draw as it is fought last anyway.
 func (f *Flow) drawLadder() []int {
 	opp := f.Mode.Rules.Opponents
-	final := -1
-	if opp.Final != "" {
-		final = slices.IndexFunc(f.Chars, func(e Entry) bool { return strings.EqualFold(e.Name, opp.Final) })
-	}
-	pool := slices.DeleteFunc(f.OpponentPool(), func(i int) bool { return i == final })
+	pool, final := f.ladderPool()
 	candidates := slices.DeleteFunc(slices.Clone(pool), func(i int) bool { return i == f.Picks[0] })
 	if len(candidates) == 0 {
 		candidates = pool
@@ -124,8 +131,34 @@ func (f *Flow) drawLadder() []int {
 // stage for the fight.
 func (f *Flow) setUpFight() {
 	f.Picks[1] = f.ladder[f.ladderPos]
+	f.drawEnemyTeam()
 	if !slices.ContainsFunc(f.Mode.Flow, func(s mode.Step) bool { return s.Screen == mode.ScreenStageSelect }) {
 		f.StageNo = f.stageView[f.Rand(len(f.stageView))]
+	}
+}
+
+// drawEnemyTeam fills the members after the leader of the CPU team of the
+// fight: drawn at random from the ladder's opponent pool, leaving out player
+// 1's members and the leader and, as they are drawn, the ones already in the
+// team. Only when nobody is left is the whole pool drawn again, so a team
+// repeats characters only when the pool is too short (Ikemen GO,
+// start.lua:2317-2320 @ 54d4148a).
+func (f *Flow) drawEnemyTeam() {
+	team := f.Teams[1]
+	if team.single() {
+		return
+	}
+	pool, _ := f.ladderPool()
+	candidates := slices.DeleteFunc(slices.Clone(pool), func(i int) bool {
+		return i == f.Picks[1] || slices.Contains(f.mates[0][:max(0, f.Teams[0].Size-1)], i) || i == f.Picks[0]
+	})
+	for i := 1; i < team.Size; i++ {
+		if len(candidates) == 0 {
+			candidates = slices.Clone(pool)
+		}
+		j := f.Rand(len(candidates))
+		f.mates[1][i-1] = candidates[j]
+		candidates = slices.Delete(candidates, j, j+1)
 	}
 }
 

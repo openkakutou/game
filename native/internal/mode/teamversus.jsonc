@@ -1,9 +1,13 @@
-// Versus where both sides may form any team: the mode the team equivalence session mounts in place of the content's versus.jsonc.
+// Team Versus: Versus where each side forms a team (game#084; Ikemen GO's
+// teamversus, external/script/main.lua:2686-2696 @ 54d4148a). Each side chooses
+// Single, Simul, Turns or Tag and 2 to 4 fighters on its team menu, then picks
+// its members; the sides may differ. Ratio, Ikemen's fifth team mode, is not
+// offered (roadmap decision 052).
 {
   "$schema": "mode.schema.json",
   "formatVersion": 1,
-  "id": "versus",
-  "name": "Versus",
+  "id": "teamversus",
+  "name": "Team Versus",
   "flow": [
     { "screen": "characterSelect", "params": { "sides": ["p1", "p2"] } },
     { "screen": "stageSelect" },

@@ -27,7 +27,7 @@ func titleFlow(t *testing.T) *game.Flow {
 	if err != nil {
 		t.Fatal(err)
 	}
-	versus := builtins[4] // versus.jsonc, fifth in file-name order (arcade, survival, timeattack, training, versus)
+	versus := builtins[6] // versus.jsonc, seventh in file-name order (arcade, survival, teamarcade, teamversus, timeattack, training, versus)
 	return game.NewFlow(fsys, chars, stages, game.DefaultLoader(fsys), []mode.Mode{versus})
 }
 

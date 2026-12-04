@@ -159,9 +159,9 @@ type sessionFrame struct {
 func playNatively(t *testing.T, mounts [][2]string) (requests, replies []string) {
 	t.Helper()
 	c := mountedCore(t, mounts, kfmFlowReq)
-	// Title, main menu, Versus, both fighters, the stage, the setup, then the VS screen.
+	// Title, main menu, Versus (seventh entry), both fighters, the stage, the setup, then the VS screen.
 	opening := []string{
-		`{}`, menuRequest("confirm"), menuRequest("down"), menuRequest("down"), menuRequest("down"), menuRequest("down"),
+		`{}`, menuRequest("confirm"), menuRequest("down"), menuRequest("down"), menuRequest("down"), menuRequest("down"), menuRequest("down"), menuRequest("down"),
 		menuRequest("confirm"), menuRequest("confirm"), menuRequest("confirm"), menuRequest("confirm"), menuRequest("confirm"),
 	}
 	lowest := [2]int{1 << 30, 1 << 30}
@@ -293,17 +293,12 @@ func replayThroughWasm(t *testing.T, node string, mounts [][2]string, start stri
 const teamFlowReq = `{"characters":[{"id":"kfm","files":{"def":"chars/kfm/kfm.def"}}],
 "stages":[{"id":"arena","files":{"def":"stages/arena.def"}}],"viewWidth":640,"viewHeight":480,"randSeed":7}`
 
-// teamSessionMounts is the versus session's files with versus.jsonc replaced
-// by a mode whose sides offer every team, the full test lifebar chosen as the
-// appearance setting does, and the engine's Tag and Turns common data.
+// teamSessionMounts is the versus session's files with the full test lifebar
+// chosen as the appearance setting does, and the engine's Tag and Turns common
+// data. The session plays the built-in Team Versus mode.
 func teamSessionMounts(t *testing.T) [][2]string {
 	t.Helper()
-	var mounts [][2]string
-	for _, m := range sessionMounts(t) {
-		if m[0] != "modes/versus.jsonc" {
-			mounts = append(mounts, m)
-		}
-	}
+	mounts := sessionMounts(t)
 	abs := func(parts ...string) string {
 		p, err := filepath.Abs(filepath.Join(parts...))
 		if err != nil {
@@ -311,7 +306,6 @@ func teamSessionMounts(t *testing.T) [][2]string {
 		}
 		return p
 	}
-	mounts = append(mounts, [2]string{"modes/versus.jsonc", abs("testdata", "team", "versus.jsonc")})
 	for _, name := range []string{"system.zss", "tag.zss", "common.cmd", "common.const"} {
 		mounts = append(mounts, [2]string{"common/" + name, abs(commonDir, name)})
 	}
@@ -322,13 +316,13 @@ func teamSessionMounts(t *testing.T) [][2]string {
 	return append(mounts, [2]string{"config/appearance.json", appearance})
 }
 
-// teamOpening is the title, Versus, then player 1's team menu (Simul, of the
+// teamOpening is the title, Team Versus (the fourth mode), then player 1's team menu (Simul, of the
 // 2 it starts at) and two picks, player 2's (Turns of 2) and two picks, the
 // stage, the setup and the VS screen. The menu order is Single, Simul, Turns, Tag.
 func teamOpening() []string {
 	m := menuRequest
 	return []string{
-		`{}`, m("confirm"), m("down"), m("down"), m("down"), m("down"), m("confirm"),
+		`{}`, m("confirm"), m("down"), m("down"), m("down"), m("confirm"),
 		m("down"), m("confirm"), m("confirm"), m("confirm"),
 		m("down"), m("down"), m("confirm"), m("confirm"), m("confirm"),
 		m("confirm"), m("confirm"), m("confirm"),

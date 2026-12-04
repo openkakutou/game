@@ -179,7 +179,7 @@ func TestFrame_ConfirmOpensTheMainMenuWithoutQuit(t *testing.T) {
 	c := startedFlow(t)
 	f := press(t, c, "confirm")
 	// The default pack shows 6 entries at once: Options is below them.
-	want := []string{"Arcade", "Survival", "Time Attack", "Training", "Versus", "Watch"}
+	want := []string{"Arcade", "Survival", "Team Arcade", "Team Versus", "Time Attack", "Training"}
 	if !slices.Equal(f.texts(), want) {
 		t.Errorf("menu = %q, want %q", f.texts(), want)
 	}
@@ -188,7 +188,7 @@ func TestFrame_ConfirmOpensTheMainMenuWithoutQuit(t *testing.T) {
 	}
 	fixture(t, "frame-menu.json", c.Frame(`{}`))
 	last := press(t, c, "up") // wraps to the last entry: Options, no Quit
-	if want := []string{"Survival", "Time Attack", "Training", "Versus", "Watch", "Options"}; !slices.Equal(last.texts(), want) {
+	if want := []string{"Team Versus", "Time Attack", "Training", "Versus", "Watch", "Options"}; !slices.Equal(last.texts(), want) {
 		t.Errorf("menu on the last entry = %q, want %q", last.texts(), want)
 	}
 }
@@ -197,7 +197,7 @@ func TestFrame_VersusWalksFromTheMenuToTheMatch(t *testing.T) {
 	c := startedFlow(t)
 	var screens []string
 	for _, step := range [][]string{
-		{"confirm"}, {"down", "down", "down", "down", "confirm"}, // Versus is the fifth mode
+		{"confirm"}, {"down", "down", "down", "down", "down", "down", "confirm"}, // Versus is the seventh mode
 		{"confirm", "right", "confirm"}, // both fighters: player 2 picks the second one, rival
 		{"confirm"},                     // the stage
 		{"confirm"},                     // the setup opens on Start
@@ -233,7 +233,7 @@ func TestFrame_VersusWalksFromTheMenuToTheMatch(t *testing.T) {
 
 func TestFrame_BackPausesTheMatch(t *testing.T) {
 	c := startedFlow(t)
-	press(t, c, "confirm", "down", "down", "down", "down", "confirm", "confirm", "confirm", "confirm", "confirm")
+	press(t, c, "confirm", "down", "down", "down", "down", "down", "down", "confirm", "confirm", "confirm", "confirm", "confirm")
 	f := frame(t, c, `{"elapsedMs":16.7}`)
 	for i := 0; f.Screen == "versus" && i < 600; i++ {
 		f = frame(t, c, `{"elapsedMs":16.7}`)
@@ -254,7 +254,7 @@ func TestFrame_BackPausesTheMatch(t *testing.T) {
 
 func TestFrame_OptionsHaveNeitherControlsNorVideoAndKeepTheChanges(t *testing.T) {
 	c := startedFlow(t)
-	f := press(t, c, "confirm", "down", "down", "down", "down", "down", "down", "confirm")
+	f := press(t, c, "confirm", "down", "down", "down", "down", "down", "down", "down", "down", "confirm")
 	if f.Screen != "options" {
 		t.Fatalf("screen = %q, want options", f.Screen)
 	}
@@ -281,9 +281,9 @@ func TestFrame_CarriesTheAudioVolumesAndFollowsTheAudioOptions(t *testing.T) {
 	if !maps.Equal(f.Audio, want) {
 		t.Fatalf("audio = %v, want the defaults %v", f.Audio, want)
 	}
-	press(t, c, "confirm", "down", "down", "down", "down", "down", "down", "confirm") // Options
-	press(t, c, "down", "confirm")                                                    // Audio
-	press(t, c, "left")                                                               // the first row: Master
+	press(t, c, "confirm", "down", "down", "down", "down", "down", "down", "down", "down", "confirm") // Options
+	press(t, c, "down", "confirm")                                                                    // Audio
+	press(t, c, "left")                                                                               // the first row: Master
 	f = frame(t, c, `{}`)
 	if f.Audio["master"] >= 100 || f.Audio["music"] != 100 || f.Audio["effects"] != 100 {
 		t.Errorf("audio after lowering the master = %v, want master below 100 only", f.Audio)
@@ -445,7 +445,7 @@ func TestFrame_SelectDrawsThePortraits(t *testing.T) {
 	c := loaded(t)
 	withKFM(t, c)
 	c.StartFlow(kfmFlowReq)
-	press(t, c, "confirm", "down", "down", "down", "down", "confirm")
+	press(t, c, "confirm", "down", "down", "down", "down", "down", "down", "confirm")
 	frame(t, c, `{}`)
 	fixture(t, "frame-select.json", c.Frame(`{}`))
 	f := frame(t, c, `{}`)

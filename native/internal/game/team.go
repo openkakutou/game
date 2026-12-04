@@ -73,6 +73,41 @@ func (f *Flow) beginSide() {
 	f.openTeamMenu()
 }
 
+// enemyMenu is whether the select shows the team menu of a CPU side the
+// step has no picks for, after player 1's picks.
+func (f *Flow) enemyMenu() bool {
+	return f.Screen == ScreenSelect && f.pickPos >= len(f.Mode.Flow[f.Step].Sides)
+}
+
+// beginEnemyTeam opens, after the last pick of the step, the team menu of a
+// ladder's CPU side that the step does not list, preset to player 1's team
+// (Ikemen GO, start.lua:4134-4135 @ 54d4148a); false when that side offers no
+// team to choose.
+func (f *Flow) beginEnemyTeam() bool {
+	sides := f.Mode.Flow[f.Step].Sides
+	listed := slices.ContainsFunc(sides, func(name string) bool { return sideIndex(name) == 1 })
+	if !f.isLadder() || listed {
+		return false
+	}
+	last := f.Picking
+	f.Teams[1] = f.Teams[0]
+	f.Picking, f.pickPos = 1, len(sides)
+	f.beginSide()
+	if f.teamMenu {
+		return true
+	}
+	f.Picking, f.pickPos = last, len(sides)-1
+	return false
+}
+
+// leaveEnemyMenu takes player 1 back to its last member's pick.
+func (f *Flow) leaveEnemyMenu() {
+	f.setPicker(len(f.Mode.Flow[f.Step].Sides) - 1)
+	f.teamMenu = false
+	f.member = f.Teams[f.Picking].Size - 1
+	f.Cursor = viewPos(f.charView, f.Member(f.Picking, f.member))
+}
+
 // appendChoices appends the offered modes that are not hidden: the ordered
 // ones first, then the others in TeamModes order.
 func (f *Flow) appendChoices(dst, offered, hidden, order []mode.TeamMode) []mode.TeamMode {
@@ -139,6 +174,10 @@ func (f *Flow) confirmTeam() {
 		team = Team{Mode: f.teamChoices[f.TeamCursor], Size: f.TeamCount}
 	}
 	f.Teams[f.Picking], f.teamMenu, f.member = team, false, 0
+	if f.enemyMenu() {
+		f.next()
+		return
+	}
 	f.Cursor = viewPos(f.charView, f.Picks[f.Picking])
 }
 

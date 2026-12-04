@@ -1,0 +1,42 @@
+// Team Arcade: Arcade with teams (game#084; Ikemen GO's teamarcade,
+// external/script/main.lua:2161-2202 @ 54d4148a). Player 1 picks a team (Single,
+// Simul, Turns or Tag, 2 to 4 fighters) and its members, then chooses the CPU
+// team's mode and size on the enemy team menu, which opens on player 1's own
+// choice (start.lua:4134-4135). The CPU side picks no characters: for each
+// fight the game makes the ladder's opponent the team's leader and draws the
+// other members at random from the opponent pool, leaving out player 1's
+// members and anyone already in that team (repeats only when the pool is too
+// short, start.lua:2317-2320). A loss shows the continue countdown, whose Yes
+// fights the same team again.
+{
+  "$schema": "mode.schema.json",
+  "formatVersion": 1,
+  "id": "teamarcade",
+  "name": "Team Arcade",
+  "flow": [
+    { "screen": "characterSelect", "params": { "sides": ["p1"] } },
+    { "screen": "versus" },
+    { "screen": "match" },
+    { "screen": "continue" }, // after a loss
+    { "screen": "victory" } // after the last opponent
+  ],
+  "rules": {
+    "sides": [
+      {
+        "control": "human",
+        "characters": 1,
+        "teams": ["single", "simul", "turns", "tag"]
+      },
+      {
+        "control": "cpu",
+        "characters": 1,
+        "teams": ["single", "simul", "turns", "tag"]
+      }
+    ],
+    "rounds": 3,
+    "timeLimitSeconds": 99,
+    "opponents": { "kind": "ladder", "count": 6 },
+    "onWin": "nextOpponent",
+    "onLose": "continue"
+  }
+}

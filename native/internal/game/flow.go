@@ -621,6 +621,9 @@ func (f *Flow) pickMember() {
 		f.setPicker(f.pickPos + 1)
 		return
 	}
+	if f.beginEnemyTeam() {
+		return
+	}
 	f.next()
 }
 
@@ -641,6 +644,10 @@ func (f *Flow) cancelPick() {
 // cancelSide goes back to the previous side of the step, else to the previous
 // screen.
 func (f *Flow) cancelSide() {
+	if f.enemyMenu() {
+		f.leaveEnemyMenu()
+		return
+	}
 	if f.pickPos > 0 {
 		f.setPicker(f.pickPos - 1)
 		f.Cursor = viewPos(f.charView, f.Picks[f.Picking])

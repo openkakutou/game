@@ -786,8 +786,8 @@ describe("frame, on the replies the core writes", () => {
     expect(rects).toHaveLength(1);
     expect(rects[0]).toMatchObject({ x: 176, w: 288, radius: 4.8, r: 1 });
     const texts = menu.ops.flatMap((op) => (op.kind === "text" ? [op] : []));
-    expect(texts.map((op) => op.n)).toEqual([6, 8, 11, 8, 6, 5]);
-    expect(texts.map((op) => op.first)).toEqual([0, 6, 14, 25, 33, 39]);
+    expect(texts.map((op) => op.n)).toEqual([6, 8, 11, 11, 11, 8]);
+    expect(texts.map((op) => op.first)).toEqual([0, 6, 14, 25, 36, 47]);
   });
 
   it("parses the character select: portraits of the roster by index", async () => {
