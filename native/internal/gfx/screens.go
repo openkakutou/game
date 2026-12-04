@@ -267,6 +267,9 @@ func (r *Renderer) drawSparks(f *game.Flow, groundY, camX float32) {
 	m := f.Match
 	for _, sp := range m.Sparks.Live {
 		anims, sheet := m.CommonAnimations(), commonFXSheet
+		if sp.Own && int(sp.Side) >= len(f.Fighters) {
+			continue // shortcut: the sparks of a team's other members are not drawn yet (item 083, drawing the field)
+		}
 		if sp.Own {
 			anims, sheet = f.Fighters[sp.Side].Char.Animations, int(sp.Side)
 		}
@@ -322,6 +325,9 @@ func (r *Renderer) drawGhosts(f *game.Flow, side int, groundY, camX float32) {
 		// A ghost of a thrown fighter is drawn from the thrower's
 		// animations and sprites, as the fighter is.
 		owner := int(g.Anim.Owner)
+		if owner >= len(f.Fighters) {
+			continue // shortcut: the ghosts of a team's other members are not drawn yet (item 083)
+		}
 		fighter := f.Fighters[owner]
 		fr, ok := f.Match.AnimFrame(g.Anim)
 		if !ok || fr.IsBlank() {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/openkakutou/character"
 	"github.com/openkakutou/engine/v2/evaluator"
+	"github.com/openkakutou/engine/v2/match"
 	sndfile "github.com/openkakutou/snd"
 )
 
@@ -90,7 +91,7 @@ func TestCommonSounds_CorruptFileIsSilenceWithOneWarning(t *testing.T) {
 
 func TestQueueCues_CarriesTheCommonFlag(t *testing.T) {
 	m := &Match{}
-	m.queueCues([2][]evaluator.SoundEvent{{{Group: 5, Sample: 0, Common: true}}, {{Group: 5, Sample: 0}}})
+	m.queueCues([match.MaxPlayers][]evaluator.SoundEvent{{{Group: 5, Sample: 0, Common: true}}, {{Group: 5, Sample: 0}}})
 	cues := m.DrainCues(nil)
 	if len(cues) != 2 || !cues[0].Common || cues[1].Common {
 		t.Fatalf("cues = %+v, want side 1 common, side 2 the character's own", cues)

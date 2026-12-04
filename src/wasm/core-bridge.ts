@@ -23,7 +23,7 @@ import type {
   SavedFile,
   SoundCue,
 } from "./core-types.ts";
-import { LIFEBAR_OP } from "./core-types.ts";
+import { LIFEBAR_OP, MAX_FIGHTERS } from "./core-types.ts";
 import type { StageResult, StageSummary } from "./stage-types.ts";
 import type {
   CharacterResult,
@@ -255,6 +255,14 @@ function isSide(value: unknown): value is 0 | 1 {
   return value === 0 || value === 1;
 }
 
+function isSlot(value: unknown): value is number {
+  return (
+    Number.isInteger(value) &&
+    (value as number) >= 0 &&
+    (value as number) < MAX_FIGHTERS
+  );
+}
+
 function isFighterFrame(value: unknown): boolean {
   if (value === null) return true;
   if (!isRecord(value)) return false;
@@ -287,8 +295,11 @@ function parseFighter(value: unknown, index: number): FighterSnapshot | string {
   if (value.facing !== 1 && value.facing !== -1) {
     return `fighter ${index} has no facing of 1 or -1`;
   }
-  if (!isSide(value.animOwner)) {
-    return `fighter ${index} has no animOwner of 0 or 1`;
+  if (!isSlot(value.slot) || value.side !== (value.slot as number) % 2) {
+    return `fighter ${index} has no slot with its side`;
+  }
+  if (!isSlot(value.animOwner)) {
+    return `fighter ${index} has no animOwner slot`;
   }
   if (!isFighterFrame(value.frame)) {
     return `fighter ${index} has a malformed frame`;
@@ -313,7 +324,7 @@ function isLayer(value: unknown): value is [number, number] {
 
 function parseCue(value: unknown): SoundCue | string {
   if (!isRecord(value)) return "a sound cue is not an object";
-  if (!isSide(value.side)) return "a sound cue has no side of 0 or 1";
+  if (!isSlot(value.side)) return "a sound cue has no fighter slot";
   if (!isFiniteNumber(value.group) || !isFiniteNumber(value.sample)) {
     return "a sound cue has no numeric group and sample";
   }
@@ -366,10 +377,14 @@ function parseSnapshot(
       error: "match snapshot does not have exactly 2 numeric wins",
     };
   }
-  if (!Array.isArray(reply.fighters) || reply.fighters.length !== 2) {
+  if (
+    !Array.isArray(reply.fighters) ||
+    reply.fighters.length < 2 ||
+    reply.fighters.length > MAX_FIGHTERS
+  ) {
     return {
       ok: false,
-      error: "match snapshot does not have exactly 2 fighters",
+      error: `match snapshot does not have 2 to ${MAX_FIGHTERS} fighters`,
     };
   }
   const fighters: FighterSnapshot[] = [];
@@ -377,6 +392,12 @@ function parseSnapshot(
     const fighter = parseFighter(raw, index);
     if (typeof fighter === "string") return { ok: false, error: fighter };
     fighters.push(fighter);
+  }
+  if (fighters[0]?.slot !== 0 || fighters[1]?.slot !== 1) {
+    return {
+      ok: false,
+      error: "match snapshot does not start with the fighters of slots 0 and 1",
+    };
   }
   if (!Array.isArray(reply.cues)) {
     return { ok: false, error: "match snapshot has no cues list" };
@@ -413,7 +434,7 @@ function parseSnapshot(
       roundWinner: reply.roundWinner as MatchSnapshot["roundWinner"],
       wins: [wins[0], wins[1]],
       camX: reply.camX as number,
-      fighters: [fighters[0], fighters[1]],
+      fighters,
       cues,
       layers,
     },

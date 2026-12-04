@@ -1,0 +1,274 @@
+package game
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/openkakutou/engine/v2"
+	"github.com/openkakutou/engine/v2/evaluator"
+	"github.com/openkakutou/engine/v2/input"
+	"github.com/openkakutou/engine/v2/match"
+	"github.com/openkakutou/engine/v2/round"
+	"github.com/openkakutou/game/native/internal/mode"
+	"github.com/openkakutou/stage"
+)
+
+// PartnerSpacing is how far a team member stands from the one before it at a
+// round's start, Ikemen GO's default partnerspacing (stage.go:1162).
+// shortcut: a stage's own partnerspacing and pNstartx are not read, upgrade
+// when the stage library parses them.
+const PartnerSpacing = 25
+
+// TeamSide is one side of a team match: its team and its fighters, leader
+// first. A Turns side lists every member, the first fights first.
+type TeamSide struct {
+	Team     Team
+	Fighters []*Fighter
+}
+
+// NewTeamMatch assembles round 1 of a match where a side has a team, played
+// by the engine's team runner; a one-on-one match is NewMatch's. A training
+// session has no team.
+func NewTeamMatch(sides [2]TeamSide, st *stage.Stage, setup Setup) (*Match, error) {
+	if setup.Training {
+		return nil, errors.New("a training session has no team")
+	}
+	m, err := newMatch(st, setup)
+	if err != nil {
+		return nil, err
+	}
+	var setups [2]engine.TeamSetup
+	for side, ts := range sides {
+		if len(ts.Fighters) != ts.Team.Size {
+			return nil, fmt.Errorf("side %d: a team of %d with %d fighters", side+1, ts.Team.Size, len(ts.Fighters))
+		}
+		m.teams[side], m.members[side] = ts.Team, ts.Fighters
+		if setups[side], err = m.teamSetup(side, ts); err != nil {
+			return nil, err
+		}
+	}
+	runner, err := engine.NewTeamRunner(setups, match.DefaultTeamOptions(), setup.RoundTimerTicks(), setup.roundTimings(), setup.Seed)
+	if err != nil {
+		return nil, err
+	}
+	runner.EndsMatch = m.matchEndsWith
+	m.team = runner
+	for side := range sides {
+		m.winsNeeded[side] = m.winsFor(match.Side(side))
+	}
+	m.syncTeam()
+	m.applyStart()
+	m.syncState()
+	m.startRound()
+	return m, nil
+}
+
+// winsFor is the round wins side needs to win the match: the number of its
+// opponent's members against a Turns side (Ikemen GO main.lua:1131-1145),
+// else the setup's.
+func (m *Match) winsFor(side match.Side) int {
+	if wins, ok := m.team.TurnsMatchWins(side); ok {
+		return wins
+	}
+	return m.Progress.RoundsToWin()
+}
+
+// teamSetup is side's team for the engine: its members at their starts and,
+// for a Turns side, the members after the first in its queue. Only the first
+// member of a side a person plays loses the round alone when knocked out
+// (Ikemen GO's Simul.LoseOnKO for a human, defaultConfig.ini:76).
+func (m *Match) teamSetup(side int, ts TeamSide) (engine.TeamSetup, error) {
+	setup := engine.TeamSetup{Team: ts.Team.engine()}
+	for member, f := range ts.Fighters {
+		if f == nil {
+			return setup, fmt.Errorf("side %d: member %d has no fighter", side+1, member+1)
+		}
+		slot := member*2 + side
+		m.missing[slot] = f.Missing
+		tm := engine.TeamMember{Program: f.Program, Start: m.memberStart(side, member, f)}
+		tm.LoseOnKO = ts.Team.Mode == mode.TeamSimul && member == 0 && m.Setup.AILevel[side] == 0
+		if ts.Team.Mode == mode.TeamTurns && member > 0 {
+			setup.Queue = append(setup.Queue, tm)
+			continue
+		}
+		setup.Members = append(setup.Members, tm)
+	}
+	return setup, nil
+}
+
+// memberStart is where a member starts a round: a side's first member at its
+// usual start, the others PartnerSpacing apart behind it, kept within the
+// stage; a Turns member always at the first's, it enters in its place.
+func (m *Match) memberStart(side, member int, f *Fighter) match.FighterState {
+	start := StartingFighters(m.Bounds)[side]
+	if m.teams[side].Mode != mode.TeamTurns {
+		behind := float64(member * PartnerSpacing)
+		if side == int(match.SideP1) {
+			behind = -behind
+		}
+		start.Position.X = min(max(start.Position.X+behind, float64(m.Bounds.Left)), float64(m.Bounds.Right))
+	}
+	start.Health = lifeOf(f)
+	return start
+}
+
+// aiLevel is the level the CPU plays slot at, 0 for the fighter a person
+// plays.
+func (m *Match) aiLevel(slot int) float64 {
+	if slot>>1 > 0 {
+		return m.Setup.MateAILevel
+	}
+	return m.Setup.AILevel[slot&1]
+}
+
+// syncTeam takes what a new round of the team runner gives: the levels the
+// fighters play at, their life and power caps, their animations and State.
+func (m *Match) syncTeam() {
+	ts := &m.team.Match.State
+	for slot := range match.MaxPlayers {
+		if !ts.IsPresent(slot) {
+			continue
+		}
+		rt := &m.team.Match.Runtimes[slot]
+		rt.Context.AILevel = m.aiLevel(slot)
+		if slot < 2 {
+			m.LifeMax[slot] = ts.LifeMax[slot]
+			m.PowerMax[slot] = rt.Context.PowerMax()
+		}
+		m.fighterAnims[slot] = animationsOf(m.Fighter(slot))
+	}
+	m.syncState()
+}
+
+// syncState has State follow the team runner: the first member of each side
+// is the fighter the one-on-one reads (the bars, the combo counters).
+func (m *Match) syncState() {
+	if m.team == nil {
+		return
+	}
+	ts := &m.team.Match.State
+	m.State.Round, m.State.RoundTimer, m.State.RandSeed = ts.Round, ts.RoundTimer, ts.RandSeed
+	m.State.PauseTime, m.State.SuperTime, m.State.SuperDarken = ts.PauseTime, ts.SuperTime, ts.SuperDarken
+	m.State.Fighters = [2]match.FighterState{ts.Fighters[match.SideP1], ts.Fighters[match.SideP2]}
+}
+
+// resetTeam starts the next round of the team: the next member of a Turns
+// side that lost the round comes in with the power of the one that left.
+func (m *Match) resetTeam() error {
+	if err := m.team.NextRound(); err != nil {
+		return err
+	}
+	m.syncTeam()
+	return nil
+}
+
+// advanceTeam runs one tick of the team runner and the round bookkeeping
+// after it, as advance does for two fighters.
+func (m *Match) advanceTeam(in *[match.MaxPlayers]input.TickInput, cfg engine.TickConfig) ([match.MaxPlayers][]evaluator.SoundEvent, error) {
+	decidedBefore := m.team.Decided.Outcome != round.OutcomeNone
+	m.countFightTick()
+	if err := m.team.Step(*in, cfg); err != nil {
+		return [match.MaxPlayers][]evaluator.SoundEvent{}, err
+	}
+	m.syncState()
+	m.settleRound(m.team.Decided, decidedBefore, m.team.Over)
+	return m.team.Last.Sounds, nil
+}
+
+// Present reports that slot holds a fighter on the field: slot 2k+side is
+// member k of side (0 and 1 in a one-on-one match, where a slot is a side).
+func (m *Match) Present(slot int) bool {
+	if m.team != nil {
+		return m.team.Match.State.IsPresent(slot)
+	}
+	return slot >= 0 && slot < 2
+}
+
+// Standby reports that the fighter of slot waits out of the fight, a Tag
+// partner: it is not drawn on the field's rules.
+func (m *Match) Standby(slot int) bool {
+	return m.team != nil && m.team.Match.State.IsStandby(slot)
+}
+
+// Fighter is the character on the field in slot: the member a Turns side has
+// in the fight, else the member the slot is.
+func (m *Match) Fighter(slot int) *Fighter {
+	side, member := slot&1, slot>>1
+	if m.team != nil && m.teams[side].Mode == mode.TeamTurns {
+		member = m.team.MemberOnField(match.Side(side))
+	}
+	return m.members[side][member]
+}
+
+// FighterState is the state of the fighter in slot, as of the last tick.
+func (m *Match) FighterState(slot int) match.FighterState {
+	if m.team != nil {
+		return m.team.Match.State.Fighters[slot]
+	}
+	return m.State.Fighters[slot]
+}
+
+// runtime is the state machine of the fighter in slot.
+func (m *Match) runtime(slot int) *engine.FighterRuntime {
+	if m.team != nil {
+		return &m.team.Match.Runtimes[slot]
+	}
+	return &m.runtimes[slot]
+}
+
+// program is the state table of the fighter in slot.
+func (m *Match) program(slot int) *engine.FighterProgram {
+	if m.team != nil {
+		return &m.team.Match.Programs[slot]
+	}
+	return &m.programs[slot]
+}
+
+// Controlled is the slot of side the person playing it controls: its leader,
+// the first member until a Tag switch gives the lead to another.
+func (m *Match) Controlled(side int) int {
+	if m.team == nil {
+		return side
+	}
+	return m.team.Match.State.Leader[side]*2 + side
+}
+
+// opponentSlot is the fighter that shows its animations when slot's own is
+// its opponent's (ChangeAnim2): the first of the other side in the fight.
+// shortcut: the engine's own P2 is not exposed, the thrower of a team match
+// may be another member than this one.
+func (m *Match) opponentSlot(slot int) int {
+	side := slot&1 ^ 1
+	for s := side; s < match.MaxPlayers; s += 2 {
+		if m.Present(s) && !m.Standby(s) {
+			return s
+		}
+	}
+	return side
+}
+
+// fighterState is the state of the fighter in slot, to change.
+func (m *Match) fighterState(slot int) *match.FighterState {
+	if m.team != nil {
+		return &m.team.Match.State.Fighters[slot]
+	}
+	return &m.State.Fighters[slot]
+}
+
+// LifeMaxOf is the life the fighter in slot starts a round with, its bar's
+// full length; LifeMax holds the first member of each side's.
+func (m *Match) LifeMaxOf(slot int) int {
+	if m.team != nil && slot >= len(m.LifeMax) {
+		return m.team.Match.State.LifeMax[slot]
+	}
+	return m.LifeMax[slot]
+}
+
+// PowerMaxOf is the power cap of the fighter in slot; PowerMax holds the first
+// member of each side's.
+func (m *Match) PowerMaxOf(slot int) int {
+	if slot < len(m.PowerMax) {
+		return m.PowerMax[slot]
+	}
+	return m.runtime(slot).Context.PowerMax()
+}

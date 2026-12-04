@@ -34,13 +34,20 @@ export interface FighterFrame {
   blend: BlendMode;
 }
 
-/** One fighter's state to draw: position in stage pixels (y up, 0 is the ground), the side whose animations and sprites it is drawn from, health and power. */
+/** The most fighters on the field: slot `2k + side` is member k of a side. */
+export const MAX_FIGHTERS = 8;
+
+/** One fighter's state to draw: position in stage pixels (y up, 0 is the ground), the slot whose animations and sprites it is drawn from, health and power. */
 export interface FighterSnapshot {
+  /** The fighter's place on the field: 0 and 1 are the first members of the two sides, 2 and 3 the second ones, and so on. A one-on-one match has slots 0 and 1. */
+  slot: number;
+  /** The side it fights for (slot modulo 2). */
+  side: Side;
   x: number;
   y: number;
   facing: Facing;
-  /** The fighter's own side, or its opponent's when it shows the thrower's animation (a thrown fighter, ChangeAnim2). */
-  animOwner: Side;
+  /** The fighter's own slot, or its opponent's when it shows the thrower's animation (a thrown fighter, ChangeAnim2). */
+  animOwner: number;
   /** The frame its animation shows now, resolved by the core from the owner's animations; null when the owner has no such animation. */
   frame: FighterFrame | null;
   stateNo: number;
@@ -53,7 +60,8 @@ export interface FighterSnapshot {
 
 /** A sound a fighter triggered this tick (`PlaySnd`): the same (group, sample) reference its decoded sounds are keyed by. */
 export interface SoundCue {
-  side: Side;
+  /** The slot of the fighter that plays it. */
+  side: number;
   group: number;
   sample: number;
   /** The PlaySnd channel, -1 for none. */
@@ -85,7 +93,8 @@ export interface MatchSnapshot {
   wins: [number, number];
   /** Where the camera looks, in stage pixels (the middle of the view). */
   camX: number;
-  fighters: [FighterSnapshot, FighterSnapshot];
+  /** Every fighter on the field, by slot: 2 to 8, the first two being slots 0 and 1 (the sides' first members, which the HUD reads). */
+  fighters: FighterSnapshot[];
   cues: SoundCue[];
   /** The sprite `[group, image]` each stage element shows, one per element in the stage's `.def` order; `[-1, -1]` is nothing to draw. Only animated elements change from tick to tick. */
   layers: [number, number][];

@@ -1,0 +1,247 @@
+package game
+
+import (
+	"errors"
+	"math/rand/v2"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/openkakutou/engine/v2/input"
+	"github.com/openkakutou/engine/v2/match"
+	"github.com/openkakutou/engine/v2/round"
+	"github.com/openkakutou/game/native/internal/mode"
+	"github.com/openkakutou/stage"
+)
+
+var (
+	simul2 = Team{Mode: mode.TeamSimul, Size: 2}
+	turns2 = Team{Mode: mode.TeamTurns, Size: 2}
+	tag2   = Team{Mode: mode.TeamTag, Size: 2}
+)
+
+// teamFlow starts a match of kung fu men with the given teams (every member
+// the roster's first character), player 2 on the CPU when cpu2. Its loader
+// reads the shipped common/ folder, with the Tag and Turns common data.
+func teamMatchFlow(t *testing.T, teams [2]Team, cpu2 bool) *Flow {
+	t.Helper()
+	fsys := os.DirFS(contentWithShippedCommon(t, "kfm"))
+	f := newTestFlow(t)
+	l := DefaultLoader(fsys, CommonFolder(fsys))
+	l.Stage = func(string) (*stage.Stage, error) { return wideStage(), nil }
+	f.Loader, f.FS = l, fsys
+	f.Settings.Gameplay.Difficulty = 5
+	f.Player2CPU = cpu2
+	f.Rand = rand.New(rand.NewPCG(1, 2)).IntN
+	f.Chars = []Entry{{Name: "kfm", DefPath: "chars/kfm/kfm.def"}}
+	f.Teams, f.Picks = teams, [2]int{}
+	f.startMatch()
+	if f.Match == nil {
+		t.Fatalf("no match: screen %v, %q", f.Screen, f.Message)
+	}
+	return f
+}
+
+// tickUntil ticks f with no human input until done, failing after limit ticks.
+func tickUntil(t *testing.T, f *Flow, limit int, done func() bool) {
+	t.Helper()
+	for n := 0; n < limit && !done(); n++ {
+		f.Tick([2]input.TickInput{})
+		if f.Screen == ScreenError {
+			t.Fatalf("error screen: %s", f.Message)
+		}
+	}
+	if !done() {
+		t.Fatalf("not done after %d ticks", limit)
+	}
+}
+
+func inFight(f *Flow) func() bool { return func() bool { return f.Match.RoundState() == 2 } }
+
+// knockOut takes slot's life to nothing, in the state and its state machine.
+func knockOut(f *Flow, slot int) {
+	f.Match.fighterState(slot).Health = 0
+	f.Match.runtime(slot).Context.Health = 0
+}
+
+func TestTeamMatch_SimulPutsFourFightersOnTheFieldAtIkemenStarts(t *testing.T) {
+	f := teamMatchFlow(t, [2]Team{simul2, simul2}, false)
+	m := f.Match
+	// Ikemen GO stage.go:1173-1174, 1352: P1 -70, P2 70, P3 and P4 25 further out.
+	want := map[int]float64{0: -70, 1: 70, 2: -95, 3: 95}
+	for slot := range match.MaxPlayers {
+		x, wanted := want[slot]
+		if m.Present(slot) != wanted {
+			t.Fatalf("slot %d present = %v, want %v", slot, m.Present(slot), wanted)
+		}
+		if wanted && m.FighterState(slot).Position.X != x {
+			t.Errorf("slot %d starts at x %v, want %v", slot, m.FighterState(slot).Position.X, x)
+		}
+	}
+}
+
+func TestTeamMatch_TeammatesPlayAtTheDifficultyAndLeadersAtNone(t *testing.T) {
+	f := teamMatchFlow(t, [2]Team{simul2, simul2}, false)
+	for slot, want := range map[int]float64{0: 0, 1: 0, 2: 5, 3: 5} {
+		if got := f.Match.FighterContext(slot).AILevel; got != want {
+			t.Errorf("slot %d AILevel = %v, want %v", slot, got, want)
+		}
+		if driven := f.cpus[slot] != nil; driven != (want > 0) {
+			t.Errorf("slot %d driven by the CPU = %v, want %v", slot, driven, want > 0)
+		}
+	}
+}
+
+func TestTeamMatch_TeammatesMoveUnderCPUControlWhileTheLeaderStaysIdle(t *testing.T) {
+	f := teamMatchFlow(t, [2]Team{simul2, simul2}, false)
+	tickUntil(t, f, 2000, inFight(f))
+	seen := map[int]map[int]bool{0: {}, 2: {}}
+	for range 600 {
+		f.Tick([2]input.TickInput{})
+		for slot := range seen {
+			seen[slot][f.Match.FighterContext(slot).StateNo] = true
+		}
+	}
+	if len(seen[0]) != 1 || !seen[0][0] {
+		t.Errorf("the leader with no input visited states %v, want only standing", seen[0])
+	}
+	if len(seen[2]) < 3 {
+		t.Errorf("the CPU teammate visited states %v, want it to act", seen[2])
+	}
+}
+
+func TestTeamMatch_RoundEndsWhenTheWholeCPUSideIsKnockedOut(t *testing.T) {
+	f := teamMatchFlow(t, [2]Team{simul2, simul2}, true)
+	tickUntil(t, f, 2000, inFight(f))
+	knockOut(f, 1)
+	for range 30 {
+		f.Tick([2]input.TickInput{})
+	}
+	if got := f.Match.DecidedResult().Outcome; got != round.OutcomeNone {
+		t.Fatalf("outcome = %v with a CPU teammate standing, want none", got)
+	}
+	knockOut(f, 3)
+	tickUntil(t, f, 3000, func() bool { return f.Match.RoundEnded() })
+	if got := f.Match.LastRound; got.Outcome != round.OutcomeKO || got.Winner != match.SideP1 {
+		t.Errorf("round = %+v, want a KO won by side 1", got)
+	}
+}
+
+func TestTeamMatch_KnockingOutAHumanSimulLeaderLosesTheRoundAlone(t *testing.T) {
+	f := teamMatchFlow(t, [2]Team{simul2, simul2}, true)
+	tickUntil(t, f, 2000, inFight(f))
+	knockOut(f, 0) // Ikemen GO defaultConfig.ini:76, Simul.LoseOnKO = 1 for a human
+	tickUntil(t, f, 3000, func() bool { return f.Match.RoundEnded() })
+	if got := f.Match.LastRound; got.Outcome != round.OutcomeKO || got.Winner != match.SideP2 {
+		t.Errorf("round = %+v, want a KO won by side 2", got)
+	}
+}
+
+func TestTeamMatch_TurnsNextMemberEntersWithTheOutgoingPowerAndTheMatchEndsOnTheMembers(t *testing.T) {
+	f := teamMatchFlow(t, [2]Team{turns2, singleTeam}, true)
+	m := f.Match
+	if m.winsNeeded[match.SideP2] != 2 {
+		t.Fatalf("side 2 needs %d wins against 2 Turns members, want 2 (main.lua:1131-1145)", m.winsNeeded[match.SideP2])
+	}
+	if m.Present(2) || m.Present(3) {
+		t.Fatal("a Turns side has one member on the field")
+	}
+	tickUntil(t, f, 2000, inFight(f))
+	// The side shares one power (Options.Team.PowerShare, on by default).
+	m.team.Match.State.TeamPower[match.SideP1] = 700
+	m.fighterState(0).Power = 700
+	m.runtime(0).Context.Power = 700
+	m.fighterState(1).Health = 600
+	m.runtime(1).Context.Health = 600
+	knockOut(f, 0)
+	tickUntil(t, f, 3000, func() bool { return m.RoundEnded() })
+	if m.Over {
+		t.Fatal("the match is over after one of two members fell")
+	}
+	if err := m.NextRound(); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.team.MemberOnField(match.SideP1); got != 1 {
+		t.Errorf("member on the field = %d, want the second", got)
+	}
+	if got := m.Fighter(0); got != m.members[0][1] {
+		t.Error("the fighter in slot 0 is not the second member")
+	}
+	st := m.FighterState(0)
+	if st.Health != DefaultHealth || st.Power != 700 {
+		t.Errorf("entering member has life %d power %d, want a full life and the outgoing 700", st.Health, st.Power)
+	}
+	// It keeps its life, plus what the winning Turns opponent recovers:
+	// 27.5% of its 1000 on an untimed round (defaultConfig.ini:93-95).
+	if got := m.FighterState(1).Health; got != 875 {
+		t.Errorf("the winner's life = %d, want its 600 plus the 275 it recovers", got)
+	}
+	tickUntil(t, f, 2000, inFight(f))
+	knockOut(f, 0)
+	tickUntil(t, f, 3000, func() bool { return m.RoundEnded() })
+	if !m.Over || m.Winner != match.SideP2 {
+		t.Errorf("over = %v winner = %v, want side 2 winning with its second round", m.Over, m.Winner)
+	}
+}
+
+func TestTeamMatch_TagLoadsItsScriptAndRuns(t *testing.T) {
+	f := teamMatchFlow(t, [2]Team{tag2, singleTeam}, true)
+	for slot := range 4 {
+		if missing := f.Match.missing[slot]; len(missing) != 0 {
+			t.Errorf("slot %d lacks %v", slot, missing)
+		}
+	}
+	tickUntil(t, f, 2000, inFight(f))
+	for range 300 {
+		f.Tick([2]input.TickInput{})
+		if f.Screen == ScreenError {
+			t.Fatal(f.Message)
+		}
+	}
+	if !f.Match.Present(2) || f.Match.Present(3) {
+		t.Error("a Tag side of two against one has slots 0 and 2")
+	}
+	if f.Match.Standby(0) == f.Match.Standby(2) {
+		t.Errorf("standby = %v and %v, want exactly one of the two members waiting", f.Match.Standby(0), f.Match.Standby(2))
+	}
+}
+
+func TestTeamMatch_AMemberWhoseProgramFailsToLoadIsReportedOnTheErrorScreen(t *testing.T) {
+	fsys := os.DirFS(contentWithShippedCommon(t, "kfm"))
+	f := newTestFlow(t)
+	l := DefaultLoader(fsys, CommonFolder(fsys))
+	loads := 0
+	fighter := l.Fighter
+	l.Fighter = func(def string) (*Fighter, error) {
+		loads++
+		if loads == 2 {
+			return nil, errors.New("broken states")
+		}
+		return fighter(def)
+	}
+	l.Stage = func(string) (*stage.Stage, error) { return wideStage(), nil }
+	f.Loader, f.FS = l, fsys
+	f.Chars = []Entry{{Name: "kfm", DefPath: "chars/kfm/kfm.def"}}
+	f.Teams = [2]Team{simul2, singleTeam}
+	f.startMatch()
+	if f.Screen != ScreenError || !strings.Contains(f.Message, "broken states") || f.Match != nil && f.Match.team != nil {
+		t.Errorf("screen %v, message %q, want the error screen naming the failure", f.Screen, f.Message)
+	}
+}
+
+func TestTeamMatch_ATrainingSessionHasNoTeam(t *testing.T) {
+	f := teamMatchFlow(t, [2]Team{simul2, singleTeam}, true)
+	setup := f.Match.Setup
+	setup.Training = true
+	if _, err := NewTeamMatch([2]TeamSide{{Team: simul2, Fighters: f.Match.members[0]}, {Team: singleTeam, Fighters: f.Match.members[1]}}, wideStage(), setup); err == nil {
+		t.Error("a training session with a team was accepted")
+	}
+}
+
+func TestTeamMatch_ASideWithTheWrongNumberOfFightersIsRefused(t *testing.T) {
+	f := teamMatchFlow(t, [2]Team{simul2, singleTeam}, true)
+	sides := [2]TeamSide{{Team: simul2, Fighters: f.Match.members[0][:1]}, {Team: singleTeam, Fighters: f.Match.members[1]}}
+	if _, err := NewTeamMatch(sides, wideStage(), f.Match.Setup); err == nil {
+		t.Error("a team of two with one fighter was accepted")
+	}
+}

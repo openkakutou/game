@@ -61,11 +61,31 @@ type Fighter struct {
 // (folders of fsys, the game's common/ folder). Files found nowhere are listed in Missing and
 // logged on stderr, they do not fail the load.
 func LoadFighter(fsys fs.FS, defName string, searchDirs ...string) (*Fighter, error) {
+	return loadFighterWith(engine.LoadFighterProgramFS, fsys, defName, searchDirs...)
+}
+
+// LoadTagFighter is LoadFighter for a member of a Tag team: its program also
+// holds the engine's Tag common data (tag.zss, common.cmd, common.const).
+func LoadTagFighter(fsys fs.FS, defName string, searchDirs ...string) (*Fighter, error) {
+	return loadFighterWith(engine.LoadTagFighterProgramFS, fsys, defName, searchDirs...)
+}
+
+// LoadTurnsFighter is LoadFighter for a fighter of a match with a Turns side:
+// its program also holds the engine's Turns common data (system.zss,
+// common.const).
+func LoadTurnsFighter(fsys fs.FS, defName string, searchDirs ...string) (*Fighter, error) {
+	return loadFighterWith(engine.LoadTurnsFighterProgramFS, fsys, defName, searchDirs...)
+}
+
+// programLoader is one of the engine's fighter program loaders.
+type programLoader func(fsys fs.FS, c *character.Character, defName string, searchDirs ...string) (engine.FighterProgram, []string, error)
+
+func loadFighterWith(load programLoader, fsys fs.FS, defName string, searchDirs ...string) (*Fighter, error) {
 	c, err := character.LoadFS(fsys, defName)
 	if err != nil {
 		return nil, err
 	}
-	program, missing, err := engine.LoadFighterProgramFS(fsys, c, defName, searchDirs...)
+	program, missing, err := load(fsys, c, defName, searchDirs...)
 	if err != nil {
 		return nil, fmt.Errorf("loading the states of %q: %w", defName, err)
 	}
@@ -131,6 +151,10 @@ type Setup struct {
 	// given to its state machine for the AILevel trigger; 0 for a human side.
 	// A side with a level is driven by the CPU opponent.
 	AILevel [2]float64
+	// MateAILevel is the level the members of a team after its first play at
+	// (a side's first member is the one its player or AILevel drives); 0 in a
+	// one-on-one match.
+	MateAILevel float64
 	// Timings are the round's announcement times, the lifebar's [Round]
 	// values; zero ones are Ikemen GO's defaults.
 	Timings round.Timings
@@ -240,8 +264,8 @@ type Match struct {
 	Bounds   stage.StageBoundaries
 	State    match.MatchState
 	Progress round.Progress
-	// Anim is each fighter's current animation, indexed by side.
-	Anim [2]Anim
+	// Anim is each fighter's current animation, indexed by slot (see Present).
+	Anim [match.MaxPlayers]Anim
 	// LastRound is the outcome of the round that just ended (OutcomeNone while fighting).
 	LastRound round.RoundResult
 	// Wins are the rounds each side won, in order, for the win icons.
@@ -258,9 +282,9 @@ type Match struct {
 	// Shake is the screen shake (EnvShake, FallEnvShake).
 	Shake Shake
 	// PalFX is each fighter's palette effect.
-	PalFX [2]PalFX
+	PalFX [match.MaxPlayers]PalFX
 	// AfterImages are each fighter's afterimage trail.
-	AfterImages [2]AfterImage
+	AfterImages [match.MaxPlayers]AfterImage
 	// Env is the EnvColor screen fill; StagePalFX tints the stage (BGPalFX,
 	// AllPalFX), and AllPalFX the fighters too.
 	Env        EnvColor
@@ -274,6 +298,13 @@ type Match struct {
 	// nil in training, which fights from the first tick; roundOver is set
 	// when the runner ends the round.
 	runner *engine.RoundRunner
+	// team plays a match with a team on a side, nil in a one-on-one match;
+	// State then mirrors it (its round, its timer and the first member of
+	// each side) and teams, members and winsNeeded describe it.
+	team       *engine.TeamRunner
+	teams      [2]Team
+	members    [2][]*Fighter // each side's fighters, leader first
+	winsNeeded [2]int        // the round wins that win the match, by side
 	// slowLeft counts the slow motion's ticks down; slowAcc is how much of
 	// a simulation tick the slowed frames have built up.
 	slowLeft  int
@@ -282,7 +313,7 @@ type Match struct {
 	// fightTicks is the fight time of the match's rounds so far.
 	fightTicks int
 
-	starting [2]match.FighterState
+	starting [match.MaxPlayers]match.FighterState
 	// cam is the match's own camera, in stage units: Ikemen GO's camera is
 	// part of the simulation and sets the screen edges the fighters stay
 	// between (system.go:2871-2881). camX is its position, margins the
@@ -291,7 +322,7 @@ type Match struct {
 	camX     float64
 	margins  [2]float64
 	programs [2]engine.FighterProgram
-	missing  [2][]string // state files each character could not find
+	missing  [match.MaxPlayers][]string // state files each character could not find
 	runtimes [2]engine.FighterRuntime
 	tick     int
 	// Training life tracking, per side: the full life, the life seen last
@@ -299,12 +330,13 @@ type Match struct {
 	maxHealth, lastHealth, quiet [2]int
 	cues                         []Cue           // PlaySnd events not yet drained
 	commonAnims                  []air.Animation // common fightfx, for the sparks
-	fighterAnims                 [2][]air.Animation
+	fighterAnims                 [match.MaxPlayers][]air.Animation
 }
 
-// NewMatch assembles round 1 of a match.
-func NewMatch(p1, p2 *Fighter, st *stage.Stage, setup Setup) (*Match, error) {
-	if p1 == nil || p2 == nil || st == nil {
+// newMatch is a match of setup on st, its camera and screen edges taken, no
+// fighter placed yet.
+func newMatch(st *stage.Stage, setup Setup) (*Match, error) {
+	if st == nil {
 		return nil, fmt.Errorf("a match needs two fighters and a stage")
 	}
 	if err := setup.Validate(); err != nil {
@@ -319,22 +351,41 @@ func NewMatch(p1, p2 *Fighter, st *stage.Stage, setup Setup) (*Match, error) {
 	// screen edges and the stage bounds are taken into it.
 	width := stageWidth(st)
 	k := FighterScale(st)
-	bounds := scaleBounds(ResolveBounds(st), k)
-	m := &Match{Setup: setup, Bounds: bounds, Progress: progress, starting: StartingFighters(bounds)}
+	m := &Match{Setup: setup, Bounds: scaleBounds(ResolveBounds(st), k), Progress: progress}
+	m.winsNeeded = [2]int{progress.RoundsToWin(), progress.RoundsToWin()}
 	m.State.RandSeed = setup.Seed
 	m.cam = NewStageCamera(st, CameraTension(st), k, mugenLocalWidth)
 	margins := screenMargins(st, width)
 	m.margins = [2]float64{margins[0] * k, margins[1] * k}
+	return m, nil
+}
+
+// lifeOf is the life of a fighter's character, its [Data] life.
+func lifeOf(f *Fighter) int {
+	life := f.Program.Constants.Lookup("data.life").Int()
+	if life <= 0 {
+		return DefaultHealth
+	}
+	return life
+}
+
+// NewMatch assembles round 1 of a match.
+func NewMatch(p1, p2 *Fighter, st *stage.Stage, setup Setup) (*Match, error) {
+	if p1 == nil || p2 == nil || st == nil {
+		return nil, fmt.Errorf("a match needs two fighters and a stage")
+	}
+	m, err := newMatch(st, setup)
+	if err != nil {
+		return nil, err
+	}
+	start := StartingFighters(m.Bounds)
+	m.starting[match.SideP1], m.starting[match.SideP2] = start[match.SideP1], start[match.SideP2]
 	for i, f := range []*Fighter{p1, p2} {
+		m.members[i] = []*Fighter{f}
 		m.programs[i] = f.Program
 		m.missing[i] = f.Missing
-		if f.Char != nil {
-			m.fighterAnims[i] = f.Char.Animations
-		}
-		m.LifeMax[i] = f.Program.Constants.Lookup("data.life").Int()
-		if m.LifeMax[i] <= 0 {
-			m.LifeMax[i] = DefaultHealth
-		}
+		m.fighterAnims[i] = animationsOf(f)
+		m.LifeMax[i] = lifeOf(f)
 		m.starting[i].Health = m.LifeMax[i]
 	}
 	if err := m.reset(1); err != nil {
@@ -348,9 +399,20 @@ func NewMatch(p1, p2 *Fighter, st *stage.Stage, setup Setup) (*Match, error) {
 	return m, nil
 }
 
+// animationsOf is the animations of a fighter's character, none without one.
+func animationsOf(f *Fighter) []air.Animation {
+	if f.Char == nil {
+		return nil
+	}
+	return f.Char.Animations
+}
+
 // ResetPositions puts both fighters back at their round-start positions, life
 // and state, in the round being played; the score is kept.
 func (m *Match) ResetPositions() error {
+	if m.team != nil {
+		return fmt.Errorf("a team match has no positions to reset")
+	}
 	err := m.reset(m.State.Round)
 	if err != nil {
 		return err
@@ -395,14 +457,24 @@ func (m *Match) reset(roundNo int) error {
 	seed := m.State.RandSeed
 	m.runner = nil
 	var err error
-	if m.Setup.Training {
+	switch {
+	case m.team != nil:
+		err = m.resetTeam()
+	case m.Setup.Training:
 		err = m.resetTraining(roundNo, seed)
-	} else {
+	default:
 		err = m.resetRound(roundNo, seed)
 	}
 	if err != nil {
 		return err
 	}
+	m.startRound()
+	return nil
+}
+
+// startRound clears what the last round left on show and puts the camera at
+// the start.
+func (m *Match) startRound() {
 	m.roundOver = false
 	m.slowLeft, m.slowAcc = 0, 0
 	m.tick = 0
@@ -410,12 +482,11 @@ func (m *Match) reset(roundNo int) error {
 	m.cues = m.cues[:0]
 	m.Sparks.Live = m.Sparks.Live[:0]
 	m.Shake = Shake{}
-	m.PalFX = [2]PalFX{}
-	m.AfterImages = [2]AfterImage{}
+	m.PalFX = [match.MaxPlayers]PalFX{}
+	m.AfterImages = [match.MaxPlayers]AfterImage{}
 	m.Env, m.StagePalFX, m.AllPalFX = EnvColor{}, PalFX{}, false
 	m.LastRound = round.RoundResult{}
 	m.syncAnim()
-	return nil
 }
 
 // resetTraining puts the fighters at their starts with control: a training
@@ -442,7 +513,7 @@ func (m *Match) resetTraining(roundNo int, seed int32) error {
 // resetRound has the engine's round runner start the round: the fighters in
 // state 5900 without control, as in Ikemen GO, the clock at its first intro.
 func (m *Match) resetRound(roundNo int, seed int32) error {
-	runner, err := engine.NewRoundRunner(m.programs, m.starting, m.Setup.RoundTimerTicks(), m.Setup.roundTimings(), seed)
+	runner, err := engine.NewRoundRunner(m.programs, [2]match.FighterState{m.starting[0], m.starting[1]}, m.Setup.RoundTimerTicks(), m.Setup.roundTimings(), seed)
 	if err != nil {
 		var sideErr *engine.SideError
 		if errors.As(err, &sideErr) {
@@ -467,8 +538,8 @@ func (m *Match) applyStart() {
 	for i, start := range m.Setup.Start {
 		if start.Life > 0 {
 			life := min(start.Life, m.LifeMax[i]) // Clamp(ocd.life, 0, lifeMax), system.go:4419
-			m.State.Fighters[i].Health = life
-			m.runtimes[i].Context.Health = life
+			m.fighterState(i).Health = life
+			m.runtime(i).Context.Health = life
 		}
 		// Clamp(ocd.power, 0, powerMax), system.go:4426-4432.
 		power := min(start.Power, m.PowerMax[i])
@@ -476,8 +547,8 @@ func (m *Match) applyStart() {
 			power = m.PowerMax[i]
 		}
 		if power > 0 {
-			m.State.Fighters[i].Power = power
-			m.runtimes[i].Context.Power = power
+			m.fighterState(i).Power = power
+			m.runtime(i).Context.Power = power
 		}
 	}
 }
@@ -492,25 +563,35 @@ func (m *Match) missingNote(i int) string {
 }
 
 func (m *Match) syncAnim() {
-	for i := range m.runtimes {
-		ctx := &m.runtimes[i].Context
-		owner := match.Side(i)
-		if ctx.AnimFromOpponent {
-			owner = match.Side(1 - i)
+	for slot := range match.MaxPlayers {
+		if !m.Present(slot) {
+			continue
 		}
-		m.Anim[i] = Anim{No: ctx.Anim, Time: ctx.AnimElapsed, Owner: owner}
+		ctx := &m.runtime(slot).Context
+		owner := match.Side(slot)
+		if ctx.AnimFromOpponent {
+			owner = match.Side(m.opponentSlot(slot))
+		}
+		m.Anim[slot] = Anim{No: ctx.Anim, Time: ctx.AnimElapsed, Owner: owner}
 	}
 }
 
-// Step advances the simulation by one tick. After a round-ending tick,
-// LastRound is set and the caller decides when to call NextRound.
+// Step advances a one-on-one match by one tick, the fighters' inputs by
+// side; a team match's other members get no input, see StepSlots.
 func (m *Match) Step(in [2]input.TickInput) error {
+	return m.StepSlots([match.MaxPlayers]input.TickInput{in[0], in[1]})
+}
+
+// StepSlots advances the simulation by one tick with each slot's input. After
+// a round-ending tick, LastRound is set and the caller decides when to call
+// NextRound.
+func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 	if m.Over {
 		return fmt.Errorf("match is already over")
 	}
 	m.tick++
 	cfg := engine.TickConfig{Bounds: &m.Bounds, Screen: m.Screen(), Tick: m.tick, ComboWindow: engine.DefaultComboWindow}
-	res, err := m.advance(in, cfg)
+	sounds, err := m.advance(&in, cfg)
 	if err != nil {
 		return err
 	}
@@ -518,7 +599,7 @@ func (m *Match) Step(in [2]input.TickInput) error {
 		m.camX = m.cam.Follow(m.camX, leftest, rightest, false)
 	}
 	m.syncAnim()
-	m.queueCues(res.Sounds)
+	m.queueCues(sounds)
 	m.Sparks.Step(m.commonAnims, m.fighterAnims)
 	for i := range m.PalFX {
 		m.PalFX[i].Step()
@@ -528,35 +609,24 @@ func (m *Match) Step(in [2]input.TickInput) error {
 	if !m.StagePalFX.Active() {
 		m.AllPalFX = false
 	}
-	for side, evs := range res.Events {
-		for _, e := range evs {
-			switch e.Type {
-			case "EnvShake":
-				m.Shake.Start(e)
-			case "PalFX":
-				m.PalFX[side].Start(e)
-			case "AfterImage":
-				m.AfterImages[side].Start(e)
-			case "AfterImageTime":
-				m.AfterImages[side].SetTime(e)
-			case "EnvColor":
-				m.Env.Start(e)
-			case "BGPalFX":
-				m.StagePalFX.Start(e)
-				m.AllPalFX = false
-			case "AllPalFX":
-				m.StagePalFX.Start(e)
-				m.AllPalFX = true
-			case "StopSnd":
-				m.queueStop(match.Side(side), e)
-			}
+	var facing [match.MaxPlayers]match.Facing
+	var events [match.MaxPlayers][]evaluator.ControllerEvent
+	for slot := range match.MaxPlayers {
+		if !m.Present(slot) {
+			continue
 		}
+		facing[slot] = m.FighterState(slot).Facing
+		events[slot] = m.runtime(slot).Context.Events
+		m.startEvents(slot, events[slot])
 	}
 	m.Shake.Step()
-	for i := range m.AfterImages {
-		m.AfterImages[i].Record(Ghost{Anim: m.Anim[i], Position: m.State.Fighters[i].Position, Facing: m.State.Fighters[i].Facing})
+	for slot := range m.AfterImages {
+		if m.Present(slot) {
+			st := m.FighterState(slot)
+			m.AfterImages[slot].Record(Ghost{Anim: m.Anim[slot], Position: st.Position, Facing: st.Facing})
+		}
 	}
-	m.Sparks.Add(res.Events, [2]match.Facing{m.State.Fighters[0].Facing, m.State.Fighters[1].Facing})
+	m.Sparks.Add(events, facing)
 	if m.Setup.Training {
 		// A KO the engine reports is dropped: the life is back before anyone sees it.
 		m.refillLife()
@@ -564,34 +634,77 @@ func (m *Match) Step(in [2]input.TickInput) error {
 	return nil
 }
 
-// advance runs one tick, through the round runner or, in training, straight
-// through the engine, and returns the engine's result for it.
-func (m *Match) advance(in [2]input.TickInput, cfg engine.TickConfig) (engine.TickResult, error) {
+// startEvents starts the effects slot's controllers of this tick asked for.
+func (m *Match) startEvents(slot int, events []evaluator.ControllerEvent) {
+	for _, e := range events {
+		switch e.Type {
+		case "EnvShake":
+			m.Shake.Start(e)
+		case "PalFX":
+			m.PalFX[slot].Start(e)
+		case "AfterImage":
+			m.AfterImages[slot].Start(e)
+		case "AfterImageTime":
+			m.AfterImages[slot].SetTime(e)
+		case "EnvColor":
+			m.Env.Start(e)
+		case "BGPalFX":
+			m.StagePalFX.Start(e)
+			m.AllPalFX = false
+		case "AllPalFX":
+			m.StagePalFX.Start(e)
+			m.AllPalFX = true
+		case "StopSnd":
+			m.queueStop(match.Side(slot), e)
+		}
+	}
+}
+
+// advance runs one tick, through the team runner, the round runner or, in
+// training, straight through the engine, and returns each slot's sounds.
+func (m *Match) advance(in *[match.MaxPlayers]input.TickInput, cfg engine.TickConfig) ([match.MaxPlayers][]evaluator.SoundEvent, error) {
+	var sounds [match.MaxPlayers][]evaluator.SoundEvent
+	if m.team != nil {
+		return m.advanceTeam(in, cfg)
+	}
+	pair := [2]input.TickInput{in[0], in[1]}
 	if m.runner == nil {
-		res, err := engine.Tick(m.State, m.programs, m.runtimes, in, cfg)
+		res, err := engine.Tick(m.State, m.programs, m.runtimes, pair, cfg)
 		if err != nil {
-			return engine.TickResult{}, err
+			return sounds, err
 		}
 		m.State, m.runtimes = res.State, res.Fighters
-		return res, nil
+		copy(sounds[:], res.Sounds[:])
+		return sounds, nil
 	}
 	// What the match wrote to the fighters since the last tick (the starting
 	// life and power, ResetPositions) goes in, the tick's changes come back.
 	m.runner.State, m.runner.Runtimes = m.State, m.runtimes
 	decidedBefore := m.runner.Decided.Outcome != round.OutcomeNone
-	// The tick counts as fight time when the round timer would run in it:
-	// fighting (the round's clock leaves the fight once the round is
-	// decided), no pause or super pause (engine Tick; Ikemen GO counts the
-	// timer, or the play time of an untimed round, the same way,
-	// system.go:3376-3381, timeElapsed 3259-3266 @ 54d4148a).
+	m.countFightTick()
+	if err := m.runner.Step(pair, cfg); err != nil {
+		return sounds, err
+	}
+	m.State, m.runtimes = m.runner.State, m.runner.Runtimes
+	m.settleRound(m.runner.Decided, decidedBefore, m.runner.Over)
+	copy(sounds[:], m.runner.Last.Sounds[:])
+	return sounds, nil
+}
+
+// countFightTick counts the tick as fight time when the round timer would run
+// in it: fighting (the round's clock leaves the fight once the round is
+// decided), no pause or super pause (engine Tick; Ikemen GO counts the
+// timer, or the play time of an untimed round, the same way,
+// system.go:3376-3381, timeElapsed 3259-3266 @ 54d4148a).
+func (m *Match) countFightTick() {
 	if m.RoundState() == 2 && m.State.PauseTime <= 0 && m.State.SuperTime <= 0 {
 		m.fightTicks++
 	}
-	if err := m.runner.Step(in, cfg); err != nil {
-		return engine.TickResult{}, err
-	}
-	m.State, m.runtimes = m.runner.State, m.runner.Runtimes
-	decided := m.runner.Decided
+}
+
+// settleRound takes the runner's round result after a tick: the KO slow
+// motion, and at the end of the round the wins and the match's outcome.
+func (m *Match) settleRound(decided round.RoundResult, decidedBefore, over bool) {
 	if decided.Outcome != round.OutcomeNone && !decidedBefore {
 		m.LastRound = decided
 		// A KO (not a time over) slows the match down (system.go:2986-2997).
@@ -599,18 +712,28 @@ func (m *Match) advance(in [2]input.TickInput, cfg engine.TickConfig) (engine.Ti
 			m.slowLeft = m.Setup.slowMotion().Time
 		}
 	}
-	if m.runner.Over {
+	if over {
 		m.roundOver = true
 		m.Progress = m.Progress.RecordRoundResult(decided)
 		m.recordWin(decided)
-		m.Over, m.Winner = m.Progress.MatchOutcome()
+		m.Over, m.Winner = m.outcomeOf(m.Progress)
 	}
-	return m.runner.Last, nil
+}
+
+// outcomeOf reports whether progress decides the match: a side has the round
+// wins it needs.
+func (m *Match) outcomeOf(progress round.Progress) (decided bool, winner match.Side) {
+	for side, wins := range progress.Wins {
+		if wins >= m.winsNeeded[side] {
+			return true, match.Side(side)
+		}
+	}
+	return false, 0
 }
 
 // matchEndsWith reports whether the round result ends the match.
 func (m *Match) matchEndsWith(r round.RoundResult) bool {
-	over, _ := m.Progress.RecordRoundResult(r).MatchOutcome()
+	over, _ := m.outcomeOf(m.Progress.RecordRoundResult(r))
 	return over
 }
 
@@ -636,32 +759,32 @@ func (m *Match) Advances() bool {
 	return true
 }
 
-// FighterContext is side's state machine context, for drawing (read only).
-func (m *Match) FighterContext(side int) *evaluator.Context {
-	return &m.runtimes[side].Context
+// FighterContext is slot's state machine context, for drawing (read only).
+func (m *Match) FighterContext(slot int) *evaluator.Context {
+	return &m.runtime(slot).Context
 }
 
 // Trans is how side is drawn this tick: its Trans controller's type ("" for
 // its animation's blend) and alpha.
-func (m *Match) Trans(side int) (string, [2]int) {
-	c := &m.runtimes[side].Context
+func (m *Match) Trans(slot int) (string, [2]int) {
+	c := &m.runtime(slot).Context
 	return c.Trans, c.TransAlpha
 }
 
 // Ghosts appends to dst side's afterimage ghosts to draw, newest first.
-func (m *Match) Ghosts(side int, dst []GhostDraw) []GhostDraw {
-	return m.AfterImages[side].Ghosts(dst, m.programs[side].IkemenVersion == [3]uint16{})
+func (m *Match) Ghosts(slot int, dst []GhostDraw) []GhostDraw {
+	return m.AfterImages[slot].Ghosts(dst, m.program(slot).IkemenVersion == [3]uint16{})
 }
 
 // cameraTargets are the leftmost and rightmost fighters the camera follows:
 // those a ScreenBound has not taken off it (Ikemen GO CSF_movecamera_x,
 // char.go:12826); ok is false when it follows none.
 func (m *Match) cameraTargets() (leftest, rightest float64, ok bool) {
-	for i := range m.runtimes {
-		if !m.runtimes[i].Context.MoveCamera[0] {
+	for i := range match.MaxPlayers {
+		if !m.Present(i) || m.Standby(i) || !m.runtime(i).Context.MoveCamera[0] {
 			continue
 		}
-		x := m.State.Fighters[i].Position.X
+		x := m.FighterState(i).Position.X
 		if !ok {
 			leftest, rightest, ok = x, x, true
 			continue
@@ -674,14 +797,18 @@ func (m *Match) cameraTargets() (leftest, rightest float64, ok bool) {
 // Intro is the round clock's Ikemen GO sys.intro, and whether the match has
 // a round clock (training has none).
 func (m *Match) Intro() (int, bool) {
-	if m.runner == nil {
+	clock := m.clock()
+	if clock == nil {
 		return 0, false
 	}
-	return m.runner.Clock.Intro(), true
+	return clock.Intro(), true
 }
 
 // DecidedResult is the round's result so far.
 func (m *Match) DecidedResult() round.RoundResult {
+	if m.team != nil {
+		return m.team.Decided
+	}
 	if m.runner == nil {
 		return round.RoundResult{}
 	}
@@ -690,10 +817,22 @@ func (m *Match) DecidedResult() round.RoundResult {
 
 // RoundState is the round's Ikemen GO RoundState (0 to 4); 2 in training.
 func (m *Match) RoundState() int {
-	if m.runner == nil {
+	clock := m.clock()
+	if clock == nil {
 		return 2
 	}
-	return m.runner.Clock.State()
+	return clock.State()
+}
+
+// clock is the round's clock, nil in training, which has none.
+func (m *Match) clock() *round.Clock {
+	if m.team != nil {
+		return m.team.Clock
+	}
+	if m.runner == nil {
+		return nil
+	}
+	return m.runner.Clock
 }
 
 // CameraX is the match camera's position, in stage units.

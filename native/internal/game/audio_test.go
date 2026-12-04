@@ -21,8 +21,8 @@ func TestDrainCues_ReturnsQueuedSoundsOnceInSideOrderAcrossTicks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.queueCues([2][]evaluator.SoundEvent{{ev(5, 0), ev(5, 1)}, {ev(20, 3)}})
-	m.queueCues([2][]evaluator.SoundEvent{nil, {ev(0, 0)}})
+	m.queueCues([match.MaxPlayers][]evaluator.SoundEvent{{ev(5, 0), ev(5, 1)}, {ev(20, 3)}})
+	m.queueCues([match.MaxPlayers][]evaluator.SoundEvent{nil, {ev(0, 0)}})
 	got := m.DrainCues(nil)
 	want := []Cue{
 		{match.SideP1, 5, 0, false, 0, false, false, false}, {match.SideP1, 5, 1, false, 0, false, false, false}, {match.SideP2, 20, 3, false, 0, false, false, false},
@@ -38,7 +38,7 @@ func TestDrainCues_ReturnsQueuedSoundsOnceInSideOrderAcrossTicks(t *testing.T) {
 
 func TestDrainCues_TruncatesDstAndReusesItsCapacity(t *testing.T) {
 	m := &Match{}
-	m.queueCues([2][]evaluator.SoundEvent{{ev(1, 2)}, nil})
+	m.queueCues([match.MaxPlayers][]evaluator.SoundEvent{{ev(1, 2)}, nil})
 	dst := make([]Cue, 3, 8)
 	for i := range dst {
 		dst[i] = Cue{Group: 99}
@@ -79,7 +79,7 @@ func TestStep_WithoutPlaySndQueuesNoCues(t *testing.T) {
 func TestNextRound_ClearsPendingCues(t *testing.T) {
 	a, b := loadPair(t)
 	m, _ := NewMatch(a, b, closeStage(), Setup{Rounds: 3})
-	m.queueCues([2][]evaluator.SoundEvent{{ev(1, 1)}, {ev(2, 2)}})
+	m.queueCues([match.MaxPlayers][]evaluator.SoundEvent{{ev(1, 1)}, {ev(2, 2)}})
 	if err := m.NextRound(); err != nil {
 		t.Fatal(err)
 	}

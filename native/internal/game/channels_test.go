@@ -109,7 +109,7 @@ func TestRequestSlot_NoSlotsIsDropped(t *testing.T) {
 
 func TestQueueCues_CarriesChannelAndLowPriority(t *testing.T) {
 	m := &Match{}
-	m.queueCues([2][]evaluator.SoundEvent{{{Group: 1, Sample: 0, Channel: 2, LowPriority: true}}, nil})
+	m.queueCues([match.MaxPlayers][]evaluator.SoundEvent{{{Group: 1, Sample: 0, Channel: 2, LowPriority: true}}, nil})
 	c := m.DrainCues(nil)
 	if len(c) != 1 || c[0].Channel != 2 || !c[0].LowPriority {
 		t.Fatalf("cues = %+v, want channel 2 lowpriority", c)

@@ -9,6 +9,9 @@ import (
 	"testing"
 
 	"github.com/openkakutou/character/air"
+	"github.com/openkakutou/game/native/internal/game"
+	"github.com/openkakutou/game/native/internal/mode"
+	"github.com/openkakutou/stage"
 )
 
 const content = "../../testdata/content"
@@ -241,5 +244,49 @@ func TestSnapshot_CarriesTheKfmStandFrameAtItsAnimationTime(t *testing.T) {
 	later := fighterOf(t, frame(t, c, `{}`), 0)["frame"].(map[string]any)
 	if later["group"] != 0.0 || later["image"] != 2.0 {
 		t.Errorf("element at tick 20 = %v, want sprite 0,2", later)
+	}
+}
+
+// A team match's snapshot lists every fighter on the field, in slot order,
+// each with its slot and its side (slot 2k+side is member k of a side).
+func TestSnapshot_ListsEveryFighterOfATeamMatchWithItsSlotAndSide(t *testing.T) {
+	root := "../../testdata/reference"
+	kfm, err := game.LoadFighter(os.DirFS(root), "chars/kfm/kfm.def", "common")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := &stage.Stage{StageBoundaries: stage.StageBoundaries{Left: -300, Right: 300}}
+	team := game.Team{Mode: mode.TeamSimul, Size: 2}
+	sides := [2]game.TeamSide{{Team: team, Fighters: []*game.Fighter{kfm, kfm}}, {Team: game.Team{Mode: mode.TeamSingle, Size: 1}, Fighters: []*game.Fighter{kfm}}}
+	m, err := game.NewTeamMatch(sides, st, game.Setup{Rounds: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &session{match: m, stage: st}
+	var reply struct {
+		Wins     []int `json:"wins"`
+		Fighters []struct {
+			Slot, Side int
+			X          float64
+		} `json:"fighters"`
+	}
+	if err := json.Unmarshal(s.appendSnapshot(nil, 0, false), &reply); err != nil {
+		t.Fatal(err)
+	}
+	// Side 1 has two members, side 2 one: slots 0, 1 and 2 (Ikemen GO places P3 25 behind P1, stage.go:1352).
+	want := []struct {
+		Slot, Side int
+		X          float64
+	}{{0, 0, -70}, {1, 1, 70}, {2, 0, -95}}
+	if len(reply.Fighters) != len(want) {
+		t.Fatalf("fighters = %+v, want %d", reply.Fighters, len(want))
+	}
+	for i, w := range want {
+		if reply.Fighters[i] != w {
+			t.Errorf("fighter %d = %+v, want %+v", i, reply.Fighters[i], w)
+		}
+	}
+	if len(reply.Wins) != 2 {
+		t.Errorf("wins = %v, want one count per side", reply.Wins)
 	}
 }

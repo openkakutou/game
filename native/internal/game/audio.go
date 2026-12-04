@@ -11,6 +11,8 @@ import (
 
 // Cue is one sound effect the engine asked a fighter to play (PlaySnd).
 type Cue struct {
+	// Side is the slot of the fighter that plays it (its side in a
+	// one-on-one match).
 	Side          match.Side
 	Group, Sample int
 	// Common is true for an F-prefixed PlaySnd: the sample is read from
@@ -41,11 +43,11 @@ func (m *Match) QueueLifebarSound(ref sharedlifebar.SoundRef) {
 	m.cues = append(m.cues, Cue{Group: ref.Group, Sample: ref.Number, Channel: -1, Lifebar: true})
 }
 
-// queueCues appends one tick's PlaySnd events, side 0 first.
-func (m *Match) queueCues(sounds [2][]evaluator.SoundEvent) {
-	for side, evs := range sounds {
+// queueCues appends one tick's PlaySnd events, slot 0 first.
+func (m *Match) queueCues(sounds [match.MaxPlayers][]evaluator.SoundEvent) {
+	for slot, evs := range sounds {
 		for _, e := range evs {
-			m.cues = append(m.cues, Cue{Side: match.Side(side), Group: e.Group, Sample: e.Sample, Common: e.Common, Channel: e.Channel, LowPriority: e.LowPriority})
+			m.cues = append(m.cues, Cue{Side: match.Side(slot), Group: e.Group, Sample: e.Sample, Common: e.Common, Channel: e.Channel, LowPriority: e.LowPriority})
 		}
 	}
 }

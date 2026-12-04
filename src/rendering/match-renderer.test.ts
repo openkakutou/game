@@ -81,6 +81,8 @@ function match(overrides: Partial<FlowMatch> = {}): FlowMatch {
     camX: 0,
     fighters: [
       {
+        slot: 0,
+        side: 0,
         x: -70,
         y: 0,
         facing: 1,
@@ -93,6 +95,8 @@ function match(overrides: Partial<FlowMatch> = {}): FlowMatch {
         powerMax: 3000,
       },
       {
+        slot: 1,
+        side: 1,
         x: 70,
         y: 0,
         facing: -1,

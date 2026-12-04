@@ -29,8 +29,8 @@ type Sparks struct {
 	Live []HitSpark
 }
 
-// Add starts the sparks of one tick's events; facing is each side's facing.
-func (s *Sparks) Add(events [2][]evaluator.ControllerEvent, facing [2]match.Facing) {
+// Add starts the sparks of one tick's events; facing is each slot's facing.
+func (s *Sparks) Add(events [match.MaxPlayers][]evaluator.ControllerEvent, facing [match.MaxPlayers]match.Facing) {
 	for side, evs := range events {
 		for _, e := range evs {
 			if e.Type != "HitSpark" {
@@ -48,7 +48,7 @@ func (s *Sparks) Add(events [2][]evaluator.ControllerEvent, facing [2]match.Faci
 
 // Step ages every spark a tick and drops those whose animation is over or
 // missing: common ones read common, own ones their side's animations.
-func (s *Sparks) Step(common []air.Animation, own [2][]air.Animation) {
+func (s *Sparks) Step(common []air.Animation, own [match.MaxPlayers][]air.Animation) {
 	kept := s.Live[:0]
 	for _, sp := range s.Live {
 		sp.Age++
@@ -118,16 +118,16 @@ func (m *Match) CommonAnimations() []air.Animation { return m.commonAnims }
 
 // Projectiles are side's live projectiles, playing its own animations.
 func (m *Match) Projectiles(side match.Side) []engine.Projectile {
-	return m.runtimes[side].Projectiles
+	return m.runtime(int(side)).Projectiles
 }
 
 // Helpers are side's live helpers, drawn like a fighter with its
 // animations.
 func (m *Match) Helpers(side match.Side) []engine.Helper {
-	return m.runtimes[side].Helpers
+	return m.runtime(int(side)).Helpers
 }
 
 // Explods are side's live explods.
 func (m *Match) Explods(side match.Side) []engine.Explod {
-	return m.runtimes[side].Explods
+	return m.runtime(int(side)).Explods
 }

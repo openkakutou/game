@@ -136,3 +136,20 @@ func (f *Flow) confirmTeam() {
 	f.Teams[f.Picking], f.teamMenu, f.member = team, false, 0
 	f.Cursor = viewPos(f.charView, f.Picks[f.Picking])
 }
+
+// engine is the team as the engine's team runner takes it: the one place the
+// mode's team names map to its team modes.
+func (t Team) engine() match.Team {
+	switch t.Mode {
+	case mode.TeamSimul:
+		return match.Team{Mode: match.TeamSimul, Size: t.Size}
+	case mode.TeamTurns:
+		return match.Team{Mode: match.TeamTurns, Size: t.Size}
+	case mode.TeamTag:
+		return match.Team{Mode: match.TeamTag, Size: t.Size}
+	}
+	return match.Team{Mode: match.TeamSingle, Size: 1}
+}
+
+// single is whether the side has no team: Single, or too few members for one.
+func (t Team) single() bool { return t.Mode == mode.TeamSingle || t.Size < minTeamSize }

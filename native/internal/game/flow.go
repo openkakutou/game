@@ -90,7 +90,10 @@ const (
 // replaceable so flow logic is testable.
 type Loader struct {
 	Fighter func(defName string) (*Fighter, error)
-	Stage   func(defName string) (*stage.Stage, error)
+	// TagFighter and TurnsFighter load a member of a Tag team and a fighter
+	// of a match with a Turns side (see LoadTagFighter, LoadTurnsFighter).
+	TagFighter, TurnsFighter func(defName string) (*Fighter, error)
+	Stage                    func(defName string) (*stage.Stage, error)
 }
 
 // DefaultLoader reads the content of fsys with the character and stage
@@ -98,8 +101,10 @@ type Loader struct {
 // (stcommon) a character folder lacks.
 func DefaultLoader(fsys fs.FS, stateDirs ...string) Loader {
 	return Loader{
-		Fighter: func(defName string) (*Fighter, error) { return LoadFighter(fsys, defName, stateDirs...) },
-		Stage:   func(defName string) (*stage.Stage, error) { return LoadStage(fsys, defName) },
+		Fighter:      func(defName string) (*Fighter, error) { return LoadFighter(fsys, defName, stateDirs...) },
+		TagFighter:   func(defName string) (*Fighter, error) { return LoadTagFighter(fsys, defName, stateDirs...) },
+		TurnsFighter: func(defName string) (*Fighter, error) { return LoadTurnsFighter(fsys, defName, stateDirs...) },
+		Stage:        func(defName string) (*stage.Stage, error) { return LoadStage(fsys, defName) },
 	}
 }
 
@@ -220,8 +225,8 @@ type Flow struct {
 	Lifebars []lifebar.Entry
 	Packs    []string
 	Match    *Match
-	cpus     [2]*CPU // drive the sides the match setup gives to the CPU
-	cpuIn    [2]input.TickInput
+	cpus     [match.MaxPlayers]*CPU // drive the slots the match gives to the CPU
+	cpuIn    [match.MaxPlayers]input.TickInput
 	// quick is the setup of a quick versus match started from the command
 	// line: no menus before it, and the game quits when it ends.
 	quick *Setup
@@ -810,17 +815,76 @@ func (f *Flow) MatchDefs() (chars [2]string, stageDef string) {
 	return [2]string{f.lastChars[0].DefPath, f.lastChars[1].DefPath}, f.lastStage.DefPath
 }
 
-// start loads chars and the stage se, then starts the match.
+// teamEntries are the characters of side's team, leader first: chars[side]
+// then the members the flow picked.
+func (f *Flow) teamEntries(chars [2]Entry, side int) []Entry {
+	team := f.Teams[side]
+	if team.single() {
+		return []Entry{chars[side]}
+	}
+	entries := []Entry{chars[side]}
+	for i := 1; i < team.Size; i++ {
+		entries = append(entries, f.Chars[f.Member(side, i)])
+	}
+	return entries
+}
+
+// programKind is which common data a fighter's program loads.
+type programKind int
+
+const (
+	plainProgram programKind = iota
+	tagProgram
+	turnsProgram
+)
+
+// kindFor is the program of the fighters of side: Tag members load the Tag
+// common data, every other fighter of a match with a Turns side the Turns one.
+// shortcut: a Tag side against a Turns side loads the Tag data only, the
+// engine has no loader for both; upgrade when it has.
+func kindFor(teams [2]Team, side int) programKind {
+	switch {
+	case teams[side].Mode == mode.TeamTag:
+		return tagProgram
+	case teams[0].Mode == mode.TeamTurns || teams[1].Mode == mode.TeamTurns:
+		return turnsProgram
+	}
+	return plainProgram
+}
+
+// load loads the fighter of a .def with the common data of kind.
+func (l Loader) load(kind programKind, defName string) (*Fighter, error) {
+	switch kind {
+	case tagProgram:
+		return l.TagFighter(defName)
+	case turnsProgram:
+		return l.TurnsFighter(defName)
+	}
+	return l.Fighter(defName)
+}
+
+// start loads chars and the stage se, then starts the match: a team match
+// when a side has a team (Teams, Member).
 func (f *Flow) start(chars [2]Entry, se Entry) {
 	f.lastChars, f.lastStage, f.Paused = chars, se, false
-	for i, e := range chars {
-		fighter, err := f.Loader.Fighter(e.DefPath)
-		if err != nil {
-			f.fail(fmt.Sprintf("Could not load character %q: %v", e.Name, err))
-			return
+	teams := f.Teams
+	var sides [2]TeamSide
+	for side := range chars {
+		if teams[side].single() {
+			teams[side] = singleTeam
 		}
-		f.Fighters[i] = fighter
+		sides[side].Team = teams[side]
+		kind := kindFor(teams, side)
+		for _, e := range f.teamEntries(chars, side) {
+			fighter, err := f.Loader.load(kind, e.DefPath)
+			if err != nil {
+				f.fail(fmt.Sprintf("Could not load character %q: %v", e.Name, err))
+				return
+			}
+			sides[side].Fighters = append(sides[side].Fighters, fighter)
+		}
 	}
+	f.Fighters = [2]*Fighter{sides[0].Fighters[0], sides[1].Fighters[0]}
 	st, err := f.Loader.Stage(se.DefPath)
 	if err != nil {
 		f.fail(fmt.Sprintf("Could not load stage %q: %v", se.Name, err))
@@ -835,7 +899,13 @@ func (f *Flow) start(chars [2]Entry, se Entry) {
 			OverWaitTime: r.OverWaitTime, OverWinTime: r.OverWinTime, OverTime: r.OverTime}
 		setup.Slow = SlowMotion{Time: r.SlowTime, FadeTime: r.SlowFadeTime, Speed: float64(r.SlowSpeed)}
 	}
-	m, err := NewMatch(f.Fighters[0], f.Fighters[1], st, setup)
+	var m *Match
+	if teams[0] == singleTeam && teams[1] == singleTeam {
+		m, err = NewMatch(sides[0].Fighters[0], sides[1].Fighters[0], st, setup)
+	} else {
+		setup.MateAILevel = f.AILevel()
+		m, err = NewTeamMatch(sides, st, setup)
+	}
 	if err != nil {
 		f.fail(fmt.Sprintf("Could not start the match: %v", err))
 		return
@@ -854,10 +924,10 @@ func (f *Flow) start(chars [2]Entry, se Entry) {
 	if f.Rand != nil {
 		draw = func(lo, hi int) int { return lo + f.Rand(hi-lo+1) }
 	}
-	for i, level := range setup.AILevel {
-		f.cpus[i] = nil
-		if level > 0 {
-			f.cpus[i] = NewCPU(level, draw)
+	for slot := range f.cpus {
+		f.cpus[slot] = nil
+		if level := m.aiLevel(slot); m.Present(slot) && level > 0 {
+			f.cpus[slot] = NewCPU(level, draw)
 		}
 	}
 }
@@ -947,13 +1017,7 @@ func (f *Flow) Tick(in [2]input.TickInput) {
 		}
 		return
 	}
-	for i, cpu := range f.cpus {
-		if cpu == nil {
-			continue
-		}
-		f.decideCPU(i, cpu)
-		in[i] = f.cpuIn[i]
-	}
+	slots := f.slotInputs(in)
 	if f.Lifebar != nil {
 		f.Announcer.Frame(f.Lifebar.Lifebar)
 		f.queueCallSounds()
@@ -961,7 +1025,7 @@ func (f *Flow) Tick(in [2]input.TickInput) {
 	if !f.Match.Advances() {
 		return // the KO slow motion holds this frame
 	}
-	if err := f.Match.Step(in); err != nil {
+	if err := f.Match.StepSlots(slots); err != nil {
 		f.fail(fmt.Sprintf("The match stopped: %v", err))
 		return
 	}
@@ -982,11 +1046,31 @@ func (f *Flow) Tick(in [2]input.TickInput) {
 	}
 }
 
-// decideCPU writes the input of the CPU-driven side i into f.cpuIn[i]: the
+// slotInputs is each slot's input this tick: the CPU's for the slots it
+// drives, and the held input of each side without a CPU for the slot it
+// controls.
+func (f *Flow) slotInputs(in [2]input.TickInput) [match.MaxPlayers]input.TickInput {
+	var slots [match.MaxPlayers]input.TickInput
+	for slot, cpu := range f.cpus {
+		if cpu == nil {
+			continue
+		}
+		f.decideCPU(slot, cpu)
+		slots[slot] = f.cpuIn[slot]
+	}
+	for side := range in {
+		if f.cpus[side] == nil {
+			slots[f.Match.Controlled(side)] = in[side]
+		}
+	}
+	return slots
+}
+
+// decideCPU writes the input of the CPU-driven slot i into f.cpuIn[i]: the
 // CPU's, except for a training dummy, which follows its pause menu setting
 // unless that is CPU.
 func (f *Flow) decideCPU(i int, cpu *CPU) {
-	self, opponent := f.Match.State.Fighters[i].Position, f.Match.State.Fighters[1-i].Position
+	self, opponent := f.Match.FighterState(i).Position, f.Match.FighterState(f.Match.opponentSlot(i)).Position
 	if i == 1 && f.Match.Setup.Training && f.Dummy != DummyCPU {
 		f.Dummy.Decide(self, opponent, &f.cpuIn[i])
 		return

@@ -1,6 +1,9 @@
 package game
 
-import sharedlifebar "github.com/openkakutou/lifebar"
+import (
+	"github.com/openkakutou/engine/v2/match"
+	sharedlifebar "github.com/openkakutou/lifebar"
+)
 
 // koLieState is the state a knocked out fighter lies in (common1.cns 5150):
 // Ikemen GO's SCF_over_ko, which ends the combo on it.
@@ -11,7 +14,18 @@ const koLieState = 5150
 // fs.go:5593-5603).
 // shortcut: guarded hits count, as the engine's ghv.hitcount does.
 func (m *Match) ComboHits(side int) int {
-	opp := &m.runtimes[1-side].Context
+	hits := 0
+	for slot := 1 - side; slot < match.MaxPlayers; slot += 2 {
+		if m.Present(slot) && !m.Standby(slot) {
+			hits = max(hits, m.hitsOn(slot))
+		}
+	}
+	return hits
+}
+
+// hitsOn is the hits of the combo the fighter in slot is in.
+func (m *Match) hitsOn(slot int) int {
+	opp := &m.runtime(slot).Context
 	if opp.MoveType != 'H' {
 		return 0
 	}

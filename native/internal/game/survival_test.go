@@ -45,7 +45,7 @@ func winWithLife(t *testing.T, f *Flow, life int) (startLife int) {
 	t.Helper()
 	f.Navigate(NavConfirm)
 	f.Match, _ = NewMatch(f.Fighters[0], f.Fighters[1], closeStage(), f.Setup())
-	f.cpus = [2]*CPU{}
+	f.cpus = [match.MaxPlayers]*CPU{}
 	startLife = f.Match.State.Fighters[0].Health
 	if life > 0 {
 		f.Match.State.Fighters[0].Health = life

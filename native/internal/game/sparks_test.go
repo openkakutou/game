@@ -22,7 +22,7 @@ var shortSpark = []air.Animation{{Number: 2, Frames: []air.Frame{{Time: 3}, {Tim
 
 func TestSparks_AHitSparkIsShownUntilItsAnimationEnds(t *testing.T) {
 	var s Sparks
-	s.Add([2][]evaluator.ControllerEvent{{sparkEvent("2", 10, 30)}, nil}, [2]match.Facing{match.FacingRight, match.FacingLeft})
+	s.Add([match.MaxPlayers][]evaluator.ControllerEvent{{sparkEvent("2", 10, 30)}, nil}, [match.MaxPlayers]match.Facing{match.FacingRight, match.FacingLeft})
 	if len(s.Live) != 1 {
 		t.Fatalf("sparks = %+v, want one", s.Live)
 	}
@@ -31,12 +31,12 @@ func TestSparks_AHitSparkIsShownUntilItsAnimationEnds(t *testing.T) {
 		t.Errorf("spark = %+v", sp)
 	}
 	for range 4 {
-		s.Step(shortSpark, [2][]air.Animation{})
+		s.Step(shortSpark, [match.MaxPlayers][]air.Animation{})
 	}
 	if len(s.Live) != 1 || s.Live[0].Age != 4 {
 		t.Fatalf("after 4 ticks: %+v, want still shown, age 4", s.Live)
 	}
-	s.Step(shortSpark, [2][]air.Animation{})
+	s.Step(shortSpark, [match.MaxPlayers][]air.Animation{})
 	if len(s.Live) != 0 {
 		t.Errorf("after 5 ticks: %+v, want gone (animation of 5 ticks)", s.Live)
 	}
@@ -44,11 +44,11 @@ func TestSparks_AHitSparkIsShownUntilItsAnimationEnds(t *testing.T) {
 
 func TestSparks_OwnSparksUseTheCharactersAnimationsAndUnknownOnesAreDropped(t *testing.T) {
 	var s Sparks
-	s.Add([2][]evaluator.ControllerEvent{nil, {sparkEvent("S2", 0, 0), sparkEvent("77", 0, 0), sparkEvent("x", 0, 0)}}, [2]match.Facing{})
+	s.Add([match.MaxPlayers][]evaluator.ControllerEvent{nil, {sparkEvent("S2", 0, 0), sparkEvent("77", 0, 0), sparkEvent("x", 0, 0)}}, [match.MaxPlayers]match.Facing{})
 	if len(s.Live) != 2 || !s.Live[0].Own || s.Live[0].Anim != 2 || s.Live[1].Anim != 77 {
 		t.Fatalf("sparks = %+v, want own 2 then common 77 (x unreadable)", s.Live)
 	}
-	s.Step(nil, [2][]air.Animation{nil, shortSpark})
+	s.Step(nil, [match.MaxPlayers][]air.Animation{nil, shortSpark})
 	if len(s.Live) != 1 || !s.Live[0].Own {
 		t.Errorf("sparks = %+v, want the own spark kept, the common one without animation dropped", s.Live)
 	}

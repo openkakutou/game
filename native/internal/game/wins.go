@@ -2,6 +2,7 @@ package game
 
 import (
 	"github.com/openkakutou/engine/v2/evaluator"
+	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/round"
 )
 
@@ -45,6 +46,16 @@ func koWinType(loser *evaluator.Context) WinType {
 	return WinNormal
 }
 
+// fullLife reports that every fighter of side on the field has its full life.
+func (m *Match) fullLife(side int) bool {
+	for slot := side; slot < match.MaxPlayers; slot += 2 {
+		if m.Present(slot) && m.FighterState(slot).Health < m.LifeMaxOf(slot) {
+			return false
+		}
+	}
+	return true
+}
+
 // recordWin adds the round just over to its winner's wins.
 func (m *Match) recordWin(r round.RoundResult) {
 	if r.Outcome != round.OutcomeKO && r.Outcome != round.OutcomeTimeout {
@@ -56,7 +67,7 @@ func (m *Match) recordWin(r round.RoundResult) {
 	}
 	t := WinTime
 	if r.Outcome == round.OutcomeKO {
-		t = koWinType(&m.runtimes[1-w].Context)
+		t = koWinType(&m.runtime(1 - w).Context)
 	}
-	m.Wins[w] = append(m.Wins[w], Win{Type: t, Perfect: m.State.Fighters[w].Health >= m.LifeMax[w]})
+	m.Wins[w] = append(m.Wins[w], Win{Type: t, Perfect: m.fullLife(w)})
 }

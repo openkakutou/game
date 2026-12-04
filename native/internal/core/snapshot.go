@@ -57,11 +57,16 @@ func (s *session) appendSnapshot(b []byte, id int, hud bool) []byte {
 	b = append(b, `],"camX":`...)
 	b = appendFloat(b, s.camX)
 	b = append(b, `,"fighters":[`...)
-	for i := range m.State.Fighters {
-		if i > 0 {
+	first := true
+	for slot := range match.MaxPlayers {
+		if !m.Present(slot) {
+			continue
+		}
+		if !first {
 			b = append(b, ',')
 		}
-		b = s.appendFighter(b, i)
+		first = false
+		b = s.appendFighter(b, slot)
 	}
 	b = append(b, `],"cues":[`...)
 	s.cues = m.DrainCues(s.cues)
@@ -105,13 +110,18 @@ func appendLayer(b []byte, st *stage.Stage, e stage.BGElement, ticks int) []byte
 	return append(b, ']')
 }
 
+// appendFighter writes the fighter in slot: its side (slot&1) and slot are
+// 0 and 1 in a one-on-one match and tell the members of a team apart.
 func (s *session) appendFighter(b []byte, i int) []byte {
-	f := s.match.State.Fighters[i]
+	f := s.match.FighterState(i)
 	facing := 1
 	if f.Facing == match.FacingLeft {
 		facing = -1
 	}
-	b = append(b, `{"x":`...)
+	b = append(b, `{"slot":`...)
+	b = strconv.AppendInt(b, int64(i), 10)
+	b = appendInt(b, "side", i&1)
+	b = append(b, `,"x":`...)
 	b = appendFloat(b, f.Position.X)
 	b = append(b, `,"y":`...)
 	b = appendFloat(b, f.Position.Y)
@@ -121,8 +131,8 @@ func (s *session) appendFighter(b []byte, i int) []byte {
 	b = appendInt(b, "stateNo", f.StateNo)
 	b = appendInt(b, "health", f.Health)
 	b = appendInt(b, "power", f.Power)
-	b = appendInt(b, "lifeMax", s.match.LifeMax[i])
-	b = appendInt(b, "powerMax", s.match.PowerMax[i])
+	b = appendInt(b, "lifeMax", s.match.LifeMaxOf(i))
+	b = appendInt(b, "powerMax", s.match.PowerMaxOf(i))
 	return append(b, '}')
 }
 

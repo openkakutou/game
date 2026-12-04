@@ -108,10 +108,19 @@ func (f *Flow) FindCueSound(c Cue) (character.Sound, error) {
 	if c.Common {
 		return findIn(f.CommonSounds, c)
 	}
-	if s, ok := f.Fighters[c.Side].FindSound(c.Group, c.Sample); ok {
+	if s, ok := f.cueFighter(c).FindSound(c.Group, c.Sample); ok {
 		return s, nil
 	}
 	return character.Sound{}, errNoSample
+}
+
+// cueFighter is the fighter that plays c: the one in its slot in the running
+// match.
+func (f *Flow) cueFighter(c Cue) *Fighter {
+	if f.Match != nil {
+		return f.Match.Fighter(int(c.Side))
+	}
+	return f.Fighters[c.Side]
 }
 
 // findIn looks c up in file, its error when the file cannot be used.

@@ -48,7 +48,7 @@ func steps(s ...string) string { return strings.Join(s, ",") }
 func finishMatch(t *testing.T, f *Flow, p match.Side) {
 	t.Helper()
 	f.Match, _ = NewMatch(f.Fighters[0], f.Fighters[1], closeStage(), f.Setup())
-	f.cpus = [2]*CPU{}
+	f.cpus = [match.MaxPlayers]*CPU{}
 	for i := 0; i < 20000 && f.Screen == ScreenMatch; i++ {
 		var in [2]input.TickInput
 		in[p] = tapA(i)

@@ -99,6 +99,8 @@ function snapshotObject(
     camX: 0,
     fighters: [
       {
+        slot: 0,
+        side: 0,
         x: -70,
         y: 0,
         facing: 1,
@@ -111,6 +113,8 @@ function snapshotObject(
         powerMax: 3000,
       },
       {
+        slot: 1,
+        side: 1,
         x: 70,
         y: 0,
         facing: -1,
@@ -337,8 +341,8 @@ describe("frame", () => {
     ["the wins are not a pair of numbers", { wins: [1] }],
     ["the camera position is missing", { camX: undefined }],
     [
-      "a cue names a side that does not exist",
-      { cues: [{ side: 2, group: 0, sample: 0, ...plainCue }] },
+      "a cue names a fighter slot that does not exist",
+      { cues: [{ side: 8, group: 0, sample: 0, ...plainCue }] },
     ],
     [
       "a cue has no channel",
@@ -403,7 +407,60 @@ describe("frame", () => {
     },
   );
 
-  it("returns the side each fighter's animation is drawn from, and refuses a snapshot without one of 0 or 1", async () => {
+  describe("a team match", () => {
+    const withFighters = (fighters: Record<string, unknown>[]) => {
+      const match = snapshotObject(hudValues);
+      match.fighters = fighters;
+      return JSON.stringify(frameObject({ match }));
+    };
+    const slotFighter = (slot: number) => {
+      const base = (
+        snapshotObject(hudValues).fighters as Record<string, unknown>[]
+      )[0];
+      return { ...base, slot, side: slot % 2, animOwner: slot };
+    };
+
+    it("returns every fighter of the field with its slot and side", async () => {
+      core.frame.mockReturnValue(
+        withFighters([0, 1, 2, 3].map((slot) => slotFighter(slot))),
+      );
+      const result = await frame(frameRequest, loadOptions);
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      const fighters = result.data.match?.fighters ?? [];
+      expect(fighters.map((f) => [f.slot, f.side])).toEqual([
+        [0, 0],
+        [1, 1],
+        [2, 0],
+        [3, 1],
+      ]);
+    });
+
+    it.each([
+      [
+        "more than 8 fighters",
+        [0, 1, 2, 3, 4, 5, 6, 7, 7].map((s) => slotFighter(s)),
+      ],
+      [
+        "a first pair that is not slots 0 and 1",
+        [slotFighter(2), slotFighter(3)],
+      ],
+      [
+        "a fighter whose side is not its slot's",
+        [slotFighter(0), { ...slotFighter(1), side: 0 }],
+      ],
+      [
+        "a fighter with no slot",
+        [slotFighter(0), { ...slotFighter(1), slot: undefined }],
+      ],
+    ])("refuses %s", async (_name, fighters) => {
+      core.frame.mockReturnValue(withFighters(fighters));
+      const result = await frame(frameRequest, loadOptions);
+      expect(result.ok).toBe(false);
+    });
+  });
+
+  it("returns the slot each fighter's animation is drawn from, and refuses a snapshot without one of 0 to 7", async () => {
     const withOwner = (animOwner: number | undefined) => {
       const match = snapshotObject(hudValues);
       const fighters = match.fighters as Record<string, unknown>[];
@@ -416,7 +473,7 @@ describe("frame", () => {
     if (!thrown.ok) return;
     expect(thrown.data.match?.fighters[1].animOwner).toBe(0);
 
-    for (const animOwner of [undefined, 2, -1]) {
+    for (const animOwner of [undefined, 8, -1, 0.5]) {
       core.frame.mockReturnValue(withOwner(animOwner));
       const refused = await frame(frameRequest, loadOptions);
       expect(refused.ok).toBe(false);

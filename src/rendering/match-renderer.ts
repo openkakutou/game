@@ -231,9 +231,15 @@ export function createMatchRenderer(
     match: FlowMatch,
   ): Promise<void> {
     await Promise.all(
-      match.fighters.map((fighter) => {
+      match.fighters.slice(0, 2).map((fighter) => {
         const { frame, animOwner } = fighter;
-        if (frame === null || frame.group < 0 || frame.image < 0) {
+        // shortcut: a fighter drawn from a team member's animations is not drawn yet (item 083, drawing the field)
+        if (
+          animOwner > 1 ||
+          frame === null ||
+          frame.group < 0 ||
+          frame.image < 0
+        ) {
           return Promise.resolve();
         }
         return prepared.characterCaches[animOwner].resolveMissing(
@@ -280,6 +286,8 @@ export function createMatchRenderer(
     for (const cue of match.cues) {
       // shortcut: stops, common sounds and the announcer's are not played yet (backlog item 077); playing their group and sample from the fighter's own sounds would be the wrong sound.
       if (cue.stop || cue.common || cue.lifebar) continue;
+      // shortcut: the sounds of a team's other members are not played yet (item 083, drawing the field)
+      if (cue.side > 1) continue;
       const sound = findSound(prepared.sounds[cue.side], cue);
       if (sound) prepared.audio.playSound(sound);
     }
@@ -293,7 +301,7 @@ export function createMatchRenderer(
     const { match } = view;
     await resolveFighterSprites(prepared, match);
     const animSprites = await resolveStageSprites(prepared, match);
-    const fighters = match.fighters.map((fighter) => ({
+    const fighters = match.fighters.slice(0, 2).map((fighter) => ({
       position: { x: fighter.x, y: fighter.y },
       facing: fighter.facing,
       frame: fighter.frame,
