@@ -16,14 +16,10 @@ import (
 // to the match: both fighters picked, then the stage.
 func trainingFlow(t *testing.T) *Flow {
 	t.Helper()
-	builtIns, err := mode.BuiltIn()
-	if err != nil {
-		t.Fatal(err)
-	}
 	fsys := os.DirFS(content)
 	chars, _ := DiscoverCharacters(fsys, "chars")
 	stages, _ := DiscoverStages(fsys, "stages")
-	f := NewFlow(fsys, chars, stages, DefaultLoader(fsys), builtIns[5:6])
+	f := NewFlow(fsys, chars, stages, DefaultLoader(fsys), []mode.Mode{builtInMode(t, "training")})
 	inMode(t, f)
 	f.Navigate(NavConfirm) // P1 picks fighter
 	f.Navigate(NavConfirm) // P2 (the dummy) picks fighter

@@ -275,7 +275,12 @@ func TestDiscoverModes_IgnoresOtherFilesAndFolders(t *testing.T) {
 }
 
 func TestDiscoverModes_TheFixtureGameFolderShipsEveryBuiltInFile(t *testing.T) {
-	for _, name := range []string{"arcade.jsonc", "survival.jsonc", "teamarcade.jsonc", "teamversus.jsonc", "timeattack.jsonc", "training.jsonc", "versus.jsonc", "watch.jsonc"} {
+	builtIns, err := mode.BuiltIn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range builtIns {
+		name := m.ID + ".jsonc"
 		shipped, err := os.ReadFile(content + "/modes/" + name)
 		if err != nil {
 			t.Fatal(err)

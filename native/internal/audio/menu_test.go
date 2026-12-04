@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -27,7 +28,7 @@ func titleFlow(t *testing.T) *game.Flow {
 	if err != nil {
 		t.Fatal(err)
 	}
-	versus := builtins[6] // versus.jsonc, seventh in file-name order (arcade, survival, teamarcade, teamversus, timeattack, training, versus)
+	versus := builtins[slices.IndexFunc(builtins, func(m mode.Mode) bool { return m.ID == "versus" })]
 	return game.NewFlow(fsys, chars, stages, game.DefaultLoader(fsys), []mode.Mode{versus})
 }
 

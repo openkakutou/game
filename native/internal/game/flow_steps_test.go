@@ -310,14 +310,10 @@ func TestErrorBeforeAnyMode_StillQuits(t *testing.T) {
 }
 
 func TestWatchMode_BothSidesCPUDrivenWithoutAPlayer2RowAndPreselectedFromTheRules(t *testing.T) {
-	builtIns, err := mode.BuiltIn()
-	if err != nil {
-		t.Fatal(err)
-	}
 	fsys := os.DirFS(content)
 	chars, _ := DiscoverCharacters(fsys, "chars")
 	stages, _ := DiscoverStages(fsys, "stages")
-	f := inMode(t, NewFlow(fsys, chars, stages, DefaultLoader(fsys), builtIns[7:]))
+	f := inMode(t, NewFlow(fsys, chars, stages, DefaultLoader(fsys), []mode.Mode{builtInMode(t, "watch")}))
 	for range 3 {
 		f.Navigate(NavConfirm) // P1 pick, P2 pick, stage
 	}

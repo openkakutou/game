@@ -5,16 +5,21 @@ import (
 	"fmt"
 )
 
-//go:embed arcade.jsonc survival.jsonc teamarcade.jsonc teamversus.jsonc timeattack.jsonc training.jsonc versus.jsonc watch.jsonc
+// builtinFiles holds the built-in mode files: every .jsonc file of this
+// folder.
+//
+//go:embed *.jsonc
 var builtinFiles embed.FS
-
-// builtinNames are the built-in mode files, in file-name order.
-var builtinNames = []string{"arcade.jsonc", "survival.jsonc", "teamarcade.jsonc", "teamversus.jsonc", "timeattack.jsonc", "training.jsonc", "versus.jsonc", "watch.jsonc"}
 
 // BuiltIn returns the built-in modes, the embedded files, in file-name order.
 func BuiltIn() ([]Mode, error) {
+	entries, err := builtinFiles.ReadDir(".")
+	if err != nil {
+		return nil, fmt.Errorf("listing the built-in modes: %w", err)
+	}
 	var modes []Mode
-	for _, name := range builtinNames {
+	for _, entry := range entries {
+		name := entry.Name()
 		src, err := builtinFiles.ReadFile(name)
 		if err != nil {
 			return nil, fmt.Errorf("reading the built-in %s: %w", name, err)

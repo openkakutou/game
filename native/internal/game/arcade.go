@@ -101,13 +101,14 @@ func (f *Flow) ladderPool() (pool []int, final int) {
 
 // drawLadder picks the fights of a ladder: Count characters of the opponent
 // pool at random without repeats, then the final, when it is installed.
-// Endless opponents take the whole pool. The
-// player's character is left out unless it is all the pool has; the final is
-// left out of the draw as it is fought last anyway.
+// Endless opponents take the whole pool. Every character the player picked,
+// mates included, is left out unless nothing else is left (Ikemen GO takes
+// each picked character out of the available ones, start.lua:2256 and 2280
+// @ 54d4148a); the final is left out of the draw as it is fought last anyway.
 func (f *Flow) drawLadder() []int {
 	opp := f.Mode.Rules.Opponents
 	pool, final := f.ladderPool()
-	candidates := slices.DeleteFunc(slices.Clone(pool), func(i int) bool { return i == f.Picks[0] })
+	candidates := slices.DeleteFunc(slices.Clone(pool), f.isPlayerMember)
 	if len(candidates) == 0 {
 		candidates = pool
 	}
@@ -137,20 +138,34 @@ func (f *Flow) setUpFight() {
 	}
 }
 
+// isPlayerMember is whether roster index i is one of player 1's team.
+func (f *Flow) isPlayerMember(i int) bool {
+	return i == f.Picks[0] || slices.Contains(f.mates[0][:max(0, f.Teams[0].Size-1)], i)
+}
+
 // drawEnemyTeam fills the members after the leader of the CPU team of the
 // fight: drawn at random from the ladder's opponent pool, leaving out player
 // 1's members and the leader and, as they are drawn, the ones already in the
 // team. Only when nobody is left is the whole pool drawn again, so a team
 // repeats characters only when the pool is too short (Ikemen GO,
-// start.lua:2317-2320 @ 54d4148a).
+// start.lua:2317-2320 @ 54d4148a). A pool left empty by the final (the ladder
+// is the final alone) is drawn with the final in; with no pool at all the
+// leader fights alone.
 func (f *Flow) drawEnemyTeam() {
 	team := f.Teams[1]
 	if team.single() {
 		return
 	}
 	pool, _ := f.ladderPool()
+	if len(pool) == 0 {
+		pool = f.OpponentPool()
+	}
+	if len(pool) == 0 {
+		f.Teams[1] = singleTeam
+		return
+	}
 	candidates := slices.DeleteFunc(slices.Clone(pool), func(i int) bool {
-		return i == f.Picks[1] || slices.Contains(f.mates[0][:max(0, f.Teams[0].Size-1)], i) || i == f.Picks[0]
+		return i == f.Picks[1] || f.isPlayerMember(i)
 	})
 	for i := 1; i < team.Size; i++ {
 		if len(candidates) == 0 {

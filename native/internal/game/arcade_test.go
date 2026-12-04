@@ -390,14 +390,10 @@ func TestArcade_AnOutcomeWhoseScreenTheFlowLacks_ShowsAnErrorNamingIt(t *testing
 }
 
 func TestArcade_BuiltInMode_FightsTheFixtureRivalThenVictory(t *testing.T) {
-	builtIns, err := mode.BuiltIn()
-	if err != nil {
-		t.Fatal(err)
-	}
 	fsys := os.DirFS(content)
 	chars, _ := DiscoverCharacters(fsys, "chars")
 	stages, _ := DiscoverStages(fsys, "stages")
-	f := NewFlow(fsys, chars, stages, DefaultLoader(fsys), builtIns[:1])
+	f := NewFlow(fsys, chars, stages, DefaultLoader(fsys), []mode.Mode{builtInMode(t, "arcade")})
 	f.Rand = scripted(t, 0)
 	f.VictoryTicks = 60
 	inMode(t, f)

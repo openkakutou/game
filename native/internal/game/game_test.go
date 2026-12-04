@@ -3,6 +3,7 @@ package game
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/openkakutou/engine/v2/input"
@@ -272,14 +273,20 @@ func inMode(t *testing.T, f *Flow) *Flow {
 	return f
 }
 
-func versusMode(t *testing.T) mode.Mode {
+func versusMode(t *testing.T) mode.Mode { return builtInMode(t, "versus") }
+
+// builtInMode is the built-in mode with the given id.
+func builtInMode(t *testing.T, id string) mode.Mode {
 	t.Helper()
 	builtins, err := mode.BuiltIn()
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := builtins[6] // versus.jsonc, seventh in file-name order (arcade, survival, teamarcade, teamversus, timeattack, training, versus)
-	return m
+	i := slices.IndexFunc(builtins, func(m mode.Mode) bool { return m.ID == id })
+	if i < 0 {
+		t.Fatalf("no built-in mode %q", id)
+	}
+	return builtins[i]
 }
 
 func TestFlow_FullPathSelectionToResultAndRematch(t *testing.T) {
