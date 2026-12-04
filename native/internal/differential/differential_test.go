@@ -55,6 +55,7 @@ func TestDifferential_RecordedMatches(t *testing.T) {
 // frame is a frame of the game's fields at tick, both fighters idle.
 func frame(tick int) Frame {
 	f := Frame{Frame: enginediff.Frame{Tick: tick, RoundState: 2}, Camera: Camera{Zoom: 1}, Timer: 5940}
+	f.P = make([]enginediff.Fighter, 2)
 	for side := range f.P {
 		f.P[side] = enginediff.Fighter{StateNo: 0, Life: 1000, MoveType: "I", StateType: "S"}
 	}
@@ -166,7 +167,7 @@ func TestParseStdout_ReadsTheDumpLinesOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := Frame{Frame: enginediff.Frame{Tick: 1}, Camera: Camera{X: 2.5, Y: -1, Zoom: 1}, Timer: 5940, Combo: [2]int{0, 3}, Wins: [2]int{1, 0}}
-	if len(frames) != 1 || frames[0] != want {
+	if len(frames) != 1 || !reflect.DeepEqual(frames[0], want) {
 		t.Fatalf("frames %+v, want [%+v]", frames, want)
 	}
 }
@@ -197,7 +198,7 @@ func TestTrace_WriteThenReadGivesTheSameFrames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 2 || got[1] != frames[1] {
+	if len(got) != 2 || !reflect.DeepEqual(got[1], frames[1]) {
 		t.Fatalf("read %+v, want %+v", got, frames)
 	}
 }
@@ -280,7 +281,7 @@ func TestRunGame_OneFramePerScriptFrameThroughTheIntro(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(frames) != 30 || frames[0].Tick != 1 || frames[29].Tick != 30 {
+	if len(frames) != 30 || frames[0].Tick != 1 || frames[29].Tick != 30 || len(frames[0].P) != 2 {
 		t.Fatalf("%d frames, want ticks 1 to 30", len(frames))
 	}
 	first := frames[0]
@@ -456,7 +457,7 @@ func TestRunGame_ADrawnRoundIsFollowedByAnother(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.Script = make([][2]input.TickInput, ikemenRoundSeconds*60+1500)
+	m.Script = make([][enginediff.MaxPlayers]input.TickInput, ikemenRoundSeconds*60+1500)
 
 	frames, err := RunGame(m, os.DirFS(referenceDir))
 

@@ -5,6 +5,7 @@ import (
 	"io/fs"
 
 	enginediff "github.com/openkakutou/engine/v2/differential"
+	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/round"
 
 	"github.com/openkakutou/game/native/internal/game"
@@ -56,7 +57,7 @@ func RunGame(m enginediff.Match, content fs.FS) ([]Frame, error) {
 	}
 	frames := make([]Frame, 0, len(m.Script))
 	for tick := 1; tick <= len(m.Script) && !match.Over; tick++ {
-		if err := match.Step(m.Script[tick-1]); err != nil {
+		if err := match.Step([2]input.TickInput{m.Script[tick-1][0], m.Script[tick-1][1]}); err != nil {
 			return nil, fmt.Errorf("tick %d: %w", tick, err)
 		}
 		frames = append(frames, snapshot(tick, match))
@@ -87,6 +88,7 @@ func snapshot(tick int, m *game.Match) Frame {
 		Camera: Camera{X: m.CameraX(), Zoom: 1},
 		Timer:  m.State.RoundTimer,
 	}
+	frame.P = make([]enginediff.Fighter, 2)
 	for side := range frame.P {
 		frame.P[side] = enginediff.FighterOf(*m.FighterContext(side))
 		frame.Combo[side] = m.ComboHits(side)
