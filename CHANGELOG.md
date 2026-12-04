@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-04
+
 ### Added
 
 - Team matches as in Ikemen GO, in both the browser and the desktop game. A mode file can let each side form a team. Before picking, that side chooses Single, Simul, Turns or Tag and, for a team, 2 to 4 fighters, then picks them one by one; the select and VS screens show every member. Simul and Tag put teammates on the field under the computer's control, and Turns sends the next fighter in after a KO. The lifebar draws every fighter's bars from its team layouts, and in Turns it shows the teammates still waiting and those already out. No built-in mode offers teams yet: Team Arcade and Team Versus come next.
@@ -331,7 +333,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.37.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.38.0...HEAD
+[0.38.0]: https://github.com/openkakutou/game/compare/v0.37.0...v0.38.0
 [0.37.0]: https://github.com/openkakutou/game/compare/v0.36.0...v0.37.0
 [0.36.0]: https://github.com/openkakutou/game/compare/v0.35.0...v0.36.0
 [0.35.0]: https://github.com/openkakutou/game/compare/v0.34.0...v0.35.0
