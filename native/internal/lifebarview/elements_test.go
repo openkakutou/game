@@ -126,9 +126,9 @@ func TestAddCombos_PlacesTheCountersWhereTheySlideTo(t *testing.T) {
 	v := fullView(t)
 	f := &game.Flow{Match: &game.Match{}}
 	for i := range f.Combos {
-		f.Combos[i].Step(v.hud.Combo[i], 320, 0, 1000)
-		f.Combos[i].Step(v.hud.Combo[i], 320, 3, 900)
-		f.Combos[i].Step(v.hud.Combo[i], 320, 3, 900)
+		f.Combos[i].Step(v.hud.Combo[i], 320, 0, 0)
+		f.Combos[i].Step(v.hud.Combo[i], 320, 3, 100)
+		f.Combos[i].Step(v.hud.Combo[i], 320, 3, 100)
 	}
 	v.addCombos(f)
 	equalOps(t, v.out.Ops, []Op{
@@ -148,7 +148,7 @@ func TestAddCombos_DrawsNothingWithoutACombo(t *testing.T) {
 	v := fullView(t)
 	f := &game.Flow{Match: &game.Match{}}
 	for i := range f.Combos {
-		f.Combos[i].Step(v.hud.Combo[i], 320, 0, 1000)
+		f.Combos[i].Step(v.hud.Combo[i], 320, 0, 0)
 	}
 	v.addCombos(f)
 	equalOps(t, v.out.Ops, nil)

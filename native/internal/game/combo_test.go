@@ -15,24 +15,24 @@ func comboCfg() sharedlifebar.Combo {
 func TestComboCounter_SlidesInStaysThenOut(t *testing.T) {
 	cfg := comboCfg()
 	var c ComboCounter
-	c.Step(cfg, 320, 0, 1000)
+	c.Step(cfg, 320, 0, 0)
 	if c.Visible(cfg) || c.X != -80 {
 		t.Fatalf("idle counter visible %v at %v, want hidden at -80", c.Visible(cfg), c.X)
 	}
-	c.Step(cfg, 320, 1, 950)
-	c.Step(cfg, 320, 2, 900)
-	if !c.Visible(cfg) || c.Hits != 2 || c.Damage != 50 {
-		t.Fatalf("2-hit combo: visible %v hits %d damage %d, want shown 2 hits for 50", c.Visible(cfg), c.Hits, c.Damage)
+	c.Step(cfg, 320, 1, 50)
+	c.Step(cfg, 320, 2, 100)
+	if !c.Visible(cfg) || c.Hits != 2 || c.Damage != 100 {
+		t.Fatalf("2-hit combo: visible %v hits %d damage %d, want shown 2 hits for 100", c.Visible(cfg), c.Hits, c.Damage)
 	}
 	ticks := 0
 	for ; c.X != 0 && ticks < 50; ticks++ {
-		c.Step(cfg, 320, 2, 900)
+		c.Step(cfg, 320, 2, 100)
 	}
 	if c.X != 0 {
 		t.Fatal("never slid in")
 	}
 	for range 30 {
-		c.Step(cfg, 320, 0, 900)
+		c.Step(cfg, 320, 0, 0)
 	}
 	if c.Visible(cfg) {
 		t.Errorf("still visible at %v after the combo ended and its display time", c.X)
@@ -43,7 +43,7 @@ func TestComboCounter_OneHitShowsNothing(t *testing.T) {
 	cfg := comboCfg()
 	var c ComboCounter
 	for range 20 {
-		c.Step(cfg, 320, 1, 900)
+		c.Step(cfg, 320, 1, 50)
 	}
 	if c.Visible(cfg) || c.Hits != 0 {
 		t.Errorf("single hit shown: %+v", c)
@@ -129,29 +129,47 @@ func TestMatch_ComboAddsUpTheOpponentSidesFightersOnTheField(t *testing.T) {
 	}
 }
 
-// The life the combo's damage is taken from is the sum of the same members'.
-func TestMatch_ComboLifeAddsUpTheOpponentSidesFightersOnTheField(t *testing.T) {
-	m := teamMatchFlow(t, [2]Team{simul2, tag2}, true).Match
-	m.fighterState(1).Health, m.fighterState(3).Health = 700, 400
-	m.team.Match.State.SetStandby(1, false)
-	m.team.Match.State.SetStandby(3, true)
-	if got := m.ComboLife(0); got != 700 {
-		t.Errorf("Tag side with its second member waiting: life = %d, want its leader's 700", got)
+// Each fighter adds up the life it lost while hit and drops it when it leaves
+// the hit state or guards (char.go:8954, 12647, 12678-12679); the combo's
+// damage is the sum over the opponent side's fighters on the field that are
+// being hit (fightscreen.go:5596-5604).
+func TestMatch_ComboDamageAddsUpTheOpponentFightersThatAreHit(t *testing.T) {
+	m := teamMatchFlow(t, [2]Team{simul2, simul2}, true).Match
+	m.trackDamage() // everybody at full life
+	hit := func(slot, hits, health int) {
+		ctx := &m.runtime(slot).Context
+		ctx.MoveType, ctx.GetHit.HitCount = 'H', hits
+		m.fighterState(slot).Health, ctx.Health = health, health
+		m.trackDamage()
 	}
-	m.team.Match.State.SetStandby(1, true)
-	m.team.Match.State.SetStandby(3, false)
-	if got := m.ComboLife(0); got != 400 {
-		t.Errorf("after the switch: life = %d, want 400", got)
+	full := m.FighterState(1).Health
+	hit(3, 1, full-50)
+	hit(3, 2, full-120)
+	if got := m.ComboDamage(0); got != 120 {
+		t.Errorf("one partner hit twice: damage = %d, want 50 + 70", got)
 	}
-	simul := teamMatchFlow(t, [2]Team{simul2, simul2}, true).Match
-	simul.fighterState(1).Health, simul.fighterState(3).Health = 700, 400
-	if got := simul.ComboLife(0); got != 1100 {
-		t.Errorf("Simul side: life = %d, want 700 + 400", got)
+	hit(1, 1, full-30)
+	if got := m.ComboDamage(0); got != 150 {
+		t.Errorf("both opponents hit: damage = %d, want 120 + 30", got)
 	}
-	one := toMatch(t).Match
-	one.State.Fighters[1].Health = 650
-	if got := one.ComboLife(0); got != 650 {
-		t.Errorf("one-on-one: life = %d, want the opponent's 650", got)
+	if got := m.ComboDamage(1); got != 0 {
+		t.Errorf("the other side's damage = %d, want 0", got)
+	}
+	m.runtime(3).Context.MoveType = 'I' // the partner recovers
+	m.trackDamage()
+	if got := m.ComboDamage(0); got != 30 {
+		t.Errorf("partner recovered: damage = %d, want the leader's 30 alone", got)
+	}
+	// Back in the hit state it starts again from nothing.
+	hit(3, 1, full-120-5)
+	if got := m.ComboDamage(0); got != 35 {
+		t.Errorf("partner hit again: damage = %d, want 30 + 5", got)
+	}
+	ctx := &m.runtime(1).Context
+	ctx.GetHit.Guarded = true
+	m.trackDamage()
+	if got := m.ComboDamage(0); got != 5 {
+		t.Errorf("leader guarded: damage = %d, want the partner's 5", got)
 	}
 }
 
@@ -162,19 +180,22 @@ func TestFlow_SimulPartnerHitReachesTheCounterOfTheHittingSide(t *testing.T) {
 	f := teamMatchFlow(t, [2]Team{simul2, simul2}, true)
 	f.Lifebar = &HUDLifebar{Lifebar: &sharedlifebar.Lifebar{Combo: [2]sharedlifebar.Combo{comboCfg(), comboCfg()}, Localcoord: [2]int{320, 240}}}
 	m := f.Match
-	f.stepCombos() // nobody hit: the baseline life
-	hit := func(slot int, hits, health int) {
+	m.trackDamage()
+	f.stepCombos() // nobody hit
+	full := m.FighterState(1).Health
+	hit := func(slot, hits, health int) {
 		ctx := &m.runtime(slot).Context
 		ctx.MoveType, ctx.GetHit.HitCount = 'H', hits
 		m.fighterState(slot).Health, ctx.Health = health, health
+		m.trackDamage()
 	}
-	hit(3, 1, 950)
+	hit(3, 1, full-50)
 	f.stepCombos()
-	hit(3, 2, 900)
-	hit(1, 1, 980)
+	hit(3, 2, full-100)
+	hit(1, 1, full-20)
 	f.stepCombos()
-	if f.Combos[0].Hits != 3 || f.Combos[0].Damage != 70 {
-		t.Errorf("side 0 counter = %d hits for %d, want 3 hits (2 + 1) for 70 (the life lost since the combo's first hit: partner 50, leader 20)", f.Combos[0].Hits, f.Combos[0].Damage)
+	if f.Combos[0].Hits != 3 || f.Combos[0].Damage != 120 {
+		t.Errorf("side 0 counter = %d hits for %d, want 3 hits (2 + 1) for 120 (partner 50 + 50, leader 20)", f.Combos[0].Hits, f.Combos[0].Damage)
 	}
 	if f.Combos[1].Hits != 0 || f.Combos[1].Damage != 0 {
 		t.Errorf("side 1 counter = %d hits for %d, want none", f.Combos[1].Hits, f.Combos[1].Damage)

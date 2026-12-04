@@ -23,16 +23,38 @@ func (m *Match) ComboHits(side int) int {
 	return hits
 }
 
-// ComboLife is the life of the opposing side's members on the field added up,
-// which the damage of side's combo is taken from.
-func (m *Match) ComboLife(side int) int {
-	life := 0
+// ComboDamage is the damage of side's combo: the life its opponents on the
+// field lost while hit, added up over those still being hit (Ikemen GO
+// receivedDmg, fightscreen.go:5596-5604).
+func (m *Match) ComboDamage(side int) int {
+	damage := 0
 	for slot := 1 - side; slot < match.MaxPlayers; slot += 2 {
-		if m.Present(slot) && !m.Standby(slot) {
-			life += m.FighterState(slot).Health
+		if m.Present(slot) && !m.Standby(slot) && m.hitsOn(slot) > 0 {
+			damage += m.receivedDmg[slot]
 		}
 	}
-	return life
+	return damage
+}
+
+// trackDamage adds to each fighter's received damage the life it lost this
+// tick while in the hit state, and drops it once the fighter guards or leaves
+// the hit state (char.go:8954, 12647, 12678-12679).
+// shortcut: the engine does not expose Ikemen GO's dizzy flag, which keeps
+// the damage through a dizzy recovery; upgrade when it does.
+func (m *Match) trackDamage() {
+	for slot := range match.MaxPlayers {
+		if !m.Present(slot) {
+			continue
+		}
+		ctx := &m.runtime(slot).Context
+		health := ctx.Health
+		if ctx.MoveType != 'H' || ctx.GetHit.Guarded {
+			m.receivedDmg[slot] = 0
+		} else if lost := m.healthBefore[slot] - health; lost > 0 {
+			m.receivedDmg[slot] += lost
+		}
+		m.healthBefore[slot] = health
+	}
 }
 
 // hitsOn is the hits of the combo the fighter in slot is in.
@@ -59,21 +81,17 @@ type ComboCounter struct {
 	rest     int
 	newCombo bool
 	started  bool
-	life     int
 }
 
 // Step advances the counter a tick: hits are the combo's, life the
-// opponent's life now.
-func (c *ComboCounter) Step(cfg sharedlifebar.Combo, localWidth, hits, life int) {
+// damage the life its opponents lost in it (Match.ComboDamage).
+func (c *ComboCounter) Step(cfg sharedlifebar.Combo, localWidth, hits, damage int) {
 	hidden := float64(cfg.StartX) * 2
 	if !c.started {
 		c.X, c.started = hidden, true
 	}
 	if hits < 2 && c.Hits >= 2 {
 		c.newCombo = true
-	}
-	if hits <= 1 {
-		c.life = life
 	}
 	switch {
 	case c.rest > 0:
@@ -90,7 +108,6 @@ func (c *ComboCounter) Step(cfg sharedlifebar.Combo, localWidth, hits, life int)
 	if c.X == 0 {
 		c.rest--
 	}
-	damage := max(c.life-life, 0)
 	if hits >= 2 && (c.newCombo || c.Hits != hits || c.Damage != damage) {
 		c.rest = cfg.DisplayTime
 		c.Hits, c.Damage, c.newCombo = hits, damage, false

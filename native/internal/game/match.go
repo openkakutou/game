@@ -277,6 +277,9 @@ type Match struct {
 	// (Ikemen GO powerMax, engine Context.PowerMax): the power bars' full
 	// length.
 	PowerMax [2]int
+	// receivedDmg is the life each fighter lost in the combo it is in, and
+	// healthBefore its life at the last tick (see trackDamage).
+	receivedDmg, healthBefore [match.MaxPlayers]int
 	// Sparks are the hit sparks being shown.
 	Sparks Sparks
 	// Shake is the screen shake (EnvShake, FallEnvShake).
@@ -603,6 +606,7 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 	if leftest, rightest, ok := m.cameraTargets(); ok {
 		m.camX = m.cam.Follow(m.camX, leftest, rightest, false)
 	}
+	m.trackDamage()
 	m.syncAnim()
 	m.queueCues(sounds)
 	m.Sparks.Step(m.commonAnims, m.fighterAnims)
