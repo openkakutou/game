@@ -451,8 +451,11 @@ func (p *Pack) Sort(screen string) (by string, descending bool) {
 // screen, so the root files only. ok is false when no file names the sound.
 func (p *Pack) Sound(screen, name string) (a Asset, ok bool) {
 	src := screenpack.FromPack
-	if screen == game.TeamMenuScreen {
-		if a, ok := p.teamMenuSound(name); ok {
+	for side, menuScreen := range game.TeamMenuScreens {
+		if screen != menuScreen {
+			continue
+		}
+		if a, ok := p.teamMenuSound(side, name); ok {
 			return a, true
 		}
 		screen = "characterSelect"
@@ -489,21 +492,20 @@ func (p *Pack) screenSound(screen, name string) (Asset, bool) {
 	return Asset{}, false
 }
 
-// teamMenuSound is the file of a sound the team menu names, the first side's
-// that names one.
-func (p *Pack) teamMenuSound(name string) (Asset, bool) {
+// teamMenuSound is the file of a sound the given side's team menu names (only
+// that side's part, as Ikemen reads select_info.p<side>.teammenu.*.snd).
+func (p *Pack) teamMenuSound(side int, name string) (Asset, bool) {
 	src := p.scope("characterSelect", "teamMenu").src
 	menus := p.screenpack(src).Screens.CharacterSelect
 	if menus == nil || menus.TeamMenu == nil {
 		return Asset{}, false
 	}
-	for _, part := range [2]*screenpack.TeamMenu{menus.TeamMenu.P1, menus.TeamMenu.P2} {
-		if part == nil {
-			continue
-		}
-		if file, found := part.Sounds[name]; found {
-			return Asset{src, string(file)}, true
-		}
+	part := [2]*screenpack.TeamMenu{menus.TeamMenu.P1, menus.TeamMenu.P2}[side]
+	if part == nil {
+		return Asset{}, false
+	}
+	if file, found := part.Sounds[name]; found {
+		return Asset{src, string(file)}, true
 	}
 	return Asset{}, false
 }

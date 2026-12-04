@@ -1050,11 +1050,7 @@ func (f *Flow) Tick(in [2]input.TickInput) {
 		f.Announcer.Tick(f.Lifebar.Lifebar, f.Match.State.Round, intro, f.Match.DecidedResult())
 	}
 	f.queueCallSounds()
-	if f.Lifebar != nil {
-		for i := range f.Combos {
-			f.Combos[i].Step(f.Lifebar.Combo[i], f.Lifebar.Localcoord[0], f.Match.ComboHits(i), f.Match.ComboLife(i))
-		}
-	}
+	f.stepCombos()
 	if f.Match.RoundEnded() {
 		f.RoundOverTicks = RoundEndTicks
 	}
@@ -1097,5 +1093,16 @@ func (f *Flow) queueCallSounds() {
 	f.callSounds = f.Announcer.DrainSounds(f.callSounds[:0])
 	for _, ref := range f.callSounds {
 		f.Match.QueueLifebarSound(ref)
+	}
+}
+
+// stepCombos advances each side's combo counter with the combo its team
+// landed on the opposing side's fighters.
+func (f *Flow) stepCombos() {
+	if f.Lifebar == nil {
+		return
+	}
+	for i := range f.Combos {
+		f.Combos[i].Step(f.Lifebar.Combo[i], f.Lifebar.Localcoord[0], f.Match.ComboHits(i), f.Match.ComboLife(i))
 	}
 }

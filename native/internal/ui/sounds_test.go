@@ -4,6 +4,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/game/native/internal/ui"
 	"github.com/openkakutou/screenpack"
 )
@@ -18,7 +19,7 @@ const soundRoot = `{
 
 func soundFiles() fstest.MapFS {
 	files := fstest.MapFS{"screenpack.json": {Data: []byte(soundRoot)}}
-	for _, name := range []string{"root-move", "root-confirm", "root-cancel", "root-error", "root-music", "screen-move", "menu-confirm", "pause-music"} {
+	for _, name := range []string{"root-move", "root-confirm", "root-cancel", "root-error", "root-music", "screen-move", "menu-confirm", "pause-music", "p1-move", "p2-move", "p1-confirm", "p2-confirm", "p1-value", "p2-value"} {
 		files[name+".ogg"] = &fstest.MapFile{Data: []byte("ogg")}
 	}
 	return files
@@ -174,7 +175,7 @@ func TestPack_TeamMenuValueSoundIsTheTeamMenusOwn(t *testing.T) {
 		"title":           `"sounds": {}`,
 		"characterSelect": `"teamMenu": { "p1": { "style": "default", "spacing": 5, "sounds": { "value": "menu-confirm.ogg" } } }`,
 	})
-	got, ok := pack.Sound("teamMenu", "value")
+	got, ok := pack.Sound(game.TeamMenuScreens[0], "value")
 	if !ok || got.Path != "menu-confirm.ogg" || got.Source != screenpack.FromPack {
 		t.Errorf("teamMenu/value = %+v ok=%v, want menu-confirm.ogg from the pack", got, ok)
 	}
@@ -219,12 +220,40 @@ func TestPack_TeamMenuSoundsAreItsOwnElseTheSelectScreens(t *testing.T) {
 		{"cancel", "root-cancel.ogg"},   // the root file's
 	}
 	for _, c := range cases {
-		got, ok := pack.Sound("teamMenu", c.name)
+		got, ok := pack.Sound(game.TeamMenuScreens[0], c.name)
 		if !ok || got.Path != c.want {
 			t.Errorf("teamMenu/%s = %+v ok=%v, want %s", c.name, got, ok, c.want)
 		}
 	}
 	if got, _ := pack.Sound("characterSelect", "confirm"); got.Path != "root-confirm.ogg" {
 		t.Errorf("characterSelect/confirm = %+v, want the root's: the team menu's sounds are its own", got)
+	}
+}
+
+func TestPack_TeamMenuSoundsAreThoseOfTheSideWhoseMenuIsOpen(t *testing.T) {
+	pack := soundPack(t, map[string]string{
+		"title": `"sounds": {}`,
+		"characterSelect": `"sounds": { "cancel": "screen-move.ogg" },
+		                    "teamMenu": { "p1": { "style": "default", "spacing": 5, "sounds": { "move": "p1-move.ogg", "confirm": "p1-confirm.ogg", "value": "p1-value.ogg" } },
+		                                  "p2": { "style": "default", "spacing": 5, "sounds": { "move": "p2-move.ogg", "confirm": "p2-confirm.ogg" } } }`,
+	})
+	cases := []struct {
+		side       int
+		name, want string
+	}{
+		{0, "move", "p1-move.ogg"}, {1, "move", "p2-move.ogg"},
+		{0, "confirm", "p1-confirm.ogg"}, {1, "confirm", "p2-confirm.ogg"},
+		{0, "value", "p1-value.ogg"},
+		{1, "cancel", "screen-move.ogg"}, // p2 names none: the select screen's
+		{1, "error", "root-error.ogg"},   // else the root's
+	}
+	if got, ok := pack.Sound(game.TeamMenuScreens[1], "value"); ok {
+		t.Errorf("side 2 value = %+v, want none: p1's value sound is not p2's", got)
+	}
+	for _, c := range cases {
+		got, ok := pack.Sound(game.TeamMenuScreens[c.side], c.name)
+		if !ok || got.Path != c.want {
+			t.Errorf("side %d %s = %+v ok=%v, want %s", c.side, c.name, got, ok, c.want)
+		}
 	}
 }

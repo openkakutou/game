@@ -32,15 +32,16 @@ type MenuCue struct {
 // maxMenuCues bounds the undrained queue (a host without audio never drains it).
 const maxMenuCues = 16
 
-// TeamMenuScreen is the cue screen of the character select's team menu, whose
-// sounds override the select screen's.
-const TeamMenuScreen = "teamMenu"
+// TeamMenuScreens are the cue screens of the character select's team menu of
+// each side (the side whose menu is open, even when the other side drives it),
+// whose sounds override the select screen's.
+var TeamMenuScreens = [2]string{"teamMenu1", "teamMenu2"}
 
 // cueScreen is the screen the sounds now heard belong to: the team menu while
 // it is open, else the pack screen.
 func (f *Flow) cueScreen() string {
 	if f.teamMenu && f.PackScreen() == "characterSelect" {
-		return TeamMenuScreen
+		return TeamMenuScreens[f.Picking]
 	}
 	return f.PackScreen()
 }

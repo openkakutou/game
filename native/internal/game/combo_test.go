@@ -154,3 +154,29 @@ func TestMatch_ComboLifeAddsUpTheOpponentSidesFightersOnTheField(t *testing.T) {
 		t.Errorf("one-on-one: life = %d, want the opponent's 650", got)
 	}
 }
+
+// A hit on the Simul partner (slot 3) is side 0's combo, not side 1's: the
+// flow steps counter 0 with the hits and damage of the opposing side's
+// fighters added up (fightscreen.go:5596-5604, cd[1-teamside]).
+func TestFlow_SimulPartnerHitReachesTheCounterOfTheHittingSide(t *testing.T) {
+	f := teamMatchFlow(t, [2]Team{simul2, simul2}, true)
+	f.Lifebar = &HUDLifebar{Lifebar: &sharedlifebar.Lifebar{Combo: [2]sharedlifebar.Combo{comboCfg(), comboCfg()}, Localcoord: [2]int{320, 240}}}
+	m := f.Match
+	f.stepCombos() // nobody hit: the baseline life
+	hit := func(slot int, hits, health int) {
+		ctx := &m.runtime(slot).Context
+		ctx.MoveType, ctx.GetHit.HitCount = 'H', hits
+		m.fighterState(slot).Health, ctx.Health = health, health
+	}
+	hit(3, 1, 950)
+	f.stepCombos()
+	hit(3, 2, 900)
+	hit(1, 1, 980)
+	f.stepCombos()
+	if f.Combos[0].Hits != 3 || f.Combos[0].Damage != 70 {
+		t.Errorf("side 0 counter = %d hits for %d, want 3 hits (2 + 1) for 70 (the life lost since the combo's first hit: partner 50, leader 20)", f.Combos[0].Hits, f.Combos[0].Damage)
+	}
+	if f.Combos[1].Hits != 0 || f.Combos[1].Damage != 0 {
+		t.Errorf("side 1 counter = %d hits for %d, want none", f.Combos[1].Hits, f.Combos[1].Damage)
+	}
+}

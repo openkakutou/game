@@ -301,13 +301,24 @@ func TestTeamSelect_SoundsAreCuedOnTheTeamMenuScreen(t *testing.T) {
 	f.DrainMenuCues(nil)
 	press(f, NavDown, NavRight, NavConfirm)
 	cues := f.DrainMenuCues(nil)
-	want := []MenuCue{{SoundMove, TeamMenuScreen}, {SoundValue, TeamMenuScreen}, {SoundConfirm, TeamMenuScreen}}
+	want := []MenuCue{{SoundMove, TeamMenuScreens[0]}, {SoundValue, TeamMenuScreens[0]}, {SoundConfirm, TeamMenuScreens[0]}}
 	if !slices.Equal(cues, want) {
 		t.Errorf("cues = %+v, want %+v", cues, want)
 	}
 	press(f, NavRight)
 	if cues = f.DrainMenuCues(nil); len(cues) != 1 || cues[0].Screen != "characterSelect" {
 		t.Errorf("cue after the menu closed = %+v, want one on characterSelect", cues)
+	}
+}
+
+func TestTeamSelect_CuesCarryTheSideWhoseMenuIsOpenIncludingTheEnemyMenu(t *testing.T) {
+	f := teamFlow(t, `["single", "tag"]`, `["single", "turns"]`, "cpu")
+	press(f, NavConfirm, NavConfirm) // side 0 picks single and its character: side 1's menu opens
+	f.DrainMenuCues(nil)
+	press(f, NavDown)
+	cues := f.DrainMenuCues(nil)
+	if want := []MenuCue{{SoundMove, "teamMenu2"}}; !slices.Equal(cues, want) {
+		t.Errorf("cues on the enemy menu = %+v, want %+v: side 2's menu though player 1 drives it", cues, want)
 	}
 }
 

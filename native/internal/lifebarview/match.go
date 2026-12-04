@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/openkakutou/character/air"
+	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/round"
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/lifebar"
@@ -186,6 +187,7 @@ func (v *View) addCalls(f *game.Flow) {
 	lb := v.hud.Lifebar
 	s := v.screen()
 	pos := lb.Round.Pos
+	var names [match.MaxTeamSize]string
 	for _, shown := range f.Announcer.Showing(lb) {
 		if shown.Call == game.CallNone {
 			continue
@@ -195,33 +197,45 @@ func (v *View) addCalls(f *game.Flow) {
 			v.addElement(s, a.Element, pos, layer, shown.Elapsed)
 		}
 		if a.Text.Text != "" {
-			v.addText(s, a.Text, pos, callText(a.Text.Text, f.Match.State.Round, winnerName(onField(f.Match), f.Announcer.Result())))
+			v.addText(s, a.Text, pos, callText(a.Text.Text, f.Match.State.Round, winnerNames(f.Match, f.Announcer.Result(), names[:0])))
 		}
 	}
 }
 
-// callText is a call's text, %i standing for the round number and %s for
-// the winner's name.
-func callText(text string, roundNo int, winner string) string {
+// callText is a call's text, %i standing for the round number and each %s
+// for the next name of the winning team, "" when it has no more.
+func callText(text string, roundNo int, names []string) string {
 	text = strings.ReplaceAll(text, "%i", strconv.Itoa(roundNo))
-	return strings.ReplaceAll(text, "%s", winner)
+	for _, name := range names {
+		text = strings.Replace(text, "%s", name, 1)
+	}
+	return strings.ReplaceAll(text, "%s", "")
 }
 
-// onField is the character each side shows: the one of its on-field fighter
-// (a Turns side's changes as its members enter).
-func onField(m *game.Match) [2]*game.Fighter {
-	return [2]*game.Fighter{m.Fighter(m.Shown(0)), m.Fighter(m.Shown(1))}
-}
-
-// winnerName is the name of the round's winner, "" when the round has none:
+// winnerNames are the names of the round's winning team, in slot order from
+// its first slot as Ikemen GO builds them (fightscreen.go:4242-4250: the slots
+// of the team, sys.cgi[i].displayname): the first is the character in the
+// team's first slot, so a Tag side keeps its first member after a switch and a
+// Turns side shows the member on the field. Nil when the round has no winner:
 // Winner is only set on a KO or a time over (round.RoundResult).
-func winnerName(fighters [2]*game.Fighter, r round.RoundResult) string {
+func winnerNames(m *game.Match, r round.RoundResult, dst []string) []string {
+	dst = dst[:0]
 	if r.Outcome != round.OutcomeKO && r.Outcome != round.OutcomeTimeout {
-		return ""
+		return dst
 	}
-	w := int(r.Winner)
-	if w < 0 || w >= len(fighters) || fighters[w] == nil || fighters[w].Char == nil {
-		return ""
+	side := int(r.Winner)
+	if side < 0 || side > 1 {
+		return dst
 	}
-	return fighters[w].Char.Name
+	var last *game.Fighter
+	for member := range match.MaxTeamSize {
+		slot := game.SlotOf(side, member)
+		fighter := m.Fighter(slot)
+		if !m.Present(slot) || fighter == nil || fighter.Char == nil || fighter == last {
+			continue
+		}
+		dst = append(dst, fighter.Char.Name)
+		last = fighter
+	}
+	return dst
 }

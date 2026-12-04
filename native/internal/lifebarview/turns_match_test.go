@@ -1,6 +1,7 @@
 package lifebarview
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,11 +16,20 @@ import (
 	"github.com/openkakutou/stage"
 )
 
-var turns2 = game.Team{Mode: mode.TeamTurns, Size: 2}
+var (
+	turns2 = game.Team{Mode: mode.TeamTurns, Size: 2}
+	tag2   = game.Team{Mode: mode.TeamTag, Size: 2}
+)
 
 // turnsMatch is a best of rounds Turns match of two (Ken, then Kai) against Foe, all the
 // reference kung fu man, under the full lifebar: a flow showing it.
 func turnsMatch(t *testing.T, rounds int) *game.Flow {
+	t.Helper()
+	return teamOfTwoMatch(t, turns2, game.LoadTurnsFighter, rounds)
+}
+
+// teamOfTwoMatch is turnsMatch for any team of two (Ken, Kai) loaded by load.
+func teamOfTwoMatch(t *testing.T, team game.Team, load func(fs.FS, string, ...string) (*game.Fighter, error), rounds int) *game.Flow {
 	t.Helper()
 	root := t.TempDir()
 	for link, target := range map[string]string{"chars": "../../testdata/reference/chars", "common": "../../../common"} {
@@ -33,7 +43,7 @@ func turnsMatch(t *testing.T, rounds int) *game.Flow {
 	}
 	fsys := os.DirFS(root)
 	named := func(name string) *game.Fighter {
-		kfm, err := game.LoadTurnsFighter(fsys, "chars/kfm/kfm.def", "common")
+		kfm, err := load(fsys, "chars/kfm/kfm.def", "common")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -44,7 +54,7 @@ func turnsMatch(t *testing.T, rounds int) *game.Flow {
 		return kfm
 	}
 	sides := [2]game.TeamSide{
-		{Team: turns2, Fighters: []*game.Fighter{named("Ken"), named("Kai")}},
+		{Team: team, Fighters: []*game.Fighter{named("Ken"), named("Kai")}},
 		{Team: single, Fighters: []*game.Fighter{named("Foe")}},
 	}
 	st := &stage.Stage{StageBoundaries: stage.StageBoundaries{Left: -300, Right: 300}}
@@ -151,9 +161,37 @@ func TestAddWinIcons_ShowsTheRoundsEachSideNeedsInATurnsMatch(t *testing.T) {
 	})
 }
 
-// The round-win call names the character in the winning side's slot, loaded
-// there (fightscreen.go:4247): after Ken fell and Kai came in, Kai.
-func TestWinnerName_IsTheMemberOnTheFieldOfTheWinningSide(t *testing.T) {
+// winCallTexts runs the announcer through a KO won by side 1 and returns the
+// texts drawn by addCalls while the win call shows, the lifebar's win text
+// being text.
+func winCallTexts(t *testing.T, f *game.Flow, text string) []string {
+	t.Helper()
+	v := fullView(t)
+	win := &v.hud.Lifebar.Round.Win[0]
+	win.Text.Text, win.DisplayTime = text, 100
+	f.Lifebar = v.hud
+	ko := round.RoundResult{Outcome: round.OutcomeKO, Winner: match.SideP1}
+	for range 600 { // the intro, up to the fight
+		f.Announcer.Tick(v.hud.Lifebar, 1, 0, round.RoundResult{})
+	}
+	for tick := range 2000 {
+		f.Announcer.Tick(v.hud.Lifebar, 1, -1-tick, ko)
+		f.Announcer.Frame(v.hud.Lifebar)
+		if f.Announcer.Showing(v.hud.Lifebar)[3].Call != game.CallWin {
+			continue
+		}
+		v.addCalls(f)
+		return slices.Clone(v.out.Texts)
+	}
+	t.Fatal("the win call never showed")
+	return nil
+}
+
+// The round-win call names the character in the winning side's first slot, as
+// Ikemen GO draws the names of that team's slots in slot order
+// (fightscreen.go:4242-4250, the first %s taking the first): in Turns the
+// member on the field, so Kai once Ken fell.
+func TestAddCalls_WinTextNamesTheTurnsMemberOnTheField(t *testing.T) {
 	f := turnsMatch(t, 3)
 	m := f.Match
 	stepUntil(t, f, func() bool { return m.RoundState() == 2 })
@@ -161,8 +199,18 @@ func TestWinnerName_IsTheMemberOnTheFieldOfTheWinningSide(t *testing.T) {
 	if err := m.NextRound(); err != nil {
 		t.Fatal(err)
 	}
-	ko := round.RoundResult{Outcome: round.OutcomeKO, Winner: match.SideP1}
-	if got := winnerName(onField(m), ko); got != "Kai" {
-		t.Errorf("winner name = %q, want Kai, the member of side 1 on the field", got)
+	if got := winCallTexts(t, f, "%s Wins"); !slices.Equal(got, []string{"Kai Wins"}) {
+		t.Errorf("texts = %q, want [Kai Wins]", got)
+	}
+}
+
+// In Tag, slot 0 keeps its member after a switch: the call names Ken, not
+// the partner who now fights (Shown), as sys.cgi[0] is still Ken's.
+func TestAddCalls_WinTextNamesTheTagSlotZeroMemberAfterASwitch(t *testing.T) {
+	f := teamOfTwoMatch(t, tag2, game.LoadTagFighter, 3)
+	m := f.Match
+	stepUntil(t, f, func() bool { return m.Controlled(0) == 2 })
+	if got := winCallTexts(t, f, "%s Wins"); !slices.Equal(got, []string{"Ken Wins"}) {
+		t.Errorf("texts = %q, want [Ken Wins]", got)
 	}
 }

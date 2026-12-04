@@ -1,9 +1,9 @@
 package lifebarview
 
 import (
+	"slices"
 	"testing"
 
-	"github.com/openkakutou/character"
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/round"
 	"github.com/openkakutou/game/native/internal/game"
@@ -57,29 +57,26 @@ func TestWinIcon_PicksTheElementOfEachWinType(t *testing.T) {
 	}
 }
 
-// The win call's %s is the round winner's name; a round without a winner
-// (draw, double KO, still running), a side out of range or a fighter without
-// a character gives no name.
-func TestWinnerName_NamesOnlyARealWinner(t *testing.T) {
-	fighter := func(name string) *game.Fighter { return &game.Fighter{Char: &character.Character{Name: name}} }
-	both := [2]*game.Fighter{fighter("Kung Fu Man"), fighter("Rival")}
+// The win call's names are the winning team's; a round without a winner
+// (draw, double KO, still running) or a side out of range gives none.
+func TestWinnerNames_NamesOnlyARealWinner(t *testing.T) {
+	m := turnsMatch(t, 3).Match
 	for _, c := range []struct {
-		name     string
-		fighters [2]*game.Fighter
-		r        round.RoundResult
-		want     string
+		name string
+		r    round.RoundResult
+		want []string
 	}{
-		{"KO by P2", both, round.RoundResult{Outcome: round.OutcomeKO, Winner: match.SideP2}, "Rival"},
-		{"time over won by P1", both, round.RoundResult{Outcome: round.OutcomeTimeout, Winner: match.SideP1}, "Kung Fu Man"},
-		{"time over draw", both, round.RoundResult{Outcome: round.OutcomeTimeoutDraw}, ""},
-		{"double KO", both, round.RoundResult{Outcome: round.OutcomeDoubleKO}, ""},
-		{"round still running", both, round.RoundResult{}, ""},
-		{"side out of range", both, round.RoundResult{Outcome: round.OutcomeKO, Winner: match.Side(2)}, ""},
-		{"negative side", both, round.RoundResult{Outcome: round.OutcomeKO, Winner: match.Side(-1)}, ""},
-		{"no character", [2]*game.Fighter{{}, fighter("Rival")}, round.RoundResult{Outcome: round.OutcomeKO, Winner: match.SideP1}, ""},
+		{"KO by P2", round.RoundResult{Outcome: round.OutcomeKO, Winner: match.SideP2}, []string{"Foe"}},
+		{"time over won by P1", round.RoundResult{Outcome: round.OutcomeTimeout, Winner: match.SideP1}, []string{"Ken"}},
+		{"time over draw", round.RoundResult{Outcome: round.OutcomeTimeoutDraw}, nil},
+		{"double KO", round.RoundResult{Outcome: round.OutcomeDoubleKO}, nil},
+		{"round still running", round.RoundResult{}, nil},
+		{"side out of range", round.RoundResult{Outcome: round.OutcomeKO, Winner: match.Side(2)}, nil},
+		{"negative side", round.RoundResult{Outcome: round.OutcomeKO, Winner: match.Side(-1)}, nil},
 	} {
-		if got := winnerName(c.fighters, c.r); got != c.want {
-			t.Errorf("%s: winnerName = %q, want %q", c.name, got, c.want)
+		got := winnerNames(m, c.r, nil)
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: winnerNames = %q, want %q", c.name, got, c.want)
 		}
 	}
 }
@@ -103,10 +100,14 @@ func TestPowerLevel_FillsAgainstTheFightersPowerMax(t *testing.T) {
 }
 
 func TestCallText_PutsTheRoundNumber(t *testing.T) {
-	if got := callText("Round %i", 3, ""); got != "Round 3" {
+	if got := callText("Round %i", 3, nil); got != "Round 3" {
 		t.Errorf("got %q", got)
 	}
-	if got := callText("%s Wins", 3, "Kung Fu Man"); got != "Kung Fu Man Wins" {
+	if got := callText("%s Wins", 3, []string{"Kung Fu Man"}); got != "Kung Fu Man Wins" {
+		t.Errorf("got %q", got)
+	}
+	// Each %s takes the next name; with none left it is empty.
+	if got := callText("%s & %s & %s", 3, []string{"Ken", "Kai"}); got != "Ken & Kai & " {
 		t.Errorf("got %q", got)
 	}
 }
