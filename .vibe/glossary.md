@@ -78,3 +78,8 @@ _Sources: `native/internal/mode/versus.jsonc`, `docs/modes.md`_
 ## Quick versus
 Starting one match straight from the command line, with no menu, then quitting when it ends, as MUGEN and Ikemen GO do (`openkakutou kfm kfm -s Training`). A capability of the program, not a mode.
 _Sources: `native/internal/game/cmdline.go`, `docs/command-line.md`_
+
+## Team mode
+How a side forms its team before a match, as in Ikemen GO: Single (one fighter), Simul (2 to 4 fighters on the field together, teammates under CPU control), Turns (2 to 4 fighters, the next one enters after a KO) or Tag (2 to 4 fighters, one on the field, partners switching in). A mode file lists the team modes each side offers; the side chooses one and its size on the screenpack's team menu, then picks its members.
+**Do not confuse with:** Mode (a mode file: the flow of screens and the match rules).
+_Sources: `native/internal/mode/mode.go`, `native/internal/game/team.go`, `native/internal/game/match_team.go`_

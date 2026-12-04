@@ -72,7 +72,7 @@ Title, main menu, options, pause and move list belong to the game itself, not to
 |---|---|---|
 | `sides` | exactly 2 objects | Player 1's side, then player 2's. |
 | `sides[].control` | `human`, `cpu` or `humanOrCpu` | Who plays the side; `humanOrCpu` is chosen on the match setup screen. |
-| `sides[].characters` | integer ≥ 1 | Characters per side. |
+| `sides[].characters` | integer ≥ 1 | Characters per side. A team's size is chosen on the team menu instead (`teams`). |
 | `sides[].teams` | non-empty array of `single`, `simul`, `turns`, `tag`, each once; optional | The team modes the side offers on the character select. Default `["single"]`. A side that offers more than `single` first shows the screenpack's team menu: the mode, then for `simul`, `turns` and `tag` the number of fighters (2 to 4), and picks that many characters one after another. |
 | `rounds` | odd integer ≥ 1 | Best of N rounds. |
 | `timeLimitSeconds` | integer ≥ 0 | Round time limit; `0` means no limit. |
@@ -119,9 +119,9 @@ A mode whose `opponents.kind` is `endless` fights CPU opponents in a row until t
 
 - `onWin: nextOpponent`: the next opponent's `versus` screen; an endless run never reaches `victory`.
 - `onLose: results`: the `results` screen says the run is over and how many fights were won. Try again starts a new run with the same character and stage (a new draw, full life, no win); Back to selection goes to the character select.
-- `persistLife: true`: player 1 starts the next fight with the life the last one left, as Ikemen GO keeps the life of a fighter who was not KOed (`start.lua:1744`). A single fighter gets no recovery between fights: Ikemen GO's recovery (`Options.Turns.Recovery`) applies to a KOed team member, which comes with team play. A win with no life left (a double KO) carries 1.
+- `persistLife: true`: player 1 starts the next fight with the life the last one left, as Ikemen GO keeps the life of a fighter who was not KOed (`start.lua:1744`). A single fighter gets no recovery between fights: Ikemen GO's recovery (`Options.Turns.Recovery`) applies to a team member between Turns fights, which the team match does; a single fighter is not a team. A win with no life left (a double KO) carries 1.
 
-The built-in Survival mode picks the character and the stage, then plays one-round fights of 99 seconds: `onWin: nextOpponent`, `onLose: results`, `persistLife: true`. Survival Co-op waits on two players on one side (backlog items 083 and 085).
+The built-in Survival mode picks the character and the stage, then plays one-round fights of 99 seconds: `onWin: nextOpponent`, `onLose: results`, `persistLife: true`. Survival Co-op waits on two players on one side (backlog item 085).
 
 ### Time Attack
 

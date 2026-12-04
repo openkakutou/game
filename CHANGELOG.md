@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Team matches as in Ikemen GO, in both the browser and the desktop game. A mode file can let each side form a team. Before picking, that side chooses Single, Simul, Turns or Tag and, for a team, 2 to 4 fighters, then picks them one by one; the select and VS screens show every member. Simul and Tag put teammates on the field under the computer's control, and Turns sends the next fighter in after a KO. The lifebar draws every fighter's bars from its team layouts, and in Turns it shows the teammates still waiting and those already out. No built-in mode offers teams yet: Team Arcade and Team Versus come next.
+
+### Fixed
+
+- The combo counter's damage now counts the first hit of the combo and every fall or throw damage that follows, as Ikemen GO does; it showed less before.
+
 ## [0.37.0] - 2026-12-04
 
 ### Added

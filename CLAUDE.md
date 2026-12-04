@@ -69,7 +69,7 @@ flowchart TB
     core --> web
 ```
 
-`native/internal/core/equivalence_test.go` keeps the two builds the same: it replays one scripted versus session natively and through `core.wasm` under Node and requires identical replies, on amd64 only (`.vibe/decisions/035`, `docs/testing.md`).
+`native/internal/core/equivalence_test.go` keeps the two builds the same: it replays scripted versus sessions (one-on-one and team) natively and through `core.wasm` under Node and requires identical replies, on amd64 only (`.vibe/decisions/035`, `docs/testing.md`).
 
 ## Architecture
 
