@@ -50,8 +50,14 @@ The fixed fallback drawn in place of a fighter's or a stage layer's sprite whose
 _Sources: `src/rendering/scene-composition.ts`_
 
 ## In-match HUD
-The display over a match: each player's lifebar and power bar, plus the round number, each player's round wins and the best-of. It follows the core's match snapshot every frame.
+The web's own DOM display over a match: each player's life and power bars, plus the round number, each player's round wins and the best-of, following the core's match snapshot every frame. Its bars hide while a lifebar is drawn; its round announcement for screen readers stays.
+**Do not confuse with:** Lifebar
 _Sources: `src/hud/hud-renderer.ts`_
+
+## Lifebar
+A MUGEN / Ikemen GO `fight.def` folder under `lifebars/` that draws the match's bars, names, timer, faces, win icons, combo counters and round calls. The core lays it out as one draw list for both builds; the player picks it in Options > Appearance, with a sample preview.
+**Do not confuse with:** In-match HUD
+_Sources: `native/internal/lifebarview/view.go`, `native/internal/core/lifebar.go`, `src/rendering/lifebar-painter.ts`, `src/lifebar/manifest.ts`_
 
 ## Match result
 The results screen after a match. It offers Rematch (same characters and stage) or Back to selection.

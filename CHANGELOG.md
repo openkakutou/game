@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The browser version now draws the real MUGEN / Ikemen GO lifebar, the same one as the desktop game: bars, power, names, timer, faces, win icons, combo counters and round calls, plus the preview on the Appearance page. A site lists its lifebars in a lifebar manifest, like its characters and stages; without one, the browser keeps its simple bars.
+
 ## [0.36.0] - 2026-12-03
 
 ### Added
