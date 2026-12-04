@@ -1,5 +1,7 @@
 package game
 
+import "github.com/openkakutou/engine/v2/match"
+
 // MenuSound is the name of one of the screenpack's menu sounds (format.md,
 // "Root file": move, confirm, cancel, error).
 type MenuSound string
@@ -16,6 +18,8 @@ const (
 	SoundGameOver MenuSound = "gameOver"
 	// SoundRandom is the character select's random pick.
 	SoundRandom MenuSound = "random"
+	// SoundValue is the team menu's: the number of fighters changed.
+	SoundValue MenuSound = "value"
 )
 
 // MenuCue is a menu sound the player should hear, and the screenpack screen
@@ -90,6 +94,10 @@ type navState struct {
 	pauseCursor, resultCursor, optionsCursor, picking, pickAt int
 	continueCursor                                            int
 	picks                                                     [2]int
+	mates                                                     [2][match.MaxTeamSize - 1]int
+	teams                                                     [2]Team
+	teamMenu                                                  bool
+	teamCursor, teamCount, member                             int
 	stageNo, moveSide, moveTop                                int
 	moveOpen                                                  bool
 	player2CPU, paused, quit                                  bool
@@ -106,7 +114,7 @@ func (f *Flow) navState() navState {
 	return navState{
 		screen: f.Screen, step: f.Step, cursor: f.Cursor, menuCursor: f.MenuCursor, setupRow: f.SetupRow,
 		roundIdx: f.RoundIdx, timeIdx: f.TimeIdx, pauseCursor: f.PauseCursor, resultCursor: f.ResultCursor, continueCursor: f.ContinueCursor,
-		optionsCursor: f.options.cursor, picking: f.Picking, pickAt: f.pickPos, picks: f.Picks, stageNo: f.StageNo,
+		optionsCursor: f.options.cursor, picking: f.Picking, pickAt: f.pickPos, picks: f.Picks, mates: f.mates, teams: f.Teams, teamMenu: f.teamMenu, teamCursor: f.TeamCursor, teamCount: f.TeamCount, member: f.member, stageNo: f.StageNo,
 		moveOpen: f.moveList.open, moveSide: f.moveList.side, moveTop: f.MoveListTop(),
 		player2CPU: f.Player2CPU, paused: f.Paused, quit: f.Quit,
 		gameplay: s.Gameplay, audio: s.Audio, video: s.Video, controls: s.Controls,

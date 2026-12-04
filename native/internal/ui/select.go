@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/screenpack"
 )
@@ -13,12 +14,40 @@ import (
 // layers into the preview rect, with the same code as the match.
 const previewPlaceholder = "#1d1c2a"
 
+// Members are the roster indexes of a team's members, leader first: the first
+// Count of Roster. Count is 0 for a side of one member, which is drawn with
+// the single portrait layout.
+type Members struct {
+	Roster [match.MaxTeamSize]int
+	Count  int
+}
+
 // SideSelect is one side's cursor on the character select.
 type SideSelect struct {
 	// Shown is false for a side that does not pick (yet): no cursor, no portrait.
 	Shown bool
 	// Cursor is the cell the side hovers, or has picked.
 	Cursor int
+	// Team is the members shown instead of the one portrait.
+	Team Members
+}
+
+// TeamMenuState is a side's team menu: the modes, which one is highlighted
+// and, for a mode with a number of fighters, how many.
+type TeamMenuState struct {
+	// Open is false when no side chooses a team.
+	Open bool
+	Side int
+	// Enemy places Title like the opponent's menu title (the side is chosen
+	// by player 1) instead of the side's own.
+	Enemy  bool
+	Title  string
+	Rows   []Row
+	Cursor int
+	// Counted is whether the highlighted mode has a count of Count fighters,
+	// of at most match.MaxTeamSize.
+	Counted bool
+	Count   int
 }
 
 // SelectState is what the game shows on the character select.
@@ -32,6 +61,7 @@ type SelectState struct {
 	// Focus is the cell the grid keeps in view when it scrolls: the cell of
 	// the side that is picking.
 	Focus     int
+	TeamMenu  TeamMenuState
 	Portraits PortraitSizes
 	ElapsedMs int
 }
@@ -55,7 +85,9 @@ func (l *Layout) CharacterSelect(dst *DrawList, view View, s SelectState) {
 		if !shown.Shown || shown.Cursor >= len(s.Cells) {
 			continue
 		}
-		if c.Portrait != nil {
+		if shown.Team.Count > 0 {
+			l.teamPortraits(dst, view, c.TeamPortraits, c.Portrait, side, shown.Team, s.Portraits, screen)
+		} else if c.Portrait != nil {
 			lay, mirror := c.Portrait.P1, false
 			if side == 1 {
 				lay, mirror = c.Portrait.P2, c.Portrait.MirrorP2 == nil || *c.Portrait.MirrorP2
@@ -72,8 +104,79 @@ func (l *Layout) CharacterSelect(dst *DrawList, view View, s SelectState) {
 			}
 		}
 	}
+	l.teamMenu(dst, view, c.TeamMenu, s.TeamMenu, screen, s.ElapsedMs)
 	l.elements(dst, view, l.pack.scope("characterSelect", ""), c.Foreground, screen, s.ElapsedMs)
 	fadeIn(dst, from, &c.Screen, s.ElapsedMs)
+}
+
+// teamMenu draws the open team menu of its side: the title (the opponent's
+// when player 1 chooses it), the modes, and for a mode with a count one icon
+// per chosen fighter then an empty icon up to match.MaxTeamSize, the first at
+// the count's pivot and each next one spacing further.
+func (l *Layout) teamMenu(dst *DrawList, view View, menus *screenpack.Sides[screenpack.TeamMenu], s TeamMenuState, screen rect, elapsedMs int) {
+	if !s.Open || menus == nil {
+		return
+	}
+	part := menus.P1
+	if s.Side == 1 {
+		part = menus.P2
+	}
+	if part == nil {
+		return
+	}
+	sc := l.pack.scope("characterSelect", "teamMenu")
+	title := part.Title
+	if s.Enemy {
+		title = part.EnemyTitle
+	}
+	if title != nil {
+		l.text(dst, view, sc, &title.Layout, title.Style, s.Title, screen, 1, "")
+	}
+	l.menu(dst, view, sc, &part.Menu, s.Rows, s.Cursor, screen, elapsedMs, noSlots)
+	if s.Counted && part.Count != nil {
+		l.teamCount(dst, view, sc, part.Count, s.Count, screen, elapsedMs)
+	}
+}
+
+func (l *Layout) teamCount(dst *DrawList, view View, sc scope, c *screenpack.TeamCount, count int, screen rect, elapsedMs int) {
+	unit := view.unit()
+	var w, h, stepX, stepY float32
+	if c.Icon != nil && c.Icon.Size != nil && c.Icon.Size[0] != nil && c.Icon.Size[1] != nil {
+		w, h = float32(*c.Icon.Size[0])*unit, float32(*c.Icon.Size[1])*unit
+	}
+	if c.Spacing != nil {
+		stepX, stepY = float32(c.Spacing[0])*unit, float32(c.Spacing[1])*unit
+	}
+	first := place(screen, &c.Layout, w, h, unit)
+	for i := range match.MaxTeamSize {
+		icon := c.EmptyIcon
+		if i < count {
+			icon = c.Icon
+		}
+		if icon != nil {
+			cell := rect{first.x + float32(i)*stepX, first.y + float32(i)*stepY, w, h}
+			l.element(dst, view, sc, icon, cell, elapsedMs)
+		}
+	}
+}
+
+// teamPortraits draws a team's large portraits, member i, leader first, at
+// layout i of the screen's teamPortraits for the side; a member without a
+// layout is not drawn. mirrorP2 is the screen portrait's.
+func (l *Layout) teamPortraits(dst *DrawList, view View, layouts *screenpack.Sides[[]screenpack.Layout], portrait *screenpack.Portraits, side int, team Members, ps PortraitSizes, screen rect) {
+	if layouts == nil {
+		return
+	}
+	list, mirror := layouts.P1, false
+	if side == 1 {
+		list, mirror = layouts.P2, portrait == nil || portrait.MirrorP2 == nil || *portrait.MirrorP2
+	}
+	if list == nil {
+		return
+	}
+	for i := range min(team.Count, len(*list)) {
+		l.portrait(dst, view, &(*list)[i], ps, team.Roster[i], mirror, screen)
+	}
 }
 
 // grid draws the grid's slots: a cell and its small portrait for each

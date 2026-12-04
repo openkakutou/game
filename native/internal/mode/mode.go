@@ -172,10 +172,26 @@ func (f Filter) Allows(name string) bool {
 	return !named(f.Exclude)
 }
 
-// Side is one side's rule.
+// TeamMode is how a side's characters fight together.
+type TeamMode string
+
+// The team modes a side can offer (Ratio is not supported).
+const (
+	TeamSingle TeamMode = "single"
+	TeamSimul  TeamMode = "simul"
+	TeamTurns  TeamMode = "turns"
+	TeamTag    TeamMode = "tag"
+)
+
+// TeamModes lists every TeamMode, in the order the team menu offers them.
+var TeamModes = []TeamMode{TeamSingle, TeamSimul, TeamTurns, TeamTag}
+
+// Side is one side's rule. Teams are the team modes the side offers, Single
+// alone when the file lists none.
 type Side struct {
-	Control    Control `json:"control"`
-	Characters int     `json:"characters"`
+	Control    Control    `json:"control"`
+	Characters int        `json:"characters"`
+	Teams      []TeamMode `json:"teams"`
 }
 
 // Opponents is the opponents rule; Count is set for a ladder, and Final, the
@@ -352,6 +368,26 @@ func (v *validator) pause(x any) []PauseEntry {
 	return entries
 }
 
+// teams validates a side's team modes: a non-empty list of the ones the game
+// offers, each once.
+func (v *validator) teams(path string, x any) []TeamMode {
+	list, ok := x.([]any)
+	if !ok || len(list) == 0 {
+		v.fail(path, "must be a non-empty array of team modes")
+		return nil
+	}
+	teams := make([]TeamMode, 0, len(list))
+	for i, item := range list {
+		at := index(path, i)
+		team := oneOf(v, at, item, TeamModes)
+		if slices.Contains(teams, team) {
+			v.fail(at, fmt.Sprintf("%q is listed twice", team))
+		}
+		teams = append(teams, team)
+	}
+	return teams
+}
+
 func (v *validator) flow(x any) []Step {
 	list, ok := x.([]any)
 	if !ok || len(list) == 0 {
@@ -417,12 +453,16 @@ func (v *validator) rules(x any) Rules {
 	if list, ok := obj["sides"].([]any); ok && len(list) == 2 {
 		for i, s := range list {
 			path := index("rules.sides", i)
-			side := v.object(path, s, []string{"control", "characters"})
+			side := v.object(path, s, []string{"control", "characters"}, "teams")
 			if side == nil {
 				continue
 			}
 			r.Sides[i].Control = oneOf(v, join(path, "control"), side["control"], Controls)
 			r.Sides[i].Characters = v.integer(join(path, "characters"), side["characters"], 1)
+			r.Sides[i].Teams = []TeamMode{TeamSingle}
+			if teams, ok := side["teams"]; ok {
+				r.Sides[i].Teams = v.teams(join(path, "teams"), teams)
+			}
 		}
 	} else if _, present := obj["sides"]; present {
 		v.fail("rules.sides", "must be an array of exactly 2 sides")

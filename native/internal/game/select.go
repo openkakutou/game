@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/sff"
 )
 
@@ -183,11 +184,17 @@ type SideCursor struct {
 	// Shown is false for a side that does not pick, or has yet to.
 	Shown  bool
 	Cursor int
+	// Team is how many members of a team larger than one the side shows,
+	// whose roster indexes are the first Team of Members, leader first: those
+	// picked, then the hovered cell's character while the side picks. 0 for a
+	// side of one member.
+	Team    int
+	Members [match.MaxTeamSize]int
 }
 
-// SelectCursors are the sides' cursors: the side picking is on the cursor, a
-// side that already picked stays on its pick, a side still to pick (or not
-// listed by the step) has none.
+// SelectCursors are the sides' cursors: the side picking is on the cursor
+// (none while its team menu is open), a side that already picked stays on
+// its pick, a side still to pick (or not listed by the step) has none.
 func (f *Flow) SelectCursors() [2]SideCursor {
 	var out [2]SideCursor
 	for pos, name := range f.Mode.Flow[f.Step].Sides {
@@ -195,11 +202,36 @@ func (f *Flow) SelectCursors() [2]SideCursor {
 		switch {
 		case pos < f.pickPos:
 			out[side] = SideCursor{Shown: true, Cursor: viewPos(f.charView, f.Picks[side])}
-		case pos == f.pickPos:
+			f.fillTeam(&out[side], side, f.Teams[side].Size)
+		case pos == f.pickPos && !f.teamMenu:
 			out[side] = SideCursor{Shown: true, Cursor: f.Cursor}
+			f.fillTeam(&out[side], side, f.member)
+			f.hoverMember(&out[side])
 		}
 	}
 	return out
+}
+
+// fillTeam sets the members of a side's team picked so far, when the team has
+// more than one.
+func (f *Flow) fillTeam(c *SideCursor, side, picked int) {
+	if f.Teams[side].Size < 2 {
+		return
+	}
+	c.Team = picked
+	for i := range picked {
+		c.Members[i] = f.Member(side, i)
+	}
+}
+
+// hoverMember adds the character under the cursor as the next member of a
+// team being picked; the random cell shows none.
+func (f *Flow) hoverMember(c *SideCursor) {
+	if f.Teams[f.Picking].Size < 2 || f.Cursor >= len(f.charView) {
+		return
+	}
+	c.Members[c.Team] = f.charView[f.Cursor]
+	c.Team++
 }
 
 // SortRosters orders the character and stage lists by a screenpack's sort
@@ -212,6 +244,9 @@ func (f *Flow) SortRosters(charBy string, charDescending bool, stageBy string, s
 	SortEntries(f.Stages, stageBy, stageDescending)
 	for i, pick := range f.Picks {
 		f.Picks[i] = movedIndex(chars, f.Chars, pick)
+		for m, mate := range f.mates[i] {
+			f.mates[i][m] = movedIndex(chars, f.Chars, mate)
+		}
 	}
 	for i, opponent := range f.ladder {
 		f.ladder[i] = movedIndex(chars, f.Chars, opponent)

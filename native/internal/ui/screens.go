@@ -124,8 +124,11 @@ type VersusState struct {
 	// P1Char and P2Char are the roster indexes of the two fighters, whose
 	// large portraits Portraits sizes.
 	P1Char, P2Char int
-	Portraits      PortraitSizes
-	ElapsedMs      int
+	// Teams are the sides' members when a side has more than one, drawn with
+	// the team portrait layouts instead of the side's one portrait.
+	Teams     [2]Members
+	Portraits PortraitSizes
+	ElapsedMs int
 }
 
 // Versus adds the VS screen to dst: both large portraits, both names and
@@ -134,10 +137,19 @@ func (l *Layout) Versus(dst *DrawList, view View, s VersusState) {
 	v := l.pack.resolved.Screens.Versus
 	screen, from := view.rect(), len(dst.Ops)
 	l.elements(dst, view, l.pack.scope("versus", ""), v.Background, screen, s.ElapsedMs)
-	if v.Portrait != nil {
-		mirror := v.Portrait.MirrorP2 == nil || *v.Portrait.MirrorP2
-		l.portrait(dst, view, v.Portrait.P1, s.Portraits, s.P1Char, false, screen)
-		l.portrait(dst, view, v.Portrait.P2, s.Portraits, s.P2Char, mirror, screen)
+	for side, char := range [2]int{s.P1Char, s.P2Char} {
+		if s.Teams[side].Count > 0 {
+			l.teamPortraits(dst, view, v.TeamPortraits, v.Portrait, side, s.Teams[side], s.Portraits, screen)
+			continue
+		}
+		if v.Portrait == nil {
+			continue
+		}
+		lay, mirror := v.Portrait.P1, false
+		if side == 1 {
+			lay, mirror = v.Portrait.P2, v.Portrait.MirrorP2 == nil || *v.Portrait.MirrorP2
+		}
+		l.portrait(dst, view, lay, s.Portraits, char, mirror, screen)
 	}
 	if v.Name != nil {
 		sc := l.pack.scope("versus", "name")

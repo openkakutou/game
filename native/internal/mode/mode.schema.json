@@ -122,7 +122,14 @@
             "required": ["control", "characters"],
             "properties": {
               "control": { "enum": ["human", "cpu", "humanOrCpu"] },
-              "characters": { "type": "integer", "minimum": 1 }
+              "characters": { "type": "integer", "minimum": 1 },
+              "teams": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": { "enum": ["single", "simul", "turns", "tag"] },
+                "description": "Team modes the side offers; default [\"single\"]."
+              }
             }
           }
         },

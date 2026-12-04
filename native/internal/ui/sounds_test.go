@@ -168,3 +168,29 @@ func TestScreens_OtherTransitionKindsAreNotAppliedToTheWholeScreen(t *testing.T)
 	l.Title(&list, view720, ui.TitleState{Phase: ui.PhaseMenu, ElapsedMs: 0})
 	near(t, "alpha", list.Ops[0].Color.A, 1)
 }
+
+func TestPack_TeamMenuValueSoundIsTheTeamMenusOwn(t *testing.T) {
+	pack := soundPack(t, map[string]string{
+		"title":           `"sounds": {}`,
+		"characterSelect": `"teamMenu": { "p1": { "style": "default", "spacing": 5, "sounds": { "value": "menu-confirm.ogg" } } }`,
+	})
+	got, ok := pack.Sound("characterSelect", "value")
+	if !ok || got.Path != "menu-confirm.ogg" || got.Source != screenpack.FromPack {
+		t.Errorf("characterSelect/value = %+v ok=%v, want menu-confirm.ogg from the pack", got, ok)
+	}
+	if got, ok := pack.Sound("title", "value"); ok {
+		t.Errorf("title/value = %+v, want none: only the select has a value sound", got)
+	}
+}
+
+func TestPack_HiddenTeamModesAreTheTeamMenusHiddenEntriesPerSide(t *testing.T) {
+	pack := soundPack(t, map[string]string{
+		"title": `"sounds": {}`,
+		"characterSelect": `"teamMenu": { "p1": { "style": "default", "spacing": 5, "hidden": ["simul", "tag"] },
+		                                   "p2": { "style": "default", "spacing": 5, "hidden": ["turns"] } }`,
+	})
+	hidden := pack.HiddenTeamModes()
+	if len(hidden[0]) != 2 || hidden[0][0] != "simul" || hidden[0][1] != "tag" || len(hidden[1]) != 1 || hidden[1][0] != "turns" {
+		t.Errorf("hidden = %v, want [simul tag] and [turns]", hidden)
+	}
+}

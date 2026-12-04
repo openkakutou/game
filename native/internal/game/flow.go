@@ -177,8 +177,20 @@ type Flow struct {
 	// RandomCell adds a cell after the characters that picks one of them at
 	// random (the screenpack's grid random element).
 	RandomCell bool
-	Picks      [2]int // chosen roster indexes
-	StageNo    int
+	Picks      [2]int // chosen roster indexes: each side's leader, see Member
+	// Teams are the sides' teams; a side that does not choose one is Single.
+	Teams [2]Team
+	mates [2][match.MaxTeamSize - 1]int // the members after the leader
+	// TeamHidden are the team modes the screenpack's team menu hides, by side.
+	TeamHidden [2][]mode.TeamMode
+	// TeamCursor is the highlighted entry of TeamChoices and TeamCount the
+	// number of fighters it is set to, while the team menu is open.
+	TeamCursor, TeamCount int
+	teamMenu              bool
+	teamChoices           []mode.TeamMode
+	// member is the team member the picking side is choosing, 0 for the leader.
+	member  int
+	StageNo int
 
 	// RoundIdx and TimeIdx index roundOpts and timeOpts: RoundOptions and
 	// TimeOptions plus the rules' own value when they lack it.
@@ -309,6 +321,7 @@ func (f *Flow) enterMode(i int) {
 	// A side that never picks, or a flow without stage select, plays the
 	// first visible entry.
 	f.Picks, f.StageNo = [2]int{f.charView[0], f.charView[0]}, f.stageView[0]
+	f.Teams = [2]Team{singleTeam, singleTeam}
 	if len(m.Flow) == 0 {
 		f.fail("The game mode has no screens.")
 		return
@@ -394,8 +407,7 @@ func (f *Flow) Setup() Setup {
 	if f.quick != nil {
 		return *f.quick
 	}
-	sides := f.Mode.Rules.Sides
-	cpu := [2]bool{sides[0].Control == mode.ControlCPU, sides[1].Control == mode.ControlCPU || f.Player2CPU}
+	cpu := [2]bool{f.cpuSide(0), f.cpuSide(1)}
 	setup := Setup{Rounds: f.roundOpts[f.RoundIdx], TimeLimitSeconds: f.timeOpts[f.TimeIdx], Training: f.Mode.Rules.Training}
 	if f.Mode.Rules.PersistLife {
 		setup.Start[0].Life = f.carriedLife
@@ -522,6 +534,7 @@ func (f *Flow) enter(i int, returning bool) {
 func (f *Flow) setPicker(pos int) {
 	f.pickPos = pos
 	f.Picking = sideIndex(f.Mode.Flow[f.Step].Sides[pos])
+	f.beginSide()
 }
 
 // next shows the step after the current one.
@@ -565,30 +578,65 @@ func (f *Flow) SelectCells() int {
 }
 
 func (f *Flow) navSelect(n Nav) {
-	sides := f.Mode.Flow[f.Step].Sides
+	if f.teamMenu {
+		f.navTeamMenu(n)
+		return
+	}
 	switch n {
 	case NavUp, NavDown, NavLeft, NavRight:
 		f.Cursor = gridMove(f.Cursor, n, f.GridColumns, f.SelectCells())
 	case NavConfirm:
-		if f.Cursor >= len(f.charView) {
-			f.Picks[f.Picking] = f.charView[f.Rand(len(f.charView))]
-			f.cue(SoundRandom)
-		} else {
-			f.Picks[f.Picking] = f.charView[f.Cursor]
-		}
-		if f.pickPos < len(sides)-1 {
-			f.setPicker(f.pickPos + 1)
-			return
-		}
-		f.next()
+		f.pickMember()
 	case NavCancel:
-		if f.pickPos > 0 {
-			f.setPicker(f.pickPos - 1)
-			f.Cursor = viewPos(f.charView, f.Picks[f.Picking])
-			return
-		}
-		f.back()
+		f.cancelPick()
 	}
+}
+
+// pickMember gives the picking side's current member the cell on the cursor,
+// then moves to the next member, the next side or the next step.
+func (f *Flow) pickMember() {
+	roster := 0
+	if f.Cursor >= len(f.charView) {
+		roster = f.charView[f.Rand(len(f.charView))]
+		f.cue(SoundRandom)
+	} else {
+		roster = f.charView[f.Cursor]
+	}
+	f.setMember(f.Picking, f.member, roster)
+	f.member++
+	if f.member < f.Teams[f.Picking].Size {
+		return
+	}
+	if f.pickPos < len(f.Mode.Flow[f.Step].Sides)-1 {
+		f.setPicker(f.pickPos + 1)
+		return
+	}
+	f.next()
+}
+
+// cancelPick takes back the last member picked; with none left, shows the
+// side's team menu if it has one, else cancels the side.
+func (f *Flow) cancelPick() {
+	switch {
+	case f.member > 0:
+		f.member--
+		f.Cursor = viewPos(f.charView, f.Member(f.Picking, f.member))
+	case f.hasTeamMenu():
+		f.openTeamMenu()
+	default:
+		f.cancelSide()
+	}
+}
+
+// cancelSide goes back to the previous side of the step, else to the previous
+// screen.
+func (f *Flow) cancelSide() {
+	if f.pickPos > 0 {
+		f.setPicker(f.pickPos - 1)
+		f.Cursor = viewPos(f.charView, f.Picks[f.Picking])
+		return
+	}
+	f.back()
 }
 
 func (f *Flow) navStage(n Nav) {

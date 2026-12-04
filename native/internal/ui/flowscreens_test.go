@@ -284,3 +284,42 @@ func TestPackName_IsTheActivePackExceptWhileTheAppearancePagePreviewsAnother(t *
 		t.Errorf("back on the options list: %q, want the active pack", got)
 	}
 }
+
+// teamModeFlow is a flow inside a mode whose player 1 offers Single and Simul
+// and whose CPU side offers Single and Tag, over two characters.
+func teamModeFlow(t *testing.T) *game.Flow {
+	t.Helper()
+	src := `{"formatVersion": 1, "id": "team", "name": "Team",
+	  "flow": [{"screen": "characterSelect", "params": {"sides": ["p1", "p2"]}}, {"screen": "versus"}, {"screen": "match"}],
+	  "rules": {"sides": [{"control": "human", "characters": 1, "teams": ["single", "simul"]}, {"control": "cpu", "characters": 1, "teams": ["single", "tag"]}],
+	            "rounds": 1, "timeLimitSeconds": 0, "opponents": {"kind": "chosen"}, "onWin": "results", "onLose": "results"}}`
+	m, err := mode.Parse("team.jsonc", []byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	chars := []game.Entry{{Name: "kfm", Display: "Kung Fu Man"}, {Name: "rival", Display: "Rival"}}
+	f := game.NewFlow(fstest.MapFS{}, chars, []game.Entry{{Name: "arena"}}, game.Loader{}, []mode.Mode{m})
+	navAll(f, game.NavConfirm, game.NavConfirm)
+	return f
+}
+
+func TestScreens_TheCharacterSelectDrawsTheTeamMenuOfTheSideThatChoosesItsTeam(t *testing.T) {
+	f := teamModeFlow(t)
+	got := onlyTexts(filled(t, f))
+	if !containsInOrder(got, []string{"Choose your team", "Single", "Simul"}) || slices.Contains(got, "Tag") {
+		t.Errorf("texts = %v, want player 1's title and its two offered modes", got)
+	}
+	navAll(f, game.NavDown, game.NavConfirm) // Simul of 2
+	if texts := onlyTexts(filled(t, f)); slices.Contains(texts, "Simul") || slices.Contains(texts, "Choose your team") {
+		t.Errorf("texts = %v, want no team menu once the team is chosen", texts)
+	}
+}
+
+func TestScreens_ThePlayerOneDrivenCPUTeamMenuHasTheEnemyTitle(t *testing.T) {
+	f := teamModeFlow(t)
+	navAll(f, game.NavConfirm, game.NavConfirm) // Single, then its character
+	got := onlyTexts(filled(t, f))
+	if !containsInOrder(got, []string{"Choose the opponent's team", "Single", "Tag"}) || slices.Contains(got, "Choose your team") {
+		t.Errorf("texts = %v, want the enemy title over the CPU side's modes Single and Tag", got)
+	}
+}

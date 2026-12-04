@@ -185,7 +185,7 @@ func TestBuiltIn_SurvivalIsOneRoundFightsAgainstEndlessOpponentsWithLifeCarried(
 		t.Errorf("survival = %q, flow %+v, want Survival and %+v", s.Name, s.Flow, want)
 	}
 	wantRules := Rules{
-		Sides:  [2]Side{{Control: ControlHuman, Characters: 1}, {Control: ControlCPU, Characters: 1}},
+		Sides:  [2]Side{{Control: ControlHuman, Characters: 1, Teams: []TeamMode{TeamSingle}}, {Control: ControlCPU, Characters: 1, Teams: []TeamMode{TeamSingle}}},
 		Rounds: 1, TimeLimitSeconds: 99,
 		Opponents: Opponents{Kind: OpponentsEndless},
 		OnWin:     OutcomeNextOpponent, OnLose: OutcomeResults, PersistLife: true,
@@ -209,7 +209,7 @@ func TestBuiltIn_TimeAttackIsTheArcadeLadderEndingOnTheResultsWithItsTimeRecorde
 		t.Errorf("time attack = %q %q, flow %+v, want timeattack, Time Attack and %+v", ta.ID, ta.Name, ta.Flow, want)
 	}
 	wantRules := Rules{
-		Sides:  [2]Side{{Control: ControlHuman, Characters: 1}, {Control: ControlCPU, Characters: 1}},
+		Sides:  [2]Side{{Control: ControlHuman, Characters: 1, Teams: []TeamMode{TeamSingle}}, {Control: ControlCPU, Characters: 1, Teams: []TeamMode{TeamSingle}}},
 		Rounds: 3, TimeLimitSeconds: 99,
 		Opponents: Opponents{Kind: OpponentsLadder, Count: 6},
 		OnWin:     OutcomeNextOpponent, OnLose: OutcomeContinue, RecordTime: true,
@@ -233,7 +233,7 @@ func TestBuiltIn_ArcadeIsALadderOfSixAgainstTheCPUWithContinueAndVictory(t *test
 		t.Errorf("arcade = %q, flow %+v, want Arcade and %+v", a.Name, a.Flow, want)
 	}
 	wantRules := Rules{
-		Sides:  [2]Side{{Control: ControlHuman, Characters: 1}, {Control: ControlCPU, Characters: 1}},
+		Sides:  [2]Side{{Control: ControlHuman, Characters: 1, Teams: []TeamMode{TeamSingle}}, {Control: ControlCPU, Characters: 1, Teams: []TeamMode{TeamSingle}}},
 		Rounds: 3, TimeLimitSeconds: 99,
 		Opponents: Opponents{Kind: OpponentsLadder, Count: 6},
 		OnWin:     OutcomeNextOpponent, OnLose: OutcomeContinue,
@@ -369,7 +369,7 @@ func TestBuiltIn_TrainingPicksBothFightersThenPlaysAMatchThatNeverEnds(t *testin
 		t.Errorf("training = %q, flow %+v, want Training and %+v", tr.Name, tr.Flow, want)
 	}
 	wantRules := Rules{
-		Sides:  [2]Side{{Control: ControlHuman, Characters: 1}, {Control: ControlCPU, Characters: 1}},
+		Sides:  [2]Side{{Control: ControlHuman, Characters: 1, Teams: []TeamMode{TeamSingle}}, {Control: ControlCPU, Characters: 1, Teams: []TeamMode{TeamSingle}}},
 		Rounds: 1, TimeLimitSeconds: 0,
 		Opponents: Opponents{Kind: OpponentsChosen},
 		OnWin:     OutcomeResults, OnLose: OutcomeResults,
@@ -441,6 +441,52 @@ func TestParse_InvalidPauseOrTraining_ReturnsAnErrorNamingFileFieldAndReason(t *
 			}
 			if me.File != "m.jsonc" || me.Field != c.field || !strings.Contains(me.Reason, c.reason) {
 				t.Errorf("err = %+v, want file m.jsonc, field %s, reason containing %q", me, c.field, c.reason)
+			}
+		})
+	}
+}
+
+func TestParse_SideTeams_AreReadInTheOrderListed(t *testing.T) {
+	src := strings.Replace(valid, `{"control": "human", "characters": 1}`, `{"control": "human", "characters": 1, "teams": ["tag", "single", "simul"]}`, 1)
+	m, err := Parse("m.jsonc", []byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []TeamMode{"tag", "single", "simul"}; !slices.Equal(m.Rules.Sides[0].Teams, want) {
+		t.Errorf("side 1 teams = %v, want %v", m.Rules.Sides[0].Teams, want)
+	}
+}
+
+func TestParse_SideWithoutTeams_OffersSingleOnly(t *testing.T) {
+	m, err := Parse("m.jsonc", []byte(valid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, side := range m.Rules.Sides {
+		if !slices.Equal(side.Teams, []TeamMode{"single"}) {
+			t.Errorf("side %d teams = %v, want [single]", i+1, side.Teams)
+		}
+	}
+}
+
+func TestParse_InvalidTeams_ReturnsAnErrorNamingFileFieldAndReason(t *testing.T) {
+	const side = `{"control": "cpu", "characters": 1}`
+	cases := []struct{ name, teams, field, reason string }{
+		{"unknown mode", `["single", "ratio"]`, "rules.sides[1].teams[1]", "not one of"},
+		{"duplicate mode", `["simul", "simul"]`, "rules.sides[1].teams[1]", "twice"},
+		{"empty list", `[]`, "rules.sides[1].teams", "non-empty"},
+		{"not an array", `"simul"`, "rules.sides[1].teams", "non-empty array"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			src := strings.Replace(valid, side, `{"control": "cpu", "characters": 1, "teams": `+c.teams+`}`, 1)
+			_, err := Parse("m.jsonc", []byte(src))
+			var me *Error
+			if !errors.As(err, &me) {
+				t.Fatalf("err = %v, want a *mode.Error", err)
+			}
+			if me.Field != c.field || !strings.Contains(me.Reason, c.reason) {
+				t.Errorf("err = %+v, want field %s, reason containing %q", me, c.field, c.reason)
 			}
 		})
 	}

@@ -1,0 +1,138 @@
+package game
+
+import (
+	"slices"
+
+	"github.com/openkakutou/engine/v2/match"
+	"github.com/openkakutou/game/native/internal/mode"
+)
+
+// minTeamSize is the fewest fighters of a Simul, Turns or Tag team (the
+// most is match.MaxTeamSize).
+const minTeamSize = 2
+
+// Team is how a side fights: its mode and its number of members.
+type Team struct {
+	Mode mode.TeamMode
+	Size int
+}
+
+var singleTeam = Team{Mode: mode.TeamSingle, Size: 1}
+
+// Member is the roster index of the i-th member of a side's team, leader
+// first (the leader is Picks[side]); i is below Teams[side].Size.
+func (f *Flow) Member(side, i int) int {
+	if i == 0 {
+		return f.Picks[side]
+	}
+	return f.mates[side][i-1]
+}
+
+func (f *Flow) setMember(side, i, roster int) {
+	if i == 0 {
+		f.Picks[side] = roster
+		return
+	}
+	f.mates[side][i-1] = roster
+}
+
+// TeamMenuOpen is whether the character select shows the picking side's team
+// menu, before its picks.
+func (f *Flow) TeamMenuOpen() bool { return f.teamMenu }
+
+// TeamChoices are the modes the picking side's team menu lists: the ones
+// its mode offers that the screenpack does not hide, in TeamModes order. The
+// slice is valid until the picker changes.
+func (f *Flow) TeamChoices() []mode.TeamMode { return f.teamChoices }
+
+// TeamMenuEnemy is whether the team menu is the opponent's, driven by player
+// 1: the picking side is CPU-controlled.
+func (f *Flow) TeamMenuEnemy() bool { return f.cpuSide(f.Picking) }
+
+// cpuSide is whether side is driven by the CPU: its rule says so, or the
+// match setup gave side 2 to it.
+func (f *Flow) cpuSide(side int) bool {
+	return f.Mode.Rules.Sides[side].Control == mode.ControlCPU || (side == 1 && f.Player2CPU)
+}
+
+// beginSide starts the picks of the picking side: its team menu when it
+// offers a choice of team, else a single character.
+func (f *Flow) beginSide() {
+	offered := f.Mode.Rules.Sides[f.Picking].Teams
+	f.teamChoices = f.appendChoices(f.teamChoices[:0], offered, f.TeamHidden[f.Picking])
+	if len(f.teamChoices) == 0 {
+		// the screenpack hides everything the mode offers
+		f.teamChoices = f.appendChoices(f.teamChoices, offered, nil)
+	}
+	f.member = 0
+	if len(f.teamChoices) == 0 || slices.Equal(f.teamChoices, []mode.TeamMode{mode.TeamSingle}) {
+		f.Teams[f.Picking], f.teamMenu = singleTeam, false
+		return
+	}
+	f.openTeamMenu()
+}
+
+func (f *Flow) appendChoices(dst, offered, hidden []mode.TeamMode) []mode.TeamMode {
+	for _, m := range mode.TeamModes {
+		if slices.Contains(offered, m) && !slices.Contains(hidden, m) {
+			dst = append(dst, m)
+		}
+	}
+	return dst
+}
+
+// openTeamMenu shows the picking side's team menu on its chosen mode and
+// count, Single and the smallest team the first time.
+func (f *Flow) openTeamMenu() {
+	team := f.Teams[f.Picking]
+	f.teamMenu = true
+	f.TeamCursor = max(0, slices.Index(f.teamChoices, team.Mode))
+	f.TeamCount = max(minTeamSize, team.Size)
+}
+
+// hasTeamMenu is whether the picking side has a team to choose.
+func (f *Flow) hasTeamMenu() bool {
+	return len(f.teamChoices) > 1 || (len(f.teamChoices) == 1 && f.teamChoices[0] != mode.TeamSingle)
+}
+
+// TeamCounted is whether the team menu's highlighted mode has a number of
+// fighters to choose (every mode but Single).
+func (f *Flow) TeamCounted() bool { return f.teamChoices[f.TeamCursor] != mode.TeamSingle }
+
+func (f *Flow) navTeamMenu(n Nav) {
+	switch n {
+	case NavUp:
+		f.TeamCursor = wrap(f.TeamCursor, -1, len(f.teamChoices))
+	case NavDown:
+		f.TeamCursor = wrap(f.TeamCursor, 1, len(f.teamChoices))
+	case NavLeft:
+		f.setTeamCount(f.TeamCount - 1)
+	case NavRight:
+		f.setTeamCount(f.TeamCount + 1)
+	case NavConfirm:
+		f.confirmTeam()
+	case NavCancel:
+		f.cancelSide()
+	}
+}
+
+// setTeamCount changes the number of fighters within its bounds, with the
+// value sound.
+func (f *Flow) setTeamCount(count int) {
+	count = max(minTeamSize, min(match.MaxTeamSize, count))
+	if !f.TeamCounted() || count == f.TeamCount {
+		return
+	}
+	f.TeamCount = count
+	f.cue(SoundValue)
+}
+
+// confirmTeam chooses the highlighted mode and count and starts the picks.
+func (f *Flow) confirmTeam() {
+	team := singleTeam
+	if f.TeamCounted() {
+		team = Team{Mode: f.teamChoices[f.TeamCursor], Size: f.TeamCount}
+	}
+	f.Teams[f.Picking], f.teamMenu, f.member = team, false, 0
+	f.Cursor = viewPos(f.charView, f.Picks[f.Picking])
+}

@@ -73,6 +73,7 @@ Title, main menu, options, pause and move list belong to the game itself, not to
 | `sides` | exactly 2 objects | Player 1's side, then player 2's. |
 | `sides[].control` | `human`, `cpu` or `humanOrCpu` | Who plays the side; `humanOrCpu` is chosen on the match setup screen. |
 | `sides[].characters` | integer ≥ 1 | Characters per side. |
+| `sides[].teams` | non-empty array of `single`, `simul`, `turns`, `tag`, each once; optional | The team modes the side offers on the character select. Default `["single"]`. A side that offers more than `single` first shows the screenpack's team menu: the mode, then for `simul`, `turns` and `tag` the number of fighters (2 to 4), and picks that many characters one after another. |
 | `rounds` | odd integer ≥ 1 | Best of N rounds. |
 | `timeLimitSeconds` | integer ≥ 0 | Round time limit; `0` means no limit. |
 | `opponents.kind` | `chosen`, `ladder` or `endless` | Opponents picked on the select screen, a ladder of CPU opponents, or CPU opponents until the first loss (see Survival). |

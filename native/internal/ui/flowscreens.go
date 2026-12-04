@@ -6,6 +6,7 @@ import (
 
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/game/native/internal/game"
+	"github.com/openkakutou/game/native/internal/mode"
 )
 
 // PackScreen says which screenpack screen the flow is showing, if any.
@@ -53,6 +54,7 @@ type Screens struct {
 	sinceMs int // nowMs when the screen appeared
 	nowMs   int // nowMs of the last Track
 	rows    []Row
+	teams   []Row // the team menu's rows
 	labels  []string
 	setup   setupRows
 	result  resultTexts
@@ -189,17 +191,49 @@ func (s *Screens) matchSetup(dst *DrawList, l *Layout, f *game.Flow, view View, 
 // selectTitles name the side picking, indexed by side.
 var selectTitles = [2]string{"Player 1: select your fighter", "Player 2: select your fighter"}
 
+// teamTitles are the team menu's title for the side's own team and, driven by
+// player 1, for the opponent's.
+const (
+	teamTitle      = "Choose your team"
+	teamEnemyTitle = "Choose the opponent's team"
+)
+
+// teamLabels are the team menu's entries.
+var teamLabels = map[mode.TeamMode]string{
+	mode.TeamSingle: "Single", mode.TeamSimul: "Simul", mode.TeamTurns: "Turns", mode.TeamTag: "Tag",
+}
+
 // charSelect draws the character select: the sides' cursors, the grid
-// scrolled to the picking side's.
+// scrolled to the picking side's, and the team menu while a side chooses its
+// team.
 func (s *Screens) charSelect(dst *DrawList, l *Layout, f *game.Flow, view View, portraits PortraitSizes, ms int) {
 	var sides [2]SideSelect
 	for i, c := range f.SelectCursors() {
-		sides[i] = SideSelect{Shown: c.Shown, Cursor: c.Cursor}
+		sides[i] = SideSelect{Shown: c.Shown, Cursor: c.Cursor, Team: Members{Roster: c.Members, Count: c.Team}}
 	}
 	l.CharacterSelect(dst, view, SelectState{
 		Title: selectTitles[f.Picking], Roster: f.Chars, Cells: f.VisibleChars(), Sides: sides, Focus: f.Cursor,
-		Portraits: portraits, ElapsedMs: ms,
+		TeamMenu: s.teamMenu(f), Portraits: portraits, ElapsedMs: ms,
 	})
+}
+
+// teamMenu is the state of the team menu f shows, closed when it shows none.
+func (s *Screens) teamMenu(f *game.Flow) TeamMenuState {
+	if !f.TeamMenuOpen() {
+		return TeamMenuState{}
+	}
+	s.teams = s.teams[:0]
+	for _, m := range f.TeamChoices() {
+		s.teams = append(s.teams, Row{Label: teamLabels[m]})
+	}
+	title := teamTitle
+	if f.TeamMenuEnemy() {
+		title = teamEnemyTitle
+	}
+	return TeamMenuState{
+		Open: true, Side: f.Picking, Enemy: f.TeamMenuEnemy(), Title: title, Rows: s.teams,
+		Cursor: f.TeamCursor, Counted: f.TeamCounted(), Count: f.TeamCount,
+	}
 }
 
 // charName is the name of the character side picked, "" before any pick.
@@ -214,6 +248,19 @@ func charName(f *game.Flow, side int) string {
 	return f.Chars[pick].Display
 }
 
+// teamOf is the members of side's team, none for a side of one.
+func teamOf(f *game.Flow, side int) Members {
+	size := f.Teams[side].Size
+	if size < 2 {
+		return Members{}
+	}
+	m := Members{Count: size}
+	for i := range size {
+		m.Roster[i] = f.Member(side, i)
+	}
+	return m
+}
+
 func versus(dst *DrawList, l *Layout, f *game.Flow, view View, portraits PortraitSizes, ms int) {
 	stage := ""
 	if f.StageNo < len(f.Stages) {
@@ -221,7 +268,8 @@ func versus(dst *DrawList, l *Layout, f *game.Flow, view View, portraits Portrai
 	}
 	l.Versus(dst, view, VersusState{
 		P1: charName(f, 0), P2: charName(f, 1), Stage: stage,
-		P1Char: f.Picks[0], P2Char: f.Picks[1], Portraits: portraits, ElapsedMs: ms,
+		P1Char: f.Picks[0], P2Char: f.Picks[1], Teams: [2]Members{teamOf(f, 0), teamOf(f, 1)},
+		Portraits: portraits, ElapsedMs: ms,
 	})
 }
 

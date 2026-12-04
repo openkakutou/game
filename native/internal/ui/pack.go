@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/openkakutou/game/native/internal/game"
+	"github.com/openkakutou/game/native/internal/mode"
 	"github.com/openkakutou/screenpack"
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/opentype"
@@ -365,6 +366,23 @@ func (p *Pack) style(sc scope, id screenpack.StyleID) screenpack.TextStyle {
 	return p.screenpack(sc.src).TextStyles[id]
 }
 
+// HiddenTeamModes are the team modes each side's team menu hides.
+func (p *Pack) HiddenTeamModes() (hidden [2][]mode.TeamMode) {
+	menus := p.resolved.Screens.CharacterSelect.TeamMenu
+	if menus == nil {
+		return hidden
+	}
+	for side, part := range [2]*screenpack.TeamMenu{menus.P1, menus.P2} {
+		if part == nil {
+			continue
+		}
+		for _, name := range part.Hidden {
+			hidden[side] = append(hidden[side], mode.TeamMode(name))
+		}
+	}
+	return hidden
+}
+
 // MoveListWindow is how many lines of the move list the screen shows at once.
 func (p *Pack) MoveListWindow() int {
 	list := p.resolved.Screens.MoveList.List
@@ -445,9 +463,31 @@ func (p *Pack) screenSound(screen, name string) (Asset, bool) {
 			return Asset{menu, string(file)}, true
 		}
 	}
+	if screen == "characterSelect" && name == string(game.SoundValue) {
+		return p.teamValueSound()
+	}
 	src := p.scope(screen, "").src
 	if base := screenBase(&p.screenpack(src).Screens, screen); base != nil {
 		if file, found := base.Sounds[name]; found {
+			return Asset{src, string(file)}, true
+		}
+	}
+	return Asset{}, false
+}
+
+// teamValueSound is the file of the team menu's value sound, the first side's
+// that names one.
+func (p *Pack) teamValueSound() (Asset, bool) {
+	src := p.scope("characterSelect", "teamMenu").src
+	menus := p.screenpack(src).Screens.CharacterSelect
+	if menus == nil || menus.TeamMenu == nil {
+		return Asset{}, false
+	}
+	for _, part := range [2]*screenpack.TeamMenu{menus.TeamMenu.P1, menus.TeamMenu.P2} {
+		if part == nil {
+			continue
+		}
+		if file, found := part.Sounds[string(game.SoundValue)]; found {
 			return Asset{src, string(file)}, true
 		}
 	}
