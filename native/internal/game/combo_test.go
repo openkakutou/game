@@ -225,9 +225,9 @@ func TestMatch_ComboDamageStartsAfreshWhenTheHitCountRestartsInOneTick(t *testin
 		t.Errorf("count restarted from 2: damage = %d, want only the new hit's 30", got)
 	}
 	hit(1, 1, full-40)
-	hit(1, 1, full-65) // restarted from a single hit
-	if got := m.ComboDamage(0); got != 30+25 {
-		t.Errorf("count restarted from 1: damage = %d, want 30 + the new hit's 25", got)
+	hit(1, 1, full-65) // a fall's damage after a single hit (HitFallDamage)
+	if got := m.ComboDamage(0); got != 30+40+25 {
+		t.Errorf("a loss at count 1 after a single hit: damage = %d, want 30 + the hit's 40 + the fall's 25", got)
 	}
 }
 

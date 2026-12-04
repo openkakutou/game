@@ -14,8 +14,16 @@
   ],
   "rules": {
     "sides": [
-      { "control": "human", "characters": 1, "teams": ["single", "simul", "turns", "tag"] },
-      { "control": "humanOrCpu", "characters": 1, "teams": ["single", "simul", "turns", "tag"] }
+      {
+        "control": "human",
+        "characters": 1,
+        "teams": ["single", "simul", "turns", "tag"]
+      },
+      {
+        "control": "humanOrCpu",
+        "characters": 1,
+        "teams": ["single", "simul", "turns", "tag"]
+      }
     ],
     "rounds": 3,
     "timeLimitSeconds": 99,

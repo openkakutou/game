@@ -41,11 +41,12 @@ func (m *Match) ComboDamage(side int) int {
 // the hit state (char.go:8954, 12647, 12678-12679). A fighter that recovered
 // and was hit again within the tick never shows another state here, but the
 // engine restarts its hit count at 1 when it is hit outside the hit state
-// (tick.go): a count that fell, or that stays 1 while life was lost (a hit in
-// the hit state would raise it), starts the damage afresh with this tick's loss.
-// shortcut: the engine does not expose Ikemen GO's dizzy flag, which keeps
-// the damage through a dizzy recovery; upgrade when it does. A life loss that
-// is not a hit (LifeAdd) while the count is 1 also restarts the damage.
+// (tick.go): a count that fell starts the damage afresh with this tick's loss.
+// Any other loss while hit (a fall's damage, a throw's TargetLifeAdd) adds up.
+// shortcut: a combo of one hit restarted within a tick (count 1 again) keeps
+// the previous damage, and Ikemen GO's dizzy flag, which keeps the damage
+// through a dizzy recovery, is not exposed; upgrade when the engine reports
+// the hits landed each tick and the dizzy flag (engine item 096).
 func (m *Match) trackDamage() {
 	for slot := range match.MaxPlayers {
 		if !m.Present(slot) {
@@ -60,7 +61,7 @@ func (m *Match) trackDamage() {
 		case ctx.MoveType != 'H' || ctx.GetHit.Guarded:
 			m.receivedDmg[slot] = 0
 			hits = 0
-		case hits < prev || (hits == 1 && prev == 1 && lost > 0):
+		case hits < prev:
 			m.receivedDmg[slot] = max(lost, 0)
 		case lost > 0:
 			m.receivedDmg[slot] += lost
