@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Replays, as in Ikemen GO: every finished match is saved on its own (the 10 most recent are kept) and the new Replays entry of the main menu plays one again, frame for frame, from a list of the saved ones, newest first. Escape stops it. A replay whose character or stage is gone shows a message instead.
+
 ## [0.42.0] - 2026-12-05
 
 ### Added

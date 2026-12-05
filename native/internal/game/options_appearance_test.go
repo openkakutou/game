@@ -25,7 +25,7 @@ func appearanceFlow(t *testing.T, files map[string]string) (*Flow, *recorder) {
 	f.Lifebars, _ = DiscoverLifebars(fsys)
 	f.Lifebar, _ = SelectLifebar(fsys, f.Lifebars, f.Settings.Appearance.Lifebar)
 	rec.names = nil
-	navAll(f, NavConfirm, NavDown, NavConfirm)                // main menu, Options
+	navAll(f, NavConfirm, NavDown, NavDown, NavConfirm)       // main menu, Options
 	navAll(f, NavDown, NavDown, NavDown, NavDown, NavConfirm) // Appearance
 	if f.Screen != ScreenOptionsAppearance {
 		t.Fatalf("screen = %v, want the appearance options", f.Screen)

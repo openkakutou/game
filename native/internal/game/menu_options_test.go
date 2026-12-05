@@ -8,14 +8,14 @@ import (
 func TestMainMenu_OmittingQuitListsModesThenOptionsOnly(t *testing.T) {
 	f := twoModeFlow(t)
 	f.OmitQuit = true
-	if want := []string{"Arcade", "Versus", "Options"}; !slices.Equal(f.MainMenuItems(), want) {
+	if want := []string{"Arcade", "Versus", "Replays", "Options"}; !slices.Equal(f.MainMenuItems(), want) {
 		t.Fatalf("items = %q, want %q", f.MainMenuItems(), want)
 	}
 }
 
 func TestMainMenu_WithQuitStillListsIt(t *testing.T) {
 	f := twoModeFlow(t)
-	if want := []string{"Arcade", "Versus", "Options", "Quit"}; !slices.Equal(f.MainMenuItems(), want) {
+	if want := []string{"Arcade", "Versus", "Replays", "Options", "Quit"}; !slices.Equal(f.MainMenuItems(), want) {
 		t.Fatalf("items = %q, want %q", f.MainMenuItems(), want)
 	}
 }
@@ -24,17 +24,17 @@ func TestMainMenu_WithoutQuitDownFromOptionsWrapsToTheFirstModeAndUpReachesOptio
 	f := twoModeFlow(t)
 	f.OmitQuit = true
 	navAll(f, NavConfirm) // title -> main menu
-	navAll(f, NavDown, NavDown)
-	if f.MenuCursor != 2 {
-		t.Fatalf("cursor = %d, want 2 (Options)", f.MenuCursor)
+	navAll(f, NavDown, NavDown, NavDown)
+	if f.MenuCursor != 3 {
+		t.Fatalf("cursor = %d, want 3 (Options)", f.MenuCursor)
 	}
 	f.Navigate(NavDown)
 	if f.MenuCursor != 0 {
 		t.Errorf("down from Options: cursor = %d, want 0 (wrapped to the first mode)", f.MenuCursor)
 	}
 	f.Navigate(NavUp)
-	if f.MenuCursor != 2 {
-		t.Errorf("up from the first mode: cursor = %d, want 2 (Options)", f.MenuCursor)
+	if f.MenuCursor != 3 {
+		t.Errorf("up from the first mode: cursor = %d, want 3 (Options)", f.MenuCursor)
 	}
 }
 
@@ -50,7 +50,7 @@ func TestMainMenu_WithoutQuitConfirmOnOptionsOpensThemAndQuitIsNeverSet(t *testi
 func TestOptions_OmittingControlsListsTheOtherConcernsThenBack(t *testing.T) {
 	f := twoModeFlow(t)
 	f.OmitControls = true
-	navAll(f, NavConfirm, NavDown, NavDown, NavConfirm) // main menu, Options
+	navAll(f, NavConfirm, NavDown, NavDown, NavDown, NavConfirm) // main menu, Options
 	want := []string{"Gameplay", "Audio", "Video", "Appearance", "Back"}
 	if f.Screen != ScreenOptions || !slices.Equal(f.OptionsItems(), want) {
 		t.Fatalf("screen = %v, items = %q, want the options listing %q", f.Screen, f.OptionsItems(), want)
@@ -66,7 +66,7 @@ func TestOptions_OmittingControlsListsTheOtherConcernsThenBack(t *testing.T) {
 func TestOptions_WithoutControlsTheCursorMapsToTheRightConcern(t *testing.T) {
 	f := twoModeFlow(t)
 	f.OmitControls = true
-	navAll(f, NavConfirm, NavDown, NavDown, NavConfirm)
+	navAll(f, NavConfirm, NavDown, NavDown, NavDown, NavConfirm)
 	navAll(f, NavDown, NavDown, NavDown, NavConfirm) // 4th row: Appearance
 	if f.Screen != ScreenOptionsAppearance {
 		t.Fatalf("screen = %v, want the appearance options", f.Screen)
@@ -80,7 +80,7 @@ func TestOptions_WithoutControlsTheCursorMapsToTheRightConcern(t *testing.T) {
 func TestOptions_WithoutControlsDownFromBackWrapsAndBackLeavesOptions(t *testing.T) {
 	f := twoModeFlow(t)
 	f.OmitControls = true
-	navAll(f, NavConfirm, NavDown, NavDown, NavConfirm)
+	navAll(f, NavConfirm, NavDown, NavDown, NavDown, NavConfirm)
 	f.Navigate(NavUp) // wraps to Back
 	if f.OptionsCursor() != 4 {
 		t.Fatalf("cursor = %d, want 4 (Back)", f.OptionsCursor())
@@ -93,7 +93,7 @@ func TestOptions_WithoutControlsDownFromBackWrapsAndBackLeavesOptions(t *testing
 
 func TestOptions_WithControlsStillListsControlsFourth(t *testing.T) {
 	f := twoModeFlow(t)
-	navAll(f, NavConfirm, NavDown, NavDown, NavConfirm)
+	navAll(f, NavConfirm, NavDown, NavDown, NavDown, NavConfirm)
 	want := []string{"Gameplay", "Audio", "Video", "Controls", "Appearance", "Back"}
 	if !slices.Equal(f.OptionsItems(), want) {
 		t.Fatalf("items = %q, want %q", f.OptionsItems(), want)
@@ -103,7 +103,7 @@ func TestOptions_WithControlsStillListsControlsFourth(t *testing.T) {
 func TestOptions_OmittingVideoListsTheOtherConcernsThenBack(t *testing.T) {
 	f := twoModeFlow(t)
 	f.OmitVideo = true
-	navAll(f, NavConfirm, NavDown, NavDown, NavConfirm) // main menu, Options
+	navAll(f, NavConfirm, NavDown, NavDown, NavDown, NavConfirm) // main menu, Options
 	want := []string{"Gameplay", "Audio", "Controls", "Appearance", "Back"}
 	if f.Screen != ScreenOptions || !slices.Equal(f.OptionsItems(), want) {
 		t.Fatalf("screen = %v, items = %q, want the options listing %q", f.Screen, f.OptionsItems(), want)
@@ -113,7 +113,7 @@ func TestOptions_OmittingVideoListsTheOtherConcernsThenBack(t *testing.T) {
 func TestOptions_OmittingVideoAndControlsLeavesGameplayAudioAppearance(t *testing.T) {
 	f := twoModeFlow(t)
 	f.OmitVideo, f.OmitControls = true, true
-	navAll(f, NavConfirm, NavDown, NavDown, NavConfirm)
+	navAll(f, NavConfirm, NavDown, NavDown, NavDown, NavConfirm)
 	want := []string{"Gameplay", "Audio", "Appearance", "Back"}
 	if !slices.Equal(f.OptionsItems(), want) {
 		t.Fatalf("items = %q, want %q", f.OptionsItems(), want)

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/openkakutou/game/native/internal/game"
 	"io"
 	"io/fs"
 	"os"
@@ -301,7 +302,7 @@ func replayThroughWasm(t *testing.T, node string, mounts [][2]string, start stri
 // teamFlowReq is kfmFlowReq with a fixed seed: the Simul partner is a CPU, and
 // its draws must be the same in the two processes.
 const teamFlowReq = `{"characters":[{"id":"kfm","files":{"def":"chars/kfm/kfm.def"}}],
-"stages":[{"id":"arena","files":{"def":"stages/arena.def"}}],"viewWidth":640,"viewHeight":480,"randSeed":7}`
+"stages":[{"id":"arena","files":{"def":"stages/arena.def"}}],"viewWidth":640,"viewHeight":480,"randSeed":7,"nowMs":1796484612000}`
 
 // teamSessionMounts is the versus session's files with the full test lifebar
 // chosen as the appearance setting does, and the engine's Tag and Turns common
@@ -396,4 +397,55 @@ func TestEquivalence_TeamSessionWasmRepliesAsNative(t *testing.T) {
 	mounts := teamSessionMounts(t)
 	requests, native := playTeamNatively(t, mounts)
 	replayThroughWasm(t, node, mounts, teamFlowReq, requests, native)
+}
+
+// TestEquivalence_ReplayWasmRepliesAsNative saves the replay of the versus
+// session's match, then plays that file from the Replays menu through the
+// core in this process and through core.wasm under Node, and requires every
+// frame reply to be identical.
+func TestEquivalence_ReplayWasmRepliesAsNative(t *testing.T) {
+	node := requireNodeOnAmd64(t)
+	mounts := sessionMounts(t)
+	_, session := playNatively(t, mounts)
+	name, text := "", ""
+	for _, reply := range session {
+		var f struct{ Saves [][2]string }
+		if err := json.Unmarshal([]byte(reply), &f); err != nil {
+			t.Fatal(err)
+		}
+		for _, save := range f.Saves {
+			if strings.HasPrefix(save[0], game.ReplaysFolder+"/") {
+				name, text = save[0], save[1]
+			}
+		}
+	}
+	if name == "" {
+		t.Fatal("the versus session's match left no replay in the frames' saves")
+	}
+	file := filepath.Join(t.TempDir(), "match.replay")
+	if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mounts = append(mounts, [2]string{name, file})
+	c := mountedCore(t, mounts, kfmFlowReq)
+	requests := []string{`{}`, menuRequest("confirm")}
+	for _, nav := range menuDowns(t, "replays") {
+		requests = append(requests, menuRequest(nav))
+	}
+	requests = append(requests, menuRequest("confirm"), menuRequest("confirm"))
+	for i := range 600 {
+		requests = append(requests, fmt.Sprintf(`{"elapsedMs":16.6,"p1":{"left":%t}}`, i%2 == 0)) // the players' input is ignored
+	}
+	var replies []string
+	for _, req := range requests {
+		replies = append(replies, c.Frame(req))
+	}
+	var last sessionFrame
+	if err := json.Unmarshal([]byte(replies[len(replies)-1]), &last); err != nil {
+		t.Fatal(err)
+	}
+	if last.Screen != "match" || last.Match == nil || len(last.Match.Fighters) != 2 {
+		t.Fatalf("last screen = %q, want the replayed match", last.Screen)
+	}
+	replayThroughWasm(t, node, mounts, kfmFlowReq, requests, replies)
 }

@@ -266,7 +266,7 @@ export interface FlowFrame {
   saves: SavedFile[];
 }
 
-/** A file the game wrote: its name relative to the game folder and its text. */
+/** A file the game wrote: its name relative to the game folder and its text; an empty text is a file the game removed. */
 export interface SavedFile {
   name: string;
   text: string;

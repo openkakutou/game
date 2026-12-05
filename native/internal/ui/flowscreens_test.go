@@ -85,8 +85,24 @@ func TestScreens_TheMainMenuDrawsEachModeThenOptionsAndQuitInOrder(t *testing.T)
 	}
 	f.Navigate(game.NavUp) // wraps to Quit
 	got = shownTexts(filled(t, f))
-	if want := []string{"Training", "Versus", "Versus Co-op", "Watch", "Options", "Quit"}; !containsInOrder(got, want) || slices.Contains(got, "Arcade") {
+	if want := []string{"Versus", "Versus Co-op", "Watch", "Replays", "Options", "Quit"}; !containsInOrder(got, want) || slices.Contains(got, "Arcade") {
 		t.Errorf("texts on Quit = %q, want the window scrolled to %q", got, want)
+	}
+}
+
+func TestScreens_TheReplaysMenuDrawsTheSavedReplaysThenBack(t *testing.T) {
+	f := testFlow(t)
+	f.Replays.Save("2026-12-05_10-00-00_a_vs_b", []byte(`{"formatVersion":1,"mode":"","sides":[{"team":"single","characters":["a"]},{"team":"single","characters":["b"]}],"stage":"s","setup":{"Rounds":1},"inputs":"1 - -\n"}`))
+	f.Navigate(game.NavConfirm)
+	for range len(f.Modes) {
+		f.Navigate(game.NavDown)
+	}
+	f.Navigate(game.NavConfirm)
+	if f.Screen != game.ScreenReplays {
+		t.Fatalf("screen = %v, want the replays menu", f.Screen)
+	}
+	if got := shownTexts(filled(t, f)); !containsInOrder(got, []string{"2026-12-05_10-00-00_a_vs_b", "Back"}) {
+		t.Errorf("texts = %q, want the replay then Back", got)
 	}
 }
 
@@ -96,7 +112,7 @@ func TestScreens_TheMainMenuWithoutQuitDrawsNoQuit(t *testing.T) {
 	f.Navigate(game.NavConfirm)
 	f.Navigate(game.NavUp) // wraps to Options, the last entry
 	got := shownTexts(filled(t, f))
-	if !containsInOrder(got, []string{"Time Attack", "Training", "Versus", "Versus Co-op", "Watch", "Options"}) {
+	if !containsInOrder(got, []string{"Training", "Versus", "Versus Co-op", "Watch", "Replays", "Options"}) {
 		t.Errorf("texts = %q, want the modes then Options", got)
 	}
 	if slices.Contains(got, "Quit") {

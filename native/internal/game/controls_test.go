@@ -9,7 +9,7 @@ import (
 // toControls opens Options > Controls from the main menu.
 func toControls(t *testing.T, f *Flow) {
 	t.Helper()
-	navAll(f, NavDown, NavConfirm, NavDown, NavDown, NavDown, NavConfirm)
+	navAll(f, NavDown, NavDown, NavConfirm, NavDown, NavDown, NavDown, NavConfirm)
 	if f.Screen != ScreenOptionsControls {
 		t.Fatalf("screen = %v, want the controls menu", f.Screen)
 	}
@@ -169,7 +169,7 @@ func TestControls_RejectedNamesGiveDefaultsANoticeAndANewGeneration(t *testing.T
 
 func TestOptions_ListsControlsAndAppearanceBeforeBack(t *testing.T) {
 	f, _ := optionsFlow(t)
-	navAll(f, NavDown, NavConfirm)
+	navAll(f, NavDown, NavDown, NavConfirm)
 	if want := []string{"Gameplay", "Audio", "Video", "Controls", "Appearance", "Back"}; !sameStrings(f.OptionsItems(), want) {
 		t.Fatalf("items = %q, want %q", f.OptionsItems(), want)
 	}
@@ -213,7 +213,7 @@ func TestBindingsScreen_ListsEveryActionWithItsKeyAndButtonAndTheColumnInBracket
 
 func TestBindingsScreen_RowsSharingABindingAreFlaggedRed(t *testing.T) {
 	f, _ := controlsFlow(t, map[string]string{"controls.json": `{"linux": {"p1": {"keyboard": {"a": "G"}}}}`})
-	navAll(f, NavDown, NavConfirm, NavDown, NavDown, NavDown, NavConfirm)
+	navAll(f, NavDown, NavDown, NavConfirm, NavDown, NavDown, NavDown, NavConfirm)
 	toPlayer(t, f, 0)
 	flagged := f.OptionsFlagged()
 	for i, a := range bindRows {
@@ -226,7 +226,7 @@ func TestBindingsScreen_RowsSharingABindingAreFlaggedRed(t *testing.T) {
 
 func TestBindingsScreen_AKeyHeldByTheOtherPlayerFlagsBothRows(t *testing.T) {
 	f, _ := controlsFlow(t, map[string]string{"controls.json": `{"linux": {"p2": {"keyboard": {"a": "F"}}}}`})
-	navAll(f, NavDown, NavConfirm, NavDown, NavDown, NavDown, NavConfirm)
+	navAll(f, NavDown, NavDown, NavConfirm, NavDown, NavDown, NavDown, NavConfirm)
 	toPlayer(t, f, 0)
 	if !f.OptionsFlagged()[4] {
 		t.Error("P1 a (F) shares its key with P2 a and must be flagged")
@@ -450,7 +450,7 @@ func TestBind_TheKeyAlreadyOnTheRowChangesNothing(t *testing.T) {
 
 func TestBind_AConflictIsLookedForAmongTheSameKindOfDeviceOnly(t *testing.T) {
 	f, _ := controlsFlow(t, map[string]string{"controls.json": `{"linux": {"p2": {"gamepad": {"start": "Q"}}}}`})
-	navAll(f, NavDown, NavConfirm, NavDown, NavDown, NavDown, NavConfirm)
+	navAll(f, NavDown, NavDown, NavConfirm, NavDown, NavDown, NavDown, NavConfirm)
 	toPlayer(t, f, 0)
 	onRow(t, f, "a")
 	f.Navigate(NavConfirm)
@@ -462,7 +462,7 @@ func TestBind_AConflictIsLookedForAmongTheSameKindOfDeviceOnly(t *testing.T) {
 
 func TestBind_AButtonOfTheOtherPlayersPadIsNotAConflict(t *testing.T) {
 	f, _ := controlsFlow(t, map[string]string{"controls.json": `{"linux": {"p2": {"gamepad": {"a": "guide"}}}}`})
-	navAll(f, NavDown, NavConfirm, NavDown, NavDown, NavDown, NavConfirm)
+	navAll(f, NavDown, NavDown, NavConfirm, NavDown, NavDown, NavDown, NavConfirm)
 	toPlayer(t, f, 0)
 	f.Navigate(NavRight)
 	onRow(t, f, "a")
@@ -487,7 +487,7 @@ func TestBindingsScreen_TheSameButtonOnBothPlayersPadsIsNotFlagged(t *testing.T)
 func TestControlsMenu_ResetToDefaultsRestoresBothPlayersAndIsSavedOnLeaving(t *testing.T) {
 	f, rec := controlsFlow(t, map[string]string{"controls.json": `{"linux": {
 		"p1": {"keyboard": {"a": "U"}}, "p2": {"gamepad": {"start": "back"}}}}`})
-	navAll(f, NavDown, NavConfirm, NavDown, NavDown, NavDown, NavConfirm)
+	navAll(f, NavDown, NavDown, NavConfirm, NavDown, NavDown, NavDown, NavConfirm)
 	gen := f.Settings.ControlsGen
 	navAll(f, NavDown, NavDown, NavConfirm) // Reset to defaults
 	if f.Settings.Controls != NewSettings().Controls || f.Settings.ControlsGen != gen+1 {
@@ -510,7 +510,7 @@ func TestControlsMenu_ResetToDefaultsRestoresBothPlayersAndIsSavedOnLeaving(t *t
 func TestControls_SaveKeepsOtherPlatformsAndUnknownTopLevelKeys(t *testing.T) {
 	f, rec := controlsFlow(t, map[string]string{"controls.json": `{"note": "mine",
 		"windows": {"p1": {"keyboard": {"a": "Q"}}}, "linux": {"p1": {"keyboard": {"b": "B"}}}}`})
-	navAll(f, NavDown, NavConfirm, NavDown, NavDown, NavDown, NavConfirm)
+	navAll(f, NavDown, NavDown, NavConfirm, NavDown, NavDown, NavDown, NavConfirm)
 	toPlayer(t, f, 0)
 	onRow(t, f, "a")
 	f.Navigate(NavConfirm)

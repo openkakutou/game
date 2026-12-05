@@ -205,6 +205,19 @@ kill -0 $pid
 kill $pid; wait $pid 2>/dev/null || true
 ! grep -q "built-in Training mode" "$out/training.log" || { echo "the Training mode was not read from modes/:"; cat "$out/training.log"; exit 1; }
 
+# 1b6. Replays: the entry after the last mode opens the replays menu (only
+# Back while no match was finished), and Escape returns to the main menu.
+./dist/openkakutou-linux-amd64 -content "$content" -width 960 -height 720 >"$out/replays.log" 2>&1 &
+pid=$!
+sleep 2
+key Return; shot 33a-main-menu
+key Down Down Down Down Down Down Down Down Down Down Down Down Return; shot 33b-replays   # Replays (after the twelve modes)
+key Escape; shot 33c-replays-back
+kill -0 $pid
+kill $pid; wait $pid 2>/dev/null || true
+cmp -s "$out/33a-main-menu.png" "$out/33b-replays.png" && { echo "the Replays entry opened no menu"; exit 1; }
+cmp -s "$out/33b-replays.png" "$out/33c-replays-back.png" && { echo "Escape did not leave the replays menu"; exit 1; }
+
 # 1c. Options: the first launch wrote the default settings files; Options >
 # Audio, Music one step down, Back, Quit must save config/audio.json with it.
 for f in gameplay audio video; do
@@ -215,7 +228,7 @@ grep -q '"music": 100' "$content/config/audio.json" || { echo "default audio.jso
 pid=$!
 sleep 2
 key Return                       # title -> main menu
-key Down Down Down Down Down Down Down Down Down Down Down Down Return; shot 13-options # Options (after Arcade, Free Battle, Survival, Survival Co-op, Team Arcade, Team Co-op, Team Versus, Time Attack, Training, Versus, Versus Co-op, Watch)
+key Down Down Down Down Down Down Down Down Down Down Down Down Down Return; shot 13-options # Options (after Arcade, Free Battle, Survival, Survival Co-op, Team Arcade, Team Co-op, Team Versus, Time Attack, Training, Versus, Versus Co-op, Watch, Replays)
 key Down Return; shot 14-options-audio
 key Down Left; shot 15-options-audio-music
 key Escape Escape                # leave Audio (saves), leave Options
@@ -234,7 +247,7 @@ grep -q '"a": "F"' "$content/config/controls.json" || { echo "default controls.j
 pid=$!
 sleep 2
 key Return                       # title -> main menu
-key Down Down Down Down Down Down Down Down Down Down Down Down Return # Options (after Arcade, Free Battle, Survival, Survival Co-op, Team Arcade, Team Co-op, Team Versus, Time Attack, Training, Versus, Versus Co-op, Watch)
+key Down Down Down Down Down Down Down Down Down Down Down Down Down Return # Options (after Arcade, Free Battle, Survival, Survival Co-op, Team Arcade, Team Co-op, Team Versus, Time Attack, Training, Versus, Versus Co-op, Watch, Replays)
 key Down Down Down Return; shot 16-options-controls
 key Return; shot 17-controls-player1
 key Down Down Down Down Return; shot 18-controls-waiting   # the row of "a"
@@ -310,7 +323,7 @@ convert -size 8x8 xc:'#204060' "$alt/screenpacks/alt/images/background.png"
 pid=$!
 sleep 2
 key Return                       # title -> main menu
-key Down Down Down Down Down Down Down Down Down Down Down Down Return # Options (after Arcade, Free Battle, Survival, Survival Co-op, Team Arcade, Team Co-op, Team Versus, Time Attack, Training, Versus, Versus Co-op, Watch)
+key Down Down Down Down Down Down Down Down Down Down Down Down Down Return # Options (after Arcade, Free Battle, Survival, Survival Co-op, Team Arcade, Team Co-op, Team Versus, Time Attack, Training, Versus, Versus Co-op, Watch, Replays)
 key Down Down Down Down Return; shot 23-appearance-default   # Appearance, drawn with the default pack
 key Right; shot 24-appearance-preview-alt                    # Screenpack: alt
 key Down; shot 25-appearance-lifebar-sample                  # Lifebar row: the sample

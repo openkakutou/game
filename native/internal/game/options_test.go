@@ -30,7 +30,7 @@ func navAll(f *Flow, ns ...Nav) {
 // toAudio opens Options > Audio from the main menu.
 func toAudio(t *testing.T, f *Flow) {
 	t.Helper()
-	navAll(f, NavDown, NavConfirm, NavDown, NavConfirm)
+	navAll(f, NavDown, NavDown, NavConfirm, NavDown, NavConfirm)
 	if f.Screen != ScreenOptionsAudio {
 		t.Fatalf("screen = %v, want the audio options", f.Screen)
 	}
@@ -38,7 +38,7 @@ func toAudio(t *testing.T, f *Flow) {
 
 func TestMainMenu_ShowsOptionsBeforeQuit(t *testing.T) {
 	f := twoModeFlow(t)
-	if want := []string{"Arcade", "Versus", "Options", "Quit"}; !sameStrings(f.MainMenuItems(), want) {
+	if want := []string{"Arcade", "Versus", "Replays", "Options", "Quit"}; !sameStrings(f.MainMenuItems(), want) {
 		t.Fatalf("items = %q, want %q", f.MainMenuItems(), want)
 	}
 }
@@ -84,7 +84,7 @@ func TestOptions_CancelLeavesASubScreenAndSavesItToo(t *testing.T) {
 
 func TestOptions_AnUnchangedSubScreenSavesNothing(t *testing.T) {
 	f, rec := optionsFlow(t)
-	navAll(f, NavDown, NavConfirm, NavConfirm) // Options > Gameplay
+	navAll(f, NavDown, NavDown, NavConfirm, NavConfirm) // Options > Gameplay
 	if f.Screen != ScreenOptionsGameplay {
 		t.Fatalf("screen = %v", f.Screen)
 	}
@@ -106,8 +106,8 @@ func TestOptions_AVolumeAtItsLimitDoesNotChangeNorSave(t *testing.T) {
 
 func TestOptions_CancelOnOptionsReturnsToTheMainMenuOnOptions(t *testing.T) {
 	f, _ := optionsFlow(t)
-	navAll(f, NavDown, NavConfirm, NavCancel)
-	if f.Screen != ScreenMainMenu || f.MenuCursor != 1 {
+	navAll(f, NavDown, NavDown, NavConfirm, NavCancel)
+	if f.Screen != ScreenMainMenu || f.MenuCursor != 2 {
 		t.Errorf("screen = %v cursor = %d", f.Screen, f.MenuCursor)
 	}
 }
@@ -145,7 +145,7 @@ func TestPause_QuickVersusMenuHasMoveListAndOptionsBeforeExit(t *testing.T) {
 
 func TestOptions_GameplaySettingsPreselectTheVersusSetup(t *testing.T) {
 	f, _ := optionsFlow(t)
-	navAll(f, NavDown, NavConfirm, NavConfirm, NavRight, NavCancel, NavCancel, NavUp, NavConfirm) // rounds 3 -> 5
+	navAll(f, NavDown, NavDown, NavConfirm, NavConfirm, NavRight, NavCancel, NavCancel, NavUp, NavUp, NavConfirm) // rounds 3 -> 5
 	if f.Settings.Gameplay.Rounds != 5 {
 		t.Fatalf("rounds = %d", f.Settings.Gameplay.Rounds)
 	}
@@ -200,7 +200,7 @@ func TestOptions_AWriteFailureIsANoticeOnTheOptionsScreen(t *testing.T) {
 
 func TestOptions_VideoRowsToggleAndCycleTheWindowSize(t *testing.T) {
 	f, rec := optionsFlow(t)
-	navAll(f, NavDown, NavConfirm, NavDown, NavDown, NavConfirm) // Options > Video
+	navAll(f, NavDown, NavDown, NavConfirm, NavDown, NavDown, NavConfirm) // Options > Video
 	if f.Screen != ScreenOptionsVideo {
 		t.Fatalf("screen = %v", f.Screen)
 	}
@@ -221,7 +221,7 @@ func TestOptions_VideoRowsToggleAndCycleTheWindowSize(t *testing.T) {
 func TestOptions_ACustomWindowSizeStaysInTheSortedList(t *testing.T) {
 	f, _ := optionsFlow(t)
 	f.Settings.Video.WindowWidth, f.Settings.Video.WindowHeight = 1000, 800
-	navAll(f, NavDown, NavConfirm, NavDown, NavDown, NavConfirm, NavDown, NavDown, NavRight)
+	navAll(f, NavDown, NavDown, NavConfirm, NavDown, NavDown, NavConfirm, NavDown, NavDown, NavRight)
 	if got := f.Settings.Video; got.WindowWidth != 1280 || got.WindowHeight != 960 {
 		t.Fatalf("after right: %dx%d, want 1280x960", got.WindowWidth, got.WindowHeight)
 	}

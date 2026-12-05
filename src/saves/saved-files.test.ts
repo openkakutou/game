@@ -49,6 +49,22 @@ describe("createSavedFileStore", () => {
     expect(text(files[0].bytes)).toBe("new");
   });
 
+  it("forgets a file saved with an empty text, and does so before keeping the others", () => {
+    const storage = memoryStorage();
+    const store = createSavedFileStore(storage);
+    store.save([{ name: "save/replays/old.replay", text: "{}" }]);
+    storage.failWith = new Error("quota exceeded");
+
+    // The new replay does not fit: the removal still goes through first.
+    const error = store.save([
+      { name: "save/replays/new.replay", text: "{}" },
+      { name: "save/replays/old.replay", text: "" },
+    ]);
+
+    expect(error).toBe("save/replays/new.replay: quota exceeded");
+    expect(store.load()).toEqual([]);
+  });
+
   it("reads only this app's keys, not another app's on the same origin", () => {
     const store = createSavedFileStore(
       memoryStorage({

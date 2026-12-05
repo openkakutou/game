@@ -144,6 +144,7 @@ func run() error {
 	}
 	flow.Settings = settings
 	flow.Records = game.LoadRecords(fsys, host.ConfigWriter(root), warn)
+	flow.Replays = game.LoadReplays(fsys, host.ConfigWriter(root), host.ConfigRemover(root), warn)
 	flow.MaxPowerMode, flow.HideLifebars, flow.RunAILevel = run.MaxPowerMode, run.HideLifebars, run.AILevel
 	// The arcade ladder, the stages and the CPUs; a fixed seed under -frames,
 	// so that a capture is the same on every run.

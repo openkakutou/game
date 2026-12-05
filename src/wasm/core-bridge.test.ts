@@ -287,6 +287,20 @@ describe("frame", () => {
     ]);
   });
 
+  it("hands over a file the game removed with an empty text", async () => {
+    core.frame.mockReturnValue(
+      JSON.stringify(frameObject({ saves: [["save/replays/old.replay", ""]] })),
+    );
+
+    const result = await frame(frameRequest, loadOptions);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data.saves).toEqual([
+      { name: "save/replays/old.replay", text: "" },
+    ]);
+  });
+
   it("returns the match, its files and the screen of a match frame", async () => {
     core.frame.mockReturnValue(JSON.stringify(frameObject()));
 

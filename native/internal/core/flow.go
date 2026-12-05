@@ -55,7 +55,8 @@ type flowSession struct {
 	match    session
 	menuCues []game.MenuCue
 	// saves are the files the game wrote since the last frame, for the host
-	// to keep (game.RecordsFile), each name once with its last content.
+	// to keep (game.RecordsFile, the replays), each name once with its last
+	// content, "" for a removed file.
 	saves []savedFile
 	buf   []byte
 }
@@ -86,6 +87,10 @@ type flowRequest struct {
 	// RandSeed seeds the flow's random draws (the CPUs'); 0, which the web
 	// sends, seeds them from the clock. A replay sets it to play again as before.
 	RandSeed uint64 `json:"randSeed"`
+	// NowMs is the time, in Unix milliseconds, a replay is named with; 0,
+	// which the web sends, reads the clock. A test fixes it to compare two
+	// builds frame for frame.
+	NowMs int64 `json:"nowMs"`
 }
 
 type flowEntry struct {
@@ -125,7 +130,7 @@ func (c *Core) StartFlow(req string) string {
 	if err != nil {
 		return fail("invalid request: stage %v", err)
 	}
-	c.flow = c.newFlowSession(chars, stages, ui.View{W: r.ViewWidth, H: r.ViewHeight}, r.RandSeed)
+	c.flow = c.newFlowSession(chars, stages, ui.View{W: r.ViewWidth, H: r.ViewHeight}, r.RandSeed, r.NowMs)
 	return okReply
 }
 
@@ -144,7 +149,7 @@ func (c *Core) entries(items []flowEntry, build func(fs.FS, string, string) game
 	return out, nil
 }
 
-func (c *Core) newFlowSession(chars, stages []game.Entry, view ui.View, randSeed uint64) *flowSession {
+func (c *Core) newFlowSession(chars, stages []game.Entry, view ui.View, randSeed uint64, nowMs int64) *flowSession {
 	modes, _ := game.DiscoverModes(c.files) // the built-in modes stand in for the missing files
 	flow := game.NewFlow(c.files, chars, stages, matchLoader(c.files), modes)
 	settings := game.LoadSettings(c.files, game.SettingsPlatform("linux"), discardSettings, nil)
@@ -158,6 +163,9 @@ func (c *Core) newFlowSession(chars, stages []game.Entry, view ui.View, randSeed
 		randSeed = uint64(time.Now().UnixNano())
 	}
 	flow.Rand = rand.New(rand.NewPCG(randSeed, 0)).IntN
+	if nowMs != 0 {
+		flow.Now = func() time.Time { return time.UnixMilli(nowMs).UTC() }
+	}
 	flow.OmitQuit, flow.OmitControls, flow.OmitVideo = true, true, true
 	settings.NoteScreenpack(packNotices)
 	settings.NoteLifebar(lifebarNotices)
@@ -172,6 +180,17 @@ func (c *Core) newFlowSession(chars, stages []game.Entry, view ui.View, randSeed
 	flow.Records = game.LoadRecords(c.files, func(name string, data []byte) error {
 		c.files[name] = &fstest.MapFile{Data: data}
 		s.keep(name, data)
+		return nil
+	}, nil)
+	// A replay file goes out the same way, and a removed one goes out with an
+	// empty content: the host keeps no empty file.
+	flow.Replays = game.LoadReplays(c.files, func(name string, data []byte) error {
+		c.files[name] = &fstest.MapFile{Data: data}
+		s.keep(name, data)
+		return nil
+	}, func(name string) error {
+		delete(c.files, name)
+		s.keep(name, nil)
 		return nil
 	}, nil)
 	for i := range s.in.held {

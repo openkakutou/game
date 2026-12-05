@@ -1,0 +1,449 @@
+package game
+
+import (
+	"fmt"
+	"math/rand/v2"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/openkakutou/engine/v2/input"
+	"github.com/openkakutou/engine/v2/match"
+	"github.com/openkakutou/game/native/internal/mode"
+	"github.com/openkakutou/stage"
+)
+
+// replayAt is the clock the flows of these tests save their replays at.
+var replayAt = time.Date(2026, 12, 5, 15, 30, 12, 0, time.UTC)
+
+// versusReplayFlow is a flow in the built-in Versus mode over the arcade
+// fixtures (every character is the fixture's fighter, every stage the close
+// one), with the clock fixed at replayAt, a started match of "a" against "b"
+// of one round with no time limit, player 2 on the CPU when cpu2.
+func versusReplayFlow(t *testing.T, cpu2 bool) *Flow {
+	t.Helper()
+	f, _ := arcadeFlow(t, shippedMode(t, "versus"), rand.New(rand.NewPCG(3, 4)).IntN)
+	f.Now = func() time.Time { return replayAt }
+	f.roundOpts, f.timeOpts, f.RoundIdx, f.TimeIdx = []int{1}, []int{0}, 0, 0
+	f.Player2CPU = cpu2
+	f.Picks, f.StageNo = [2]int{0, 1}, 1
+	f.startMatch()
+	if f.Match == nil {
+		t.Fatalf("no match: screen %v, %q", f.Screen, f.Message)
+	}
+	return f
+}
+
+// matchPrint is the state of a match as a string: every present fighter's
+// state, the round, its clock and the score.
+func matchPrint(m *Match) string {
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "round %d timer %d phase %d over %v winner %v wins %v|", m.State.Round, m.State.RoundTimer, m.RoundState(), m.Over, m.Winner, m.Progress.Wins)
+	for slot := range match.MaxPlayers {
+		if m.Present(slot) {
+			fmt.Fprintf(&sb, "%d:%+v|", slot, m.FighterState(slot))
+		}
+	}
+	return sb.String()
+}
+
+// playMatch ticks f, player 1 tapping "a" and player 2 holding "b", until
+// the screen leaves the match; it returns the match's state after each tick.
+func playMatch(t *testing.T, f *Flow, limit int) []string {
+	t.Helper()
+	m := f.Match
+	heldB := input.TickInput{Buttons: map[string]bool{"b": true}}
+	var prints []string
+	for i := 0; i < limit && f.Screen == ScreenMatch; i++ {
+		f.Tick([2]input.TickInput{tapA(i), heldB})
+		prints = append(prints, matchPrint(m))
+	}
+	if f.Screen == ScreenMatch {
+		t.Fatalf("the match did not end in %d ticks", limit)
+	}
+	return prints
+}
+
+// replayNames are the names of the replays the flow's store lists, newest
+// first.
+func replayNames(f *Flow) []string {
+	var names []string
+	for _, r := range f.Replays.List() {
+		names = append(names, r.Name)
+	}
+	return names
+}
+
+// openReplays walks from the main menu to the replays menu.
+func openReplays(t *testing.T, f *Flow) {
+	t.Helper()
+	f.Screen = ScreenMainMenu
+	f.MenuCursor = len(f.Modes)
+	f.Navigate(NavConfirm)
+	if f.Screen != ScreenReplays {
+		t.Fatalf("screen = %v (%q), want the replays menu", f.Screen, f.Message)
+	}
+}
+
+func TestReplayInputs_AreWrittenAsRunsOfTheDifferentialScriptFormat(t *testing.T) {
+	var r tape
+	left := input.TickInput{Left: true}
+	hit := input.TickInput{Down: true, Right: true, Buttons: map[string]bool{"a": true, "x": true}}
+	for _, tick := range [][match.MaxPlayers]input.TickInput{
+		{left, {}}, {left, {}}, {left, {}},
+		{{}, {}},
+		{hit, left, {}, {Buttons: map[string]bool{"m": true}}},
+	} {
+		r.add(&tick)
+	}
+	want := "3 L -\n1 - -\n1 DRax L - m\n"
+	if got := r.text(); got != want {
+		t.Errorf("inputs = %q, want %q", got, want)
+	}
+}
+
+func TestReplayInputs_ReadBackAsTheSameTicksAndRejectAMalformedScript(t *testing.T) {
+	runs, err := parseInputs("2 L -\n1 DRax L - m\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var player replayPlayer
+	player.runs = runs
+	var got []string
+	var slots [match.MaxPlayers]input.TickInput
+	for player.next(&slots) {
+		got = append(got, fmt.Sprintf("%v/%v/%v/%v", slots[0].Left, slots[0].Down && slots[0].Right && slots[0].Buttons["a"] && slots[0].Buttons["x"], slots[1].Left, slots[3].Buttons["m"]))
+	}
+	if want := []string{"true/false/false/false", "true/false/false/false", "false/true/true/true"}; !slices.Equal(got, want) {
+		t.Errorf("ticks = %v, want %v", got, want)
+	}
+	for name, src := range map[string]string{
+		"an unknown letter":      "1 Q -\n",
+		"a zero count":           "0 - -\n",
+		"a count that is no int": "x - -\n",
+		"a missing player":       "1 -\n",
+		"too many slots":         "1 - - - - - - - - -\n",
+	} {
+		if _, err := parseInputs(src); err == nil {
+			t.Errorf("%s: want an error", name)
+		}
+	}
+}
+
+func TestReplays_SavingAnEleventhDropsTheOldest(t *testing.T) {
+	r := NewReplays()
+	for i := range MaxReplays + 1 {
+		r.Save(fmt.Sprintf("2026-12-05_10-00-%02d_a_vs_b", i), []byte(testReplay))
+	}
+	var names []string
+	for _, f := range r.List() {
+		names = append(names, f.Name)
+	}
+	if len(names) != MaxReplays {
+		t.Fatalf("%d replays kept, want %d: %v", len(names), MaxReplays, names)
+	}
+	if names[0] != "2026-12-05_10-00-10_a_vs_b" || names[MaxReplays-1] != "2026-12-05_10-00-01_a_vs_b" {
+		t.Errorf("names = %v, want the newest first and 10-00-00 dropped", names)
+	}
+}
+
+func TestReplays_TwoMatchesOfTheSameSecondAndFightersKeepBothInOrder(t *testing.T) {
+	r := NewReplays()
+	r.Save("2026-12-05_10-00-00_a_vs_b", []byte(testReplay))
+	r.Save("2026-12-05_10-00-00_a_vs_b", []byte(testReplay))
+	var names []string
+	for _, f := range r.List() {
+		names = append(names, f.Name)
+	}
+	if want := []string{"2026-12-05_10-00-00_a_vs_b-2", "2026-12-05_10-00-00_a_vs_b"}; !slices.Equal(names, want) {
+		t.Errorf("names = %v, want %v", names, want)
+	}
+}
+
+func TestReplays_ABrokenFileIsSkippedWithANotice(t *testing.T) {
+	var notices []string
+	r := NewReplays()
+	r.warn = func(msg string) { notices = append(notices, msg) }
+	r.Save("2026-12-05_10-00-01_good", []byte(testReplay))
+	r.Save("2026-12-05_10-00-02_notjson", []byte("not json"))
+	r.Save("2026-12-05_10-00-03_future", []byte(strings.Replace(testReplay, `"formatVersion":1`, `"formatVersion":9`, 1)))
+	r.Save("2026-12-05_10-00-04_badinputs", []byte(strings.Replace(testReplay, `"inputs":"3 R -\n"`, `"inputs":"3 Q -\n"`, 1)))
+	r.Save("2026-12-05_10-00-05_nostage", []byte(strings.Replace(testReplay, `"stage":"stages/s.def"`, `"stage":""`, 1)))
+	var names []string
+	for _, f := range r.List() {
+		names = append(names, f.Name)
+	}
+	if want := []string{"2026-12-05_10-00-01_good"}; !slices.Equal(names, want) {
+		t.Fatalf("listed %v, want only the good one", names)
+	}
+	if len(notices) != 4 {
+		t.Fatalf("notices = %q, want one per broken file", notices)
+	}
+	for _, name := range []string{"notjson", "future", "badinputs", "nostage"} {
+		if !slices.ContainsFunc(notices, func(n string) bool { return strings.Contains(n, name) }) {
+			t.Errorf("no notice names %s: %q", name, notices)
+		}
+	}
+}
+
+// testReplay is a valid replay file of the fixture content.
+const testReplay = `{"formatVersion":1,"mode":"versus","sides":[{"team":"single","characters":["a"]},{"team":"single","characters":["b"]}],"stage":"stages/s.def","setup":{"Rounds":1},"inputs":"3 R -\n"}`
+
+func TestMatch_FinishedMatchIsSavedAsAReplayNamedByDateTimeAndFighters(t *testing.T) {
+	f := versusReplayFlow(t, false)
+	if got := replayNames(f); len(got) != 0 {
+		t.Fatalf("replays before the match = %v", got)
+	}
+	playMatch(t, f, 6000)
+	got := replayNames(f)
+	if want := []string{"2026-12-05_15-30-12_a_vs_b"}; !slices.Equal(got, want) {
+		t.Fatalf("replays = %v, want %v", got, want)
+	}
+	r := f.Replays.List()[0].Replay
+	if r.Mode != "versus" || r.Stage != "s1" || r.Setup.Rounds != 1 || r.Sides[0].Characters[0] != "a" || r.Sides[1].Characters[0] != "b" {
+		t.Errorf("replay header = %+v, want the Versus match of a against b on s1 in one round", r)
+	}
+	if r.Sides[0].Team != mode.TeamSingle {
+		t.Errorf("side 1 team = %q, want single", r.Sides[0].Team)
+	}
+	if len(r.runs) == 0 {
+		t.Error("the replay holds no input")
+	}
+}
+
+func TestMatch_AMatchLeftBeforeItsEndIsNotSaved(t *testing.T) {
+	f := versusReplayFlow(t, false)
+	for i := range 300 {
+		f.Tick([2]input.TickInput{tapA(i), {}})
+	}
+	f.toSelect()
+	if got := replayNames(f); len(got) != 0 {
+		t.Errorf("replays = %v, want none for an unfinished match", got)
+	}
+}
+
+func TestTraining_ProducesNoReplay(t *testing.T) {
+	f := trainingFlow(t)
+	f.Replays = NewReplays()
+	for i := range 3000 {
+		f.Tick([2]input.TickInput{tapA(i), {}})
+	}
+	f.toMenu()
+	if got := replayNames(f); len(got) != 0 {
+		t.Errorf("replays = %v, want none in Training", got)
+	}
+}
+
+func TestReplay_PlaysBackTheSameMatchTickByTick(t *testing.T) {
+	for _, cpu2 := range []bool{false, true} {
+		t.Run(fmt.Sprintf("player 2 cpu %v", cpu2), func(t *testing.T) {
+			f := versusReplayFlow(t, cpu2)
+			recorded := playMatch(t, f, 6000)
+			if recorded[0] == recorded[len(recorded)-1] || !strings.Contains(recorded[len(recorded)-1], "over true") {
+				t.Fatalf("the recorded match did not play out: first %q, last %q", recorded[0], recorded[len(recorded)-1])
+			}
+			// The replay is played with no CPU and none of the players'
+			// input: neither the random source nor the keys may matter.
+			f.Rand = func(int) int { t.Fatal("the replay drew a random number"); return 0 }
+			openReplays(t, f)
+			f.Navigate(NavConfirm)
+			if f.Screen != ScreenMatch || f.Match == nil {
+				t.Fatalf("screen = %v (%q), want the replayed match", f.Screen, f.Message)
+			}
+			m := f.Match
+			var played []string
+			for i := 0; i < 6000 && f.Screen == ScreenMatch; i++ {
+				f.Tick([2]input.TickInput{{Left: true, Buttons: map[string]bool{"c": true}}, tapA(i)})
+				played = append(played, matchPrint(m))
+			}
+			if !slices.Equal(played, recorded) {
+				at := 0
+				for at < len(played) && at < len(recorded) && played[at] == recorded[at] {
+					at++
+				}
+				t.Fatalf("the replay differs from the match at tick %d of %d recorded, %d replayed", at+1, len(recorded), len(played))
+			}
+			if f.Screen != ScreenReplays || f.Match != nil {
+				t.Errorf("after its end the replay shows screen %v, want the replays menu", f.Screen)
+			}
+		})
+	}
+}
+
+// teamReplayFlow is a Simul 2 against Simul 2 match of kung fu men, player 2
+// on the CPU, the clock fixed, as teamMatchFlow starts it.
+func teamReplayFlow(t *testing.T) *Flow {
+	t.Helper()
+	fsys := os.DirFS(contentWithShippedCommon(t, "kfm"))
+	f := newTitleFlow(t)
+	f.Navigate(NavConfirm)
+	f.Navigate(NavConfirm)
+	l := DefaultLoader(fsys, CommonFolder(fsys))
+	l.Stage = func(string) (*stage.Stage, error) { return wideStage(), nil }
+	f.Loader, f.FS = l, fsys
+	f.Now = func() time.Time { return replayAt }
+	f.Settings.Gameplay.Difficulty = 5
+	f.Player2CPU = true
+	f.Rand = rand.New(rand.NewPCG(1, 2)).IntN
+	f.Chars = []Entry{{Name: "kfm", DefPath: "chars/kfm/kfm.def"}}
+	f.Stages = []Entry{{Name: "wide", DefPath: "stages/wide.def"}}
+	f.Teams, f.Picks = [2]Team{simul2, simul2}, [2]int{}
+	f.startMatch()
+	if f.Match == nil {
+		t.Fatalf("no match: screen %v, %q", f.Screen, f.Message)
+	}
+	return f
+}
+
+func TestReplay_PlaysBackATeamMatchTickByTick(t *testing.T) {
+	f := teamReplayFlow(t)
+	var recorded []string
+	for i := range 1500 {
+		f.Tick([2]input.TickInput{{Right: i%90 < 60, Buttons: map[string]bool{"a": i%4 == 0}}, {}})
+		recorded = append(recorded, matchPrint(f.Match))
+	}
+	moved := map[int]bool{}
+	for _, p := range recorded {
+		moved[len(p)] = true
+	}
+	if !strings.Contains(recorded[len(recorded)-1], "3:") || len(moved) < 20 {
+		t.Fatalf("the recorded team match is not a four fighter fight that moved: %q", recorded[len(recorded)-1])
+	}
+	rep := f.rec.replay()
+	data, err := EncodeReplay(rep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := ParseReplay(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := [2]int{len(parsed.Sides[0].Characters), len(parsed.Sides[1].Characters)}; got != [2]int{2, 2} || parsed.Sides[0].Team != mode.TeamSimul {
+		t.Fatalf("replay sides = %+v, want two simul teams of two", parsed.Sides)
+	}
+	f.Rand = func(int) int { t.Fatal("the replay drew a random number"); return 0 }
+	f.toMainMenu()
+	f.startReplay(parsed)
+	if f.Screen != ScreenMatch || f.Match == nil {
+		t.Fatalf("screen = %v (%q), want the replayed match", f.Screen, f.Message)
+	}
+	for i := range recorded {
+		f.Tick([2]input.TickInput{{Left: true}, {}})
+		if got := matchPrint(f.Match); got != recorded[i] {
+			t.Fatalf("tick %d of the replay differs:\n got %s\nwant %s", i+1, got, recorded[i])
+		}
+	}
+}
+
+func TestReplay_ARunOfInputsEndedEarlyLeavesTheMatchForTheMenu(t *testing.T) {
+	f := versusReplayFlow(t, false)
+	playMatch(t, f, 6000)
+	rep := f.Replays.List()[0].Replay
+	rep.runs = rep.runs[:len(rep.runs)/2]
+	f.startReplay(rep)
+	for i := 0; i < 6000 && f.Screen == ScreenMatch; i++ {
+		f.Tick([2]input.TickInput{})
+	}
+	if f.Screen != ScreenReplays {
+		t.Errorf("screen = %v, want the replays menu once the inputs ran out", f.Screen)
+	}
+}
+
+func TestReplay_PauseStopsItAndOtherInputsAreIgnored(t *testing.T) {
+	f := versusReplayFlow(t, false)
+	playMatch(t, f, 6000)
+	openReplays(t, f)
+	f.Navigate(NavConfirm)
+	for _, n := range []Nav{NavConfirm, NavCancel, NavUp, NavDown, NavLeft, NavRight} {
+		f.Navigate(n)
+	}
+	if f.Screen != ScreenMatch || f.Paused {
+		t.Fatalf("screen = %v paused = %v, want the replay still playing", f.Screen, f.Paused)
+	}
+	f.Navigate(NavPause)
+	if f.Screen != ScreenReplays || f.Match != nil || f.Paused {
+		t.Errorf("after Pause: screen = %v, match %v, paused %v; want the replays menu", f.Screen, f.Match, f.Paused)
+	}
+}
+
+func TestReplaysMenu_ListsTheReplaysNewestFirstThenBack(t *testing.T) {
+	f := versusReplayFlow(t, false)
+	f.Replays = NewReplays()
+	for _, stem := range []string{"2026-12-01_10-00-00_a_vs_b", "2026-12-03_10-00-00_a_vs_b", "2026-12-02_10-00-00_a_vs_b"} {
+		f.Replays.Save(stem, []byte(testReplay))
+	}
+	openReplays(t, f)
+	want := []string{"2026-12-03_10-00-00_a_vs_b", "2026-12-02_10-00-00_a_vs_b", "2026-12-01_10-00-00_a_vs_b", "Back"}
+	if got := f.ReplayItems(); !slices.Equal(got, want) {
+		t.Fatalf("items = %q, want %q", got, want)
+	}
+	f.Navigate(NavUp) // wraps to Back
+	if f.ReplayCursor != 3 {
+		t.Fatalf("cursor = %d, want Back (3)", f.ReplayCursor)
+	}
+	f.Navigate(NavConfirm)
+	if f.Screen != ScreenMainMenu || f.MenuCursor != len(f.Modes) {
+		t.Errorf("Back: screen = %v cursor = %d, want the main menu on Replays", f.Screen, f.MenuCursor)
+	}
+	openReplays(t, f)
+	f.Navigate(NavCancel)
+	if f.Screen != ScreenMainMenu {
+		t.Errorf("Cancel: screen = %v, want the main menu", f.Screen)
+	}
+}
+
+func TestReplaysMenu_WithNoReplayOffersBackOnly(t *testing.T) {
+	f := versusReplayFlow(t, false)
+	openReplays(t, f)
+	if got := f.ReplayItems(); !slices.Equal(got, []string{"Back"}) {
+		t.Errorf("items = %q, want Back only", got)
+	}
+}
+
+func TestReplay_NamingWhatIsNotInstalledShowsAMessageAndReturnsToTheMenu(t *testing.T) {
+	cases := []struct {
+		name, from, to, mentions string
+	}{
+		{"a character", `"characters":["a"]`, `"characters":["ghost"]`, "ghost"},
+		{"a stage", `"stage":"stages/s.def"`, `"stage":"stages/gone.def"`, "gone"},
+		{"a mode", `"mode":"versus"`, `"mode":"nowhere"`, "nowhere"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := versusReplayFlow(t, false)
+			f.Replays = NewReplays()
+			f.Replays.Save("2026-12-05_10-00-00_x", []byte(strings.Replace(testReplay, c.from, c.to, 1)))
+			openReplays(t, f)
+			f.Navigate(NavConfirm)
+			if f.Screen != ScreenError || !strings.Contains(f.Message, c.mentions) || !strings.Contains(f.Message, "no longer installed") {
+				t.Fatalf("screen = %v, message = %q, want an error saying %s is no longer installed", f.Screen, f.Message, c.mentions)
+			}
+			f.Navigate(NavConfirm)
+			if f.Screen != ScreenReplays {
+				t.Errorf("after the message: screen = %v, want the replays menu", f.Screen)
+			}
+		})
+	}
+}
+
+func TestMainMenu_ListsReplaysAfterTheModesAndBeforeOptions(t *testing.T) {
+	f := twoModeFlow(t)
+	want := []string{"Arcade", "Versus", "Replays", "Options", "Quit"}
+	if got := f.MainMenuItems(); !slices.Equal(got, want) {
+		t.Fatalf("items = %q, want %q", got, want)
+	}
+	f.Navigate(NavConfirm)
+	f.MenuCursor = 2
+	f.Navigate(NavConfirm)
+	if f.Screen != ScreenReplays {
+		t.Errorf("screen = %v after confirming Replays, want the replays menu", f.Screen)
+	}
+	f.Navigate(NavCancel)
+	f.Navigate(NavDown)
+	f.Navigate(NavConfirm)
+	if f.Screen != ScreenOptions {
+		t.Errorf("screen = %v after confirming the entry below Replays, want Options", f.Screen)
+	}
+}

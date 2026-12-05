@@ -40,6 +40,12 @@ func ConfigWriter(root string) game.WriteFunc {
 	}
 }
 
+// ConfigRemover is the remover of the saved files (game.RemoveFunc): it
+// removes name, a slash-separated name relative to the game folder root.
+func ConfigRemover(root string) game.RemoveFunc {
+	return func(name string) error { return os.Remove(filepath.Join(root, filepath.FromSlash(name))) }
+}
+
 // absDir is the reserved top-level directory under which Open serves the
 // whole disk, read-only: "@abs/<volume>/<rest>", where <volume> is the
 // drive letter on Windows ("C") and "-" on other systems (rest is then the

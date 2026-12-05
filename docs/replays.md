@@ -1,0 +1,47 @@
+# Replays
+
+Every match that reaches its end, in any mode (one-on-one, team, co-op), is saved as a replay file, and the main menu's **Replays** entry plays one again. Training has no end and leaves none. Ikemen GO has the same entry (`main.lua:2419-2423`, `main.f_replay` at `3270-3320`: the files of `save/replays`, then Back).
+
+```mermaid
+flowchart LR
+    match["a match<br/>(Flow.Tick)"] -- "slot inputs, per tick" --> tape["tape<br/>(runs of equal inputs)"]
+    tape -- "the match ends" --> save["Replays.Save<br/>save/replays/*.replay"]
+    save --> menu["Replays menu<br/>newest first, Back"]
+    menu -- "choose one" --> play["replayPlayer<br/>same match, no CPU, no player input"]
+    play --> menu
+```
+
+## Saving
+
+- It is automatic, when the match is decided, with no prompt. A match left before its end (pause menu, closing the window) is not saved.
+- The file is `save/replays/<date-time>_<leader 1>_vs_<leader 2>.replay`, for example `2026-12-05_15-30-12_kfm_vs_kfm.replay`: the local time of the match's end, then the `.def` file names, lower case, of each side's first fighter (the key of the best times). A second match of the same second and fighters gets `-2`, `-3`.
+- The 10 most recent are kept: saving an 11th removes the oldest, by name.
+- Natively the files are on disk in the game folder, like `save/records.json`. On the web the core hands each file over in the frame's `saves` and `src/saves/` keeps it in the browser's storage; a removed replay goes out with an empty text, and the store forgets it. A file that cannot be written is a notice (stderr natively), the match is not affected.
+
+## The file
+
+A JSON file, `formatVersion` 1:
+
+| Key | Content |
+|---|---|
+| `mode` | id of the mode the match was played in, `""` for a quick versus from the command line |
+| `sides` | for each side: `team` (`single`, `simul`, `turns`, `tag`) and `characters`, the `.def` of each member, leader first (the roster's def paths) |
+| `stage` | the stage's `.def` |
+| `setup` | the match setup as it started: rounds, time limit, carried life, AI levels, persons of a co-op side, round timings, KO slow motion, seed (the `Setup` of the match) |
+| `inputs` | what every slot received, one line per run of equal inputs |
+
+`inputs` uses the line format of the differential tests' script (`engine/differential`, `docs/differential.md`): `<ticks> <p1> <p2>`, each slot `-` or the letters held (`U D L R`, then the buttons `a b c x y z s d w m`). It is widened from four players to the match's eight slots (a line lists the slots up to the last one that holds something) and takes the buttons `d` and `m`, which the engine's script parser does not know. One line is one run of ticks, so a match of a few minutes is a few kilobytes.
+
+The inputs are the ones the match received, CPU's and players' alike, one entry for each tick the match advanced (the KO slow motion's held ticks and the pauses have none). Replaying them through the same match setup gives the same match, tick for tick: `TestReplay_PlaysBackTheSameMatchTickByTick` and `TestReplay_PlaysBackATeamMatchTickByTick` compare the whole state of every fighter after every tick, and `TestEquivalence_ReplayWasmRepliesAsNative` plays a replay natively and through `core.wasm` with identical frames.
+
+## Playing
+
+- **Replays** sits after the last mode and before Options, where Ikemen GO's main menu puts its optional entries (its default motif leaves the item commented out, `defaultMotif.ini:453`). It lists the replays newest first by name, then Back; Escape goes back.
+- Choosing one skips the VS screen and plays the match screen with its lifebar. The CPU is not run and the players' inputs are ignored; Escape (Pause) stops it. At the end, or on stop, the replays menu shows again.
+- A replay naming a mode, character or stage that is no longer installed shows an error message naming it; confirming goes back to the replays menu.
+- A file that does not parse (not JSON, another `formatVersion`, a bad `inputs` line, no stage, a team of the wrong size) is left out of the menu with a notice (stderr natively; the web shows none), like a broken mode file.
+
+## Known limits
+
+- The seed is the setup's `Seed`, which the game leaves at 0 for every match today (the engine's generator then starts from a fixed state), so it does not vary yet; a replay carries it so that one that does will replay.
+- A replay depends on the installed content being the same files: a changed character plays differently.

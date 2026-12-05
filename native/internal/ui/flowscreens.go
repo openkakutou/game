@@ -124,6 +124,9 @@ func (s *Screens) title(dst *DrawList, l *Layout, f *game.Flow, view View, ms in
 	if f.Screen == game.ScreenBonus {
 		state.Phase, state.Entries, state.Cursor = PhaseMenu, f.BonusItems(), f.BonusCursor
 	}
+	if f.Screen == game.ScreenReplays {
+		state.Phase, state.Entries, state.Cursor = PhaseMenu, f.ReplayItems(), f.ReplayCursor
+	}
 	l.Title(dst, view, state)
 }
 

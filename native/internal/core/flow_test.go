@@ -18,10 +18,10 @@ import (
 )
 
 const flowReq = `{"characters":[{"id":"fighter","files":{"def":"chars/fighter/fighter.def"}},{"id":"rival","files":{"def":"chars/rival/rival.def"}}],
-"stages":[{"id":"arena","files":{"def":"stages/arena.def"}},{"id":"close","files":{"def":"stages/close.def"}}],"viewWidth":640,"viewHeight":480}`
+"stages":[{"id":"arena","files":{"def":"stages/arena.def"}},{"id":"close","files":{"def":"stages/close.def"}}],"viewWidth":640,"viewHeight":480,"nowMs":1796484612000}`
 
 const kfmFlowReq = `{"characters":[{"id":"kfm","files":{"def":"chars/kfm/kfm.def"}}],
-"stages":[{"id":"arena","files":{"def":"stages/arena.def"}}],"viewWidth":640,"viewHeight":480}`
+"stages":[{"id":"arena","files":{"def":"stages/arena.def"}}],"viewWidth":640,"viewHeight":480,"nowMs":1796484612000}`
 
 // startedFlow is a Core with the test content and a flow started on flowReq.
 func startedFlow(t *testing.T) *Core {
@@ -78,8 +78,8 @@ func (f frameOf) texts() []string {
 }
 
 // menuDowns are the "down" inputs that take the main menu's cursor from the
-// first mode to the mode id ("options" for Options), the built-in modes
-// being the menu's entries in file-name order.
+// first mode to the mode id ("replays" for Replays, "options" for Options),
+// the built-in modes being the menu's entries in file-name order.
 func menuDowns(t *testing.T, id string) []string {
 	t.Helper()
 	modes, err := mode.BuiltIn()
@@ -88,9 +88,12 @@ func menuDowns(t *testing.T, id string) []string {
 	}
 	// Bonus Games is hidden while no bonus character is installed.
 	modes = slices.DeleteFunc(modes, func(m mode.Mode) bool { return m.Rules.Bonus })
-	at := len(modes)
-	if id != "options" {
-		at = slices.IndexFunc(modes, func(m mode.Mode) bool { return m.ID == id })
+	at := slices.IndexFunc(modes, func(m mode.Mode) bool { return m.ID == id })
+	switch id {
+	case "replays":
+		at = len(modes)
+	case "options":
+		at = len(modes) + 1
 	}
 	if at < 0 {
 		t.Fatalf("no main menu entry %q", id)
@@ -219,7 +222,7 @@ func TestFrame_ConfirmOpensTheMainMenuWithoutQuit(t *testing.T) {
 	}
 	fixture(t, "frame-menu.json", c.Frame(`{}`))
 	last := press(t, c, "up") // wraps to the last entry: Options, no Quit
-	if want := []string{"Time Attack", "Training", "Versus", "Versus Co-op", "Watch", "Options"}; !slices.Equal(last.texts(), want) {
+	if want := []string{"Training", "Versus", "Versus Co-op", "Watch", "Replays", "Options"}; !slices.Equal(last.texts(), want) {
 		t.Errorf("menu on the last entry = %q, want %q", last.texts(), want)
 	}
 }
@@ -445,7 +448,7 @@ func TestPortraitSizes_DecodesAtMostTheBudgetPerFrame(t *testing.T) {
 	for range 2 * ui.PortraitsPerFrame {
 		chars = append(chars, `{"id":"kfm","files":{"def":"chars/kfm/kfm.def"}}`)
 	}
-	req := `{"characters":[` + strings.Join(chars, ",") + `],"stages":[{"id":"arena","files":{"def":"stages/arena.def"}}],"viewWidth":640,"viewHeight":480}`
+	req := `{"characters":[` + strings.Join(chars, ",") + `],"stages":[{"id":"arena","files":{"def":"stages/arena.def"}}],"viewWidth":640,"viewHeight":480,"nowMs":1796484612000}`
 	if got := decode(t, c.StartFlow(req)); got["ok"] != true {
 		t.Fatal(got)
 	}
@@ -552,5 +555,57 @@ func TestFrame_CarriesTheFilesTheGameWroteOnceThenTheHostMountsThemBack(t *testi
 	}
 	if best, ok := next.flow.flow.Records.BestTime("timeattack", "kfm"); !ok || best != 5000 {
 		t.Errorf("best after the remount = %d, %v, want 5000", best, ok)
+	}
+}
+
+// replayFile is a valid replay of the test content.
+const replayFile = `{"formatVersion":1,"mode":"","sides":[{"team":"single","characters":["chars/fighter/fighter.def"]},{"team":"single","characters":["chars/rival/rival.def"]}],"stage":"stages/close.def","setup":{"Rounds":1},"inputs":"1 - -\n"}`
+
+func TestFrame_CarriesTheReplaysTheGameSavedAndRemovedAndTheHostMountsThemBack(t *testing.T) {
+	c := startedFlow(t)
+	replays := c.flow.flow.Replays
+	for i := range game.MaxReplays + 1 {
+		replays.Save(fmt.Sprintf("2026-12-05_10-00-%02d_fighter_vs_rival", i), []byte(replayFile))
+	}
+	f := frame(t, c, `{}`)
+	var kept, removed []string
+	for _, save := range f.Saves {
+		if save[1] == "" {
+			removed = append(removed, save[0])
+		} else {
+			kept = append(kept, save[0])
+		}
+	}
+	if len(kept) != game.MaxReplays || len(removed) != 1 || removed[0] != "save/replays/2026-12-05_10-00-00_fighter_vs_rival.replay" {
+		t.Fatalf("kept %d, removed %q; want 10 kept and the oldest removed (an empty content)", len(kept), removed)
+	}
+	// The host mounts the kept files back before the next start, and the
+	// replays menu lists them, newest first.
+	next := loaded(t)
+	for _, save := range f.Saves {
+		if save[1] != "" {
+			next.Mount(save[0], []byte(save[1]))
+		}
+	}
+	if got := decode(t, next.StartFlow(flowReq)); got["ok"] != true {
+		t.Fatalf("startFlow: %v", got)
+	}
+	shown := enterEntry(t, next, "replays")
+	texts := shown.texts()
+	if !slices.Contains(texts, "2026-12-05_10-00-10_fighter_vs_rival") || slices.Contains(texts, "2026-12-05_10-00-00_fighter_vs_rival") {
+		t.Errorf("replays menu shows %q, want the newest, not the removed one", texts)
+	}
+}
+
+func TestFrame_APlayedReplayShowsTheMatchAndReturnsToTheReplaysMenuOnPause(t *testing.T) {
+	c := startedFlow(t)
+	c.flow.flow.Replays.Save("2026-12-05_10-00-00_fighter_vs_rival", []byte(replayFile))
+	f := enterEntry(t, c, "replays", "confirm")
+	if f.Screen != "match" || f.Match == nil {
+		t.Fatalf("screen = %q, want the replayed match", f.Screen)
+	}
+	f = press(t, c, "pause")
+	if slices.Contains(f.texts(), "Back") == false || f.Screen == "match" {
+		t.Errorf("after pause: screen %q texts %q, want the replays menu", f.Screen, f.texts())
 	}
 }

@@ -175,3 +175,21 @@ func TestConfigWriter_ReportsAFolderItCannotCreate(t *testing.T) {
 		t.Error("writing under a config that is a file must fail")
 	}
 }
+
+func TestReplays_AreKeptOnDiskTenAtATimeAndTheOldestIsRemoved(t *testing.T) {
+	root := t.TempDir()
+	replays := game.LoadReplays(Open(root), ConfigWriter(root), ConfigRemover(root), nil)
+	for i := range game.MaxReplays + 1 {
+		replays.Save("2026-12-05_10-00-"+string(rune('0'+i/10))+string(rune('0'+i%10))+"_a_vs_b", []byte("{}"))
+	}
+	entries, err := os.ReadDir(filepath.Join(root, "save", "replays"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != game.MaxReplays {
+		t.Errorf("%d files on disk, want %d", len(entries), game.MaxReplays)
+	}
+	if _, err := os.Stat(filepath.Join(root, "save", "replays", "2026-12-05_10-00-00_a_vs_b.replay")); !os.IsNotExist(err) {
+		t.Errorf("the oldest replay is still on disk (stat error %v)", err)
+	}
+}

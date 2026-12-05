@@ -264,7 +264,7 @@ func TestSettings_AnInvalidValueKeepsUnknownKeysOfTheObjectOnSave(t *testing.T) 
 
 func TestSettings_WindowGenGrowsOnlyWhenTheWindowSizeChanges(t *testing.T) {
 	f, _ := optionsFlow(t)
-	navAll(f, NavDown, NavConfirm, NavDown, NavDown, NavConfirm) // Options > Video
+	navAll(f, NavDown, NavDown, NavConfirm, NavDown, NavDown, NavConfirm) // Options > Video
 	gen := f.Settings.WindowGen
 	navAll(f, NavRight, NavDown, NavLeft) // fullscreen, vsync
 	if f.Settings.WindowGen != gen {

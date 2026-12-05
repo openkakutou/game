@@ -62,14 +62,14 @@ func toBonusMenu(t *testing.T, f *Flow) {
 
 func TestBonus_ModeListingNoInstalledCharacter_IsHiddenFromTheMainMenu(t *testing.T) {
 	f, _ := bonusFlow(t, `"nobody"`)
-	if got, want := f.MainMenuItems(), []string{"Arcade", "Options", "Quit"}; !slices.Equal(got, want) {
+	if got, want := f.MainMenuItems(), []string{"Arcade", "Replays", "Options", "Quit"}; !slices.Equal(got, want) {
 		t.Errorf("MainMenuItems = %v, want %v", got, want)
 	}
 }
 
 func TestBonus_ModeListingAnInstalledCharacter_IsInTheMainMenu(t *testing.T) {
 	f, _ := bonusFlow(t, `"BONUS2"`)
-	if got, want := f.MainMenuItems(), []string{"Arcade", "Bonus Games", "Options", "Quit"}; !slices.Equal(got, want) {
+	if got, want := f.MainMenuItems(), []string{"Arcade", "Bonus Games", "Replays", "Options", "Quit"}; !slices.Equal(got, want) {
 		t.Errorf("MainMenuItems = %v, want %v", got, want)
 	}
 }

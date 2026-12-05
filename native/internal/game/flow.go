@@ -8,6 +8,7 @@ import (
 	"math"
 	"path"
 	"slices"
+	"time"
 
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
@@ -40,7 +41,8 @@ const (
 	ScreenOptionsBindings   // one player's actions with their key and button
 	ScreenOptionsAppearance // the screenpack and the lifebar, with a preview
 	ScreenError
-	ScreenBonus // a bonus games mode's characters, then Back
+	ScreenBonus   // a bonus games mode's characters, then Back
+	ScreenReplays // the saved replays, newest first, then Back
 )
 
 // Nav is a menu input, already decoded from keyboard or gamepad.
@@ -151,7 +153,22 @@ type Flow struct {
 	BonusCursor int
 	bonusMenu   []int
 	bonusLabels []string
-	menuLabels  []string // mode names, then "Options" and "Quit" (see MainMenuItems)
+	menuLabels  []string // mode names, then "Replays", "Options" and "Quit" (see MainMenuItems)
+	// Replays are the saved replays; the host replaces them with the files
+	// of the game folder. Now is the clock their names are made with.
+	Replays *Replays
+	Now     func() time.Time
+	// ReplayCursor is the highlighted ReplayItems entry; replayList and
+	// replayLabels are the replays the menu was opened with and their names,
+	// then Back; inReplays is set from the replays menu until the main menu.
+	ReplayCursor int
+	replayList   []ReplayFile
+	replayLabels []string
+	inReplays    bool
+	// rec records the running match's inputs; nil when the match is not
+	// recorded (a replay, Training). replay feeds a replayed match.
+	rec    *tape
+	replay *replayPlayer
 	// Step is the index in Mode.Flow of the step being shown.
 	Step int
 	// Rand returns a random number in [0, n) for n > 0: the ladder's draw,
@@ -305,11 +322,11 @@ func NewFlow(fsys fs.FS, chars, stages []Entry, l Loader, modes []mode.Mode) *Fl
 	modes = slices.DeleteFunc(slices.Clone(modes), func(m mode.Mode) bool {
 		return m.Rules.Bonus && len(allowedIndexes(chars, m.Rules.Roster.Characters.Opponents)) == 0
 	})
-	f := &Flow{FS: fsys, Chars: chars, Stages: stages, Loader: l, Modes: modes, Settings: NewSettings(), Records: NewRecords(), CommonSounds: NewCommonSounds(fsys)}
+	f := &Flow{FS: fsys, Chars: chars, Stages: stages, Loader: l, Modes: modes, Settings: NewSettings(), Records: NewRecords(), Replays: NewReplays(), Now: time.Now, CommonSounds: NewCommonSounds(fsys)}
 	for _, m := range modes {
 		f.menuLabels = append(f.menuLabels, m.Name)
 	}
-	f.menuLabels = append(f.menuLabels, "Options", "Quit")
+	f.menuLabels = append(f.menuLabels, "Replays", "Options", "Quit")
 	switch {
 	case len(chars) == 0:
 		f.fail("No characters found. Put character folders in the characters folder.")
@@ -321,7 +338,7 @@ func NewFlow(fsys fs.FS, chars, stages []Entry, l Loader, modes []mode.Mode) *Fl
 	return f
 }
 
-// MainMenuItems are the main menu's labels: each mode's name, then Options
+// MainMenuItems are the main menu's labels: each mode's name, then Replays, Options
 // and, unless OmitQuit, Quit.
 func (f *Flow) MainMenuItems() []string {
 	if f.OmitQuit {
@@ -382,7 +399,7 @@ func hasMatchSetup(m mode.Mode) bool {
 // player chose from the main menu: leaving it goes back there. Errors before
 // any mode (content missing) and in quick versus quit.
 func (f *Flow) ErrorReturnsToMenu() bool {
-	return f.quick == nil && f.Mode.ID != ""
+	return f.quick == nil && (f.Mode.ID != "" || f.inReplays)
 }
 
 // toMenu leaves the mode being played for the menu it was chosen from: the
@@ -398,7 +415,7 @@ func (f *Flow) toMenu() {
 
 // toMainMenu shows the main menu, its cursor on the mode being played.
 func (f *Flow) toMainMenu() {
-	f.Match, f.Paused = nil, false
+	f.Match, f.Paused, f.inReplays = nil, false, false
 	f.Screen = ScreenMainMenu
 }
 
@@ -446,8 +463,11 @@ func (f *Flow) navMainMenu(n Nav) {
 	case NavConfirm:
 		switch f.MenuCursor {
 		case len(f.Modes):
-			f.openOptions(false)
+			f.ReplayCursor = 0
+			f.openReplays()
 		case len(f.Modes) + 1:
+			f.openOptions(false)
+		case len(f.Modes) + 2:
 			f.Quit = true
 		default:
 			f.enterMode(f.MenuCursor)
@@ -514,6 +534,8 @@ func (f *Flow) navigate(n Nav) {
 		f.navMainMenu(n)
 	case ScreenBonus:
 		f.navBonus(n)
+	case ScreenReplays:
+		f.navReplays(n)
 	case ScreenSelect:
 		f.navSelect(n)
 	case ScreenStage:
@@ -540,6 +562,11 @@ func (f *Flow) navigate(n Nav) {
 		if n != NavCancel && n != NavConfirm {
 			return
 		}
+		if f.inReplays {
+			f.replay = nil
+			f.openReplays()
+			return
+		}
 		if f.ErrorReturnsToMenu() {
 			f.toMainMenu()
 			return
@@ -554,6 +581,12 @@ func (f *Flow) navigate(n Nav) {
 // then hands it the inputs. Cancel (a pad's B, Backspace) is a fighter's
 // button there.
 func (f *Flow) navMatch(n Nav) {
+	if f.replay != nil {
+		if n == NavPause {
+			f.endReplay()
+		}
+		return
+	}
 	if f.Paused {
 		f.navPause(n)
 		return
@@ -1027,21 +1060,13 @@ func (f *Flow) start(chars [2]Entry, se Entry) {
 		return
 	}
 	f.Stage, f.StageDefPath = st, se.DefPath
-	setup := f.Setup()
-	setup.MaxPowerMode = f.MaxPowerMode
-	if f.Lifebar != nil {
-		r := f.Lifebar.Round
-		setup.Timings = round.Timings{StartWaitTime: r.StartWaitTime, CtrlTime: r.CtrlTime,
-			OverWaitTime: r.OverWaitTime, OverWinTime: r.OverWinTime, OverTime: r.OverTime}
-		setup.Slow = SlowMotion{Time: r.SlowTime, FadeTime: r.SlowFadeTime, Speed: float64(r.SlowSpeed)}
-	}
+	team := teams[0] != singleTeam || teams[1] != singleTeam
+	setup := f.matchSetup(teams, team)
 	var m *Match
-	if teams[0] == singleTeam && teams[1] == singleTeam {
-		m, err = NewMatch(sides[0].Fighters[0], sides[1].Fighters[0], st, setup)
-	} else {
-		setup.MateAILevel = f.AILevel()
-		f.setPersons(&setup, teams)
+	if team {
 		m, err = NewTeamMatch(sides, st, setup)
+	} else {
+		m, err = NewMatch(sides[0].Fighters[0], sides[1].Fighters[0], st, setup)
 	}
 	if err != nil {
 		f.fail(fmt.Sprintf("Could not start the match: %v", err))
@@ -1061,12 +1086,38 @@ func (f *Flow) start(chars [2]Entry, se Entry) {
 	if f.Rand != nil {
 		draw = func(lo, hi int) int { return lo + f.Rand(hi-lo+1) }
 	}
+	f.rec = nil
+	if f.replay == nil && !setup.Training {
+		f.rec = &tape{head: f.replayHead(chars, se, teams, setup)}
+	}
 	for slot := range f.cpus {
 		f.cpus[slot] = nil
-		if level := m.aiLevel(slot); m.Present(slot) && level > 0 {
+		// A replay plays the inputs it recorded, the CPUs' included.
+		if level := m.aiLevel(slot); f.replay == nil && m.Present(slot) && level > 0 {
 			f.cpus[slot] = NewCPU(level, draw)
 		}
 	}
+}
+
+// matchSetup is the setup of the match about to start: the replay's own when
+// one is played, else the choices of the flow and the host.
+func (f *Flow) matchSetup(teams [2]Team, team bool) Setup {
+	if f.replay != nil {
+		return f.replay.setup
+	}
+	setup := f.Setup()
+	setup.MaxPowerMode = f.MaxPowerMode
+	if f.Lifebar != nil {
+		r := f.Lifebar.Round
+		setup.Timings = round.Timings{StartWaitTime: r.StartWaitTime, CtrlTime: r.CtrlTime,
+			OverWaitTime: r.OverWaitTime, OverWinTime: r.OverWinTime, OverTime: r.OverTime}
+		setup.Slow = SlowMotion{Time: r.SlowTime, FadeTime: r.SlowFadeTime, Speed: float64(r.SlowSpeed)}
+	}
+	if team {
+		setup.MateAILevel = f.AILevel()
+		f.setPersons(&setup, teams)
+	}
+	return setup
 }
 
 // StartQuickVersus starts q's match straight away, as Ikemen GO's quick VS
@@ -1158,6 +1209,10 @@ func (f *Flow) Tick(in [2]input.TickInput) {
 		if f.RoundOverTicks > 0 {
 			return
 		}
+		if f.Match.Over && f.replay != nil {
+			f.endReplay()
+			return
+		}
 		if f.Match.Over && f.quick != nil {
 			f.Quit = true
 			return
@@ -1171,13 +1226,23 @@ func (f *Flow) Tick(in [2]input.TickInput) {
 		}
 		return
 	}
-	slots := f.slotInputs(in)
+	var slots [match.MaxPlayers]input.TickInput
+	if f.replay == nil {
+		slots = f.slotInputs(in)
+	}
 	if f.Lifebar != nil {
 		f.Announcer.Frame(f.Lifebar.Lifebar)
 		f.queueCallSounds()
 	}
 	if !f.Match.Advances() {
 		return // the KO slow motion holds this frame
+	}
+	if f.replay != nil && !f.replay.next(&slots) {
+		f.endReplay() // the file holds no more ticks
+		return
+	}
+	if f.rec != nil {
+		f.rec.add(&slots)
 	}
 	if err := f.Match.StepSlots(slots); err != nil {
 		f.fail(fmt.Sprintf("The match stopped: %v", err))
@@ -1193,6 +1258,9 @@ func (f *Flow) Tick(in [2]input.TickInput) {
 	f.stepCombos()
 	if f.Match.RoundEnded() {
 		f.RoundOverTicks = RoundEndTicks
+		if f.Match.Over {
+			f.saveReplay()
+		}
 	}
 }
 

@@ -9,14 +9,19 @@ import type { SavedFile } from "../wasm/core-types.ts";
 export const SAVE_KEY_PREFIX = "game-save:";
 
 /**
- * The files the game core writes (the best run times), kept in browser
- * storage between visits: the frames hand them over, the next start mounts
- * them back into the core before its flow starts.
+ * The files the game core writes (the best run times, the replays), kept in
+ * browser storage between visits: the frames hand them over, the next start
+ * mounts them back into the core before its flow starts.
  */
 export interface SavedFileStore {
   /** Every kept file, as the core reads it. */
   load(): CoreFile[];
-  /** Keeps each file, replacing the one of the same name; returns the error of the first that could not be kept, or `null`. */
+  /**
+   * Keeps each file, replacing the one of the same name; a file with an empty
+   * text is a removed one and is forgotten, first, so a full storage can still
+   * make room. Returns the error of the first file that could not be kept, or
+   * `null`.
+   */
   save(files: readonly SavedFile[]): string | null;
 }
 
@@ -56,6 +61,10 @@ export function createSavedFileStore(
     save(files) {
       if (storage === null || files.length === 0) return null;
       for (const file of files) {
+        if (file.text === "") storage.removeItem(SAVE_KEY_PREFIX + file.name);
+      }
+      for (const file of files) {
+        if (file.text === "") continue;
         try {
           storage.setItem(SAVE_KEY_PREFIX + file.name, file.text);
         } catch (err: unknown) {

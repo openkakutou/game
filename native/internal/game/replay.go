@@ -1,0 +1,492 @@
+package game
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"path"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"testing/fstest"
+
+	"github.com/openkakutou/engine/v2/input"
+	"github.com/openkakutou/engine/v2/match"
+	"github.com/openkakutou/game/native/internal/mode"
+)
+
+// ReplaysFolder is the folder of the replay files, relative to the game
+// folder, as Ikemen GO keeps its own in save/replays.
+const ReplaysFolder = "save/replays"
+
+// replayExt is the extension of a replay file.
+const replayExt = ".replay"
+
+// MaxReplays is how many replays are kept: saving another removes the oldest.
+const MaxReplays = 10
+
+// replayFormat is the version of the replay file's format.
+const replayFormat = 1
+
+// replayStemLayout is the date-time a replay's name starts with, which sorts
+// in time order.
+const replayStemLayout = "2006-01-02_15-04-05"
+
+// Directions and buttons of a replay's inputs: the letters of the
+// differential script (engine package differential, ParseScript), which
+// lacks the buttons d and m the game's inputs also have, hence this codec.
+const (
+	dirLetters    = "UDLR"
+	buttonLetters = "abcxyzsdwm"
+)
+
+// inputRun is count ticks of the same inputs: for each slot, the bit of each
+// direction then each button held.
+type inputRun struct {
+	count int
+	bits  [match.MaxPlayers]uint16
+}
+
+// bitsOf is the held inputs of one slot as bits.
+func bitsOf(in *input.TickInput) uint16 {
+	var bits uint16
+	for i, held := range [4]bool{in.Up, in.Down, in.Left, in.Right} {
+		if held {
+			bits |= 1 << i
+		}
+	}
+	for i := range len(buttonLetters) {
+		if in.Buttons[buttonLetters[i:i+1]] {
+			bits |= 1 << (len(dirLetters) + i)
+		}
+	}
+	return bits
+}
+
+// ReplaySide is the team of one side: its team mode and the .def files of
+// its characters, leader first.
+type ReplaySide struct {
+	Team       mode.TeamMode
+	Characters []string
+}
+
+// Replay is a recorded match: what sets it up, and the inputs every slot
+// received on each tick the match advanced.
+type Replay struct {
+	// Mode is the id of the mode it was played in, "" for a quick versus.
+	Mode  string
+	Sides [2]ReplaySide
+	// Stage is the .def of the stage.
+	Stage string
+	// Setup is the match setup as the match started with it, the seed
+	// included.
+	Setup Setup
+	runs  []inputRun
+}
+
+// replayJSON is the replay file.
+type replayJSON struct {
+	FormatVersion int               `json:"formatVersion"`
+	Mode          string            `json:"mode"`
+	Sides         [2]replaySideJSON `json:"sides"`
+	Stage         string            `json:"stage"`
+	Setup         Setup             `json:"setup"`
+	Inputs        string            `json:"inputs"`
+}
+
+type replaySideJSON struct {
+	Team       mode.TeamMode `json:"team"`
+	Characters []string      `json:"characters"`
+}
+
+// EncodeReplay is the content of r's file.
+func EncodeReplay(r *Replay) ([]byte, error) {
+	file := replayJSON{FormatVersion: replayFormat, Mode: r.Mode, Stage: r.Stage, Setup: r.Setup, Inputs: inputsText(r.runs)}
+	for i, s := range r.Sides {
+		file.Sides[i] = replaySideJSON{Team: s.Team, Characters: s.Characters}
+	}
+	return json.Marshal(file)
+}
+
+// ParseReplay reads a replay file.
+func ParseReplay(data []byte) (*Replay, error) {
+	var file replayJSON
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&file); err != nil {
+		return nil, err
+	}
+	if file.FormatVersion != replayFormat {
+		return nil, fmt.Errorf("formatVersion %d, want %d", file.FormatVersion, replayFormat)
+	}
+	r := &Replay{Mode: file.Mode, Stage: file.Stage, Setup: file.Setup}
+	if r.Stage == "" {
+		return nil, errors.New("no stage")
+	}
+	if err := r.Setup.Validate(); err != nil {
+		return nil, err
+	}
+	for i, s := range file.Sides {
+		if !slices.Contains(mode.TeamModes, s.Team) {
+			return nil, fmt.Errorf("side %d: unknown team %q", i+1, s.Team)
+		}
+		if len(s.Characters) < 1 || len(s.Characters) > match.MaxTeamSize || slices.Contains(s.Characters, "") {
+			return nil, fmt.Errorf("side %d: want 1 to %d characters", i+1, match.MaxTeamSize)
+		}
+		r.Sides[i] = ReplaySide{Team: s.Team, Characters: s.Characters}
+	}
+	var err error
+	r.runs, err = parseInputs(file.Inputs)
+	if err != nil {
+		return nil, err
+	}
+	return r, nil
+}
+
+// inputsText writes runs one per line, "<ticks> <p1> <p2>" (then the slots
+// up to the last that holds something, the script's four players widened to
+// the match's slots), each one "-" or the letters held.
+func inputsText(runs []inputRun) string {
+	var sb strings.Builder
+	for _, run := range runs {
+		sb.WriteString(strconv.Itoa(run.count))
+		players := len(run.bits)
+		for players > 2 && run.bits[players-1] == 0 {
+			players--
+		}
+		for _, bits := range run.bits[:players] {
+			sb.WriteByte(' ')
+			if bits == 0 {
+				sb.WriteByte('-')
+			}
+			for i := range len(dirLetters) {
+				if bits&(1<<i) != 0 {
+					sb.WriteByte(dirLetters[i])
+				}
+			}
+			for i := range len(buttonLetters) {
+				if bits&(1<<(len(dirLetters)+i)) != 0 {
+					sb.WriteByte(buttonLetters[i])
+				}
+			}
+		}
+		sb.WriteByte('\n')
+	}
+	return sb.String()
+}
+
+// parseInputs reads what inputsText writes.
+func parseInputs(text string) ([]inputRun, error) {
+	var runs []inputRun
+	for n, line := range strings.Split(text, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+		if len(fields) < 3 || len(fields) > 1+match.MaxPlayers {
+			return nil, fmt.Errorf("inputs line %d: want <ticks> then 2 to %d slots, got %d fields", n+1, match.MaxPlayers, len(fields))
+		}
+		count, err := strconv.Atoi(fields[0])
+		if err != nil || count <= 0 {
+			return nil, fmt.Errorf("inputs line %d: %q is not a positive tick count", n+1, fields[0])
+		}
+		run := inputRun{count: count}
+		for slot, token := range fields[1:] {
+			if token == "-" {
+				continue
+			}
+			for _, letter := range token {
+				bit := strings.IndexRune(dirLetters+buttonLetters, letter)
+				if bit < 0 {
+					return nil, fmt.Errorf("inputs line %d: unknown input letter %q", n+1, letter)
+				}
+				run.bits[slot] |= 1 << bit
+			}
+		}
+		runs = append(runs, run)
+	}
+	return runs, nil
+}
+
+// tape keeps the inputs of the match being played, as runs: it grows
+// only when the inputs change, and never allocates on a tick that repeats the
+// last.
+type tape struct {
+	head Replay
+	runs []inputRun
+}
+
+// add records the inputs of one tick.
+func (r *tape) add(slots *[match.MaxPlayers]input.TickInput) {
+	var bits [match.MaxPlayers]uint16
+	for i := range slots {
+		bits[i] = bitsOf(&slots[i])
+	}
+	if n := len(r.runs); n > 0 && r.runs[n-1].bits == bits {
+		r.runs[n-1].count++
+		return
+	}
+	r.runs = append(r.runs, inputRun{count: 1, bits: bits})
+}
+
+// text is the recorded inputs as the replay file holds them.
+func (r *tape) text() string { return inputsText(r.runs) }
+
+// replay is what was recorded so far.
+func (r *tape) replay() *Replay {
+	out := r.head
+	out.runs = slices.Clone(r.runs)
+	return &out
+}
+
+// replayPlayer feeds a replay's inputs to a match, one tick at a time.
+type replayPlayer struct {
+	runs  []inputRun
+	setup Setup
+	run   int // the run being played
+	done  int // ticks of it played
+	held  [match.MaxPlayers]input.TickInput
+}
+
+// next writes the inputs of the next tick into slots; false when the replay
+// has no tick left. The button maps are the player's own, valid until the
+// next call.
+func (p *replayPlayer) next(slots *[match.MaxPlayers]input.TickInput) bool {
+	if p.run >= len(p.runs) {
+		return false
+	}
+	run := p.runs[p.run]
+	for i := range slots {
+		held := &p.held[i]
+		bits := run.bits[i]
+		if held.Buttons == nil {
+			held.Buttons = make(map[string]bool, len(buttonLetters))
+		}
+		held.Up, held.Down, held.Left, held.Right = bits&1 != 0, bits&2 != 0, bits&4 != 0, bits&8 != 0
+		for b := range len(buttonLetters) {
+			held.Buttons[buttonLetters[b:b+1]] = bits&(1<<(len(dirLetters)+b)) != 0
+		}
+		slots[i] = *held
+	}
+	p.done++
+	if p.done == run.count {
+		p.run, p.done = p.run+1, 0
+	}
+	return true
+}
+
+// RemoveFunc removes a file, named as for a WriteFunc.
+type RemoveFunc func(name string) error
+
+// Replays are the replay files of the game folder.
+type Replays struct {
+	fsys   fs.FS
+	write  WriteFunc
+	remove RemoveFunc
+	warn   func(string)
+}
+
+// NewReplays keeps the replays in memory only.
+func NewReplays() *Replays {
+	files := fstest.MapFS{}
+	return &Replays{
+		fsys:  files,
+		write: func(name string, data []byte) error { files[name] = &fstest.MapFile{Data: data}; return nil },
+		remove: func(name string) error {
+			delete(files, name)
+			return nil
+		},
+	}
+}
+
+// LoadReplays keeps the replays in ReplaysFolder of fsys, writing and
+// removing files through the host. A file that cannot be written or removed
+// is reported with a call of warn. write, remove or warn may be nil.
+func LoadReplays(fsys fs.FS, write WriteFunc, remove RemoveFunc, warn func(string)) *Replays {
+	return &Replays{fsys: fsys, write: write, remove: remove, warn: warn}
+}
+
+func (r *Replays) warnf(format string, args ...any) {
+	if r.warn != nil {
+		r.warn(fmt.Sprintf(format, args...))
+	}
+}
+
+// stems are the names of the replay files without their extension, oldest
+// first (the date-time sorts in time order).
+func (r *Replays) stems() []string {
+	entries, err := fs.ReadDir(r.fsys, ReplaysFolder)
+	if err != nil {
+		return nil // no folder, no replay
+	}
+	var stems []string
+	for _, e := range entries {
+		if e.Type().IsRegular() && strings.ToLower(path.Ext(e.Name())) == replayExt {
+			stems = append(stems, strings.TrimSuffix(e.Name(), path.Ext(e.Name())))
+		}
+	}
+	sort.Strings(stems)
+	return stems
+}
+
+func replayFile(stem string) string { return path.Join(ReplaysFolder, stem+replayExt) }
+
+// Save writes a replay named stem (a second one of the same name gets "-2",
+// "-3"...), then removes the oldest beyond MaxReplays.
+func (r *Replays) Save(stem string, data []byte) {
+	if r.write == nil {
+		return
+	}
+	stems := r.stems()
+	name := stem
+	for n := 2; slices.Contains(stems, name); n++ {
+		name = fmt.Sprintf("%s-%d", stem, n)
+	}
+	if err := r.write(replayFile(name), data); err != nil {
+		r.warnf("cannot write %s: %v", replayFile(name), err)
+		return
+	}
+	stems = append(stems, name)
+	sort.Strings(stems)
+	for len(stems) > MaxReplays && r.remove != nil {
+		if err := r.remove(replayFile(stems[0])); err != nil {
+			r.warnf("cannot remove %s: %v", replayFile(stems[0]), err)
+		}
+		stems = stems[1:]
+	}
+}
+
+// ReplayFile is a replay of the folder: its name without extension, and its
+// content.
+type ReplayFile struct {
+	Name   string
+	Replay *Replay
+}
+
+// List reads the replays, newest first. A file that is not a valid replay is
+// left out with a notice.
+func (r *Replays) List() []ReplayFile {
+	var out []ReplayFile
+	stems := r.stems()
+	for i := len(stems) - 1; i >= 0; i-- {
+		file := replayFile(stems[i])
+		data, err := fs.ReadFile(r.fsys, file)
+		var rep *Replay
+		if err == nil {
+			rep, err = ParseReplay(data)
+		}
+		if err != nil {
+			r.warnf("%s: %v, replay left out", file, err)
+			continue
+		}
+		out = append(out, ReplayFile{stems[i], rep})
+	}
+	return out
+}
+
+// ReplayItems are the entries of the replays menu: each replay's name, then
+// Back.
+func (f *Flow) ReplayItems() []string { return f.replayLabels }
+
+// openReplays shows the replays menu with the files now saved.
+func (f *Flow) openReplays() {
+	f.replayList = f.Replays.List()
+	f.replayLabels = f.replayLabels[:0]
+	for _, r := range f.replayList {
+		f.replayLabels = append(f.replayLabels, r.Name)
+	}
+	f.replayLabels = append(f.replayLabels, "Back")
+	f.ReplayCursor = min(f.ReplayCursor, len(f.replayList))
+	f.Match, f.Paused, f.inReplays = nil, false, true
+	f.Screen = ScreenReplays
+}
+
+func (f *Flow) navReplays(n Nav) {
+	switch n {
+	case NavUp:
+		f.ReplayCursor = wrap(f.ReplayCursor, -1, len(f.replayLabels))
+	case NavDown:
+		f.ReplayCursor = wrap(f.ReplayCursor, 1, len(f.replayLabels))
+	case NavConfirm:
+		if f.ReplayCursor == len(f.replayList) {
+			f.toMainMenu()
+			return
+		}
+		f.startReplay(f.replayList[f.ReplayCursor].Replay)
+	case NavCancel:
+		f.toMainMenu()
+	}
+}
+
+// startReplay plays r on the match screen, or shows an error naming what is
+// no longer installed.
+func (f *Flow) startReplay(r *Replay) {
+	if r.Mode != "" {
+		i := slices.IndexFunc(f.Modes, func(m mode.Mode) bool { return m.ID == r.Mode })
+		if i < 0 {
+			f.fail(fmt.Sprintf("The replay's mode %q is no longer installed.", r.Mode))
+			return
+		}
+		f.Mode = f.Modes[i]
+	}
+	f.Teams = [2]Team{singleTeam, singleTeam}
+	for side, s := range r.Sides {
+		f.Teams[side] = Team{Mode: s.Team, Size: len(s.Characters)}
+		for member, def := range s.Characters {
+			i := slices.IndexFunc(f.Chars, func(e Entry) bool { return e.DefPath == def })
+			if i < 0 {
+				f.fail(fmt.Sprintf("The replay's character %q is no longer installed.", def))
+				return
+			}
+			f.setMember(side, member, i)
+		}
+	}
+	stageNo := slices.IndexFunc(f.Stages, func(e Entry) bool { return e.DefPath == r.Stage })
+	if stageNo < 0 {
+		f.fail(fmt.Sprintf("The replay's stage %q is no longer installed.", r.Stage))
+		return
+	}
+	f.StageNo = stageNo
+	f.replay = &replayPlayer{runs: r.runs, setup: r.Setup}
+	f.start([2]Entry{f.Chars[f.Picks[0]], f.Chars[f.Picks[1]]}, f.Stages[stageNo])
+}
+
+// endReplay leaves the replayed match for the replays menu.
+func (f *Flow) endReplay() {
+	f.replay = nil
+	f.openReplays()
+}
+
+// replayHead is what a replay of the match being started holds besides its
+// inputs.
+func (f *Flow) replayHead(chars [2]Entry, se Entry, teams [2]Team, setup Setup) Replay {
+	head := Replay{Mode: f.Mode.ID, Stage: se.DefPath, Setup: setup}
+	for side := range head.Sides {
+		head.Sides[side].Team = teams[side].Mode
+		for _, e := range f.teamEntries(chars, side) {
+			head.Sides[side].Characters = append(head.Sides[side].Characters, e.DefPath)
+		}
+	}
+	return head
+}
+
+// saveReplay keeps the recording of the match that just ended in a file
+// named by the date-time and the fighters.
+func (f *Flow) saveReplay() {
+	if f.rec == nil {
+		return
+	}
+	rep := f.rec.replay()
+	f.rec = nil
+	data, err := EncodeReplay(rep)
+	if err != nil {
+		f.Replays.warnf("cannot encode the replay: %v", err)
+		return
+	}
+	stem := fmt.Sprintf("%s_%s_vs_%s", f.Now().Format(replayStemLayout),
+		CharacterKey(rep.Sides[0].Characters[0]), CharacterKey(rep.Sides[1].Characters[0]))
+	f.Replays.Save(stem, data)
+}
