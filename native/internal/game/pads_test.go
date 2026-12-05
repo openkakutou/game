@@ -26,12 +26,37 @@ func TestPads_FirstTwoControllersGoToP1ThenP2(t *testing.T) {
 	}
 }
 
-func TestPads_ThirdControllerIsIgnored(t *testing.T) {
+func TestPads_ThirdAndFourthControllersGoToP3ThenP4(t *testing.T) {
+	var p Pads
+	for i, id := range []int32{7, 3, 11, 5} {
+		if slot, ok := p.Connect(id); !ok || slot != i {
+			t.Errorf("pad %d: slot %d ok %v, want %d true", id, slot, ok, i)
+		}
+	}
+	if !p.Has(2) || !p.Has(3) || p.ids[2] != 11 || p.ids[3] != 5 {
+		t.Errorf("P3 pad %d (%v), P4 pad %d (%v), want 11 and 5", p.ids[2], p.Has(2), p.ids[3], p.Has(3))
+	}
+}
+
+func TestPads_UnpluggingPad3RemovesPlayer3sDeviceOnly(t *testing.T) {
+	var p Pads
+	for _, id := range []int32{1, 2, 3, 4} {
+		p.Connect(id)
+	}
+	p.Disconnect(3)
+	if p.Has(2) || !p.Has(0) || !p.Has(1) || !p.Has(3) {
+		t.Errorf("after unplugging P3's pad: has = %v %v %v %v, want true true false true", p.Has(0), p.Has(1), p.Has(2), p.Has(3))
+	}
+}
+
+func TestPads_FifthControllerIsIgnored(t *testing.T) {
 	var p Pads
 	p.Connect(1)
 	p.Connect(2)
+	p.Connect(8)
+	p.Connect(9)
 	if _, ok := p.Connect(3); ok {
-		t.Error("third pad was assigned")
+		t.Error("fifth pad was assigned")
 	}
 	if id := p.ids[0]; id != 1 {
 		t.Errorf("P1 pad changed to %d", id)
@@ -91,10 +116,10 @@ func TestPads_NoPadsMeansNoPlayerHasOne(t *testing.T) {
 	if p.Has(0) || p.Has(1) {
 		t.Error("empty Pads reports a pad")
 	}
-	if p.Has(-1) || p.Has(2) {
+	if p.Has(-1) || p.Has(4) {
 		t.Error("out of range player reports a pad")
 	}
-	if got := p.Navs(2, PadState{}, PadState{}, false, nil); len(got) != 0 {
+	if got := p.Navs(4, PadState{}, PadState{}, false, nil); len(got) != 0 {
 		t.Errorf("out of range player navs = %v", got)
 	}
 }
@@ -322,5 +347,29 @@ func TestPads_KeyboardPlaysTheFirstPlayerWithoutAController(t *testing.T) {
 	p.Disconnect(7)
 	if got := p.KeyboardPlayer(); got != 0 {
 		t.Errorf("only the second player has a pad: keyboard player = %d, want 0", got)
+	}
+}
+
+func TestPads_Player3sNavsComeFromItsOwnPad(t *testing.T) {
+	var p Pads
+	for _, id := range []int32{1, 2, 3} {
+		p.Connect(id)
+	}
+	got := navsOf(&p, 2, PadState{Down: true})
+	if len(got) != 1 || got[0] != NavDown {
+		t.Errorf("P3 navs = %v, want [down]", got)
+	}
+	if got := navsOf(&p, 3, PadState{Down: true}); len(got) != 0 {
+		t.Errorf("P4 has no pad but navs = %v", got)
+	}
+}
+
+func TestPads_KeyboardPlayerIgnoresPlayers3And4(t *testing.T) {
+	var p Pads
+	for _, id := range []int32{1, 2, 3, 4} {
+		p.Connect(id)
+	}
+	if got := p.KeyboardPlayer(); got != 0 {
+		t.Errorf("keyboard player = %d, want 0 (its menu inputs count as player 1)", got)
 	}
 }

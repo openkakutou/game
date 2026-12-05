@@ -9,7 +9,7 @@ import (
 // state; who drives which player is decided by game.Pads.
 type Gamepads struct {
 	pads  game.Pads
-	open  [2]*sdl.GameController
+	open  [game.Players]*sdl.GameController
 	navs  []game.Nav
 	ready bool
 }
@@ -24,6 +24,11 @@ func NewGamepads() *Gamepads {
 
 // NoGamepads never opens a controller: the keyboard is the only input.
 func NoGamepads() *Gamepads { return &Gamepads{navs: make([]game.Nav, 0, 8)} }
+
+// Has reports whether the player has a controller open.
+func (g *Gamepads) Has(player int) bool {
+	return g != nil && g.pads.Has(player) && g.open[player] != nil
+}
 
 // Close releases the open controllers.
 func (g *Gamepads) Close() {
@@ -49,7 +54,7 @@ func (g *Gamepads) add(deviceIndex int) {
 	id := int32(c.Joystick().InstanceID())
 	player, ok := g.pads.Connect(id)
 	if !ok || g.open[player] != nil {
-		c.Close() // third pad, or this one is already open
+		c.Close() // fifth pad, or this one is already open
 		return
 	}
 	g.open[player] = c
@@ -99,7 +104,7 @@ func (g *Gamepads) state(player int, buttons *[len(game.PadActions)]sdl.GameCont
 // noted: they were this frame's bindings, not menu inputs.
 func (g *Gamepads) navigate(f *game.Flow, b *Bindings, skip bool) {
 	inMatch := f.Screen == game.ScreenMatch
-	for p := 0; p < 2; p++ {
+	for p := 0; p < game.Players; p++ {
 		menu, ok := g.state(p, &menuPad)
 		if !ok {
 			continue

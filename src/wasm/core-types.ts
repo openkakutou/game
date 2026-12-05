@@ -288,6 +288,15 @@ export interface FrameRequest {
   /** The held match inputs. */
   p1: TickInput;
   p2: TickInput;
+  /**
+   * Players 3 and 4, who play a gamepad only: their menu presses, and their
+   * held inputs, present only while their gamepad is connected (the core
+   * counts a player with no `p3`/`p4` as having no device).
+   */
+  menu3?: MenuInput;
+  menu4?: MenuInput;
+  p3?: TickInput;
+  p4?: TickInput;
   /** Time since the previous frame. */
   elapsedMs: number;
 }

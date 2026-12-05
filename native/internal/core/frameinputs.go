@@ -20,18 +20,23 @@ var menuInputs = [...]struct {
 
 // frameInput is what one Frame call reads from its request.
 type frameInput struct {
-	// pressed says which menuInputs were pressed since the last frame.
-	pressed [len(menuInputs)]bool
+	// pressed says which menuInputs each player pressed since the last frame.
+	pressed [game.Players][len(menuInputs)]bool
 	// held are the players' held match inputs; the button maps are reused.
-	held      [2]input.TickInput
+	held [game.Players]input.TickInput
+	// present says which players' inputs the request carried: players 3 and 4
+	// have a device only then (players 1 and 2 always do).
+	present   [game.Players]bool
 	elapsedMs float64
 }
 
 // parseFrame reads {"menu":{"up":true,...},"p1":<input>,"p2":<input>,
-// "elapsedMs":16.6} into dst, every key optional, without allocating. The
-// players' inputs have the shape of Tick's.
+// "menu3":{...},"menu4":{...},"p3":<input>,"p4":<input>,"elapsedMs":16.6}
+// into dst, every key optional, without allocating. The players' inputs have
+// the shape of Tick's; menu3, menu4, p3 and p4 are players 3 and 4's.
 func parseFrame(s string, dst *frameInput) error {
-	dst.pressed = [len(menuInputs)]bool{}
+	dst.pressed = [game.Players][len(menuInputs)]bool{}
+	dst.present = [game.Players]bool{}
 	dst.elapsedMs = 0
 	for i := range dst.held {
 		dst.held[i].Up, dst.held[i].Down, dst.held[i].Left, dst.held[i].Right = false, false, false, false
@@ -64,11 +69,21 @@ func parseFrame(s string, dst *frameInput) error {
 func (sc *scanner) frameMember(key string, dst *frameInput) error {
 	switch key {
 	case "menu":
-		return sc.menu(&dst.pressed)
+		return sc.menu(&dst.pressed[0])
+	case "menu3":
+		return sc.menu(&dst.pressed[2])
+	case "menu4":
+		return sc.menu(&dst.pressed[3])
 	case "p1":
 		return sc.player(&dst.held[0])
 	case "p2":
 		return sc.player(&dst.held[1])
+	case "p3":
+		dst.present[2] = true
+		return sc.player(&dst.held[2])
+	case "p4":
+		dst.present[3] = true
+		return sc.player(&dst.held[3])
 	case "elapsedMs":
 		v, err := sc.number()
 		dst.elapsedMs = v

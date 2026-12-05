@@ -192,6 +192,44 @@ describe("menu input from a gamepad", () => {
     expect(menu.read(false)).toEqual({ ...none, confirm: true });
   });
 
+  it("gives the third and fourth connected pads' presses to players 3 and 4, not to the main menu", () => {
+    const menu = padSource([
+      [fakePad([]), fakePad([]), fakePad([13]), fakePad([0])],
+    ]);
+
+    const main = { ...menu.read(false) };
+
+    expect(main).toEqual(none);
+    expect(menu.extra[0]).toEqual({ ...none, down: true });
+    expect(menu.extra[1]).toEqual({ ...none, confirm: true });
+  });
+
+  it("follows pads by connection order: players 1 and 2 are the first two connected pads", () => {
+    const menu = padSource([
+      [
+        fakePad([], false),
+        fakePad([0]),
+        fakePad([1]),
+        fakePad([13]),
+        fakePad([12]),
+      ],
+    ]);
+
+    const main = { ...menu.read(false) };
+
+    expect(main).toEqual({ ...none, confirm: true, back: true });
+    expect(menu.extra[0]).toEqual({ ...none, down: true });
+    expect(menu.extra[1]).toEqual({ ...none, up: true });
+  });
+
+  it("only lets Start through to players 3 and 4 in a match", () => {
+    const menu = padSource([[fakePad([]), fakePad([]), fakePad([0, 9])]]);
+
+    menu.read(true);
+
+    expect(menu.extra[0]).toEqual({ ...none, pause: true });
+  });
+
   it("ignores a disconnected pad and an absent slot", () => {
     const menu = padSource([[fakePad([0], false), null as unknown as Gamepad]]);
 

@@ -7,6 +7,7 @@ import type { MenuInput } from "../wasm/core-types.ts";
 // the other keys and buttons are the fighters'.
 import { GAMEPAD_DIRECTION_INDEXES } from "./key-bindings.ts";
 import type { KeyboardEventTarget } from "./keyboard-input.ts";
+import { newPadAssignment, updatePadAssignment } from "./pad-assignment.ts";
 
 type MenuFlag = keyof MenuInput;
 
@@ -54,6 +55,12 @@ export interface MenuInputSource {
    * presses are consumed.
    */
   read(inMatch: boolean): MenuInput;
+  /**
+   * What players 3 and 4 pressed on their gamepads as of the last `read()`
+   * (same rules as `read`; they have no keyboard keys). The same two objects
+   * are mutated on every call.
+   */
+  readonly extra: readonly [MenuInput, MenuInput];
   dispose(): void;
 }
 
@@ -81,8 +88,12 @@ export function createMenuInput(
 ): MenuInputSource {
   const target = options.target ?? window;
   const getGamepads = options.getGamepads ?? defaultGetGamepads;
+  // The presses of players 1 and 2 (and the keyboard), then of players 3 and 4.
   const pressed = newMenuInput();
   const out = newMenuInput();
+  const pressedExtra = [newMenuInput(), newMenuInput()] as const;
+  const outExtra = [newMenuInput(), newMenuInput()] as const;
+  const assigned = newPadAssignment();
   let escapePressed = false;
   const wasDown: boolean[] = [];
 
@@ -103,21 +114,40 @@ export function createMenuInput(
     } catch {
       // The Gamepad API can be absent or throw: no pad is read.
     }
+    updatePadAssignment(assigned, pads);
     for (let padIndex = 0; padIndex < pads.length; padIndex++) {
       const pad = pads[padIndex];
       const connected = pad != null && pad.connected !== false;
+      // A pad of players 3 and 4 presses for them, any other for the main menu.
+      const player = assigned.indexOf(padIndex);
+      const target = player >= 2 ? pressedExtra[player - 2] : pressed;
       for (const [button, flag] of PAD_FLAGS) {
         const slot = padIndex * BUTTONS_PER_PAD + button;
         const down = connected && pad.buttons[button]?.pressed === true;
-        if (down && !wasDown[slot]) pressed[flag] = true;
+        if (down && !wasDown[slot]) target[flag] = true;
         wasDown[slot] = down;
       }
     }
   }
 
+  // What a frame's presses are in the menus, or in a match: only Start.
+  function settle(from: MenuInput, to: MenuInput, inMatch: boolean): void {
+    to.up = !inMatch && from.up;
+    to.down = !inMatch && from.down;
+    to.left = !inMatch && from.left;
+    to.right = !inMatch && from.right;
+    to.confirm = !inMatch && from.confirm;
+    to.back = !inMatch && from.back;
+    to.pause = from.pause;
+    Object.assign(from, newMenuInput());
+  }
+
   return {
+    extra: outExtra,
     read(inMatch) {
       readPads();
+      settle(pressedExtra[0], outExtra[0], inMatch);
+      settle(pressedExtra[1], outExtra[1], inMatch);
       out.up = !inMatch && pressed.up;
       out.down = !inMatch && pressed.down;
       out.left = !inMatch && pressed.left;

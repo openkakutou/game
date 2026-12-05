@@ -6,14 +6,20 @@ import (
 	"github.com/veandco/go-sdl2/sdl"
 )
 
-// Held reads both players' held inputs into dst, reusing the button maps
+// Held reads the players' held inputs into dst, reusing the button maps
 // already in dst so a tick allocates nothing. A player with a controller uses
-// it instead of the keyboard.
-func Held(dst *[2]input.TickInput, pads *Gamepads, b *Bindings) {
+// it instead of the keyboard; players 3 and 4 have no keyboard keys, so
+// without a controller they hold nothing.
+func Held(dst *[game.Players]input.TickInput, pads *Gamepads, b *Bindings) {
 	keys := sdl.GetKeyboardState()
 	for i := range dst {
 		if s, ok := pads.state(i, &b.pads[i]); ok {
 			s.Apply(&dst[i])
+			continue
+		}
+		if i >= len(b.keys) {
+			dst[i].Up, dst[i].Down, dst[i].Left, dst[i].Right = false, false, false, false
+			clear(dst[i].Buttons)
 			continue
 		}
 		k, in := &b.keys[i], &dst[i]

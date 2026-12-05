@@ -12,7 +12,7 @@ import (
 type Bindings struct {
 	gen  int
 	keys [2][len(game.KeyboardActions)]sdl.Scancode
-	pads [2][len(game.PadActions)]sdl.GameControllerButton
+	pads [game.Players][len(game.PadActions)]sdl.GameControllerButton
 }
 
 // NewBindings returns bindings that resolve on the first Update.
@@ -48,6 +48,12 @@ func (b *Bindings) resolve(c game.Controls) error {
 				return fmt.Errorf("player %d pad %s: unknown button %q", p+1, game.PadActions[i], name)
 			}
 			b.pads[p][i] = button
+		}
+	}
+	// Players 3 and 4 have the default pad layout, no rebinding.
+	for p := len(c); p < game.Players; p++ {
+		for i, name := range game.DefaultPad() {
+			b.pads[p][i] = sdl.GameControllerGetButtonFromString(name)
 		}
 	}
 	return nil

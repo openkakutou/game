@@ -316,7 +316,7 @@ func TestFrame_RejectsBadRequests(t *testing.T) {
 		t.Errorf("before startFlow: %q", got)
 	}
 	c = startedFlow(t)
-	for _, req := range []string{``, `{`, `{"menu":{"jump":true}}`, `{"menu":{"up":1}}`, `{"p3":{}}`, `{"elapsedMs":-1}`, `{"elapsedMs":"x"}`, `{}x`,
+	for _, req := range []string{``, `{`, `{"menu":{"jump":true}}`, `{"menu":{"up":1}}`, `{"p5":{}}`, `{"elapsedMs":-1}`, `{"elapsedMs":"x"}`, `{}x`,
 		`{"p1":{"jump":true}}`, `{"p1":{"buttons":{"q":true}}}`, `{"p1":{"up":"yes"}}`, `{"p1":{"buttons":{"a":1}}}`,
 		`{"p1":{"u\u0070":true}}`, `{"p1":{"up":true`, `{"p1":`, `{"p2":{"buttons":{"a":true}`} {
 		if got := reason(t, c.Frame(req)); !strings.Contains(got, "invalid request") {

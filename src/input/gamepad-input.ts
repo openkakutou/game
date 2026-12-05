@@ -1,5 +1,5 @@
 // Polls the live Gamepad API state and assigns connected gamepads to the
-// two local players by connection order — never both to the same player,
+// local players by connection order — never both to the same player,
 // never merged with keyboard input (see
 // `.vibe/decisions/005-input-routing-design.md`). Poll once per rendered
 // frame (never per simulation tick — browsers refresh `Gamepad` snapshots
@@ -11,6 +11,11 @@ import {
   GAMEPAD_DIRECTION_INDEXES,
 } from "./key-bindings.ts";
 import type { ButtonName } from "./key-bindings.ts";
+import {
+  type PlayerIndex,
+  newPadAssignment,
+  updatePadAssignment,
+} from "./pad-assignment.ts";
 import { createNeutralInput } from "./types.ts";
 import type { RawPlayerInput } from "./types.ts";
 
@@ -20,7 +25,7 @@ export interface GamepadInputTrackerOptions {
   /** Standard-mapping button index per button name. Defaults to `DEFAULT_GAMEPAD_BUTTON_INDEXES`. */
   buttonIndexes?: Record<ButtonName, number>;
   /** Called whenever a player's gamepad assignment changes (gains or loses a connected pad) — the discoverable connect/disconnect signal the setup/in-match UI surfaces to players. */
-  onAssignmentChange?: (playerIndex: 0 | 1, connected: boolean) => void;
+  onAssignmentChange?: (playerIndex: PlayerIndex, connected: boolean) => void;
 }
 
 export interface GamepadInputTracker {
@@ -31,6 +36,12 @@ export interface GamepadInputTracker {
    * `tick-input-source.ts`).
    */
   poll(): [RawPlayerInput | null, RawPlayerInput | null];
+  /**
+   * Players 3 and 4 as of the last `poll()`: their gamepad's input, or `null`
+   * for a player with no gamepad (they have no keyboard keys). The same array
+   * is mutated on every poll.
+   */
+  readonly extra: readonly [RawPlayerInput | null, RawPlayerInput | null];
   /** No-op (poll-based, no listeners to remove) — kept for interface symmetry with `keyboard-input.ts`'s tracker. */
   dispose(): void;
 }
@@ -68,7 +79,8 @@ export function createGamepadInputTracker(
   const getGamepads = options.getGamepads ?? defaultGetGamepads;
   const buttonIndexes = options.buttonIndexes ?? DEFAULT_GAMEPAD_BUTTON_INDEXES;
   const onAssignmentChange = options.onAssignmentChange;
-  const assigned: [number | null, number | null] = [null, null];
+  const assigned = newPadAssignment();
+  const extra: [RawPlayerInput | null, RawPlayerInput | null] = [null, null];
 
   function safeGetGamepads(): (Gamepad | null)[] {
     try {
@@ -84,35 +96,22 @@ export function createGamepadInputTracker(
   function poll(): [RawPlayerInput | null, RawPlayerInput | null] {
     const pads = safeGetGamepads();
 
-    for (const playerIndex of [0, 1] as const) {
-      const index = assigned[playerIndex];
-      if (index !== null && !isConnected(pads[index])) {
-        assigned[playerIndex] = null;
-        onAssignmentChange?.(playerIndex, false);
-      }
-    }
+    updatePadAssignment(assigned, pads, onAssignmentChange);
 
-    for (const playerIndex of [0, 1] as const) {
-      if (assigned[playerIndex] !== null) continue;
-      const freeIndex = pads.findIndex(
-        (pad, index) =>
-          isConnected(pad) && assigned[0] !== index && assigned[1] !== index,
-      );
-      if (freeIndex === -1) continue;
-      assigned[playerIndex] = freeIndex;
-      onAssignmentChange?.(playerIndex, true);
-    }
-
-    return [0, 1].map((playerIndex) => {
-      const index = assigned[playerIndex as 0 | 1];
+    const read = (player: number): RawPlayerInput | null => {
+      const index = assigned[player];
       if (index === null) return null;
       const pad = pads[index];
       return isConnected(pad) ? readPad(pad, buttonIndexes) : null;
-    }) as [RawPlayerInput | null, RawPlayerInput | null];
+    };
+    extra[0] = read(2);
+    extra[1] = read(3);
+    return [read(0), read(1)];
   }
 
   return {
     poll,
+    extra,
     dispose() {
       // Intentionally empty -- see the interface doc comment above.
     },

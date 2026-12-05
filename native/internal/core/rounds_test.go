@@ -1,6 +1,7 @@
 package core
 
 import (
+	"strings"
 	"testing"
 
 	sharedlifebar "github.com/openkakutou/lifebar"
@@ -306,5 +307,64 @@ func TestMatchIdentity_PlainFramesKeepItAndARematchOrARestartChangeIt(t *testing
 	f = press(t, c, "confirm") // Rematch, the first entry
 	if got := matchGen(t, f); got == restarted {
 		t.Errorf("matchGen = %v after the rematch, want a new one", got)
+	}
+}
+
+func TestHeldInputs_Players3And4ReachTheFlowAndTheirDevicesAreKnown(t *testing.T) {
+	c := shortMatch(t)
+	frame(t, c, `{"elapsedMs":16.7,"p3":{"up":true,"buttons":{"a":true}},"p4":{"right":true}}`)
+	f := c.flow.flow
+	if !f.Held[2].Up || !f.Held[2].Buttons["a"] || f.Held[2].Right || !f.Held[3].Right || f.Held[3].Up {
+		t.Errorf("held 3 = %+v, held 4 = %+v", f.Held[2], f.Held[3])
+	}
+	if !f.HasDevice(0) || !f.HasDevice(1) || !f.HasDevice(2) || !f.HasDevice(3) {
+		t.Error("a player whose input came in has no device")
+	}
+	frame(t, c, `{"elapsedMs":16.7,"p3":{"left":true}}`)
+	if f.Held[2].Up || !f.Held[2].Left || f.Held[2].Buttons["a"] || f.Held[3].Right {
+		t.Errorf("held inputs kept from the last frame: %+v %+v", f.Held[2], f.Held[3])
+	}
+	if !f.HasDevice(2) || f.HasDevice(3) {
+		t.Errorf("devices = %v %v, want P3 yes, P4 no", f.HasDevice(2), f.HasDevice(3))
+	}
+	frame(t, c, `{"elapsedMs":16.7}`)
+	if f.HasDevice(2) || !f.HasDevice(0) || !f.HasDevice(1) {
+		t.Error("P3 keeps a device with no input, or P1/P2 lost theirs")
+	}
+}
+
+func TestFrame_MenuInputsOfPlayers3And4AreTaggedByPlayer(t *testing.T) {
+	c := startedFlow(t)
+	f := c.flow.flow
+	frame(t, c, `{"menu":{"down":true}}`)
+	if f.Actor() != 0 {
+		t.Errorf("actor of a menu input = %d, want 0", f.Actor())
+	}
+	frame(t, c, `{"menu3":{"down":true}}`)
+	if f.Actor() != 2 {
+		t.Errorf("actor of a menu3 input = %d, want 2", f.Actor())
+	}
+	frame(t, c, `{"menu4":{"down":true}}`)
+	if f.Actor() != 3 {
+		t.Errorf("actor of a menu4 input = %d, want 3", f.Actor())
+	}
+}
+
+func TestFrame_RefusesABadShapeForPlayers3And4(t *testing.T) {
+	c := startedFlow(t)
+	for _, req := range []string{
+		`{"p3":{"jump":true}}`, `{"p4":{"buttons":{"q":true}}}`, `{"p3":true}`,
+		`{"menu3":{"fly":true}}`, `{"menu4":{"up":1}}`, `{"p5":{}}`, `{"menu5":{}}`,
+	} {
+		if got := c.Frame(req); !strings.Contains(got, "invalid request") {
+			t.Errorf("%s accepted: %.80s", req, got)
+		}
+	}
+}
+
+func TestFrame_AcceptsAWellFormedRequestForPlayers3And4(t *testing.T) {
+	c := startedFlow(t)
+	if got := c.Frame(`{"p3":{"up":true},"p4":{"buttons":{"a":true}},"menu3":{"up":true},"menu4":{}}`); !strings.Contains(got, `"ok":true`) {
+		t.Errorf("refused: %.120s", got)
 	}
 }

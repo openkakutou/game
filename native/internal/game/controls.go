@@ -54,6 +54,10 @@ var defaultControls = func() Controls {
 	}
 }()
 
+// DefaultPad is the pad layout of the players without bindings, players 3 and
+// 4: the default one of players 1 and 2.
+func DefaultPad() [len(PadActions)]string { return defaultControls[0].Pad }
+
 // actions are the names of device's actions.
 func actions(d Device) []string {
 	if d == DeviceKeyboard {

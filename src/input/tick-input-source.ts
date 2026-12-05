@@ -47,6 +47,12 @@ export interface TickInputSource {
    * that reuses this result allocation-free.
    */
   read(): TickInputPair;
+  /**
+   * Players 3 and 4 as of the last `read()`: their gamepad's input, `null`
+   * for a player with no gamepad (no keyboard keys play them). The same two
+   * objects are reused.
+   */
+  readonly extra: readonly [RawPlayerInput | null, RawPlayerInput | null];
   /** Releases the underlying keyboard listeners (and the gamepad tracker, a no-op). Idempotent. */
   dispose(): void;
 }
@@ -73,6 +79,11 @@ export function createTickInputSource(
   // match) and mutated in place on every read — see the module doc
   // comment's allocation-discipline rationale.
   const outputs: TickInputPair = [createNeutralInput(), createNeutralInput()];
+  const extraOutputs: [RawPlayerInput, RawPlayerInput] = [
+    createNeutralInput(),
+    createNeutralInput(),
+  ];
+  const extra: [RawPlayerInput | null, RawPlayerInput | null] = [null, null];
   const activeSource: [InputSourceKind, InputSourceKind] = [
     "keyboard",
     "keyboard",
@@ -91,11 +102,21 @@ export function createTickInputSource(
     noteSource(1, g2 !== null);
     copyInto(outputs[0], g1 ?? keyboardTracker.read(0));
     copyInto(outputs[1], g2 ?? keyboardTracker.read(1));
+    for (const player of [0, 1] as const) {
+      const pad = gamepadTracker.extra[player];
+      if (pad === null) {
+        extra[player] = null;
+        continue;
+      }
+      copyInto(extraOutputs[player], pad);
+      extra[player] = extraOutputs[player];
+    }
     return outputs;
   }
 
   return {
     read,
+    extra,
     dispose() {
       keyboardTracker.dispose();
       gamepadTracker.dispose();

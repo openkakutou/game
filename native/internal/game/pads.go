@@ -40,13 +40,18 @@ func (s PadState) Apply(in *input.TickInput) {
 	}
 }
 
+// Players is how many players the game has: players 1 and 2 play the
+// keyboard or a pad, players 3 and 4 only a pad (Ikemen GO's Players = 4,
+// with no keyboard keys for P3 and P4).
+const Players = 4
+
 // Pads assigns connected controllers to players by connection order (first
 // free player) and detects menu presses. A player with a pad uses it instead
 // of the keyboard.
 type Pads struct {
-	ids  [2]int32
-	used [2]bool
-	prev [2]padEdges
+	ids  [Players]int32
+	used [Players]bool
+	prev [Players]padEdges
 }
 
 // padEdges is what was pressed on the previous frame: up, down, left, right, confirm, cancel, start.
@@ -54,7 +59,7 @@ type padEdges [7]bool
 
 // Connect assigns a newly seen controller to the first player without one and
 // returns that player. A controller that is already assigned keeps its player;
-// a third one is ignored (shortcut: it is not queued for when a pad leaves,
+// a fifth one is ignored (shortcut: it is not queued for when a pad leaves,
 // replug it then).
 func (p *Pads) Connect(id int32) (player int, ok bool) {
 	for i := range p.ids {

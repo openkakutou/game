@@ -107,4 +107,69 @@ describe("createGamepadInputTracker", () => {
     expect(p1).toBeNull();
     expect(p2).toBeNull();
   });
+
+  it("assigns the third and fourth connected gamepads to players 3 and 4 with the default layout", () => {
+    const pads = [
+      fakeGamepad(0),
+      fakeGamepad(1),
+      fakeGamepad(2, { pressedIndexes: [14, 1] }), // left + button b
+      fakeGamepad(3, { pressedIndexes: [12, 0] }), // up + button a
+    ];
+    const tracker = createGamepadInputTracker({ getGamepads: () => pads });
+
+    const [p1, p2] = tracker.poll();
+    const [p3, p4] = tracker.extra;
+
+    expect(p1).not.toBeNull();
+    expect(p2).not.toBeNull();
+    expect(p3?.left).toBe(true);
+    expect(p3?.buttons.b).toBe(true);
+    expect(p3?.up).toBe(false);
+    expect(p3?.buttons.a).toBe(false);
+    expect(p4?.up).toBe(true);
+    expect(p4?.buttons.a).toBe(true);
+    expect(p4?.left).toBe(false);
+  });
+
+  it("leaves players 3 and 4 without a device while fewer than three gamepads are connected", () => {
+    const tracker = createGamepadInputTracker({
+      getGamepads: () => [fakeGamepad(0), fakeGamepad(1)],
+    });
+
+    tracker.poll();
+
+    expect(tracker.extra).toEqual([null, null]);
+  });
+
+  it("removes player 3's device when its gamepad disconnects, leaving players 1, 2 and 4 alone", () => {
+    const pads = [
+      fakeGamepad(0),
+      fakeGamepad(1),
+      fakeGamepad(2),
+      fakeGamepad(3),
+    ];
+    let thirdConnected = true;
+    const changes: [number, boolean][] = [];
+    const tracker = createGamepadInputTracker({
+      getGamepads: () => [
+        pads[0],
+        pads[1],
+        thirdConnected ? pads[2] : null,
+        pads[3],
+      ],
+      onAssignmentChange: (player, connected) =>
+        changes.push([player, connected]),
+    });
+    tracker.poll();
+    thirdConnected = false;
+
+    const [p1, p2] = tracker.poll();
+    const [p3, p4] = tracker.extra;
+
+    expect(p1).not.toBeNull();
+    expect(p2).not.toBeNull();
+    expect(p3).toBeNull();
+    expect(p4).not.toBeNull();
+    expect(changes.at(-1)).toEqual([2, false]);
+  });
 });

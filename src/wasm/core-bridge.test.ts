@@ -257,6 +257,20 @@ describe("frame", () => {
     expect(JSON.parse(core.frame.mock.calls[0][0])).toEqual(frameRequest);
   });
 
+  it("sends the inputs of players 3 and 4 when the request has them", async () => {
+    core.frame.mockReturnValue(JSON.stringify(frameObject()));
+    const request: FrameRequest = {
+      ...frameRequest,
+      menu3: { ...frameRequest.menu, down: false, confirm: true },
+      p3: { up: true },
+      p4: { buttons: { b: true } },
+    };
+
+    await frame(request, loadOptions);
+
+    expect(JSON.parse(core.frame.mock.calls[0][0])).toEqual(request);
+  });
+
   it("hands over the files the game wrote, by name and text", async () => {
     core.frame.mockReturnValue(
       JSON.stringify(

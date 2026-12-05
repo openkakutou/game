@@ -57,7 +57,12 @@ import {
   mountFiles as mountFilesDefault,
   startFlow as startFlowDefault,
 } from "./wasm/core-bridge.ts";
-import type { FlowEntry, FlowFrame } from "./wasm/core-types.ts";
+import type {
+  FlowEntry,
+  FlowFrame,
+  FrameRequest,
+  MenuInput,
+} from "./wasm/core-types.ts";
 
 const APP_TITLE = "Quick Versus";
 
@@ -132,6 +137,11 @@ const stoppedHandle: AppHandle = { stop() {} };
  * same "stop the previous one first" convention this app has always used.
  */
 const activeStopByRoot = new WeakMap<HTMLElement, () => void>();
+
+/** Whether any menu input was pressed: players 3 and 4 send theirs only then. */
+function anyPressed(menu: MenuInput): boolean {
+  return Object.values(menu).includes(true);
+}
 
 function flowEntry(entry: { id: string; files: { def: string } }): FlowEntry {
   return { id: entry.id, files: { def: coreName(entry.files.def) } };
@@ -471,12 +481,19 @@ async function startGame(
     lastTimestamp = timestamp;
     try {
       const [p1, p2] = matchInput.read();
-      const played = await frame({
+      const request: FrameRequest = {
         menu: menuInput.read(inMatch),
         p1,
         p2,
         elapsedMs,
-      });
+      };
+      const [menu3, menu4] = menuInput.extra;
+      const [p3, p4] = matchInput.extra;
+      if (anyPressed(menu3)) request.menu3 = menu3;
+      if (anyPressed(menu4)) request.menu4 = menu4;
+      if (p3 !== null) request.p3 = p3;
+      if (p4 !== null) request.p4 = p4;
+      const played = await frame(request);
       if (stopped) return;
       if (!played.ok) {
         fail(played.error);

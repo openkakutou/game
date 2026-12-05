@@ -116,6 +116,13 @@ type Flow struct {
 	// screens show (see VisibleChars, VisibleStages).
 	charView, stageView []int
 	Loader              Loader
+	// Held are the players' held inputs of the last TickAll, one per player
+	// (Players); the maps are the host's, valid until its next read. Nothing
+	// plays players 3 and 4 yet, the co-op modes will.
+	Held [Players]input.TickInput
+	// Pads says which of players 3 and 4 have a controller: the host sets
+	// it. Players 1 and 2 always have a device, see HasDevice.
+	Pads [Players]bool
 	// MaxPowerMode is -maxpowermode, applied to every match of the run.
 	MaxPowerMode bool
 	// HideLifebars is -togglelifebars: matches show no life or power bars.
@@ -997,6 +1004,23 @@ func (f *Flow) StartQuickVersus(q QuickVersus) (notices []string) {
 	}
 	f.start(chars, Entry{Name: path.Base(stageDef), DefPath: stageDef})
 	return notices
+}
+
+// TickAll is Tick for the four players: it keeps every player's held input
+// in Held, and players 1 and 2 play the match.
+func (f *Flow) TickAll(in *[Players]input.TickInput) {
+	f.Held = *in
+	f.Tick([2]input.TickInput{in[0], in[1]})
+}
+
+// HasDevice reports whether the player has an input device: players 1 and 2
+// always do (the keyboard when they have no pad), players 3 and 4 only with a
+// pad (Pads).
+func (f *Flow) HasDevice(player int) bool {
+	if player < 0 || player >= Players {
+		return false
+	}
+	return player < 2 || f.Pads[player]
 }
 
 // Tick advances the match screen by one simulation tick (60 per second) with

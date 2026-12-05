@@ -210,7 +210,7 @@ func run() error {
 	defer pads.Close()
 	bindings := gfx.NewBindings()
 	bindings.Update(settings) // the first PollEvents already reads the bound start
-	var held [2]input.TickInput
+	var held [game.Players]input.TickInput
 	var acc float64
 	last := time.Now()
 	for n := 0; !flow.Quit && gfx.PollEvents(flow, pads, bindings); n++ {
@@ -222,8 +222,9 @@ func run() error {
 		last = now
 		bindings.Update(settings)
 		gfx.Held(&held, pads, bindings)
+		flow.Pads[2], flow.Pads[3] = pads.Has(2), pads.Has(3)
 		for i := 0; i < ticks; i++ {
-			flow.Tick(held)
+			flow.TickAll(&held)
 		}
 		if settings.AudioGen != audioGen {
 			audioGen = settings.AudioGen

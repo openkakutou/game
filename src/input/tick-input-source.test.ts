@@ -16,10 +16,12 @@ function fakeKeyboardTracker(states: [RawPlayerInput, RawPlayerInput]) {
 
 function fakeGamepadTracker(
   results: [RawPlayerInput | null, RawPlayerInput | null][],
+  extra: (RawPlayerInput | null)[] = [null, null],
 ) {
   let call = 0;
   return {
     poll: vi.fn(() => results[Math.min(call++, results.length - 1)]),
+    extra: extra as [RawPlayerInput | null, RawPlayerInput | null],
     dispose: vi.fn(),
   };
 }
@@ -117,5 +119,20 @@ describe("createTickInputSource", () => {
 
     expect(keyboardTracker.dispose).toHaveBeenCalled();
     expect(gamepadTracker.dispose).toHaveBeenCalled();
+  });
+
+  it("hands players 3 and 4 their gamepad's input, and null once it is gone", () => {
+    const keyboardTracker = fakeKeyboardTracker([neutral(), neutral()]);
+    const extra: (RawPlayerInput | null)[] = [neutral({ down: true }), null];
+    const gamepadTracker = fakeGamepadTracker([[null, null]], extra);
+    const source = createTickInputSource({ keyboardTracker, gamepadTracker });
+
+    source.read();
+    expect(source.extra[0]?.down).toBe(true);
+    expect(source.extra[1]).toBeNull();
+
+    extra[0] = null;
+    source.read();
+    expect(source.extra[0]).toBeNull();
   });
 });

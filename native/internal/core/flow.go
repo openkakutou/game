@@ -174,8 +174,9 @@ func (c *Core) newFlowSession(chars, stages []game.Entry, view ui.View, randSeed
 		s.keep(name, data)
 		return nil
 	}, nil)
-	s.in.held[0].Buttons = make(map[string]bool, len(buttonNames))
-	s.in.held[1].Buttons = make(map[string]bool, len(buttonNames))
+	for i := range s.in.held {
+		s.in.held[i].Buttons = make(map[string]bool, len(buttonNames))
+	}
 	return s
 }
 
@@ -203,18 +204,21 @@ func (s *flowSession) usePack() {
 // step applies the frame's menu inputs, then runs the ticks its elapsed time
 // is worth, in the order of the native main loop.
 func (s *flowSession) step() {
-	for i, pressed := range s.in.pressed {
-		if !pressed {
-			continue
+	for player := range s.in.pressed {
+		for i, pressed := range s.in.pressed[player] {
+			if !pressed {
+				continue
+			}
+			nav := menuInputs[i].nav
+			if nav == game.NavCancel && s.flow.Screen == game.ScreenMatch {
+				nav = game.NavPause // a match's other cancel inputs are fighter buttons
+			}
+			s.flow.NavigateBy(nav, player)
 		}
-		nav := menuInputs[i].nav
-		if nav == game.NavCancel && s.flow.Screen == game.ScreenMatch {
-			nav = game.NavPause // a match's other cancel inputs are fighter buttons
-		}
-		s.flow.NavigateBy(nav, 0)
 	}
+	s.flow.Pads[2], s.flow.Pads[3] = s.in.present[2], s.in.present[3]
 	for range game.Ticks(&s.acc, s.in.elapsedMs) {
-		s.flow.Tick(s.in.held)
+		s.flow.TickAll(&s.in.held)
 	}
 	s.clock += s.in.elapsedMs
 	if s.settings.AppearanceGen != s.appearanceGen {
@@ -227,7 +231,9 @@ func (s *flowSession) step() {
 // {"menu":{"up","down","left","right","confirm","back","pause": true when
 // pressed since the last frame},"p1":<input>,"p2":<input>,"elapsedMs":16.6},
 // every key optional: p1 and p2 are the held match inputs, as Tick takes
-// them, and "back" pauses a match. It replies with the screen's draw list
+// them, and "back" pauses a match. "menu3", "menu4", "p3" and "p4" are the
+// same for players 3 and 4, who have a device only on a frame whose request
+// has their "p3"/"p4" (the web sends it while their gamepad is connected). It replies with the screen's draw list
 // (see appendFrame) in the single string it allocates.
 func (c *Core) Frame(req string) string {
 	s := c.flow

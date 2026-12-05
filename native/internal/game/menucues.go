@@ -142,7 +142,10 @@ func (f *Flow) navState() navState {
 // screen queued itself (an error for a refused action) instead.
 func (f *Flow) Navigate(n Nav) { f.NavigateBy(n, 0) }
 
-// NavigateBy is Navigate for an input of the player (0 or 1) whose controller
+// Actor is the player of the last NavigateBy.
+func (f *Flow) Actor() int { return f.actor }
+
+// NavigateBy is Navigate for an input of the player (0 to 3) whose controller
 // sent it; the keyboard is player 0. The player who pauses is the one whose
 // move list opens first.
 func (f *Flow) NavigateBy(n Nav, player int) {

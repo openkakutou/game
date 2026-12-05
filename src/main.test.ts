@@ -162,6 +162,11 @@ function fakes() {
   const matchDispose = vi.fn();
   const p1 = { up: true };
   const p2 = { buttons: { a: true } };
+  const extraInputs: [object | null, object | null] = [null, null];
+  const extraMenus: [typeof noMenu, typeof noMenu] = [
+    { ...noMenu },
+    { ...noMenu },
+  ];
   const menuAudio = { play: vi.fn(), setVolumes: vi.fn(), stop: vi.fn() };
   const painter = { paint: vi.fn() };
   const lifebarPainter = { paint: vi.fn(async () => {}) };
@@ -203,9 +208,14 @@ function fakes() {
         rendererOptions.push(options);
         return matchRenderer;
       },
-      createMenuInput: () => ({ read: menuRead, dispose: menuDispose }),
+      createMenuInput: () => ({
+        read: menuRead,
+        extra: extraMenus,
+        dispose: menuDispose,
+      }),
       createTickInputSource: () => ({
         read: () => [p1, p2] as never,
+        extra: extraInputs as never,
         dispose: matchDispose,
       }),
       createSavedFileStore: () => savedStore,
@@ -227,6 +237,8 @@ function fakes() {
     context,
     p1,
     p2,
+    extraInputs,
+    extraMenus,
   };
 }
 
@@ -622,6 +634,22 @@ describe("the frame loop", () => {
       p2: f.p2,
       elapsedMs: 0,
     });
+  });
+
+  it("sends players 3 and 4's menu presses and held inputs only when they have any", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    f.extraMenus[0].confirm = true;
+    f.extraInputs[1] = { left: true };
+    await renderApp(root, "0.1.0", f.options);
+
+    await runFrame(f, 1000);
+
+    const sent = f.frame.mock.calls[0][0];
+    expect(sent.menu3).toEqual({ ...noMenu, confirm: true });
+    expect(sent.p4).toEqual({ left: true });
+    expect("menu4" in sent).toBe(false);
+    expect("p3" in sent).toBe(false);
   });
 
   it("clears the canvas and paints the draw list of the frame", async () => {
