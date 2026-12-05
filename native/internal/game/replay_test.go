@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/openkakutou/engine/v2/input"
@@ -22,11 +23,14 @@ var replayAt = time.Date(2026, 12, 5, 15, 30, 12, 0, time.UTC)
 // fixtures (every character is the fixture's fighter, every stage the close
 // one), with the clock fixed at replayAt, a started match of "a" against "b"
 // of one round with no time limit, player 2 on the CPU when cpu2.
-func versusReplayFlow(t *testing.T, cpu2 bool) *Flow {
+func versusReplayFlow(t *testing.T, cpu2 bool) *Flow { return versusReplayFlowOf(t, cpu2, 1) }
+
+// versusReplayFlowOf is versusReplayFlow in a match of the given rounds.
+func versusReplayFlowOf(t *testing.T, cpu2 bool, rounds int) *Flow {
 	t.Helper()
 	f, _ := arcadeFlow(t, shippedMode(t, "versus"), rand.New(rand.NewPCG(3, 4)).IntN)
 	f.Now = func() time.Time { return replayAt }
-	f.roundOpts, f.timeOpts, f.RoundIdx, f.TimeIdx = []int{1}, []int{0}, 0, 0
+	f.roundOpts, f.timeOpts, f.RoundIdx, f.TimeIdx = []int{rounds}, []int{0}, 0, 0
 	f.Player2CPU = cpu2
 	f.Picks, f.StageNo = [2]int{0, 1}, 1
 	f.startMatch()
@@ -445,5 +449,73 @@ func TestMainMenu_ListsReplaysAfterTheModesAndBeforeOptions(t *testing.T) {
 	f.Navigate(NavConfirm)
 	if f.Screen != ScreenOptions {
 		t.Errorf("screen = %v after confirming the entry below Replays, want Options", f.Screen)
+	}
+}
+
+func TestReplay_PlaysBackAThreeRoundMatchAcrossItsRoundTransitions(t *testing.T) {
+	f := versusReplayFlowOf(t, false, 3)
+	recorded := playMatch(t, f, 20000)
+	last := recorded[len(recorded)-1]
+	if !strings.Contains(last, "over true") || !slices.ContainsFunc(recorded, func(p string) bool { return strings.HasPrefix(p, "round 2 ") }) {
+		t.Fatalf("the recorded match did not go through a second round and end: last %q", last)
+	}
+	f.Rand = func(int) int { t.Fatal("the replay drew a random number"); return 0 }
+	openReplays(t, f)
+	f.Navigate(NavConfirm)
+	m := f.Match
+	var played []string
+	for i := 0; i < 20000 && f.Screen == ScreenMatch; i++ {
+		f.Tick([2]input.TickInput{})
+		played = append(played, matchPrint(m))
+	}
+	if !slices.Equal(played, recorded) {
+		t.Fatalf("the replay differs from the match: %d ticks replayed, %d recorded", len(played), len(recorded))
+	}
+}
+
+func TestReplay_ContentOutsideTheRosterIsPlayedWhenItsFilesAreStillThere(t *testing.T) {
+	f := versusReplayFlow(t, false)
+	f.FS = fstest.MapFS{"chars/kfm/kfm720.def": {}, "stages/sub/arena.def": {}}
+	rep, err := ParseReplay([]byte(strings.NewReplacer(`"a"`, `"chars/kfm/kfm720.def"`, `"stages/s.def"`, `"stages/sub/arena.def"`).Replace(testReplay)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.startReplay(rep)
+	if f.Screen != ScreenMatch || f.Match == nil {
+		t.Fatalf("screen = %v (%q), want the replayed match of files outside the roster", f.Screen, f.Message)
+	}
+	f.endReplay()
+	rep.Stage = "stages/gone.def"
+	f.startReplay(rep)
+	if f.Screen != ScreenError || !strings.Contains(f.Message, "no longer installed") {
+		t.Errorf("screen = %v (%q), want a missing stage reported", f.Screen, f.Message)
+	}
+}
+
+func TestReplays_OnlyValidReplaysCountTowardsTheCapAndAreRemoved(t *testing.T) {
+	files := fstest.MapFS{"save/replays/ikemen.replay": {Data: []byte("IKRPLCFG binary")}}
+	r := LoadReplays(files,
+		func(name string, data []byte) error { files[name] = &fstest.MapFile{Data: data}; return nil },
+		func(name string) error { delete(files, name); return nil }, nil)
+	for i := range MaxReplays + 1 {
+		r.Save(fmt.Sprintf("2026-12-05_10-00-%02d_a_vs_b", i), []byte(testReplay))
+	}
+	if _, ok := files["save/replays/ikemen.replay"]; !ok {
+		t.Error("a file that is not one of ours was removed")
+	}
+	if got := len(r.List()); got != MaxReplays {
+		t.Errorf("%d valid replays kept, want %d", got, MaxReplays)
+	}
+	if _, ok := files["save/replays/2026-12-05_10-00-00_a_vs_b.replay"]; ok {
+		t.Error("the oldest valid replay was kept")
+	}
+}
+
+func TestMatch_ReplayNameUsesUTC(t *testing.T) {
+	f := versusReplayFlow(t, false)
+	f.Now = func() time.Time { return time.Date(2026, 12, 5, 20, 30, 12, 0, time.FixedZone("far", 5*3600)) }
+	playMatch(t, f, 6000)
+	if got, want := replayNames(f), []string{"2026-12-05_15-30-12_a_vs_b"}; !slices.Equal(got, want) {
+		t.Errorf("replays = %v, want %v", got, want)
 	}
 }

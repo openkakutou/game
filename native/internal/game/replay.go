@@ -31,8 +31,8 @@ const MaxReplays = 10
 // replayFormat is the version of the replay file's format.
 const replayFormat = 1
 
-// replayStemLayout is the date-time a replay's name starts with, which sorts
-// in time order.
+// replayStemLayout is the UTC date-time a replay's name starts with, which
+// sorts in time order whatever the time zone.
 const replayStemLayout = "2006-01-02_15-04-05"
 
 // Directions and buttons of a replay's inputs: the letters of the
@@ -246,6 +246,8 @@ func (r *tape) replay() *Replay {
 type replayPlayer struct {
 	runs  []inputRun
 	setup Setup
+	// sides are the entries of each side's team, leader first.
+	sides [2][]Entry
 	run   int // the run being played
 	done  int // ticks of it played
 	held  [match.MaxPlayers]input.TickInput
@@ -349,13 +351,13 @@ func (r *Replays) Save(stem string, data []byte) {
 		r.warnf("cannot write %s: %v", replayFile(name), err)
 		return
 	}
-	stems = append(stems, name)
-	sort.Strings(stems)
-	for len(stems) > MaxReplays && r.remove != nil {
-		if err := r.remove(replayFile(stems[0])); err != nil {
-			r.warnf("cannot remove %s: %v", replayFile(stems[0]), err)
+	// Only the replays this game reads count and are removed: the folder may
+	// hold other files (Ikemen GO keeps its own .replay files in save/replays).
+	kept := r.list(false)
+	for i := MaxReplays; i < len(kept) && r.remove != nil; i++ {
+		if err := r.remove(replayFile(kept[i].Name)); err != nil {
+			r.warnf("cannot remove %s: %v", replayFile(kept[i].Name), err)
 		}
-		stems = stems[1:]
 	}
 }
 
@@ -368,7 +370,10 @@ type ReplayFile struct {
 
 // List reads the replays, newest first. A file that is not a valid replay is
 // left out with a notice.
-func (r *Replays) List() []ReplayFile {
+func (r *Replays) List() []ReplayFile { return r.list(true) }
+
+// list is List, reporting the files it leaves out only when notify is set.
+func (r *Replays) list(notify bool) []ReplayFile {
 	var out []ReplayFile
 	stems := r.stems()
 	for i := len(stems) - 1; i >= 0; i-- {
@@ -379,7 +384,9 @@ func (r *Replays) List() []ReplayFile {
 			rep, err = ParseReplay(data)
 		}
 		if err != nil {
-			r.warnf("%s: %v, replay left out", file, err)
+			if notify {
+				r.warnf("%s: %v, replay left out", file, err)
+			}
 			continue
 		}
 		out = append(out, ReplayFile{stems[i], rep})
@@ -433,25 +440,41 @@ func (f *Flow) startReplay(r *Replay) {
 		f.Mode = f.Modes[i]
 	}
 	f.Teams = [2]Team{singleTeam, singleTeam}
+	var sides [2][]Entry
 	for side, s := range r.Sides {
 		f.Teams[side] = Team{Mode: s.Team, Size: len(s.Characters)}
-		for member, def := range s.Characters {
-			i := slices.IndexFunc(f.Chars, func(e Entry) bool { return e.DefPath == def })
-			if i < 0 {
+		for _, def := range s.Characters {
+			e, ok := f.installed(f.Chars, def)
+			if !ok {
 				f.fail(fmt.Sprintf("The replay's character %q is no longer installed.", def))
 				return
 			}
-			f.setMember(side, member, i)
+			sides[side] = append(sides[side], e)
 		}
 	}
-	stageNo := slices.IndexFunc(f.Stages, func(e Entry) bool { return e.DefPath == r.Stage })
-	if stageNo < 0 {
+	se, ok := f.installed(f.Stages, r.Stage)
+	if !ok {
 		f.fail(fmt.Sprintf("The replay's stage %q is no longer installed.", r.Stage))
 		return
 	}
-	f.StageNo = stageNo
-	f.replay = &replayPlayer{runs: r.runs, setup: r.Setup}
-	f.start([2]Entry{f.Chars[f.Picks[0]], f.Chars[f.Picks[1]]}, f.Stages[stageNo])
+	f.replay = &replayPlayer{runs: r.runs, setup: r.Setup, sides: sides}
+	f.start([2]Entry{sides[0][0], sides[1][0]}, se)
+}
+
+// installed is the roster entry of the .def, or else an entry for a .def
+// that exists in the content outside the roster (a quick versus plays such a
+// file too).
+func (f *Flow) installed(roster []Entry, def string) (Entry, bool) {
+	if i := slices.IndexFunc(roster, func(e Entry) bool { return e.DefPath == def }); i >= 0 {
+		return roster[i], true
+	}
+	if f.FS == nil {
+		return Entry{}, false
+	}
+	if _, err := fs.Stat(f.FS, def); err != nil {
+		return Entry{}, false
+	}
+	return Entry{Name: def, DefPath: def}, true
 }
 
 // endReplay leaves the replayed match for the replays menu.
@@ -486,7 +509,7 @@ func (f *Flow) saveReplay() {
 		f.Replays.warnf("cannot encode the replay: %v", err)
 		return
 	}
-	stem := fmt.Sprintf("%s_%s_vs_%s", f.Now().Format(replayStemLayout),
+	stem := fmt.Sprintf("%s_%s_vs_%s", f.Now().UTC().Format(replayStemLayout),
 		CharacterKey(rep.Sides[0].Characters[0]), CharacterKey(rep.Sides[1].Characters[0]))
 	f.Replays.Save(stem, data)
 }

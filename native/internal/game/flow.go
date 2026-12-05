@@ -983,6 +983,9 @@ func (f *Flow) MatchMates() [match.MaxPlayers - 2]string { return f.mateDefs }
 // teamEntries are the characters of side's team, leader first: chars[side]
 // then the members the flow picked.
 func (f *Flow) teamEntries(chars [2]Entry, side int) []Entry {
+	if f.replay != nil {
+		return f.replay.sides[side]
+	}
 	team := f.Teams[side]
 	if team.single() {
 		return []Entry{chars[side]}

@@ -180,7 +180,7 @@ func TestReplays_AreKeptOnDiskTenAtATimeAndTheOldestIsRemoved(t *testing.T) {
 	root := t.TempDir()
 	replays := game.LoadReplays(Open(root), ConfigWriter(root), ConfigRemover(root), nil)
 	for i := range game.MaxReplays + 1 {
-		replays.Save("2026-12-05_10-00-"+string(rune('0'+i/10))+string(rune('0'+i%10))+"_a_vs_b", []byte("{}"))
+		replays.Save("2026-12-05_10-00-"+string(rune('0'+i/10))+string(rune('0'+i%10))+"_a_vs_b", []byte(`{"formatVersion":1,"mode":"","sides":[{"team":"single","characters":["a"]},{"team":"single","characters":["b"]}],"stage":"s","setup":{"Rounds":1},"inputs":"1 - -\n"}`))
 	}
 	entries, err := os.ReadDir(filepath.Join(root, "save", "replays"))
 	if err != nil {
