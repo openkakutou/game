@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-05
+
 ### Added
 
 - Team Co-op, Survival Co-op and Versus Co-op on the main menu, as in Ikemen GO: each fighter of a co-op team is chosen and played by a different player. Team Co-op runs the arcade ladder against CPU teams, Survival Co-op carries each fighter's life from fight to fight, and Versus Co-op puts players 1 and 3 against players 2 and 4.
@@ -348,7 +350,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.39.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.40.0...HEAD
+[0.40.0]: https://github.com/openkakutou/game/compare/v0.39.0...v0.40.0
 [0.39.0]: https://github.com/openkakutou/game/compare/v0.38.0...v0.39.0
 [0.38.0]: https://github.com/openkakutou/game/compare/v0.37.0...v0.38.0
 [0.37.0]: https://github.com/openkakutou/game/compare/v0.36.0...v0.37.0
