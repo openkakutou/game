@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.39.0] - 2026-12-05
+
 ### Added
 
 - Team Arcade and Team Versus on the main menu, as in Ikemen GO. In Team Arcade you pick your team (Single, Simul, Turns or Tag, 2 to 4 fighters), then the opposing team's mode and size, which starts as yours; each fight of the ladder draws a new CPU team led by the next opponent, never with your own characters, and a continue fights the same team again. In Team Versus both players choose any of the four team modes.
@@ -337,7 +339,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.38.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.39.0...HEAD
+[0.39.0]: https://github.com/openkakutou/game/compare/v0.38.0...v0.39.0
 [0.38.0]: https://github.com/openkakutou/game/compare/v0.37.0...v0.38.0
 [0.37.0]: https://github.com/openkakutou/game/compare/v0.36.0...v0.37.0
 [0.36.0]: https://github.com/openkakutou/game/compare/v0.35.0...v0.36.0
