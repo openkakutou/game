@@ -1,0 +1,41 @@
+// Team Co-op: Team Arcade where player 1's team is played by several players
+// (game#085; Ikemen GO's teamcoop, external/script/main.lua:2561-2600 @
+// 54d4148a). Side 1 is a co-op Simul or Tag team of 2 to 4: each member is
+// picked and controlled by its own player, member k by player k (start.lua:
+// 255-280, 4155-4170). A member whose player has no controller is played by
+// the CPU. The CPU side is Team Arcade's: the first player sets its team on
+// the enemy team menu, and each fight of the ladder draws it. A loss shows
+// the continue countdown.
+{
+  "$schema": "mode.schema.json",
+  "formatVersion": 1,
+  "id": "teamcoop",
+  "name": "Team Co-op",
+  "flow": [
+    { "screen": "characterSelect", "params": { "sides": ["p1"] } },
+    { "screen": "versus" },
+    { "screen": "match" },
+    { "screen": "continue" }, // after a loss
+    { "screen": "victory" } // after the last opponent
+  ],
+  "rules": {
+    "sides": [
+      {
+        "control": "human",
+        "characters": 1,
+        "teams": ["simul", "tag"],
+        "coop": true
+      },
+      {
+        "control": "cpu",
+        "characters": 1,
+        "teams": ["single", "simul", "turns", "tag"]
+      }
+    ],
+    "rounds": 3,
+    "timeLimitSeconds": 99,
+    "opponents": { "kind": "ladder", "count": 6 },
+    "onWin": "nextOpponent",
+    "onLose": "continue"
+  }
+}

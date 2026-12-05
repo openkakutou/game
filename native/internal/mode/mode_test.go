@@ -3,6 +3,7 @@ package mode
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"reflect"
 	"slices"
@@ -153,7 +154,7 @@ func TestParse_JSONCTrailingCommas_AreAccepted(t *testing.T) {
 	}
 }
 
-func TestBuiltIn_ListsTheEightModesParsed(t *testing.T) {
+func TestBuiltIn_ListsTheElevenModesParsed(t *testing.T) {
 	modes, err := BuiltIn()
 	if err != nil {
 		t.Fatal(err)
@@ -162,21 +163,17 @@ func TestBuiltIn_ListsTheEightModesParsed(t *testing.T) {
 	for _, m := range modes {
 		ids = append(ids, m.ID)
 	}
-	if want := []string{"arcade", "survival", "teamarcade", "teamversus", "timeattack", "training", "versus", "watch"}; !reflect.DeepEqual(ids, want) {
+	if want := []string{"arcade", "survival", "survivalcoop", "teamarcade", "teamcoop", "teamversus", "timeattack", "training", "versus", "versuscoop", "watch"}; !reflect.DeepEqual(ids, want) {
 		t.Fatalf("ids = %v, want %v", ids, want)
 	}
-	w := modes[7]
+	w := builtIn(t, "watch")
 	if w.Name != "Watch" || w.Rules.Sides[0].Control != ControlCPU || w.Rules.Sides[1].Control != ControlCPU || len(w.Flow) != 6 || w.Flow[0].Screen != ScreenCharacterSelect {
 		t.Errorf("watch = %+v, want two cpu sides and a 6-step flow starting with character select", w)
 	}
 }
 
 func TestBuiltIn_SurvivalIsOneRoundFightsAgainstEndlessOpponentsWithLifeCarried(t *testing.T) {
-	modes, err := BuiltIn()
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := modes[1]
+	s := builtIn(t, "survival")
 	want := []Step{
 		{Screen: ScreenCharacterSelect, Sides: []string{"p1"}}, {Screen: ScreenStageSelect}, {Screen: ScreenVersus},
 		{Screen: ScreenMatch}, {Screen: ScreenResults},
@@ -196,11 +193,7 @@ func TestBuiltIn_SurvivalIsOneRoundFightsAgainstEndlessOpponentsWithLifeCarried(
 }
 
 func TestBuiltIn_TimeAttackIsTheArcadeLadderEndingOnTheResultsWithItsTimeRecorded(t *testing.T) {
-	modes, err := BuiltIn()
-	if err != nil {
-		t.Fatal(err)
-	}
-	ta := modes[4]
+	ta := builtIn(t, "timeattack")
 	want := []Step{
 		{Screen: ScreenCharacterSelect, Sides: []string{"p1"}}, {Screen: ScreenVersus}, {Screen: ScreenMatch},
 		{Screen: ScreenContinue}, {Screen: ScreenResults},
@@ -220,11 +213,7 @@ func TestBuiltIn_TimeAttackIsTheArcadeLadderEndingOnTheResultsWithItsTimeRecorde
 }
 
 func TestBuiltIn_ArcadeIsALadderOfSixAgainstTheCPUWithContinueAndVictory(t *testing.T) {
-	modes, err := BuiltIn()
-	if err != nil {
-		t.Fatal(err)
-	}
-	a := modes[0]
+	a := builtIn(t, "arcade")
 	want := []Step{
 		{Screen: ScreenCharacterSelect, Sides: []string{"p1"}}, {Screen: ScreenVersus}, {Screen: ScreenMatch},
 		{Screen: ScreenContinue}, {Screen: ScreenVictory},
@@ -359,11 +348,7 @@ func TestMarshal_EmptyIncludeKeepsItsMeaningInJSON(t *testing.T) {
 }
 
 func TestBuiltIn_TrainingPicksBothFightersThenPlaysAMatchThatNeverEnds(t *testing.T) {
-	modes, err := BuiltIn()
-	if err != nil {
-		t.Fatal(err)
-	}
-	tr := modes[5]
+	tr := builtIn(t, "training")
 	want := []Step{{Screen: ScreenCharacterSelect, Sides: []string{"p1", "p2"}}, {Screen: ScreenStageSelect}, {Screen: ScreenMatch}}
 	if tr.Name != "Training" || !reflect.DeepEqual(tr.Flow, want) {
 		t.Errorf("training = %q, flow %+v, want Training and %+v", tr.Name, tr.Flow, want)
@@ -516,4 +501,116 @@ func TestBuiltIn_TeamModesOfferEveryTeamModeToBothSides(t *testing.T) {
 			}
 		}
 	}
+}
+
+// coopSide is a side offering the given team modes, co-op or not.
+func coopSide(control, teams string, coop bool) string {
+	return fmt.Sprintf(`{"control": %q, "characters": 1, "teams": %s, "coop": %t}`, control, teams, coop)
+}
+
+func TestParse_SideCoop_IsReadAndDefaultsToFalse(t *testing.T) {
+	src := strings.Replace(valid, `{"control": "human", "characters": 1}`, coopSide("human", `["tag", "simul"]`, true), 1)
+	m, err := Parse("m.jsonc", []byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := [2]bool{m.Rules.Sides[0].Coop, m.Rules.Sides[1].Coop}; got != [2]bool{true, false} {
+		t.Errorf("coop = %v, want [true false]", got)
+	}
+}
+
+func TestParse_InvalidCoop_ReturnsAnErrorNamingFileFieldAndReason(t *testing.T) {
+	const side = `{"control": "human", "characters": 1}`
+	cases := []struct{ name, side, reason string }{
+		{"not a boolean", `{"control": "human", "characters": 1, "teams": ["simul"], "coop": "yes"}`, "must be a boolean"},
+		{"no team to share", `{"control": "human", "characters": 1, "coop": true}`, "only simul and tag"},
+		{"offers single", coopSide("human", `["single", "simul"]`, true), "only simul and tag"},
+		{"offers turns", coopSide("human", `["simul", "turns"]`, true), "only simul and tag"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := Parse("m.jsonc", []byte(strings.Replace(valid, side, c.side, 1)))
+			var me *Error
+			if !errors.As(err, &me) {
+				t.Fatalf("err = %v, want a *mode.Error", err)
+			}
+			if me.Field != "rules.sides[0].coop" || !strings.Contains(me.Reason, c.reason) {
+				t.Errorf("err = %+v, want field rules.sides[0].coop, reason containing %q", me, c.reason)
+			}
+		})
+	}
+}
+
+func TestRules_CoopPlayer_MapsEachMemberToItsPlayer(t *testing.T) {
+	cases := []struct {
+		name  string
+		coop  [2]bool
+		wants [2][4]int // player of side, member (-1: a CPU member)
+	}{
+		{"side 1 only (Team and Survival Co-op)", [2]bool{true, false}, [2][4]int{{0, 1, 2, 3}, {-1, -1, -1, -1}}},
+		{"both sides (Versus Co-op)", [2]bool{true, true}, [2][4]int{{0, 2, 4, 6}, {1, 3, 5, 7}}},
+		{"no side", [2]bool{}, [2][4]int{{-1, -1, -1, -1}, {-1, -1, -1, -1}}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r := Rules{Sides: [2]Side{{Coop: c.coop[0]}, {Coop: c.coop[1]}}}
+			for side := range c.wants {
+				for member, want := range c.wants[side] {
+					if got := r.CoopPlayer(side, member); got != want {
+						t.Errorf("CoopPlayer(%d, %d) = %d, want %d", side, member, got, want)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestBuiltIn_CoopModesSharePlayersBetweenTheirMembers(t *testing.T) {
+	modes, err := BuiltIn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		id, name string
+		kind     OpponentsKind
+		coop     [2]bool
+		control  [2]Control
+		persist  bool
+	}{
+		{"teamcoop", "Team Co-op", OpponentsLadder, [2]bool{true, false}, [2]Control{ControlHuman, ControlCPU}, false},
+		{"survivalcoop", "Survival Co-op", OpponentsEndless, [2]bool{true, false}, [2]Control{ControlHuman, ControlCPU}, true},
+		{"versuscoop", "Versus Co-op", OpponentsChosen, [2]bool{true, true}, [2]Control{ControlHuman, ControlHuman}, false},
+	}
+	for _, c := range cases {
+		i := slices.IndexFunc(modes, func(m Mode) bool { return m.ID == c.id })
+		if i < 0 {
+			t.Fatalf("no built-in %q mode", c.id)
+		}
+		r := modes[i].Rules
+		if modes[i].Name != c.name || r.Opponents.Kind != c.kind || r.PersistLife != c.persist {
+			t.Errorf("%s = %q, opponents %q, persistLife %t; want %q, %q, %t", c.id, modes[i].Name, r.Opponents.Kind, r.PersistLife, c.name, c.kind, c.persist)
+		}
+		for side := range r.Sides {
+			if r.Sides[side].Coop != c.coop[side] || r.Sides[side].Control != c.control[side] {
+				t.Errorf("%s side %d = coop %t control %s, want %t %s", c.id, side, r.Sides[side].Coop, r.Sides[side].Control, c.coop[side], c.control[side])
+			}
+			if c.coop[side] && !slices.Equal(r.Sides[side].Teams, []TeamMode{TeamSimul, TeamTag}) {
+				t.Errorf("%s side %d offers %v, want simul and tag", c.id, side, r.Sides[side].Teams)
+			}
+		}
+	}
+}
+
+// builtIn is the built-in mode with the id.
+func builtIn(t *testing.T, id string) Mode {
+	t.Helper()
+	modes, err := BuiltIn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(modes, func(m Mode) bool { return m.ID == id })
+	if i < 0 {
+		t.Fatalf("no built-in %q mode", id)
+	}
+	return modes[i]
 }

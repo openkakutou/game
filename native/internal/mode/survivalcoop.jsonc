@@ -1,0 +1,43 @@
+// Survival Co-op: Survival where player 1's team is played by several players
+// (game#085; Ikemen GO's survivalcoop, external/script/main.lua:2519-2560 @
+// 54d4148a). Side 1 is a co-op Simul or Tag team of 2 to 4, each member picked
+// and controlled by its own player (member k by player k, start.lua:255-280,
+// 4155-4170); a member whose player has no controller is played by the CPU.
+// The fights are Survival's: one round each against the opponent pool in
+// random order, the first player's life carried to the next fight, until the
+// first loss; the results screen counts the fights won. The CPU team is set
+// on the enemy team menu, as in Team Arcade.
+{
+  "$schema": "mode.schema.json",
+  "formatVersion": 1,
+  "id": "survivalcoop",
+  "name": "Survival Co-op",
+  "flow": [
+    { "screen": "characterSelect", "params": { "sides": ["p1"] } },
+    { "screen": "stageSelect" },
+    { "screen": "versus" },
+    { "screen": "match" },
+    { "screen": "results" } // after the first loss
+  ],
+  "rules": {
+    "sides": [
+      {
+        "control": "human",
+        "characters": 1,
+        "teams": ["simul", "tag"],
+        "coop": true
+      },
+      {
+        "control": "cpu",
+        "characters": 1,
+        "teams": ["single", "simul", "turns", "tag"]
+      }
+    ],
+    "rounds": 1,
+    "timeLimitSeconds": 99,
+    "opponents": { "kind": "endless" },
+    "onWin": "nextOpponent",
+    "onLose": "results",
+    "persistLife": true
+  }
+}

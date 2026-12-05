@@ -599,6 +599,9 @@ func (f *Flow) navSelect(n Nav) {
 		f.navTeamMenu(n)
 		return
 	}
+	if player := f.picker(); player >= 0 && player != f.actor {
+		return
+	}
 	switch n {
 	case NavUp, NavDown, NavLeft, NavRight:
 		f.Cursor = gridMove(f.Cursor, n, f.GridColumns, f.SelectCells())
@@ -932,6 +935,7 @@ func (f *Flow) start(chars [2]Entry, se Entry) {
 		m, err = NewMatch(sides[0].Fighters[0], sides[1].Fighters[0], st, setup)
 	} else {
 		setup.MateAILevel = f.AILevel()
+		f.setPersons(&setup, teams)
 		m, err = NewTeamMatch(sides, st, setup)
 	}
 	if err != nil {
@@ -1100,11 +1104,37 @@ func (f *Flow) slotInputs(in [2]input.TickInput) [match.MaxPlayers]input.TickInp
 		slots[slot] = f.cpuIn[slot]
 	}
 	for side := range in {
-		if f.cpus[side] == nil {
+		switch {
+		case f.cpus[side] != nil:
+		case f.Mode.Rules.Sides[side].Coop:
+			slots[SlotOf(side, 0)] = in[side]
+		default:
 			slots[f.Match.Controlled(side)] = in[side]
 		}
 	}
+	f.coopInputs(&slots)
 	return slots
+}
+
+// setPersons marks in setup the members after the first of a co-op side's
+// team whose player has a device: each is played by that player.
+func (f *Flow) setPersons(setup *Setup, teams [2]Team) {
+	for side, team := range teams {
+		for member := 1; member < team.Size; member++ {
+			player := f.Mode.Rules.CoopPlayer(side, member)
+			setup.Persons[SlotOf(side, member)] = player >= 0 && f.HasDevice(player)
+		}
+	}
+}
+
+// coopInputs gives the slots a person plays besides the first member of a
+// side the held input of their player.
+func (f *Flow) coopInputs(slots *[match.MaxPlayers]input.TickInput) {
+	for slot, person := range f.Match.Setup.Persons {
+		if person {
+			slots[slot] = f.Held[f.Mode.Rules.CoopPlayer(SideOfSlot(slot), MemberOfSlot(slot))]
+		}
+	}
 }
 
 // decideCPU writes the input of the CPU-driven slot i into f.cpuIn[i]: the

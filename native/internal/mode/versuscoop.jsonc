@@ -1,0 +1,41 @@
+// Versus Co-op: Team Versus with two co-op teams (game#085; Ikemen GO's
+// versuscoop, external/script/main.lua:2710-2730 @ 54d4148a). Each side is a
+// Simul or Tag team of 2 whose members are two players': side 1 is player 1
+// and player 3, side 2 player 2 and player 4 (start.lua:255-280, 4155-4170).
+// A member whose player has no controller is played by the CPU. Both sides
+// are human; the match setup offers no CPU for side 2.
+{
+  "$schema": "mode.schema.json",
+  "formatVersion": 1,
+  "id": "versuscoop",
+  "name": "Versus Co-op",
+  "flow": [
+    { "screen": "characterSelect", "params": { "sides": ["p1", "p2"] } },
+    { "screen": "stageSelect" },
+    { "screen": "matchSetup" },
+    { "screen": "versus" },
+    { "screen": "match" },
+    { "screen": "results" } // rematch or back to selection
+  ],
+  "rules": {
+    "sides": [
+      {
+        "control": "human",
+        "characters": 1,
+        "teams": ["simul", "tag"],
+        "coop": true
+      },
+      {
+        "control": "human",
+        "characters": 1,
+        "teams": ["simul", "tag"],
+        "coop": true
+      }
+    ],
+    "rounds": 3,
+    "timeLimitSeconds": 99,
+    "opponents": { "kind": "chosen" },
+    "onWin": "results",
+    "onLose": "results"
+  }
+}

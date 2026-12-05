@@ -187,11 +187,28 @@ const (
 var TeamModes = []TeamMode{TeamSingle, TeamSimul, TeamTurns, TeamTag}
 
 // Side is one side's rule. Teams are the team modes the side offers, Single
-// alone when the file lists none.
+// alone when the file lists none. Coop makes each member of the side's team a
+// different player's (Ikemen GO's main.coop, start.lua:255-280 @ 54d4148a),
+// see Rules.CoopPlayer; only Simul and Tag teams share players.
 type Side struct {
 	Control    Control    `json:"control"`
 	Characters int        `json:"characters"`
 	Teams      []TeamMode `json:"teams"`
+	Coop       bool       `json:"coop,omitempty"`
+}
+
+// CoopPlayer is the player (from 0) who controls member (from 0) of side's
+// team, -1 when the side is not co-op. When one side is co-op its member k is
+// player k; when both are, side 1 member k is player 2k and side 2 member k
+// player 2k+1 (start.lua:255-280, 4155-4170 @ 54d4148a).
+func (r Rules) CoopPlayer(side, member int) int {
+	if !r.Sides[side].Coop {
+		return -1
+	}
+	if r.Sides[1-side].Coop {
+		return 2*member + side
+	}
+	return member
 }
 
 // Opponents is the opponents rule; Count is set for a ladder, and Final, the
@@ -388,6 +405,17 @@ func (v *validator) teams(path string, x any) []TeamMode {
 	return teams
 }
 
+// coop validates a side's coop flag: a co-op side offers Simul and Tag only,
+// the team modes whose members all fight at once or take turns on the field
+// with a person each; Single has one member and Turns one on the field.
+func (v *validator) coop(path string, x any, teams []TeamMode) bool {
+	coop := v.boolean(path, x)
+	if coop && (len(teams) == 0 || slices.ContainsFunc(teams, func(t TeamMode) bool { return t != TeamSimul && t != TeamTag })) {
+		v.fail(path, `a co-op side must offer only simul and tag teams`)
+	}
+	return coop
+}
+
 func (v *validator) flow(x any) []Step {
 	list, ok := x.([]any)
 	if !ok || len(list) == 0 {
@@ -453,7 +481,7 @@ func (v *validator) rules(x any) Rules {
 	if list, ok := obj["sides"].([]any); ok && len(list) == 2 {
 		for i, s := range list {
 			path := index("rules.sides", i)
-			side := v.object(path, s, []string{"control", "characters"}, "teams")
+			side := v.object(path, s, []string{"control", "characters"}, "teams", "coop")
 			if side == nil {
 				continue
 			}
@@ -462,6 +490,9 @@ func (v *validator) rules(x any) Rules {
 			r.Sides[i].Teams = []TeamMode{TeamSingle}
 			if teams, ok := side["teams"]; ok {
 				r.Sides[i].Teams = v.teams(join(path, "teams"), teams)
+			}
+			if coop, ok := side["coop"]; ok {
+				r.Sides[i].Coop = v.coop(join(path, "coop"), coop, r.Sides[i].Teams)
 			}
 		}
 	} else if _, present := obj["sides"]; present {

@@ -129,6 +129,10 @@
                 "uniqueItems": true,
                 "items": { "enum": ["single", "simul", "turns", "tag"] },
                 "description": "Team modes the side offers; default [\"single\"]."
+              },
+              "coop": {
+                "type": "boolean",
+                "description": "Each member of the side's team is a different player's; the side must offer only simul and tag. Default false."
               }
             }
           }

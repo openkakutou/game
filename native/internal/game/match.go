@@ -155,6 +155,10 @@ type Setup struct {
 	// (a side's first member is the one its player or AILevel drives); 0 in a
 	// one-on-one match.
 	MateAILevel float64
+	// Persons are the slots of members after a side's first that a person
+	// plays: no CPU, AI level 0 (a co-op side's members whose player has a
+	// controller).
+	Persons [match.MaxPlayers]bool
 	// Timings are the round's announcement times, the lifebar's [Round]
 	// values; zero ones are Ikemen GO's defaults.
 	Timings round.Timings

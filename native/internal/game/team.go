@@ -159,12 +159,38 @@ func (f *Flow) navTeamMenu(n Nav) {
 // setTeamCount changes the number of fighters within its bounds, with the
 // value sound.
 func (f *Flow) setTeamCount(count int) {
-	count = max(minTeamSize, min(match.MaxTeamSize, count))
+	count = max(minTeamSize, min(f.teamMax(f.Picking), count))
 	if !f.TeamCounted() || count == f.TeamCount {
 		return
 	}
 	f.TeamCount = count
 	f.cue(SoundValue)
+}
+
+// teamMax is the most fighters side's team has: match.MaxTeamSize, or for a
+// co-op side one per player, shared between the two sides when both are co-op
+// (Ikemen GO's numSimul and numTag cap, main.lua:2561-2600, 2710-2730 @
+// 54d4148a).
+func (f *Flow) teamMax(side int) int {
+	rules := f.Mode.Rules
+	switch {
+	case !rules.Sides[side].Coop:
+		return match.MaxTeamSize
+	case rules.Sides[1-side].Coop:
+		return Players / 2
+	}
+	return Players
+}
+
+// picker is the player who moves and confirms the picking member's cursor: a
+// co-op member's own player, player 1 when that player has no device, -1 when
+// any player may.
+func (f *Flow) picker() int {
+	player := f.Mode.Rules.CoopPlayer(f.Picking, f.member)
+	if player >= 0 && !f.HasDevice(player) {
+		return 0
+	}
+	return player
 }
 
 // confirmTeam chooses the highlighted mode and count and starts the picks.

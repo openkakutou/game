@@ -114,8 +114,8 @@ func TestFrame_CarriesTheLifebarMeterDrainingWithLife(t *testing.T) {
 
 func TestFrame_ShowsTheSampleLifebarWhileTheLifebarRowIsHighlighted(t *testing.T) {
 	c := startedFlow(t)
-	press(t, c, "confirm", "down", "down", "down", "down", "down", "down", "down", "down", "confirm") // Options
-	press(t, c, "down", "down", "confirm")                                                            // Appearance
+	enterEntry(t, c, "options")            // Options
+	press(t, c, "down", "down", "confirm") // Appearance
 	if lb := lifebarOf(t, c); lb != nil {
 		t.Fatalf("lifebar on the screenpack row = %+v, want null", lb)
 	}

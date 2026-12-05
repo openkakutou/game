@@ -70,6 +70,13 @@ func sessionMounts(t *testing.T) [][2]string {
 	return mounts
 }
 
+// The frames the scripted fights start at: the lengths of the sessions'
+// openings when the main menu had eight modes.
+const (
+	versusFightFrom = 13
+	teamFightFrom   = 18
+)
+
 // matchRequest is frame i of the match: held inputs for both players that walk
 // towards each other and strike, at a frame time alternating 16.6 and 16.7 ms.
 func matchRequest(i int) string {
@@ -108,8 +115,10 @@ func menuRequest(inputs ...string) string {
 // playUntilResults plays the opening requests, then match frames until the
 // results screen has shown for afterResults frames. It returns the requests
 // and the replies, and fails when no results screen shows. observe sees every
-// reply, decoded, with the frame index.
-func playUntilResults(t *testing.T, c *Core, opening []string, observe func(i int, f sessionFrame)) (requests, replies []string) {
+// reply, decoded, with the frame index. The scripted fight is timed from
+// frame fightFrom of its script, whatever the length of the opening: the main
+// menu's number of entries must not change how a session plays out.
+func playUntilResults(t *testing.T, c *Core, opening []string, fightFrom int, observe func(i int, f sessionFrame)) (requests, replies []string) {
 	t.Helper()
 	requests = opening
 	reachedMatch := false
@@ -122,7 +131,7 @@ func playUntilResults(t *testing.T, c *Core, opening []string, observe func(i in
 			if i > maxFrames {
 				t.Fatalf("no results screen after %d frames (match reached: %t)", i, reachedMatch)
 			}
-			requests = append(requests, matchRequest(i))
+			requests = append(requests, matchRequest(i-len(opening)+fightFrom))
 		}
 		reply := c.Frame(requests[i])
 		replies = append(replies, reply)
@@ -159,13 +168,14 @@ type sessionFrame struct {
 func playNatively(t *testing.T, mounts [][2]string) (requests, replies []string) {
 	t.Helper()
 	c := mountedCore(t, mounts, kfmFlowReq)
-	// Title, main menu, Versus (seventh entry), both fighters, the stage, the setup, then the VS screen.
-	opening := []string{
-		`{}`, menuRequest("confirm"), menuRequest("down"), menuRequest("down"), menuRequest("down"), menuRequest("down"), menuRequest("down"), menuRequest("down"),
-		menuRequest("confirm"), menuRequest("confirm"), menuRequest("confirm"), menuRequest("confirm"), menuRequest("confirm"),
+	// Title, main menu, Versus, both fighters, the stage, the setup, then the VS screen.
+	opening := []string{`{}`, menuRequest("confirm")}
+	for _, nav := range menuDowns(t, "versus") {
+		opening = append(opening, menuRequest(nav))
 	}
+	opening = append(opening, menuRequest("confirm"), menuRequest("confirm"), menuRequest("confirm"), menuRequest("confirm"), menuRequest("confirm"))
 	lowest := [2]int{1 << 30, 1 << 30}
-	requests, replies = playUntilResults(t, c, opening, func(_ int, f sessionFrame) {
+	requests, replies = playUntilResults(t, c, opening, versusFightFrom, func(_ int, f sessionFrame) {
 		if f.Match == nil || len(f.Match.Fighters) != 2 {
 			return
 		}
@@ -316,17 +326,21 @@ func teamSessionMounts(t *testing.T) [][2]string {
 	return append(mounts, [2]string{"config/appearance.json", appearance})
 }
 
-// teamOpening is the title, Team Versus (the fourth mode), then player 1's team menu (Simul, of the
+// teamOpening is the title, Team Versus (menuDowns), then player 1's team menu (Simul, of the
 // 2 it starts at) and two picks, player 2's (Turns of 2) and two picks, the
 // stage, the setup and the VS screen. The menu order is Single, Simul, Turns, Tag.
-func teamOpening() []string {
+func teamOpening(t *testing.T) []string {
+	t.Helper()
 	m := menuRequest
-	return []string{
-		`{}`, m("confirm"), m("down"), m("down"), m("down"), m("confirm"),
+	opening := []string{`{}`, m("confirm")}
+	for _, nav := range menuDowns(t, "teamversus") {
+		opening = append(opening, m(nav))
+	}
+	return append(opening, []string{m("confirm"),
 		m("down"), m("confirm"), m("confirm"), m("confirm"),
 		m("down"), m("down"), m("confirm"), m("confirm"), m("confirm"),
 		m("confirm"), m("confirm"), m("confirm"),
-	}
+	}...)
 }
 
 // bgSimulSecondBar is the op of the second bar's background of a Simul side
@@ -342,7 +356,7 @@ func playTeamNatively(t *testing.T, mounts [][2]string) (requests, replies []str
 	var sawMenu, sawSimulBar bool
 	maxFighters := 0
 	turnsSheets := map[int]bool{}
-	requests, replies = playUntilResults(t, c, teamOpening(), func(_ int, f sessionFrame) {
+	requests, replies = playUntilResults(t, c, teamOpening(t), teamFightFrom, func(_ int, f sessionFrame) {
 		if c.flow.flow.TeamMenuOpen() {
 			sawMenu = true
 		}

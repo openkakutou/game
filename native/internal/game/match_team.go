@@ -135,6 +135,9 @@ func (m *Match) memberStart(side, member int, f *Fighter) match.FighterState {
 // aiLevel is the level the CPU plays slot at, 0 for the fighter a person
 // plays.
 func (m *Match) aiLevel(slot int) float64 {
+	if m.Setup.Persons[slot] {
+		return 0
+	}
 	if MemberOfSlot(slot) > 0 {
 		return m.Setup.MateAILevel
 	}

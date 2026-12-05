@@ -93,7 +93,7 @@ func matchOnMounted(t *testing.T, c *Core, stageDef string) (*Core, frameOf) {
 	if got := decode(t, c.StartFlow(req)); got["ok"] != true {
 		t.Fatalf("startFlow: %v", got)
 	}
-	press(t, c, "confirm", "down", "down", "down", "down", "down", "down", "confirm", "confirm", "confirm", "confirm", "confirm")
+	enterEntry(t, c, "versus", "confirm", "confirm", "confirm", "confirm")
 	f := frame(t, c, `{"elapsedMs":16.7}`)
 	for i := 0; f.Screen == "versus" && i < 600; i++ {
 		f = frame(t, c, `{"elapsedMs":16.7}`)

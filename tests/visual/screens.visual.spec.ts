@@ -65,12 +65,14 @@ async function press(page: Page, ...keys: string[]) {
   }
 }
 
-/** Versus from the title: six entries down (after Arcade, Survival, Team Arcade, Team Versus, Time Attack, Training), both fighters, the stage. Ends on the match setup. */
+/** Versus from the title: eight entries down (after Arcade, Survival, Survival Co-op, Team Arcade, Team Co-op, Team Versus, Time Attack, Training), both fighters, the stage. Ends on the match setup. */
 async function openSetup(page: Page) {
   const canvas = await openGame(page);
   await press(
     page,
     "Enter",
+    "ArrowDown",
+    "ArrowDown",
     "ArrowDown",
     "ArrowDown",
     "ArrowDown",
