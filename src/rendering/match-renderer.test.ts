@@ -68,6 +68,7 @@ function match(overrides: Partial<FlowMatch> = {}): FlowMatch {
     stageShift: 0,
     groundY: 200,
     paused: false,
+    demo: false,
     matchGen: 1,
     tick: 0,
     round: 1,
@@ -324,6 +325,37 @@ describe("starting a match", () => {
     expect(h.audios[0].playMusic).toHaveBeenCalledWith(
       new Uint8Array([1, 2, 3]),
     );
+  });
+
+  it("plays no stage music in the title's demo, but still its sounds (Ikemen GO's fight.playbgm = 0)", async () => {
+    const punch = {
+      group: 5,
+      sample: 0,
+      sampleRate: 8000,
+      channels: 1,
+      pcm: [0],
+    };
+    const h = harness({
+      loadCharacter: vi.fn(async () => ({
+        ok: true as const,
+        character: character([{ index: 0, sounds: [punch] }] as never),
+      })),
+    });
+    const renderer = createMatchRenderer(h.options);
+    const view = viewOf({
+      match: match({
+        demo: true,
+        cues: [{ slot: 0, group: 5, sample: 0, ...plainCue }],
+      }),
+    });
+
+    await renderer.draw(asContext(ctx), view);
+    await settle();
+    await renderer.draw(asContext(ctx), view);
+
+    expect(h.fetchBytes).not.toHaveBeenCalledWith("./stages/s/theme.mp3");
+    expect(h.audios[0].playMusic).not.toHaveBeenCalled();
+    expect(h.audios[0].playSound).toHaveBeenCalledWith(punch);
   });
 
   it("draws the match while the music is still being fetched, and starts it when it arrives", async () => {

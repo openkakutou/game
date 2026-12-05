@@ -36,6 +36,8 @@ type session struct {
 	scale, shift, ground, camX float64
 	// paused is the flow's pause: the sound holds while it is set.
 	paused bool
+	// demo is set while the match is the title's demo: it plays no stage music.
+	demo bool
 	// gen counts the matches shown: it changes when the flow's match is another
 	// one (a rematch, a restart), as the native player's MusicChange sees it.
 	gen  int

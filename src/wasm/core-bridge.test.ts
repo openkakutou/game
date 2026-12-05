@@ -148,6 +148,7 @@ const hudValues = {
   stageShift: 60,
   groundY: 185,
   paused: false,
+  demo: false,
   matchGen: 1,
 };
 
@@ -332,6 +333,7 @@ describe("frame", () => {
       { slot: 1, group: 5, sample: 0, ...plainCue },
     ]);
     expect(result.data.match?.paused).toBe(false);
+    expect(result.data.match?.demo).toBe(false);
     expect(result.data.match?.matchGen).toBe(1);
     expect(result.data.match?.layers).toEqual([
       [-1, -1],
@@ -412,6 +414,8 @@ describe("frame", () => {
       },
     ],
     ["the pause flag is missing", { paused: undefined }],
+    ["the demo flag is missing", { demo: undefined }],
+    ["the demo flag is not a boolean", { demo: 1 }],
     ["the match identity is missing", { matchGen: undefined }],
     ["the winner is not a side or -1", { winner: 5 }],
     ["the layers are missing", { layers: undefined }],

@@ -14,6 +14,7 @@ import (
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/game/native/internal/mode"
+	sharedlifebar "github.com/openkakutou/lifebar"
 	"github.com/openkakutou/stage"
 	"github.com/veandco/go-sdl2/mix"
 )
@@ -499,5 +500,51 @@ func TestSetVolumes_MasterMultipliesMusicAndEffects(t *testing.T) {
 	}
 	if got := mix.Volume(15, -1); got != 128 {
 		t.Errorf("effects volume of the last channel = %d, want 128", got)
+	}
+}
+
+// demoFlow is a flow on the title with the Watch mode and a demo that starts
+// after 3 idle ticks; ticking it 3 times starts the demo match.
+func demoFlow(t *testing.T) *game.Flow {
+	t.Helper()
+	fsys := os.DirFS(content)
+	chars, _ := game.DiscoverCharacters(fsys, "chars")
+	stages, _ := game.DiscoverStages(fsys, "stages")
+	builtins, err := mode.BuiltIn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	watch := builtins[slices.IndexFunc(builtins, func(m mode.Mode) bool { return m.ID == "watch" })]
+	f := game.NewFlow(fsys, chars, stages, game.DefaultLoader(fsys), []mode.Mode{watch})
+	f.Rand = func(int) int { return 0 }
+	f.Demo = game.Demo{Enabled: true, IdleTicks: 3, FightTicks: 1000}
+	var none [game.Players]input.TickInput
+	for range 3 {
+		f.TickAll(&none)
+	}
+	if f.Screen != game.ScreenMatch {
+		t.Fatalf("screen = %v, msg %q, want the demo match", f.Screen, f.Message)
+	}
+	return f
+}
+
+// Ikemen GO's demo: fight.playbgm = 0 (no stage music) and the fight's sounds
+// stay on (music.go:437 @ 54d4148a only gates the music).
+func TestUpdate_DemoPlaysTheMatchCuesWithoutTheStageMusic(t *testing.T) {
+	p, _ := newPlayer(t)
+	f := demoFlow(t)
+	if f.Stage.MusicFile == "" {
+		t.Fatal("test setup: the stage must have music")
+	}
+	f.Match.QueueLifebarSound(sharedlifebar.SoundRef{Group: 5, Number: 7})
+	p.Update(f)
+	if mix.PlayingMusic() {
+		t.Error("the stage music plays in a demo")
+	}
+	if _, tried := p.chunks[chunkKey{0, 5, 7, false, true}]; !tried {
+		t.Error("the demo match's cue was not played (its sample was never looked up)")
+	}
+	if left := f.Match.DrainCues(nil); len(left) != 0 {
+		t.Errorf("cues left pending: %v", left)
 	}
 }

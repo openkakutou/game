@@ -115,6 +115,8 @@ export interface FlowMatch extends MatchSnapshot {
   groundY: number;
   /** The flow is paused: the sound holds. */
   paused: boolean;
+  /** The match is the title's demo: it plays its sounds but no stage music. */
+  demo: boolean;
   /** Which match this is: it changes when the flow starts another one (a rematch, a restart), even over the same files. */
   matchGen: number;
 }

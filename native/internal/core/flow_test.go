@@ -609,3 +609,23 @@ func TestFrame_APlayedReplayShowsTheMatchAndReturnsToTheReplaysMenuOnPause(t *te
 		t.Errorf("after pause: screen %q texts %q, want the replays menu", f.Screen, f.texts())
 	}
 }
+
+// The frames of a demo match say so, for the web not to play its stage music
+// (fight.playbgm = 0 of Ikemen GO's [Demo Mode]); the frames of the title
+// before it have no match.
+func TestFrame_ADemoMatchIsFlaggedDemo(t *testing.T) {
+	c := mountedCore(t, sessionMounts(t), teamFlowReq)
+	var last map[string]any
+	for i := range 640 {
+		if err := json.Unmarshal([]byte(c.Frame(idleFrame(i))), &last); err != nil {
+			t.Fatal(err)
+		}
+	}
+	match, ok := last["match"].(map[string]any)
+	if !ok {
+		t.Fatalf("screen %v shows no match, want the demo's", last["screen"])
+	}
+	if match["demo"] != true {
+		t.Errorf("match.demo = %v, want true", match["demo"])
+	}
+}

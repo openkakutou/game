@@ -33,6 +33,8 @@ func (s *session) appendSnapshot(b []byte, id int, hud bool) []byte {
 		b = appendInt(b, "matchGen", s.gen)
 		b = append(b, `,"paused":`...)
 		b = strconv.AppendBool(b, s.paused)
+		b = append(b, `,"demo":`...)
+		b = strconv.AppendBool(b, s.demo)
 	}
 	b = appendInt(b, "tick", m.Ticks())
 	b = appendInt(b, "round", m.State.Round)

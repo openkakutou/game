@@ -717,7 +717,7 @@ func spriteMeta(fighter *game.Fighter, fr air.Frame) (sff.Sprite, bool) {
 
 func (r *Renderer) drawHUD(f *game.Flow) {
 	switch {
-	case f.HideLifebars:
+	case f.BarsHidden():
 	case f.Lifebar == nil:
 		r.drawBuiltInBars(f)
 	default:

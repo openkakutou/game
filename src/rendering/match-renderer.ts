@@ -217,6 +217,8 @@ export function createMatchRenderer(
       }
       options.hudRoot.append(prepared.hud.element);
       preparation = { state: "ready", match: prepared };
+      // A demo has no stage music (Ikemen GO's fight.playbgm = 0).
+      if (view.match.demo) return;
       // Not waited for: the match is drawn and played while the music loads.
       void loadMusic(view.defs.stage, prepared.stage).then((music) => {
         if (currentKey === key) void prepared.audio.playMusic(music);

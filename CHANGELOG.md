@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Attract mode, as in Ikemen GO: when the title screen is left alone for 10 seconds, a fight between two random characters on a random stage, both played by the computer, starts. Any key or button, on any player's controller, brings the title back, and so does the end of the fight (after 25 seconds, or when the match is over). The screenpack's title `demo` part sets whether it runs, the delays and whether the lifebar is shown (hidden by default). A demo is not saved as a replay.
+
 ## [0.43.0] - 2026-12-05
 
 ### Added

@@ -176,10 +176,19 @@ func (p *Player) Update(f *game.Flow) {
 	if p.owner == nil {
 		_, _, menu := f.Music()
 		p.syncMenuMusic(menu)
+		// A demo's fight is heard without its music (fight.playbgm = 0).
+		if m := f.DemoMatch(); m != nil {
+			p.playCues(f, m)
+		}
 		return
 	}
 	p.holdForPause(f.Paused)
-	p.cues = p.owner.DrainCues(p.cues)
+	p.playCues(f, p.owner)
+}
+
+// playCues plays the pending effects of m.
+func (p *Player) playCues(f *game.Flow, m *game.Match) {
+	p.cues = m.DrainCues(p.cues)
 	for _, c := range p.cues {
 		if c.Stop {
 			p.stopCue(c)

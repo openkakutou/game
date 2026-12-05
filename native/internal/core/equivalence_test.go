@@ -449,3 +449,63 @@ func TestEquivalence_ReplayWasmRepliesAsNative(t *testing.T) {
 	}
 	replayThroughWasm(t, node, mounts, kfmFlowReq, requests, replies)
 }
+
+// idleFrame is frame i of a session with no input, at a frame time
+// alternating 16.6 and 16.7 ms.
+func idleFrame(i int) string {
+	if i%2 == 1 {
+		return `{"elapsedMs":16.7}`
+	}
+	return `{"elapsedMs":16.6}`
+}
+
+// playDemoNatively plays the title left alone until the demo starts, the demo
+// for a while, a key back to the title and the title idle again. It records
+// the screen of each frame.
+func playDemoNatively(t *testing.T, mounts [][2]string) (requests, replies, screens []string) {
+	t.Helper()
+	c := mountedCore(t, mounts, teamFlowReq)
+	for i := range 560 {
+		requests = append(requests, idleFrame(i)) // 9.3 s: still the title
+	}
+	for i := range 220 {
+		requests = append(requests, idleFrame(i)) // past 10 s: the demo, then 3 s of it
+	}
+	requests = append(requests, menuRequest("confirm"))
+	for i := range 20 {
+		requests = append(requests, idleFrame(i))
+	}
+	for _, req := range requests {
+		reply := c.Frame(req)
+		var f sessionFrame
+		if err := json.Unmarshal([]byte(reply), &f); err != nil {
+			t.Fatal(err)
+		}
+		replies = append(replies, reply)
+		screens = append(screens, f.Screen)
+	}
+	return requests, replies, screens
+}
+
+// TestEquivalence_DemoSessionWasmRepliesAsNative replays a session where the
+// title is left alone until its demo starts, then a key returns to the title,
+// natively and through core.wasm, with identical replies.
+func TestEquivalence_DemoSessionWasmRepliesAsNative(t *testing.T) {
+	node := requireNodeOnAmd64(t)
+	mounts := sessionMounts(t)
+	requests, native, screens := playDemoNatively(t, mounts)
+	// Ikemen GO's demo starts after 600 frames of the title (title.waittime):
+	// the title for the first 560 frames, the demo from about the 601st to the
+	// key at frame 780, the title again from it.
+	for i, screen := range screens {
+		want := "title"
+		if i >= 610 && i < 780 {
+			want = "match"
+		}
+		ambiguous := i >= 560 && i < 610
+		if screen != want && !ambiguous {
+			t.Fatalf("frame %d shows %q, want %q", i, screen, want)
+		}
+	}
+	replayThroughWasm(t, node, mounts, teamFlowReq, requests, native)
+}

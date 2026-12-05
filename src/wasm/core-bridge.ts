@@ -656,6 +656,9 @@ function parseFrameMatch(raw: unknown): CoreResult<FlowMatch | null> {
   if (typeof raw.paused !== "boolean") {
     return { ok: false, error: "frame match has no paused flag" };
   }
+  if (typeof raw.demo !== "boolean") {
+    return { ok: false, error: "frame match has no demo flag" };
+  }
   return {
     ok: true,
     data: {
@@ -666,6 +669,7 @@ function parseFrameMatch(raw: unknown): CoreResult<FlowMatch | null> {
       stageShift: raw.stageShift as number,
       groundY: raw.groundY as number,
       paused: raw.paused,
+      demo: raw.demo,
       matchGen: raw.matchGen as number,
     },
   };

@@ -44,7 +44,7 @@ func (s *flowSession) buildLifebar() {
 		return
 	}
 	s.sample = lifebarViewOf{}
-	if f.Screen != game.ScreenMatch || f.Match == nil || f.Lifebar == nil || f.HideLifebars {
+	if f.Screen != game.ScreenMatch || f.Match == nil || f.Lifebar == nil || f.BarsHidden() {
 		return
 	}
 	changed := s.lifebar.follow(f.Lifebar, f.FS)

@@ -4,7 +4,7 @@ import "github.com/openkakutou/game/native/internal/game"
 
 // Arrange sets the pack's choices on f: the character grid's width and
 // random cell, the hidden and ordered team modes, the move
-// list's visible lines, how long the victory screen shows, and the order of
+// list's visible lines, how long the victory screen shows, the title's demo, and the order of
 // the character and stage lists by the pack's sort rules (the picks follow
 // their entries).
 func (p *Pack) Arrange(f *game.Flow) {
@@ -17,4 +17,5 @@ func (p *Pack) Arrange(f *game.Flow) {
 	f.TeamOrder = p.TeamModeOrder()
 	f.MoveListWindow = p.MoveListWindow()
 	f.VictoryTicks = p.VictoryDurationMs() * game.TickRateHz / 1000
+	f.Demo = p.Demo()
 }

@@ -417,6 +417,17 @@ func (p *Pack) VictoryDurationMs() int {
 	return defaultVictoryMs
 }
 
+// Demo is the title's attract mode, its times in ticks.
+func (p *Pack) Demo() game.Demo {
+	d := p.resolved.Screens.Title.Demo
+	return game.Demo{
+		Enabled:    d.Enabled,
+		IdleTicks:  d.IdleMs * game.TickRateHz / 1000,
+		FightTicks: d.FightMs * game.TickRateHz / 1000,
+		Lifebar:    d.Lifebar,
+	}
+}
+
 // SelectColumns is how many cells a row of the character select grid has.
 func (p *Pack) SelectColumns() int {
 	return p.resolved.Screens.CharacterSelect.Grid.Columns

@@ -126,6 +126,11 @@ func (f *Flow) MatchOwnsMusic() bool {
 // screenpack screen, menu names that screen, whose music (or silence) the
 // pack decides; the error screen has none. Only one of owner and menu is set.
 func (f *Flow) Music() (path string, owner *Match, menu string) {
+	if f.inDemo {
+		// fight.playbgm = 0 and stopbgm = 0: no stage music, the title's goes on
+		// (music.go:437 @ 54d4148a).
+		return "", nil, "title"
+	}
 	if !f.MatchOwnsMusic() {
 		if f.Screen == ScreenMatch || f.Screen == ScreenResult {
 			return "", nil, ""

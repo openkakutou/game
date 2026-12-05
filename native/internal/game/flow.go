@@ -169,6 +169,13 @@ type Flow struct {
 	// recorded (a replay, Training). replay feeds a replayed match.
 	rec    *tape
 	replay *replayPlayer
+	// Demo is the title's attract mode; the host sets it from the screenpack.
+	// idleTicks is how long the title was left alone, inDemo is set while the
+	// demo match plays and demoLeft is what is left of its time.
+	Demo      Demo
+	idleTicks int
+	inDemo    bool
+	demoLeft  int
 	// Step is the index in Mode.Flow of the step being shown.
 	Step int
 	// Rand returns a random number in [0, n) for n > 0: the ladder's draw,
@@ -349,6 +356,27 @@ func (f *Flow) MainMenuItems() []string {
 
 // enterMode starts the mode Modes[i] afresh, at its first step.
 func (f *Flow) enterMode(i int) {
+	if !f.setMode(i) {
+		return
+	}
+	m := f.Mode
+	if m.Rules.Bonus {
+		f.bonusMenu = f.OpponentPool()
+		f.bonusLabels = f.bonusLabels[:0]
+		for _, i := range f.bonusMenu {
+			f.bonusLabels = append(f.bonusLabels, f.Chars[i].Name)
+		}
+		f.bonusLabels = append(f.bonusLabels, "Back")
+		f.BonusCursor, f.Screen = 0, ScreenBonus
+		return
+	}
+	f.enter(0, false)
+}
+
+// setMode makes Modes[i] the mode being played, with its options, rosters
+// and picks reset; false when it cannot be played, the error screen then
+// showing why.
+func (f *Flow) setMode(i int) bool {
 	m := f.Modes[i]
 	f.Mode, f.MenuCursor = m, i
 	rounds, timeLimit := m.Rules.Rounds, m.Rules.TimeLimitSeconds
@@ -366,7 +394,7 @@ func (f *Flow) enterMode(i int) {
 	msg := f.emptyRosterMessage()
 	if msg != "" {
 		f.fail(msg)
-		return
+		return false
 	}
 	// A side that never picks, or a flow without stage select, plays the
 	// first visible entry.
@@ -374,19 +402,9 @@ func (f *Flow) enterMode(i int) {
 	f.Teams = [2]Team{singleTeam, singleTeam}
 	if len(m.Flow) == 0 {
 		f.fail("The game mode has no screens.")
-		return
+		return false
 	}
-	if m.Rules.Bonus {
-		f.bonusMenu = f.OpponentPool()
-		f.bonusLabels = f.bonusLabels[:0]
-		for _, i := range f.bonusMenu {
-			f.bonusLabels = append(f.bonusLabels, f.Chars[i].Name)
-		}
-		f.bonusLabels = append(f.bonusLabels, "Back")
-		f.BonusCursor, f.Screen = 0, ScreenBonus
-		return
-	}
-	f.enter(0, false)
+	return true
 }
 
 // hasMatchSetup is whether m's flow has a matchSetup step, whose preselected
@@ -446,6 +464,7 @@ func (f *Flow) navBonus(n Nav) {
 }
 
 func (f *Flow) navTitle(n Nav) {
+	f.idleTicks = 0
 	switch n {
 	case NavConfirm, NavPause:
 		f.toMainMenu()
@@ -519,6 +538,9 @@ func (f *Flow) Setup() Setup {
 		if isCPU {
 			setup.AILevel[i] = f.AILevel()
 		}
+		if isCPU && f.inDemo {
+			setup.AILevel[i] = demoAILevel
+		}
 	}
 	return setup
 }
@@ -527,6 +549,10 @@ func wrap(i, delta, n int) int { return ((i+delta)%n + n) % n }
 
 // navigate applies a menu input to the current screen.
 func (f *Flow) navigate(n Nav) {
+	if f.inDemo {
+		f.endDemo() // any key returns to the title (main.f_demoCancelled)
+		return
+	}
 	switch f.Screen {
 	case ScreenTitle:
 		f.navTitle(n)
@@ -1090,7 +1116,7 @@ func (f *Flow) start(chars [2]Entry, se Entry) {
 		draw = func(lo, hi int) int { return lo + f.Rand(hi-lo+1) }
 	}
 	f.rec = nil
-	if f.replay == nil && !setup.Training {
+	if f.replay == nil && !setup.Training && !f.inDemo {
 		f.rec = &tape{head: f.replayHead(chars, se, teams, setup)}
 	}
 	for slot := range f.cpus {
@@ -1203,13 +1229,27 @@ func (f *Flow) Tick(in [2]input.TickInput) {
 	case ScreenVictory:
 		f.tickVictory()
 		return
+	case ScreenTitle:
+		f.tickTitle()
+		return
 	}
 	if f.Screen != ScreenMatch || f.Match == nil || f.Paused {
 		return
 	}
+	if f.inDemo {
+		f.demoLeft--
+		if f.demoLeft <= 0 || f.anyHeld() {
+			f.endDemo()
+			return
+		}
+	}
 	if f.Match.RoundEnded() {
 		f.RoundOverTicks--
 		if f.RoundOverTicks > 0 {
+			return
+		}
+		if f.Match.Over && f.inDemo {
+			f.endDemo()
 			return
 		}
 		if f.Match.Over && f.replay != nil {
