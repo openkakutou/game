@@ -20,7 +20,7 @@ shot() { import -window root "$out/$1.png"; }
 key() { xdotool key --clearmodifiers "$@"; sleep 0.4; }
 shot 0a-title
 key Return; shot 0b-main-menu    # title -> main menu
-key Down Down Down Down Return   # Versus: Arcade, Survival, Time Attack, Training, Versus, Watch in file-name order
+key Down Down Down Down Down Down Return   # Versus: Arcade, Survival, Team Arcade, Team Versus, Time Attack, Training, Versus, Watch in file-name order
 shot 1-select-p1
 key Return; shot 2-select-p2
 key Right Return; shot 3-stage
@@ -69,7 +69,7 @@ done
 ./dist/openkakutou-linux-amd64 -content "$content" -width 960 -height 720 &
 pid=$!
 sleep 2
-key Return; key Down Down Down Down Return # title, Versus (after Arcade, Survival, Time Attack, Training)
+key Return; key Down Down Down Down Down Down Return # title, Versus (after Arcade, Survival, Team Arcade, Team Versus, Time Attack, Training)
 key Return; key Right Return; key Return   # P1, P2, stage
 key Up Right; shot 9-setup-cpu             # Player 2 row -> CPU
 key Down Return                            # Start
@@ -79,7 +79,7 @@ kill -0 $pid
 kill $pid; wait $pid 2>/dev/null || true
 cmp -s "$out/5-match.png" "$out/10-match-cpu.png" && { echo "CPU did not move"; exit 1; }
 
-# 1b2. Watch: the fifth mode of the main menu. The player picks both
+# 1b2. Watch: the eighth mode of the main menu. The player picks both
 # fighters and the stage, and the match runs with nobody pressing a key: two
 # captures a few seconds apart differ. That both sides are CPU-driven is
 # checked by the game tests (TestWatchMode_...): comparing with the idle
@@ -88,7 +88,7 @@ cmp -s "$out/5-match.png" "$out/10-match-cpu.png" && { echo "CPU did not move"; 
 ./dist/openkakutou-linux-amd64 -content "$content" -width 960 -height 720 >"$out/watch.log" 2>&1 &
 pid=$!
 sleep 2
-key Return; key Down Down Down Down Down Return # title, Watch
+key Return; key Down Down Down Down Down Down Down Return # title, Watch
 key Return; key Right Return; key Return   # P1, P2, stage
 key Return                                 # Start (no Player 2 row)
 key Return                                 # skip the VS screen
@@ -99,7 +99,7 @@ kill $pid; wait $pid 2>/dev/null || true
 cmp -s "$out/28-watch-match-a.png" "$out/29-watch-match-b.png" && { echo "the two CPUs did not move in Watch"; exit 1; }
 ! grep -q "built-in Watch mode" "$out/watch.log" || { echo "Watch was not read from modes/:"; cat "$out/watch.log"; exit 1; }
 
-# 1b3. Arcade: the first mode of the main menu (Arcade, Survival, Time Attack, Training, Versus, Watch in
+# 1b3. Arcade: the first mode of the main menu (Arcade, Survival, Team Arcade, Team Versus, Time Attack, Training, Versus, Watch in
 # file-name order). The player picks, the VS screen shows the first opponent
 # (the fixture has two characters, so the ladder is the rival alone), a key
 # skips it and the match starts.
@@ -140,7 +140,7 @@ sky=$(convert "$out/32c-survival-match.png" -format '%[hex:u.p{200,300}]' info:)
 ./dist/openkakutou-linux-amd64 -content "$content" -width 960 -height 720 >"$out/timeattack.log" 2>&1 &
 pid=$!
 sleep 2
-key Return; key Down Down Return           # title, Time Attack
+key Return; key Down Down Down Down Return           # title, Time Attack
 key Return; shot 32d-timeattack-versus      # fighter picked: the VS screen
 key Return                                 # skip the VS screen
 sleep 2; shot 32e-timeattack-match
@@ -161,7 +161,7 @@ sky=$(convert "$out/32e-timeattack-match.png" -format '%[hex:u.p{200,300}]' info
 ./dist/openkakutou-linux-amd64 -content "$content" -width 960 -height 720 >"$out/training.log" 2>&1 &
 pid=$!
 sleep 2
-key Return; key Down Down Down Return      # title, Training
+key Return; key Down Down Down Down Down Return      # title, Training
 key Return; key Right Return; key Return   # P1, P2 (the dummy), stage
 sleep 2; shot 33-training-match
 # A loaded machine can miss one press: up to 5 tries, each waiting up to 2 s
@@ -192,7 +192,7 @@ grep -q '"music": 100' "$content/config/audio.json" || { echo "default audio.jso
 pid=$!
 sleep 2
 key Return                       # title -> main menu
-key Down Down Down Down Down Down Return; shot 13-options # Options (after Arcade, Survival, Time Attack, Training, Versus, Watch)
+key Down Down Down Down Down Down Down Down Return; shot 13-options # Options (after Arcade, Survival, Team Arcade, Team Versus, Time Attack, Training, Versus, Watch)
 key Down Return; shot 14-options-audio
 key Down Left; shot 15-options-audio-music
 key Escape Escape                # leave Audio (saves), leave Options
@@ -211,7 +211,7 @@ grep -q '"a": "F"' "$content/config/controls.json" || { echo "default controls.j
 pid=$!
 sleep 2
 key Return                       # title -> main menu
-key Down Down Down Down Down Down Return # Options (after Arcade, Survival, Time Attack, Training, Versus, Watch)
+key Down Down Down Down Down Down Down Down Return # Options (after Arcade, Survival, Team Arcade, Team Versus, Time Attack, Training, Versus, Watch)
 key Down Down Down Return; shot 16-options-controls
 key Return; shot 17-controls-player1
 key Down Down Down Down Return; shot 18-controls-waiting   # the row of "a"
@@ -226,7 +226,7 @@ sed -n '/"linux"/,/"p2"/p' "$content/config/controls.json" | grep -q '"a": "U"' 
 ./dist/openkakutou-linux-amd64 -content "$content" -width 960 -height 720 >"$out/rebound.log" 2>&1 &
 pid=$!
 sleep 2
-key Return; key Down Down Down Down Return # title, Versus (after Arcade, Survival, Time Attack, Training)
+key Return; key Down Down Down Down Down Down Return # title, Versus (after Arcade, Survival, Team Arcade, Team Versus, Time Attack, Training)
 key Return; key Right Return; key Return   # P1, P2, stage
 key Return                                 # start
 key Return                                 # skip the VS screen
@@ -249,7 +249,7 @@ cp -r testdata/reference/common "$portraits/common"   # his states need common1.
 ./dist/openkakutou-linux-amd64 -content "$portraits" -width 960 -height 720 >"$out/portraits.log" 2>&1 &
 pid=$!
 sleep 2
-key Return; key Down Down Down Down Return # title, Versus: the select, on the fighter
+key Return; key Down Down Down Down Down Down Return # title, Versus: the select, on the fighter
 shot 21-select-no-portrait
 key Right; shot 22-select-portrait         # Kung Fu Man
 # 1e2. Move list: Kung Fu Man (no movelist file) on both sides; the pause menu's
@@ -287,7 +287,7 @@ convert -size 8x8 xc:'#204060' "$alt/screenpacks/alt/images/background.png"
 pid=$!
 sleep 2
 key Return                       # title -> main menu
-key Down Down Down Down Down Down Return # Options (after Arcade, Survival, Time Attack, Training, Versus, Watch)
+key Down Down Down Down Down Down Down Down Return # Options (after Arcade, Survival, Team Arcade, Team Versus, Time Attack, Training, Versus, Watch)
 key Down Down Down Down Return; shot 23-appearance-default   # Appearance, drawn with the default pack
 key Right; shot 24-appearance-preview-alt                    # Screenpack: alt
 key Down; shot 25-appearance-lifebar-sample                  # Lifebar row: the sample
