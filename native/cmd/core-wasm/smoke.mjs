@@ -109,11 +109,15 @@ assert.deepEqual(core.packSound("title", "nosuchsound"), {
 assert.equal(core.packSound(1, 2).data, null);
 
 // Versus: two fighters, a stage, the setup, then the VS screen and the match.
+// The main menu lists the modes in file-name order, so Versus is as many
+// entries down as there are mode files before versus.jsonc.
 const confirm = '{"menu":{"confirm":true}}';
 const down = '{"menu":{"down":true}}';
+const modeFiles = readdirSync(join(contentRoot, "modes")).sort();
+const versusDowns = modeFiles.indexOf("versus.jsonc");
+assert.ok(versusDowns >= 0, "the test content has a Versus mode");
 for (const request of [
-  down,
-  down,
+  ...Array(versusDowns).fill(down),
   confirm,
   confirm,
   confirm,
