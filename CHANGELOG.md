@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.41.0] - 2026-12-05
+
 ### Added
 
 - Free Battle on the main menu, as in Ikemen GO: pick your fighter or team, the computer's opponent and the stage, play one match, then come back to the select screen with your choices kept for the next one. The opponent's team starts on your own team mode and size.
@@ -354,7 +356,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.40.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.41.0...HEAD
+[0.41.0]: https://github.com/openkakutou/game/compare/v0.40.0...v0.41.0
 [0.40.0]: https://github.com/openkakutou/game/compare/v0.39.0...v0.40.0
 [0.39.0]: https://github.com/openkakutou/game/compare/v0.38.0...v0.39.0
 [0.38.0]: https://github.com/openkakutou/game/compare/v0.37.0...v0.38.0
