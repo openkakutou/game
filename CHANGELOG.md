@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Team Co-op, Survival Co-op and Versus Co-op on the main menu, as in Ikemen GO: each fighter of a co-op team is chosen and played by a different player. Team Co-op runs the arcade ladder against CPU teams, Survival Co-op carries each fighter's life from fight to fight, and Versus Co-op puts players 1 and 3 against players 2 and 4.
+- Up to four players: players 3 and 4 play with the third and fourth gamepad connected. A co-op fighter whose player has no gamepad is played by the computer, so two players on one keyboard can still play every co-op mode.
+
+### Fixed
+
+- In a Simul team, a fighter played by a person now loses the round when knocked out, as in Ikemen GO.
+
 ## [0.39.0] - 2026-12-05
 
 ### Added
