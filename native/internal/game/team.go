@@ -100,6 +100,16 @@ func (f *Flow) beginEnemyTeam() bool {
 	return false
 }
 
+// presetCPUTeam presets the team of side 2 to player 1's when player 1 has
+// just finished its picks and side 2, a CPU by the mode's rules, is picked next
+// (Ikemen GO, start.lua:4125-4141 @ 54d4148a); the match setup's Player 2 CPU
+// choice comes after the picks, so it presets nothing.
+func (f *Flow) presetCPUTeam() {
+	if f.Picking == 0 && f.Mode.Rules.Sides[1].Control == mode.ControlCPU {
+		f.Teams[1] = f.Teams[0]
+	}
+}
+
 // leaveEnemyMenu takes player 1 back to its last member's pick.
 func (f *Flow) leaveEnemyMenu() {
 	f.setPicker(len(f.Mode.Flow[f.Step].Sides) - 1)

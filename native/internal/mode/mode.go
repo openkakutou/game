@@ -75,10 +75,11 @@ const (
 	OutcomeNextOpponent Outcome = "nextOpponent" // next ladder opponent, victory after the last
 	OutcomeContinue     Outcome = "continue"     // continue screen, then retry or game over
 	OutcomeGameOver     Outcome = "gameOver"
+	OutcomeSelect       Outcome = "select" // back to the character select, the picks kept
 )
 
 // Outcomes lists every Outcome.
-var Outcomes = []Outcome{OutcomeResults, OutcomeNextOpponent, OutcomeContinue, OutcomeGameOver}
+var Outcomes = []Outcome{OutcomeResults, OutcomeNextOpponent, OutcomeContinue, OutcomeGameOver, OutcomeSelect}
 
 // PauseEntry is a pause menu entry a mode can ask the game to add.
 type PauseEntry string

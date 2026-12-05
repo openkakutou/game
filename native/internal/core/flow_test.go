@@ -208,7 +208,7 @@ func TestFrame_ConfirmOpensTheMainMenuWithoutQuit(t *testing.T) {
 	c := startedFlow(t)
 	f := press(t, c, "confirm")
 	// The default pack shows 6 entries at once: Options is below them.
-	want := []string{"Arcade", "Survival", "Survival Co-op", "Team Arcade", "Team Co-op", "Team Versus"}
+	want := []string{"Arcade", "Free Battle", "Survival", "Survival Co-op", "Team Arcade", "Team Co-op"}
 	if !slices.Equal(f.texts(), want) {
 		t.Errorf("menu = %q, want %q", f.texts(), want)
 	}

@@ -154,7 +154,7 @@ func TestParse_JSONCTrailingCommas_AreAccepted(t *testing.T) {
 	}
 }
 
-func TestBuiltIn_ListsTheElevenModesParsed(t *testing.T) {
+func TestBuiltIn_ListsTheTwelveModesParsed(t *testing.T) {
 	modes, err := BuiltIn()
 	if err != nil {
 		t.Fatal(err)
@@ -163,7 +163,7 @@ func TestBuiltIn_ListsTheElevenModesParsed(t *testing.T) {
 	for _, m := range modes {
 		ids = append(ids, m.ID)
 	}
-	if want := []string{"arcade", "survival", "survivalcoop", "teamarcade", "teamcoop", "teamversus", "timeattack", "training", "versus", "versuscoop", "watch"}; !reflect.DeepEqual(ids, want) {
+	if want := []string{"arcade", "freebattle", "survival", "survivalcoop", "teamarcade", "teamcoop", "teamversus", "timeattack", "training", "versus", "versuscoop", "watch"}; !reflect.DeepEqual(ids, want) {
 		t.Fatalf("ids = %v, want %v", ids, want)
 	}
 	w := builtIn(t, "watch")
@@ -613,4 +613,23 @@ func builtIn(t *testing.T, id string) Mode {
 		t.Fatalf("no built-in %q mode", id)
 	}
 	return modes[i]
+}
+
+func TestBuiltIn_FreeBattleIsOneMatchVsAChosenCPUWithoutSetupThenBackToTheSelect(t *testing.T) {
+	m := builtIn(t, "freebattle")
+	var screens []Screen
+	for _, s := range m.Flow {
+		screens = append(screens, s.Screen)
+	}
+	want := []Screen{ScreenCharacterSelect, ScreenStageSelect, ScreenVersus, ScreenMatch}
+	if m.Name != "Free Battle" || !reflect.DeepEqual(screens, want) {
+		t.Errorf("name %q, flow %v, want Free Battle and %v", m.Name, screens, want)
+	}
+	r := m.Rules
+	if r.Sides[0].Control != ControlHuman || r.Sides[1].Control != ControlCPU || r.OnWin != OutcomeSelect || r.OnLose != OutcomeSelect || r.Opponents.Kind != OpponentsChosen {
+		t.Errorf("rules = %+v, want human vs cpu, chosen opponent, select after a win and a loss", r)
+	}
+	if len(r.Sides[0].Teams) != 4 || len(r.Sides[1].Teams) != 4 {
+		t.Errorf("teams = %v / %v, want the four team modes on both sides", r.Sides[0].Teams, r.Sides[1].Teams)
+	}
 }

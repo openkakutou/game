@@ -173,10 +173,10 @@
           }
         },
         "onWin": {
-          "enum": ["results", "nextOpponent", "continue", "gameOver"]
+          "enum": ["results", "nextOpponent", "continue", "gameOver", "select"]
         },
         "onLose": {
-          "enum": ["results", "nextOpponent", "continue", "gameOver"]
+          "enum": ["results", "nextOpponent", "continue", "gameOver", "select"]
         },
         "persistLife": {
           "type": "boolean",

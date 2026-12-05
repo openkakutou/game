@@ -79,7 +79,7 @@ func TestScreens_TheMainMenuDrawsEachModeThenOptionsAndQuitInOrder(t *testing.T)
 	f.Navigate(game.NavConfirm)
 	got := shownTexts(filled(t, f))
 	// The default pack shows 6 entries at once: Options and Quit are below them.
-	want := []string{"Arcade", "Survival", "Survival Co-op", "Team Arcade", "Team Co-op", "Team Versus"}
+	want := []string{"Arcade", "Free Battle", "Survival", "Survival Co-op", "Team Arcade", "Team Co-op"}
 	if !containsInOrder(got, want) || slices.Contains(got, "Options") || slices.Contains(got, "Quit") {
 		t.Errorf("texts = %q, want %q in order, Options and Quit scrolled out", got, want)
 	}
@@ -177,8 +177,8 @@ func TestScreens_TheResultNamesTheWinnerAndShowsTheScoreAndChoices(t *testing.T)
 func TestScreens_TheResultOfASurvivalRunCountsTheFightsWonThenOffersANewRun(t *testing.T) {
 	f := testFlow(t)
 	f.Rand = func(int) int { return 0 }
-	navAll(f, game.NavConfirm, game.NavDown, game.NavConfirm) // Survival
-	navAll(f, game.NavConfirm, game.NavConfirm)               // kfm, then the arena: the VS screen
+	navAll(f, game.NavConfirm, game.NavDown, game.NavDown, game.NavConfirm) // Survival
+	navAll(f, game.NavConfirm, game.NavConfirm)                             // kfm, then the arena: the VS screen
 	if f.Screen != game.ScreenVersus {
 		t.Fatalf("screen = %v (%q), want the VS screen", f.Screen, f.Message)
 	}

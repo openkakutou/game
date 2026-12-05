@@ -637,6 +637,7 @@ func (f *Flow) pickMember() {
 		return
 	}
 	if f.pickPos < len(f.Mode.Flow[f.Step].Sides)-1 {
+		f.presetCPUTeam()
 		f.setPicker(f.pickPos + 1)
 		return
 	}
@@ -809,6 +810,8 @@ func (f *Flow) finishMatch() {
 		f.enterScreen(mode.ScreenContinue, "The game mode ends a lost match on continue but has no continue screen.")
 	case mode.OutcomeGameOver:
 		f.toMenu()
+	case mode.OutcomeSelect:
+		f.toSelect()
 	}
 }
 

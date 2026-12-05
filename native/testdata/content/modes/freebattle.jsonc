@@ -1,0 +1,38 @@
+// Free Battle (item 088; Ikemen GO's freebattle, external/script/main.lua:2241-2265
+// @ 54d4148a, mode id and menu entry "Free Battle"). Player 1 picks its own
+// fighter and the CPU opponent's, then the stage, and plays one match against
+// the CPU with the default rules (no match setup screen, as in Ikemen GO).
+// After the match, won or lost, the character select comes back with the
+// previous picks kept. Both sides offer Ikemen GO's four team modes; Ratio is
+// not offered (roadmap decision 052).
+{
+  "$schema": "mode.schema.json",
+  "formatVersion": 1,
+  "id": "freebattle",
+  "name": "Free Battle",
+  "flow": [
+    { "screen": "characterSelect", "params": { "sides": ["p1", "p2"] } },
+    { "screen": "stageSelect" },
+    { "screen": "versus" },
+    { "screen": "match" }
+  ],
+  "rules": {
+    "sides": [
+      {
+        "control": "human",
+        "characters": 1,
+        "teams": ["single", "simul", "turns", "tag"]
+      },
+      {
+        "control": "cpu",
+        "characters": 1,
+        "teams": ["single", "simul", "turns", "tag"]
+      }
+    ],
+    "rounds": 3,
+    "timeLimitSeconds": 99,
+    "opponents": { "kind": "chosen" },
+    "onWin": "select",
+    "onLose": "select"
+  }
+}
