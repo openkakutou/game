@@ -69,6 +69,7 @@ function match(overrides: Partial<FlowMatch> = {}): FlowMatch {
     groundY: 200,
     paused: false,
     demo: false,
+    barsHidden: false,
     matchGen: 1,
     tick: 0,
     round: 1,
@@ -912,6 +913,23 @@ describe("drawing a frame", () => {
 
     expect(h.audios[0].playSound).toHaveBeenCalledTimes(1);
     expect(h.audios[0].playSound).toHaveBeenCalledWith(punch);
+  });
+
+  it("hides the web's own bars where the core says the match shows none, with no lifebar of its own to draw", async () => {
+    const h = harness();
+    const renderer = createMatchRenderer(h.options);
+
+    await renderer.draw(
+      asContext(ctx),
+      viewOf({ lifebarShown: false, match: match({ barsHidden: true }) }),
+    );
+    await settle();
+    await renderer.draw(
+      asContext(ctx),
+      viewOf({ lifebarShown: false, match: match({ barsHidden: true }) }),
+    );
+
+    expect(h.huds[0].setBarsHidden).toHaveBeenLastCalledWith(true);
   });
 
   it("gives the match's audio the volumes of the settings", async () => {

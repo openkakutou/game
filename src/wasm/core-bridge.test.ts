@@ -149,6 +149,7 @@ const hudValues = {
   groundY: 185,
   paused: false,
   demo: false,
+  barsHidden: false,
   matchGen: 1,
 };
 
@@ -334,6 +335,7 @@ describe("frame", () => {
     ]);
     expect(result.data.match?.paused).toBe(false);
     expect(result.data.match?.demo).toBe(false);
+    expect(result.data.match?.barsHidden).toBe(false);
     expect(result.data.match?.matchGen).toBe(1);
     expect(result.data.match?.layers).toEqual([
       [-1, -1],
@@ -416,6 +418,8 @@ describe("frame", () => {
     ["the pause flag is missing", { paused: undefined }],
     ["the demo flag is missing", { demo: undefined }],
     ["the demo flag is not a boolean", { demo: 1 }],
+    ["the hidden bars flag is missing", { barsHidden: undefined }],
+    ["the hidden bars flag is not a boolean", { barsHidden: "yes" }],
     ["the match identity is missing", { matchGen: undefined }],
     ["the winner is not a side or -1", { winner: 5 }],
     ["the layers are missing", { layers: undefined }],

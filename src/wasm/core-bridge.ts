@@ -659,6 +659,9 @@ function parseFrameMatch(raw: unknown): CoreResult<FlowMatch | null> {
   if (typeof raw.demo !== "boolean") {
     return { ok: false, error: "frame match has no demo flag" };
   }
+  if (typeof raw.barsHidden !== "boolean") {
+    return { ok: false, error: "frame match has no barsHidden flag" };
+  }
   return {
     ok: true,
     data: {
@@ -670,6 +673,7 @@ function parseFrameMatch(raw: unknown): CoreResult<FlowMatch | null> {
       groundY: raw.groundY as number,
       paused: raw.paused,
       demo: raw.demo,
+      barsHidden: raw.barsHidden,
       matchGen: raw.matchGen as number,
     },
   };

@@ -59,7 +59,9 @@ type Player struct {
 	menuChunks map[ui.Asset]*mix.Chunk
 	menuCues   []game.MenuCue
 	owner      *game.Match
-	music      *mix.Music
+	// demo is the title's demo match whose effects play, owner of no music.
+	demo  *game.Match
+	music *mix.Music
 	// musicData is the music file's bytes, which the mixer streams from.
 	musicData []byte
 	chunks    map[chunkKey]*mix.Chunk // a nil chunk records a failed load (warned once)
@@ -173,6 +175,13 @@ func (p *Player) Update(f *game.Flow) {
 		}
 	}
 	p.playMenuCues(f)
+	if demo := f.DemoMatch(); demo != p.demo {
+		// Another demo, or none: like a match of its own, it leaves no effect
+		// playing nor sound cached for the next one's fighters.
+		mix.HaltGroup(fighterGroup)
+		p.freeChunks()
+		p.demo = demo
+	}
 	if p.owner == nil {
 		_, _, menu := f.Music()
 		p.syncMenuMusic(menu)

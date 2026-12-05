@@ -548,3 +548,45 @@ func TestUpdate_DemoPlaysTheMatchCuesWithoutTheStageMusic(t *testing.T) {
 		t.Errorf("cues left pending: %v", left)
 	}
 }
+
+// A demo is a match of its own: what the player cached for its fighters (a
+// sample, or the record of a failed load) must not serve the next demo's, whose
+// characters sit in the same sheets.
+func TestUpdate_ADemoEndingForgetsTheSoundsItCached(t *testing.T) {
+	p, _ := newPlayer(t)
+	f := demoFlow(t)
+	key := chunkKey{0, 5, 7, false, true}
+	f.Match.QueueLifebarSound(sharedlifebar.SoundRef{Group: 5, Number: 7})
+	p.Update(f)
+	if _, cached := p.chunks[key]; !cached {
+		t.Fatal("test setup: the demo's cue should have been looked up")
+	}
+	f.Navigate(game.NavConfirm) // any key: back to the title
+	p.Update(f)
+	if len(p.chunks) != 0 {
+		t.Errorf("cached chunks = %d after the demo, want 0", len(p.chunks))
+	}
+	if n := mix.Playing(-1); n != 0 {
+		t.Errorf("playing channels = %d after the demo, want 0", n)
+	}
+}
+
+func TestUpdate_ANewDemoStartsWithNoCachedSound(t *testing.T) {
+	p, _ := newPlayer(t)
+	f := demoFlow(t)
+	f.Match.QueueLifebarSound(sharedlifebar.SoundRef{Group: 5, Number: 7})
+	p.Update(f)
+	// The next demo begins before the player saw a frame of the title.
+	f.Navigate(game.NavConfirm)
+	var none [game.Players]input.TickInput
+	for range 3 {
+		f.TickAll(&none)
+	}
+	if f.Screen != game.ScreenMatch {
+		t.Fatalf("screen = %v, want the second demo", f.Screen)
+	}
+	p.Update(f)
+	if len(p.chunks) != 0 {
+		t.Errorf("cached chunks = %d in the second demo, want 0", len(p.chunks))
+	}
+}

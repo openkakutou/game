@@ -628,4 +628,8 @@ func TestFrame_ADemoMatchIsFlaggedDemo(t *testing.T) {
 	if match["demo"] != true {
 		t.Errorf("match.demo = %v, want true", match["demo"])
 	}
+	// The built-in screenpack's demo shows no lifebar: the web hides its own bars too.
+	if match["barsHidden"] != true {
+		t.Errorf("match.barsHidden = %v, want true", match["barsHidden"])
+	}
 }

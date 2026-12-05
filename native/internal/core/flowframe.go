@@ -137,6 +137,7 @@ func (s *flowSession) followMatch() *session {
 	m.camX = game.ViewCamX(f.Match)
 	m.paused = f.Paused
 	m.demo = f.DemoMatch() != nil
+	m.barsHidden = f.BarsHidden()
 	m.roundTimerTicks = f.Match.Setup.RoundTimerTicks()
 	m.roundsToWin = [2]int{f.Match.WinsNeeded(0), f.Match.WinsNeeded(1)}
 	return m

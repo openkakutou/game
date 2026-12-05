@@ -86,6 +86,7 @@ Defined in: `src/wasm/stage-types.ts`; mirrors the core's `loadStage` reply (`na
 | roundTimerTicks, roundsToWin | number | `FlowMatch` only: the HUD's once-per-match values |
 | stageScale, stageShift, groundY | number | `FlowMatch` only: how the match fits the native 320x240 view (view pixels per stage unit, how far down the stage is drawn, the fighters' ground row) |
 | paused | boolean | `FlowMatch` only: the flow is paused, the sound holds |
+| barsHidden | boolean | `FlowMatch` only: the match shows no life or power bars (a demo without its lifebar): the web hides its own too |
 | demo | boolean | `FlowMatch` only: the match is the title's demo; it plays its sounds but no stage music |
 | matchGen | number | `FlowMatch` only: changes when the flow starts another match (rematch, restart), even over the same files |
 Defined in: `src/wasm/core-types.ts`; written by `native/internal/core/snapshot.go`, validated whole by `src/wasm/core-bridge.ts`.

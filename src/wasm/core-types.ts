@@ -117,6 +117,8 @@ export interface FlowMatch extends MatchSnapshot {
   paused: boolean;
   /** The match is the title's demo: it plays its sounds but no stage music. */
   demo: boolean;
+  /** The match shows no life or power bars (a demo whose screenpack hides the lifebar): the web's own bars hide too. */
+  barsHidden: boolean;
   /** Which match this is: it changes when the flow starts another one (a rematch, a restart), even over the same files. */
   matchGen: number;
 }

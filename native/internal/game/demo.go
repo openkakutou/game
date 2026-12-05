@@ -57,7 +57,9 @@ func (f *Flow) anyHeld() bool {
 
 // startDemo starts a match of the Watch mode between two random characters of
 // its roster, on a random stage; no replay is recorded for it. Without a
-// Watch mode the demo does not start.
+// Watch mode, or when the match cannot start (a character or stage that does
+// not load, an empty roster), the title stays as it was: a demo has no error
+// screen, sound or menu cursor change to leave behind.
 func (f *Flow) startDemo() {
 	f.idleTicks = 0
 	i := slices.IndexFunc(f.Modes, func(m mode.Mode) bool { return m.ID == demoModeID })
@@ -65,17 +67,17 @@ func (f *Flow) startDemo() {
 		return
 	}
 	f.inDemo = true
-	cursor := f.MenuCursor
+	cursor, message, cues := f.MenuCursor, f.Message, len(f.menuCues)
 	if f.setMode(i) {
-		f.MenuCursor = cursor // the main menu is left as the player left it
 		f.Picks[0] = f.charView[f.Rand(len(f.charView))]
 		f.Picks[1] = f.charView[f.Rand(len(f.charView))]
 		f.StageNo = f.stageView[f.Rand(len(f.stageView))]
 		f.demoLeft = f.Demo.FightTicks
 		f.startMatch()
 	}
+	f.MenuCursor = cursor // the main menu is left as the player left it
 	if f.Screen != ScreenMatch {
-		f.inDemo = false
+		f.inDemo, f.Screen, f.Message, f.menuCues = false, ScreenTitle, message, f.menuCues[:cues]
 	}
 }
 

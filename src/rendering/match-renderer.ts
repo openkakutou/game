@@ -359,7 +359,7 @@ export function createMatchRenderer(
     if (prepared.stage.elements.length === 0) paintBackdrop(ctx, match.groundY);
     drawScene(ctx, plan, { scale: match.stageScale, shift: match.stageShift });
     ctx.restore();
-    prepared.hud.setBarsHidden(view.lifebarShown);
+    prepared.hud.setBarsHidden(view.lifebarShown || match.barsHidden);
     prepared.hud.update(match);
     prepared.audio.setVolumes(view.audio);
     playCues(prepared, match);

@@ -73,6 +73,7 @@ function matchOf(overrides: Partial<FlowMatch> = {}): FlowMatch {
     groundY: 200,
     paused: false,
     demo: false,
+    barsHidden: false,
     matchGen: 1,
     tick: 0,
     round: 1,

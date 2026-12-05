@@ -239,3 +239,36 @@ func TestDemo_LifebarShownOnlyWhenTheScreenpackSaysSoAndSilencesTheStageMusic(t 
 		t.Error("-togglelifebars did not hide the bars of a demo with a lifebar")
 	}
 }
+
+func TestDemo_AFailedStartReturnsSilentlyToTheTitleWithItsIdleTimeRestarted(t *testing.T) {
+	cases := []struct {
+		name   string
+		break_ func(f *Flow)
+	}{
+		{"a character that cannot be loaded", func(f *Flow) {
+			f.Loader.Fighter = func(string) (*Fighter, error) { return nil, os.ErrNotExist }
+		}},
+		{"a stage that cannot be loaded", func(f *Flow) {
+			f.Loader.Stage = func(string) (*stage.Stage, error) { return nil, os.ErrNotExist }
+		}},
+		{"an empty roster", func(f *Flow) { f.Chars = nil }},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f, _ := demoFlow(t)
+			f.MenuCursor = 1
+			c.break_(f)
+			idle(f, demoIdle)
+			if f.Screen != ScreenTitle || f.Message != "" || f.MenuCursor != 1 || f.inDemo {
+				t.Fatalf("screen %v message %q cursor %d inDemo %v, want the quiet title with the cursor where it was", f.Screen, f.Message, f.MenuCursor, f.inDemo)
+			}
+			if cues := f.DrainMenuCues(nil); len(cues) != 0 {
+				t.Errorf("cues = %v, want no error sound", cues)
+			}
+			idle(f, demoIdle-1)
+			if f.Screen != ScreenTitle {
+				t.Error("the idle time did not restart")
+			}
+		})
+	}
+}

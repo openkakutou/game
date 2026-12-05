@@ -38,6 +38,9 @@ type session struct {
 	paused bool
 	// demo is set while the match is the title's demo: it plays no stage music.
 	demo bool
+	// barsHidden is set while the match shows no life or power bars (a demo's
+	// without a lifebar): the web hides its own too.
+	barsHidden bool
 	// gen counts the matches shown: it changes when the flow's match is another
 	// one (a rematch, a restart), as the native player's MusicChange sees it.
 	gen  int
