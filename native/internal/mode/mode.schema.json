@@ -186,6 +186,10 @@
           "type": "boolean",
           "description": "Counts the fight time of every round of a run, shows it on the results screen when the run is cleared, and keeps the best time per character. Default false."
         },
+        "bonus": {
+          "type": "boolean",
+          "description": "A bonus games mode: the characters of roster.characters.opponents.include (required) are bonus characters, listed on a menu of their own and left out of every mode's select roster and opponent pool. The mode is hidden from the main menu while none of them is installed. Default false."
+        },
         "training": {
           "type": "boolean",
           "description": "Training behaviour: a fighter not hit for 1 second gets its life back, and no round ends by KO. Default false."

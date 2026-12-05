@@ -154,7 +154,7 @@ func TestParse_JSONCTrailingCommas_AreAccepted(t *testing.T) {
 	}
 }
 
-func TestBuiltIn_ListsTheTwelveModesParsed(t *testing.T) {
+func TestBuiltIn_ListsTheThirteenModesParsed(t *testing.T) {
 	modes, err := BuiltIn()
 	if err != nil {
 		t.Fatal(err)
@@ -163,12 +163,48 @@ func TestBuiltIn_ListsTheTwelveModesParsed(t *testing.T) {
 	for _, m := range modes {
 		ids = append(ids, m.ID)
 	}
-	if want := []string{"arcade", "freebattle", "survival", "survivalcoop", "teamarcade", "teamcoop", "teamversus", "timeattack", "training", "versus", "versuscoop", "watch"}; !reflect.DeepEqual(ids, want) {
+	if want := []string{"arcade", "bonusgames", "freebattle", "survival", "survivalcoop", "teamarcade", "teamcoop", "teamversus", "timeattack", "training", "versus", "versuscoop", "watch"}; !reflect.DeepEqual(ids, want) {
 		t.Fatalf("ids = %v, want %v", ids, want)
 	}
 	w := builtIn(t, "watch")
 	if w.Name != "Watch" || w.Rules.Sides[0].Control != ControlCPU || w.Rules.Sides[1].Control != ControlCPU || len(w.Flow) != 6 || w.Flow[0].Screen != ScreenCharacterSelect {
 		t.Errorf("watch = %+v, want two cpu sides and a 6-step flow starting with character select", w)
+	}
+}
+
+func TestBuiltIn_BonusGamesListsNoCharacterAndFightsOneAfterAPickUnderCPUControl(t *testing.T) {
+	b := builtIn(t, "bonusgames")
+	want := []Step{{Screen: ScreenCharacterSelect, Sides: []string{"p1"}}, {Screen: ScreenVersus}, {Screen: ScreenMatch}}
+	if b.Name != "Bonus Games" || !reflect.DeepEqual(b.Flow, want) {
+		t.Errorf("bonusgames = %q, flow %+v, want Bonus Games and %+v", b.Name, b.Flow, want)
+	}
+	wantRules := Rules{
+		Sides:  [2]Side{{Control: ControlHuman, Characters: 1, Teams: []TeamMode{TeamSingle}}, {Control: ControlCPU, Characters: 1, Teams: []TeamMode{TeamSingle}}},
+		Rounds: 3, TimeLimitSeconds: 99,
+		Opponents: Opponents{Kind: OpponentsChosen},
+		OnWin:     OutcomeGameOver, OnLose: OutcomeGameOver, Bonus: true,
+		Roster: Roster{Characters: CharacterRoster{Opponents: Filter{Include: []string{}}}},
+	}
+	if !reflect.DeepEqual(b.Rules, wantRules) {
+		t.Errorf("rules = %+v, want %+v", b.Rules, wantRules)
+	}
+}
+
+func TestParse_BonusWithoutAnOpponentsIncludeList_NamesTheField(t *testing.T) {
+	src := strings.Replace(valid, `"onLose": "continue"`, `"onLose": "continue", "bonus": true`, 1)
+	_, err := Parse("bonus.jsonc", []byte(src))
+	var me *Error
+	if !errors.As(err, &me) || me.Field != "rules.bonus" || !strings.Contains(me.Reason, "opponents") {
+		t.Fatalf("err = %v, want rules.bonus naming roster.characters.opponents.include", err)
+	}
+}
+
+func TestParse_BonusThatIsNotABoolean_NamesTheField(t *testing.T) {
+	src := strings.Replace(valid, `"onLose": "continue"`, `"onLose": "continue", "bonus": 1`, 1)
+	_, err := Parse("bonus.jsonc", []byte(src))
+	var me *Error
+	if !errors.As(err, &me) || me.Field != "rules.bonus" || !strings.Contains(me.Reason, "boolean") {
+		t.Fatalf("err = %v, want rules.bonus boolean error", err)
 	}
 }
 

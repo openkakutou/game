@@ -134,6 +134,12 @@ func (f *Flow) drawLadder() []int {
 func (f *Flow) setUpFight() {
 	f.Picks[1] = f.ladder[f.ladderPos]
 	f.drawEnemyTeam()
+	f.drawStage()
+}
+
+// drawStage draws a visible stage for the fight, unless the player picks the
+// stage on a stageSelect step.
+func (f *Flow) drawStage() {
 	if !slices.ContainsFunc(f.Mode.Flow, func(s mode.Step) bool { return s.Screen == mode.ScreenStageSelect }) {
 		f.StageNo = f.stageView[f.Rand(len(f.stageView))]
 	}

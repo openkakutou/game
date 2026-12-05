@@ -1,0 +1,32 @@
+// Bonus Games: characters that are games of their own, played alone (item
+// 089, Ikemen GO's bonus games, main.lua:2217-2233 and 3104 @ 54d4148a).
+// List the bonus characters' folder names in the opponents include list:
+//   "roster": { "characters": { "opponents": { "include": ["bonus1", "bonus2"] } } }
+// The main menu shows Bonus Games only while one of them is installed, then
+// opens a menu of their names. Choosing one has the player pick a fighter and
+// fight that character under CPU control on a random stage. A listed
+// character is left out of every mode's select roster and opponent pool.
+{
+  "$schema": "mode.schema.json",
+  "formatVersion": 1,
+  "id": "bonusgames",
+  "name": "Bonus Games",
+  "flow": [
+    { "screen": "characterSelect", "params": { "sides": ["p1"] } },
+    { "screen": "versus" },
+    { "screen": "match" }
+  ],
+  "rules": {
+    "sides": [
+      { "control": "human", "characters": 1 },
+      { "control": "cpu", "characters": 1 }
+    ],
+    "rounds": 3,
+    "timeLimitSeconds": 99,
+    "opponents": { "kind": "chosen" },
+    "onWin": "gameOver", // back to the bonus menu
+    "onLose": "gameOver",
+    "bonus": true,
+    "roster": { "characters": { "opponents": { "include": [] } } }
+  }
+}

@@ -86,6 +86,8 @@ func menuDowns(t *testing.T, id string) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Bonus Games is hidden while no bonus character is installed.
+	modes = slices.DeleteFunc(modes, func(m mode.Mode) bool { return m.Rules.Bonus })
 	at := len(modes)
 	if id != "options" {
 		at = slices.IndexFunc(modes, func(m mode.Mode) bool { return m.ID == id })

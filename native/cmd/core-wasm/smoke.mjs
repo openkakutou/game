@@ -113,7 +113,10 @@ assert.equal(core.packSound(1, 2).data, null);
 // entries down as there are mode files before versus.jsonc.
 const confirm = '{"menu":{"confirm":true}}';
 const down = '{"menu":{"down":true}}';
-const modeFiles = readdirSync(join(contentRoot, "modes")).sort();
+// Bonus Games is hidden while no bonus character is installed.
+const modeFiles = readdirSync(join(contentRoot, "modes"))
+  .filter((name) => name !== "bonusgames.jsonc")
+  .sort();
 const versusDowns = modeFiles.indexOf("versus.jsonc");
 assert.ok(versusDowns >= 0, "the test content has a Versus mode");
 for (const request of [

@@ -68,7 +68,7 @@ func (f *Flow) DrainMenuCues(dst []MenuCue) []MenuCue {
 // match that is not paused), as format.md names them.
 func (f *Flow) PackScreen() string {
 	switch f.Screen {
-	case ScreenTitle, ScreenMainMenu:
+	case ScreenTitle, ScreenMainMenu, ScreenBonus:
 		return "title"
 	case ScreenSelect:
 		return "characterSelect"
@@ -106,7 +106,7 @@ type navState struct {
 	screen                                                    Screen
 	step, cursor, menuCursor, setupRow, roundIdx, timeIdx     int
 	pauseCursor, resultCursor, optionsCursor, picking, pickAt int
-	continueCursor                                            int
+	continueCursor, bonusCursor                               int
 	picks                                                     [2]int
 	mates                                                     [2][match.MaxTeamSize - 1]int
 	teams                                                     [2]Team
@@ -127,7 +127,7 @@ func (f *Flow) navState() navState {
 	s := f.Settings
 	return navState{
 		screen: f.Screen, step: f.Step, cursor: f.Cursor, menuCursor: f.MenuCursor, setupRow: f.SetupRow,
-		roundIdx: f.RoundIdx, timeIdx: f.TimeIdx, pauseCursor: f.PauseCursor, resultCursor: f.ResultCursor, continueCursor: f.ContinueCursor,
+		roundIdx: f.RoundIdx, timeIdx: f.TimeIdx, pauseCursor: f.PauseCursor, resultCursor: f.ResultCursor, continueCursor: f.ContinueCursor, bonusCursor: f.BonusCursor,
 		optionsCursor: f.options.cursor, picking: f.Picking, pickAt: f.pickPos, picks: f.Picks, mates: f.mates, teams: f.Teams, teamMenu: f.teamMenu, teamCursor: f.TeamCursor, teamCount: f.TeamCount, member: f.member, stageNo: f.StageNo,
 		moveOpen: f.moveList.open, moveSide: f.moveList.side, moveTop: f.MoveListTop(),
 		player2CPU: f.Player2CPU, paused: f.Paused, quit: f.Quit,

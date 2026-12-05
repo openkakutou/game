@@ -251,6 +251,9 @@ func (f *Flow) SortRosters(charBy string, charDescending bool, stageBy string, s
 	for i, opponent := range f.ladder {
 		f.ladder[i] = movedIndex(chars, f.Chars, opponent)
 	}
+	for i, bonus := range f.bonusMenu {
+		f.bonusMenu[i] = movedIndex(chars, f.Chars, bonus)
+	}
 	f.StageNo = movedIndex(stages, f.Stages, f.StageNo)
 	f.applyRoster()
 }

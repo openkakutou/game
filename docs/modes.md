@@ -1,11 +1,11 @@
 # Game modes
 
-A **mode** is a data file, not code: the sequence of built-in screens a player goes through, and the rules of the matches (roadmap decision `030`). The game ships Arcade (a ladder of CPU opponents), Free Battle (one match against a CPU opponent you pick, then back to the select), Survival (CPU opponents until the first loss), Team Arcade and Team Versus (Arcade and Versus with teams), Team Co-op, Survival Co-op and Versus Co-op (a team played by several players), Time Attack (the Arcade ladder against the clock), Training (one player against a dummy, no time limit, life refilled), Versus and Watch (two CPUs fight, the player picks both fighters) built in; further modes are new files in the same format. A mode cannot script anything: it only combines what the game offers.
+A **mode** is a data file, not code: the sequence of built-in screens a player goes through, and the rules of the matches (roadmap decision `030`). The game ships Arcade (a ladder of CPU opponents), Bonus Games (characters listed as games of their own, played alone), Free Battle (one match against a CPU opponent you pick, then back to the select), Survival (CPU opponents until the first loss), Team Arcade and Team Versus (Arcade and Versus with teams), Team Co-op, Survival Co-op and Versus Co-op (a team played by several players), Time Attack (the Arcade ladder against the clock), Training (one player against a dummy, no time limit, life refilled), Versus and Watch (two CPUs fight, the player picks both fighters) built in; further modes are new files in the same format. A mode cannot script anything: it only combines what the game offers.
 
 Versus (a mode) is not quick versus: quick versus starts one match straight from the command line, without any menu, as MUGEN and Ikemen GO do (see [command-line.md](command-line.md)).
 
 - Examples: [`native/internal/mode/arcade.jsonc`](../native/internal/mode/arcade.jsonc), [`native/internal/mode/freebattle.jsonc`](../native/internal/mode/freebattle.jsonc), [`native/internal/mode/survival.jsonc`](../native/internal/mode/survival.jsonc), [`native/internal/mode/teamarcade.jsonc`](../native/internal/mode/teamarcade.jsonc), [`native/internal/mode/teamversus.jsonc`](../native/internal/mode/teamversus.jsonc), [`native/internal/mode/timeattack.jsonc`](../native/internal/mode/timeattack.jsonc), [`native/internal/mode/training.jsonc`](../native/internal/mode/training.jsonc), [`native/internal/mode/versus.jsonc`](../native/internal/mode/versus.jsonc), [`native/internal/mode/watch.jsonc`](../native/internal/mode/watch.jsonc)
-- Where the game reads it: the desktop game reads every `.json` or `.jsonc` file of the `modes/` folder in its game folder (folder and extension in any case). It lists them in the main menu, in file-name order ignoring case, then Quit. A file that is not a valid mode is left out and its error (file, field, reason) is printed on stderr, as is a second file with the id of an earlier one. The built-in modes are Arcade, Free Battle, Survival, Survival Co-op, Team Arcade, Team Co-op, Team Versus, Time Attack, Training, Versus, Versus Co-op and Watch: for each one, when no valid mode has its id (`arcade`, `freebattle`, `survival`, `survivalcoop`, `teamarcade`, `teamcoop`, `teamversus`, `timeattack`, `training`, `versus`, `versuscoop`, `watch`), the built-in (the same file as the shipped `modes/<id>.jsonc`) is added after the others, with a notice on stderr, e.g. `modes/watch.jsonc not found or invalid, using the built-in Watch mode`.
+- Where the game reads it: the desktop game reads every `.json` or `.jsonc` file of the `modes/` folder in its game folder (folder and extension in any case). It lists them in the main menu, in file-name order ignoring case, then Quit. A file that is not a valid mode is left out and its error (file, field, reason) is printed on stderr, as is a second file with the id of an earlier one. The built-in modes are Arcade, Bonus Games, Free Battle, Survival, Survival Co-op, Team Arcade, Team Co-op, Team Versus, Time Attack, Training, Versus, Versus Co-op and Watch: for each one, when no valid mode has its id (`arcade`, `bonusgames`, `freebattle`, `survival`, `survivalcoop`, `teamarcade`, `teamcoop`, `teamversus`, `timeattack`, `training`, `versus`, `versuscoop`, `watch`), the built-in (the same file as the shipped `modes/<id>.jsonc`) is added after the others, with a notice on stderr, e.g. `modes/watch.jsonc not found or invalid, using the built-in Watch mode`.
 - JSON Schema: [`native/internal/mode/mode.schema.json`](../native/internal/mode/mode.schema.json)
 - Loader: `native/internal/mode` (Go), imported by the native game and by the game core that `core.wasm` runs on the web; the web gets the built-in modes from it. `native/cmd/mode-wasm` still builds the loader alone to WebAssembly, but the web game no longer loads it.
 
@@ -85,6 +85,7 @@ Title, main menu, options, pause and move list belong to the game itself, not to
 | `training` | boolean, optional | `true` turns on the training behaviour, see Training. Default `false`. |
 | `persistLife` | boolean, optional | `true`: each member of the players' side starts each next fight of a run with the life it was left with, see Survival. Default `false`. |
 | `recordTime` | boolean, optional | `true`: the fight time of the run is counted, shown when the run is cleared and kept as the character's best time, see Time Attack. Default `false`. |
+| `bonus` | boolean, optional | `true`: a bonus games mode, see Bonus games. Needs `roster.characters.opponents.include`. Default `false`. |
 
 ### Pause entries
 
@@ -153,6 +154,20 @@ Built in: Team Co-op is Team Arcade's ladder (continue, victory, the CPU team se
 - Best times are kept per mode id and per character (the `.def` file name in lower case, without its extension, Ikemen GO's ranking key) in `save/records.json` of the game folder natively, and in the browser's storage on the web. An unreadable or invalid file is ignored, with a notice on stderr, and replaced by the next best time; a file that cannot be written is a notice, the best time stays for the session.
 
 The built-in Time Attack mode is the Arcade ladder (6 opponents, 3 rounds, 99 seconds, a continue after a loss) whose flow ends on `results` instead of `victory`. Ikemen GO shows its time on a dedicated results screen and keeps a ranking table; here the results screen carries the time, and only the best time is kept.
+
+### Bonus games
+
+Ikemen GO's bonus games (`main.lua:2217-2233`, `3104` @ 54d4148a): characters that are games of their own, played alone. Without `select.def` there is no per-character bonus mark (roadmap decision `034`): the mode says which characters are bonus ones. A mode with `"bonus": true` lists them, by folder name, in `roster.characters.opponents.include`; the built-in Bonus Games mode (`modes/bonusgames.jsonc`) ships with an empty list:
+
+```jsonc
+"bonus": true,
+"roster": { "characters": { "opponents": { "include": ["bonus1", "bonus2"] } } }
+```
+
+- The main menu shows the mode only while one listed character is installed (Ikemen GO skips the bonus games menu without bonus characters, `main.lua:3104`).
+- Choosing it opens a menu of the listed characters' names, then Back; Back and Cancel return to the main menu. The menu shows even for one character: Ikemen GO's single-item shortcut excludes the `bonusgames` menu (`main.lua:2824`).
+- Choosing a character has player 1 pick a fighter (one character, no team), then fights the bonus character as player 2 under CPU control, one against one, on a random stage, with the rounds and time of the mode's rules (Ikemen GO takes them from the character's `select.def` parameters, which this game has not). The VS screen shows first, and after the match the bonus menu shows again.
+- A listed character is left out of every mode's select roster and opponent pool, this mode's included; its own opponent pool is the list.
 
 ### Roster filter
 

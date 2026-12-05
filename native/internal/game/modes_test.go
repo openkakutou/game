@@ -80,7 +80,7 @@ func timeAttackFile(t *testing.T) *fstest.MapFile {
 // folder, so it gives no fallback notice for them.
 func teamModes(t *testing.T, fsys fstest.MapFS) fstest.MapFS {
 	t.Helper()
-	for _, name := range []string{"freebattle.jsonc", "teamarcade.jsonc", "teamversus.jsonc", "survivalcoop.jsonc", "teamcoop.jsonc", "versuscoop.jsonc"} {
+	for _, name := range []string{"bonusgames.jsonc", "freebattle.jsonc", "teamarcade.jsonc", "teamversus.jsonc", "survivalcoop.jsonc", "teamcoop.jsonc", "versuscoop.jsonc"} {
 		src, err := os.ReadFile("../mode/" + name)
 		if err != nil {
 			t.Fatal(err)
@@ -102,7 +102,7 @@ func modeWithID(t *testing.T, id, name string) []byte {
 }
 
 // allIDs are the built-in modes' ids, in file-name order.
-var allIDs = []string{"arcade", "freebattle", "survival", "survivalcoop", "teamarcade", "teamcoop", "teamversus", "timeattack", "training", "versus", "versuscoop", "watch"}
+var allIDs = []string{"arcade", "bonusgames", "freebattle", "survival", "survivalcoop", "teamarcade", "teamcoop", "teamversus", "timeattack", "training", "versus", "versuscoop", "watch"}
 
 // versusTime is the time limit of the Versus mode of modes.
 func versusTime(modes []mode.Mode) int {
@@ -150,7 +150,7 @@ func TestDiscoverModes_ListsEveryFileByNameIgnoringCase(t *testing.T) {
 
 func TestDiscoverModes_FindsTheFolderAndExtensionWhateverTheirCase(t *testing.T) {
 	fsys := fstest.MapFS{"Modes/Arcade.JSONC": arcadeFile(t), "Modes/Versus.JSONC": {Data: versusWith(t, "30")}, "Modes/Watch.JSONC": watchFile(t), "Modes/Training.JSONC": trainingFile(t), "Modes/Survival.JSONC": survivalFile(t), "Modes/TimeAttack.JSONC": timeAttackFile(t)}
-	for _, name := range []string{"freebattle", "teamarcade", "teamversus", "survivalcoop", "teamcoop", "versuscoop"} {
+	for _, name := range []string{"bonusgames", "freebattle", "teamarcade", "teamversus", "survivalcoop", "teamcoop", "versuscoop"} {
 		src, err := os.ReadFile("../mode/" + name + ".jsonc")
 		if err != nil {
 			t.Fatal(err)
@@ -173,6 +173,7 @@ func TestDiscoverModes_MissingFolderGivesTheBuiltInModesWithNotices(t *testing.T
 	}
 	want := []string{
 		"modes/arcade.jsonc not found or invalid, using the built-in Arcade mode",
+		"modes/bonusgames.jsonc not found or invalid, using the built-in Bonus Games mode",
 		"modes/freebattle.jsonc not found or invalid, using the built-in Free Battle mode",
 		"modes/survival.jsonc not found or invalid, using the built-in Survival mode",
 		"modes/survivalcoop.jsonc not found or invalid, using the built-in Survival Co-op mode",
@@ -242,7 +243,7 @@ func TestDiscoverModes_InvalidVersusFileFallsBackToTheBuiltInWithANotice(t *test
 		t.Fatalf("modes = %+v, want the built-in modes", modes)
 	}
 	wantNotices := []string{"rules.rounds"}
-	for _, name := range []string{"Arcade", "Free Battle", "Survival", "Survival Co-op", "Team Arcade", "Team Co-op", "Team Versus", "Time Attack", "Training", "Versus", "Versus Co-op", "Watch"} {
+	for _, name := range []string{"Arcade", "Bonus Games", "Free Battle", "Survival", "Survival Co-op", "Team Arcade", "Team Co-op", "Team Versus", "Time Attack", "Training", "Versus", "Versus Co-op", "Watch"} {
 		wantNotices = append(wantNotices, "using the built-in "+name+" mode")
 	}
 	if len(notices) != len(wantNotices) || !strings.Contains(notices[0], wantNotices[0]) || !slices.EqualFunc(notices[1:], wantNotices[1:], func(n, w string) bool { return strings.HasSuffix(n, w) }) {

@@ -22,14 +22,29 @@ func (f *Flow) VisibleStages() []int { return f.stageView }
 // come from in the mode, in roster order: the mode's roster.characters
 // opponents filter, independent of what the select screens show.
 func (f *Flow) OpponentPool() []int {
-	return allowedIndexes(f.Chars, f.Mode.Rules.Roster.Characters.Opponents)
+	pool := allowedIndexes(f.Chars, f.Mode.Rules.Roster.Characters.Opponents)
+	if f.Mode.Rules.Bonus {
+		return pool
+	}
+	return slices.DeleteFunc(pool, f.isBonus)
+}
+
+// isBonus is whether the character at roster index i is listed by a bonus
+// mode: it is on no mode's select roster and no other mode's opponent pool.
+func (f *Flow) isBonus(i int) bool {
+	for _, m := range f.Modes {
+		if m.Rules.Bonus && m.Rules.Roster.Characters.Opponents.Allows(f.Chars[i].Name) {
+			return true
+		}
+	}
+	return false
 }
 
 // applyRoster computes the visible characters and stages of the mode being
 // played, again after the rosters change order.
 func (f *Flow) applyRoster() {
 	r := f.Mode.Rules.Roster
-	f.charView = allowedIndexes(f.Chars, r.Characters.Select)
+	f.charView = slices.DeleteFunc(allowedIndexes(f.Chars, r.Characters.Select), f.isBonus)
 	f.stageView = allowedIndexes(f.Stages, r.Stages.Select)
 }
 

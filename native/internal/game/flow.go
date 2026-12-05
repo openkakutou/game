@@ -40,6 +40,7 @@ const (
 	ScreenOptionsBindings   // one player's actions with their key and button
 	ScreenOptionsAppearance // the screenpack and the lifebar, with a preview
 	ScreenError
+	ScreenBonus // a bonus games mode's characters, then Back
 )
 
 // Nav is a menu input, already decoded from keyboard or gamepad.
@@ -144,7 +145,13 @@ type Flow struct {
 	// MenuCursor is the highlighted main menu item: a mode's index in Modes,
 	// then len(Modes) for Options and len(Modes)+1 for Quit.
 	MenuCursor int
-	menuLabels []string // mode names, then "Options" and "Quit" (see MainMenuItems)
+	// BonusCursor is the highlighted BonusItems entry; bonusMenu are the
+	// roster indexes of the bonus mode's characters and bonusLabels their
+	// names, then Back.
+	BonusCursor int
+	bonusMenu   []int
+	bonusLabels []string
+	menuLabels  []string // mode names, then "Options" and "Quit" (see MainMenuItems)
 	// Step is the index in Mode.Flow of the step being shown.
 	Step int
 	// Rand returns a random number in [0, n) for n > 0: the ladder's draw,
@@ -292,6 +299,12 @@ type Flow struct {
 // in the main menu. An empty roster or stage list goes straight to an error
 // screen instead of an unusable menu.
 func NewFlow(fsys fs.FS, chars, stages []Entry, l Loader, modes []mode.Mode) *Flow {
+	// A bonus mode that lists no installed character is left out of the
+	// main menu (Ikemen GO skips the bonus games without bonus characters,
+	// main.lua:3104 @ 54d4148a).
+	modes = slices.DeleteFunc(slices.Clone(modes), func(m mode.Mode) bool {
+		return m.Rules.Bonus && len(allowedIndexes(chars, m.Rules.Roster.Characters.Opponents)) == 0
+	})
 	f := &Flow{FS: fsys, Chars: chars, Stages: stages, Loader: l, Modes: modes, Settings: NewSettings(), Records: NewRecords(), CommonSounds: NewCommonSounds(fsys)}
 	for _, m := range modes {
 		f.menuLabels = append(f.menuLabels, m.Name)
@@ -346,6 +359,16 @@ func (f *Flow) enterMode(i int) {
 		f.fail("The game mode has no screens.")
 		return
 	}
+	if m.Rules.Bonus {
+		f.bonusMenu = f.OpponentPool()
+		f.bonusLabels = f.bonusLabels[:0]
+		for _, i := range f.bonusMenu {
+			f.bonusLabels = append(f.bonusLabels, f.Chars[i].Name)
+		}
+		f.bonusLabels = append(f.bonusLabels, "Back")
+		f.BonusCursor, f.Screen = 0, ScreenBonus
+		return
+	}
 	f.enter(0, false)
 }
 
@@ -362,10 +385,47 @@ func (f *Flow) ErrorReturnsToMenu() bool {
 	return f.quick == nil && f.Mode.ID != ""
 }
 
-// toMenu shows the main menu, its cursor on the mode being played.
+// toMenu leaves the mode being played for the menu it was chosen from: the
+// main menu, its cursor on the mode, or a bonus mode's menu.
 func (f *Flow) toMenu() {
+	if f.Mode.Rules.Bonus && f.quick == nil {
+		f.Match, f.Paused = nil, false
+		f.Screen = ScreenBonus
+		return
+	}
+	f.toMainMenu()
+}
+
+// toMainMenu shows the main menu, its cursor on the mode being played.
+func (f *Flow) toMainMenu() {
 	f.Match, f.Paused = nil, false
 	f.Screen = ScreenMainMenu
+}
+
+// BonusItems are the entries of the bonus menu: each bonus character's name,
+// then Back.
+func (f *Flow) BonusItems() []string { return f.bonusLabels }
+
+// navBonus moves over the bonus menu; confirming a character has the player
+// pick a fighter to fight it (Ikemen GO's bonus item forces it as player 2,
+// main.lua:2217-2233 @ 54d4148a).
+func (f *Flow) navBonus(n Nav) {
+	switch n {
+	case NavUp:
+		f.BonusCursor = wrap(f.BonusCursor, -1, len(f.bonusLabels))
+	case NavDown:
+		f.BonusCursor = wrap(f.BonusCursor, 1, len(f.bonusLabels))
+	case NavConfirm:
+		if f.BonusCursor == len(f.bonusMenu) {
+			f.toMainMenu()
+			return
+		}
+		f.Picks[1] = f.bonusMenu[f.BonusCursor]
+		f.drawStage()
+		f.enter(0, false)
+	case NavCancel:
+		f.toMainMenu()
+	}
 }
 
 func (f *Flow) navTitle(n Nav) {
@@ -452,6 +512,8 @@ func (f *Flow) navigate(n Nav) {
 		f.navTitle(n)
 	case ScreenMainMenu:
 		f.navMainMenu(n)
+	case ScreenBonus:
+		f.navBonus(n)
 	case ScreenSelect:
 		f.navSelect(n)
 	case ScreenStage:
@@ -479,7 +541,7 @@ func (f *Flow) navigate(n Nav) {
 			return
 		}
 		if f.ErrorReturnsToMenu() {
-			f.toMenu()
+			f.toMainMenu()
 			return
 		}
 		f.Quit = true

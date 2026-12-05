@@ -133,6 +133,12 @@ type Rules struct {
 	// the run is cleared, and keeps the best one per character (Ikemen GO's
 	// time attack ranking, hiscore_rank.go:60-105 @ 54d4148a).
 	RecordTime bool `json:"recordTime,omitempty"`
+	// Bonus marks a bonus games mode (Ikemen GO's bonus games,
+	// main.lua:2217-2233 @ 54d4148a): the characters its opponents include
+	// list names are bonus characters, listed on a menu of their own, each
+	// fought by a player who picked a fighter, and left out of every
+	// mode's select roster and opponent pool.
+	Bonus bool `json:"bonus,omitempty"`
 }
 
 // Roster says which characters and stages the mode shows (roadmap decision
@@ -474,7 +480,7 @@ func (v *validator) params(path string, screen Screen, x any) []string {
 }
 
 func (v *validator) rules(x any) Rules {
-	obj := v.object("rules", x, []string{"sides", "rounds", "timeLimitSeconds", "opponents", "onWin", "onLose"}, "roster", "training", "persistLife", "recordTime")
+	obj := v.object("rules", x, []string{"sides", "rounds", "timeLimitSeconds", "opponents", "onWin", "onLose"}, "roster", "training", "persistLife", "recordTime", "bonus")
 	if obj == nil {
 		return Rules{}
 	}
@@ -528,6 +534,12 @@ func (v *validator) rules(x any) Rules {
 	}
 	if record, ok := obj["recordTime"]; ok {
 		r.RecordTime = v.boolean("rules.recordTime", record)
+	}
+	if bonus, ok := obj["bonus"]; ok {
+		r.Bonus = v.boolean("rules.bonus", bonus)
+		if r.Bonus && r.Roster.Characters.Opponents.Include == nil {
+			v.fail("rules.bonus", "needs the bonus characters in rules.roster.characters.opponents.include")
+		}
 	}
 	return r
 }
