@@ -201,3 +201,19 @@ func TestBonus_FailingToLoadTheCharacter_ErrorReturnsToTheMainMenu(t *testing.T)
 		t.Errorf("screen = %v, want the main menu", f.Screen)
 	}
 }
+
+// The title always leads to the main menu, even after the player visited
+// Bonus Games and backed out to the title.
+func TestBonus_TheTitleAfterBonusGames_LeadsToTheMainMenu(t *testing.T) {
+	f, _ := bonusFlow(t, `"bonus1"`)
+	toBonusMenu(t, f)
+	f.Navigate(NavCancel) // bonus menu -> main menu
+	f.Navigate(NavCancel) // main menu -> title
+	if f.Screen != ScreenTitle {
+		t.Fatalf("screen = %v, want the title", f.Screen)
+	}
+	f.Navigate(NavConfirm)
+	if f.Screen != ScreenMainMenu {
+		t.Errorf("screen = %v, want the main menu", f.Screen)
+	}
+}

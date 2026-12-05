@@ -431,7 +431,7 @@ func (f *Flow) navBonus(n Nav) {
 func (f *Flow) navTitle(n Nav) {
 	switch n {
 	case NavConfirm, NavPause:
-		f.toMenu()
+		f.toMainMenu()
 	case NavCancel:
 		f.Quit = true
 	}

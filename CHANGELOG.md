@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Bonus Games, as in Ikemen GO: characters listed in the Bonus Games mode file get their own menu and leave every other mode's roster. Choosing one has you pick your fighter and fight that character, played by the computer, then brings you back to the bonus menu. The entry stays hidden while no listed character is installed.
+
 ## [0.41.0] - 2026-12-05
 
 ### Added
