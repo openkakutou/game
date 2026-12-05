@@ -150,6 +150,29 @@ kill $pid; wait $pid 2>/dev/null || true
 sky=$(convert "$out/32e-timeattack-match.png" -format '%[hex:u.p{200,300}]' info:)
 [ "$sky" = "5A96E6" ] || { echo "the time attack match did not start on the stage: top-left pixel is $sky, want 5A96E6"; exit 1; }
 
+# 1b3d. Versus Co-op with the keyboard alone: players 3 and 4 have no pad, so
+# the shared menu picks their members and the CPU plays them. Each side takes
+# a Simul of 2, four picks, the stage, the setup, the VS screen, the match.
+./dist/openkakutou-linux-amd64 -content "$content" -width 960 -height 720 >"$out/versuscoop.log" 2>&1 &
+pid=$!
+sleep 2
+key Return; key Down Down Down Down Down Down Down Down Down Return   # title, Versus Co-op
+shot 32f-versuscoop-team-menu
+key Return                                 # side 1: Simul of 2
+key Return; key Return                     # players 1 and 3 (no pad: the shared menu)
+key Return                                 # side 2: Simul of 2
+key Return; key Return                     # players 2 and 4 (no pad: the shared menu)
+shot 32g-versuscoop-stage
+key Return; key Return                     # the stage, the setup: the VS screen
+key Return                                 # skip the VS screen
+sleep 2; shot 32h-versuscoop-match
+kill -0 $pid
+kill $pid; wait $pid 2>/dev/null || true
+! grep -q "built-in Versus Co-op mode" "$out/versuscoop.log" || { echo "the Versus Co-op mode was not read from modes/:"; cat "$out/versuscoop.log"; exit 1; }
+sky=$(convert "$out/32h-versuscoop-match.png" -format '%[hex:u.p{200,300}]' info:)
+[ "$sky" = "5A96E6" ] || { echo "the versus co-op match did not start on the stage: top-left pixel is $sky, want 5A96E6"; exit 1; }
+! cmp -s "$out/32g-versuscoop-stage.png" "$out/32h-versuscoop-match.png" || { echo "the versus co-op picks did not reach the match"; exit 1; }
+
 # 1b4. Training: the fourth mode of the main menu. Both fighters and the stage
 # are picked, the match starts at once (no setup, no VS screen) and runs: P1's
 # attack (state 200) plays sound 5,0, which the fixture lacks, so the game logs

@@ -6,6 +6,7 @@ import (
 
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
+	"github.com/openkakutou/engine/v2/round"
 	"github.com/openkakutou/game/native/internal/mode"
 )
 
@@ -30,22 +31,26 @@ func chooseSimul(f *Flow, count int) {
 func TestCoopSelect_AMemberIsMovedAndConfirmedByItsPlayerOnly(t *testing.T) {
 	f := coopSelect(t, "teamcoop", zero)
 	chooseSimul(f, 2)
-	// Member 1 is player 1's.
-	f.NavigateBy(NavRight, 1)
-	f.NavigateBy(NavConfirm, 1)
+	// Member 1 is player 1's: the pads of players 3 and 4 do nothing.
+	for _, other := range []int{2, 3} {
+		f.NavigateBy(NavRight, other)
+		f.NavigateBy(NavConfirm, other)
+	}
 	if f.Cursor != 0 || f.Picks[0] != 0 || f.member != 0 {
-		t.Fatalf("player 2 moved or picked member 1: cursor %d, leader %d, member %d", f.Cursor, f.Picks[0], f.member)
+		t.Fatalf("a pad of another player moved or picked member 1: cursor %d, leader %d, member %d", f.Cursor, f.Picks[0], f.member)
 	}
 	f.NavigateBy(NavRight, 0)
 	f.NavigateBy(NavConfirm, 0)
 	if f.Picks[0] != 1 || f.member != 1 {
 		t.Fatalf("leader = %d, member = %d, want player 1's pick b (1) and member 2 next", f.Picks[0], f.member)
 	}
-	// Member 2 is player 2's: player 1's arrows and confirm do nothing.
-	f.NavigateBy(NavRight, 0)
-	f.NavigateBy(NavConfirm, 0)
+	// Member 2 is player 2's: the pads of players 3 and 4 do nothing.
+	for _, other := range []int{2, 3} {
+		f.NavigateBy(NavRight, other)
+		f.NavigateBy(NavConfirm, other)
+	}
 	if f.Cursor != 1 || f.member != 1 {
-		t.Fatalf("player 1 moved member 2's cursor to %d or picked (member %d)", f.Cursor, f.member)
+		t.Fatalf("a pad of another player moved member 2's cursor to %d or picked (member %d)", f.Cursor, f.member)
 	}
 	f.NavigateBy(NavRight, 1)
 	f.NavigateBy(NavConfirm, 1)
@@ -89,15 +94,17 @@ func TestCoopSelect_VersusCoopGivesSide1PlayersOneAndThreeAndSide2PlayersTwoAndF
 	f := coopSelect(t, "versuscoop", zero)
 	f.Pads[2], f.Pads[3] = true, true
 	chooseSimul(f, 2)
+	// Players 1 and 2 share the menu device: either one's input (the
+	// keyboard's is actor 0) picks for a member of player 1 or 2.
 	for _, step := range []struct {
 		side, actor int
-		right       int // cells the picker moves, right
-	}{{0, 0, 1}, {0, 2, 1}, {1, 1, 1}, {1, 3, 1}} {
+		sharedMenu  bool
+	}{{0, 0, true}, {0, 2, false}, {1, 1, true}, {1, 3, false}} {
 		if f.Picking != step.side {
 			t.Fatalf("picking side %d, want %d", f.Picking, step.side)
 		}
 		for other := range Players {
-			if other != step.actor {
+			if other != step.actor && !(step.sharedMenu && other < 2) {
 				before := f.Cursor
 				f.NavigateBy(NavRight, other)
 				if f.Cursor != before {
@@ -249,9 +256,102 @@ func TestMatch_WithoutCoopTheMatesStayCPUWhateverThePlayersHold(t *testing.T) {
 
 func TestSurvivalCoop_TheFirstPlayersLifeCarriesToTheNextFight(t *testing.T) {
 	f := coopMatch(t, "survivalcoop", [2]Team{simul2, simul2}, [2]bool{})
-	f.Match.State.Fighters[0].Health = 400
+	f.Match.fighterState(0).Health = 400
 	f.carryLife()
 	if got := f.Setup().Start[0].Life; got != 400 {
 		t.Errorf("next fight starts player 1 at %d life, want the 400 the last one left", got)
+	}
+}
+
+func TestCoopSelect_TheSharedMenuPicksAndCancelsTheMembersOfPlayers1And2(t *testing.T) {
+	f := coopSelect(t, "teamcoop", zero)
+	chooseSimul(f, 2)
+	// The keyboard and the web send both players' menu input as actor 0.
+	f.NavigateBy(NavConfirm, 0)
+	f.NavigateBy(NavRight, 0)
+	f.NavigateBy(NavConfirm, 0)
+	if f.Member(0, 1) != 1 || !f.TeamMenuEnemy() {
+		t.Fatalf("member 2 = %d, enemy menu %v, want player 2's pick b (1) made from the shared menu", f.Member(0, 1), f.TeamMenuEnemy())
+	}
+	f.NavigateBy(NavCancel, 0)
+	f.NavigateBy(NavCancel, 0)
+	if f.member != 0 || f.TeamMenuEnemy() {
+		t.Errorf("member = %d, enemy menu %v after two cancels, want back on member 1", f.member, f.TeamMenuEnemy())
+	}
+}
+
+func TestCoopSelect_TheSharedMenuCancelsAMemberOfAPlayerWithAPad(t *testing.T) {
+	f := coopSelect(t, "teamcoop", zero)
+	f.Pads[2] = true
+	chooseSimul(f, 3)
+	f.NavigateBy(NavConfirm, 0)
+	f.NavigateBy(NavConfirm, 1) // members 1 and 2
+	f.NavigateBy(NavCancel, 0)  // member 3 is player 3's, the shared menu still backs out
+	if f.member != 1 {
+		t.Errorf("member = %d, want 1: the shared menu cancels whoever is picking", f.member)
+	}
+}
+
+func TestVersusCoop_AKeyboardAloneReachesTheStageSelect(t *testing.T) {
+	f := coopSelect(t, "versuscoop", zero)
+	chooseSimul(f, 2)
+	for range 2 { // side 1: players 1 and 3 (no pad: the shared menu)
+		f.NavigateBy(NavConfirm, 0)
+	}
+	chooseSimul(f, 2)
+	for range 2 {
+		f.NavigateBy(NavConfirm, 0)
+	}
+	if f.Screen != ScreenStage {
+		t.Fatalf("screen = %v after the four picks from the shared menu, want the stage select", f.Screen)
+	}
+}
+
+func TestPause_APlayerWithAPadOpensTheMoveListOfTheirSide(t *testing.T) {
+	for _, c := range []struct {
+		id       string
+		player   int
+		wantSide int
+	}{{"teamarcade", 2, 0}, {"teamcoop", 2, 0}, {"versuscoop", 3, 1}, {"versuscoop", 2, 0}} {
+		f := moveListFlow(t)
+		f.Mode = builtInMode(t, c.id)
+		f.Pads[2], f.Pads[3] = true, true
+		openMoveListBy(f, c.player)
+		if !f.MoveListOpen() {
+			t.Fatalf("%s player %d: the move list did not open", c.id, c.player+1)
+		}
+		wantTitle := map[int]string{0: "Alice", 1: "bob"}[c.wantSide]
+		if got := f.MoveListTitle(); got != wantTitle {
+			t.Errorf("%s player %d: move list of %q, want %q", c.id, c.player+1, got, wantTitle)
+		}
+	}
+}
+
+func TestCoopMatch_APersonsMemberKnockedOutLosesTheRoundOfASimulSide(t *testing.T) {
+	f := coopMatch(t, "teamcoop", [2]Team{simul2, simul2}, [2]bool{})
+	tickUntil(t, f, 2000, inFight(f))
+	knockOut(f, SlotOf(0, 1)) // player 2's member (Ikemen GO system.go:3590: LoseOnKO with aiLevel 0)
+	tickUntil(t, f, 3000, func() bool { return f.Match.RoundEnded() })
+	if got := f.Match.LastRound; got.Outcome != round.OutcomeKO || got.Winner != match.SideP2 {
+		t.Errorf("round = %+v, want a KO won by side 2", got)
+	}
+}
+
+func TestSurvivalCoop_EveryMemberOfThePlayersSideKeepsItsOwnLife(t *testing.T) {
+	f := coopMatch(t, "survivalcoop", [2]Team{simul2, simul2}, [2]bool{})
+	f.Match.fighterState(SlotOf(0, 0)).Health = 400
+	f.Match.fighterState(SlotOf(0, 1)).Health = 0 // KOed: revived at 1 (start.lua:1735-1745)
+	f.carryLife()
+	f.startMatch()
+	if f.Match == nil {
+		t.Fatalf("no match: %q", f.Message)
+	}
+	for slot, want := range map[int]int{SlotOf(0, 0): 400, SlotOf(0, 1): 1} {
+		if got := f.Match.FighterState(slot).Health; got != want {
+			t.Errorf("slot %d starts the next fight at %d life, want %d", slot, got, want)
+		}
+	}
+	if got, full := f.Match.FighterState(SlotOf(1, 1)).Health, f.Match.LifeMaxOf(SlotOf(1, 1)); got != full {
+		t.Errorf("the CPU side's member starts at %d, want its full %d", got, full)
 	}
 }

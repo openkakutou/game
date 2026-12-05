@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/game/native/internal/mode"
 )
 
@@ -83,7 +84,7 @@ func (f *Flow) ensureLadder() bool {
 		f.fail(fmt.Sprintf("The %q mode has no opponent to fight: roster.characters.opponents leaves none of the installed characters.", f.Mode.Name))
 		return false
 	}
-	f.ladderPos, f.runWins, f.carriedLife, f.runTicks, f.newBest = 0, 0, 0, 0, false
+	f.ladderPos, f.runWins, f.carriedLife, f.runTicks, f.newBest = 0, 0, [match.MaxPlayers]int{}, 0, false
 	f.setUpFight()
 	return true
 }

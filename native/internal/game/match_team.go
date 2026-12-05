@@ -95,9 +95,10 @@ func (m *Match) WinsNeeded(side int) int {
 }
 
 // teamSetup is side's team for the engine: its members at their starts and,
-// for a Turns side, the members after the first in its queue. Only the first
-// member of a side a person plays loses the round alone when knocked out
-// (Ikemen GO's Simul.LoseOnKO for a human, defaultConfig.ini:76).
+// for a Turns side, the members after the first in its queue. A Simul
+// member a person plays loses the round alone when knocked out (Ikemen GO's
+// Simul.LoseOnKO with aiLevel 0, system.go:3590, defaultConfig.ini:76 @
+// 54d4148a).
 func (m *Match) teamSetup(side int, ts TeamSide) (engine.TeamSetup, error) {
 	setup := engine.TeamSetup{Team: ts.Team.engine()}
 	for member, f := range ts.Fighters {
@@ -106,7 +107,7 @@ func (m *Match) teamSetup(side int, ts TeamSide) (engine.TeamSetup, error) {
 		}
 		m.missing[SlotOf(side, member)] = f.Missing
 		tm := engine.TeamMember{Program: f.Program, Start: m.memberStart(side, member, f)}
-		tm.LoseOnKO = ts.Team.Mode == mode.TeamSimul && member == 0 && m.Setup.AILevel[side] == 0
+		tm.LoseOnKO = ts.Team.Mode == mode.TeamSimul && m.playedByPerson(side, member)
 		if ts.Team.Mode == mode.TeamTurns && member > 0 {
 			setup.Queue = append(setup.Queue, tm)
 			continue
@@ -114,6 +115,15 @@ func (m *Match) teamSetup(side int, ts TeamSide) (engine.TeamSetup, error) {
 		setup.Members = append(setup.Members, tm)
 	}
 	return setup, nil
+}
+
+// playedByPerson is whether a person plays the member: the first of a side
+// that has no CPU level, or a co-op member whose player has a controller.
+func (m *Match) playedByPerson(side, member int) bool {
+	if m.Setup.Persons[SlotOf(side, member)] {
+		return true
+	}
+	return member == 0 && m.Setup.AILevel[side] == 0
 }
 
 // memberStart is where a member starts a round: a side's first member at its

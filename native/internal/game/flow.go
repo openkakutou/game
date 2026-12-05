@@ -156,9 +156,10 @@ type Flow struct {
 	ladderPos int
 	// runWins counts the fights won in an endless run (see RunWins).
 	runWins int
-	// carriedLife is the life player 1 starts the next fight of a run with,
-	// under the persistLife rule; 0 starts it at full life.
-	carriedLife int
+	// carriedLife is the life each member of side 1, by slot, starts the next
+	// fight of a run with, under the persistLife rule; 0 starts it at full
+	// life.
+	carriedLife [match.MaxPlayers]int
 	// runTicks is the fight time of the run so far, under the recordTime
 	// rule; newBest is whether the cleared run beat the character's best.
 	runTicks int
@@ -263,8 +264,9 @@ type Flow struct {
 	pauseItems []PauseItem
 	// Dummy is the training dummy's setting, set from the pause menu.
 	Dummy Dummy
-	// pauser is the player who opened the pause menu, whose character the
-	// move list shows first; actor is the player whose input is being handled.
+	// pauser is the side of the player who opened the pause menu, whose
+	// character the move list shows first; actor is the player whose input is
+	// being handled.
 	pauser, actor int
 	moveList      moveListState
 	// MoveListWindow is how many lines the move list shows at once (the
@@ -427,7 +429,10 @@ func (f *Flow) Setup() Setup {
 	cpu := [2]bool{f.cpuSide(0), f.cpuSide(1)}
 	setup := Setup{Rounds: f.roundOpts[f.RoundIdx], TimeLimitSeconds: f.timeOpts[f.TimeIdx], Training: f.Mode.Rules.Training}
 	if f.Mode.Rules.PersistLife {
-		setup.Start[0].Life = f.carriedLife
+		setup.Start[0].Life = f.carriedLife[0]
+		for slot := 2; slot < match.MaxPlayers; slot++ {
+			setup.MateLife[slot] = f.carriedLife[slot]
+		}
 	}
 	for i, isCPU := range cpu {
 		if isCPU {
@@ -491,7 +496,7 @@ func (f *Flow) navMatch(n Nav) {
 		return
 	}
 	if n == NavPause {
-		f.Paused, f.PauseCursor, f.pauser = true, 0, f.actor
+		f.Paused, f.PauseCursor, f.pauser = true, 0, f.sideOfPlayer(f.actor)
 	}
 }
 
@@ -599,7 +604,10 @@ func (f *Flow) navSelect(n Nav) {
 		f.navTeamMenu(n)
 		return
 	}
-	if player := f.picker(); player >= 0 && player != f.actor {
+	if n != NavCancel && !f.pickerAccepts(f.actor) {
+		return
+	}
+	if n == NavCancel && !f.cancelAccepts(f.actor) {
 		return
 	}
 	switch n {
@@ -803,15 +811,21 @@ func (f *Flow) finishMatch() {
 	}
 }
 
-// carryLife keeps, under the persistLife rule, the life player 1 won the
-// match with for the run's next fight, as Ikemen GO keeps a fighter's life
-// that was not KOed (start.lua:1744 @ 54d4148a). A win with no life left (a
-// double KO) carries 1, the least Ikemen GO revives with (start.lua:1740).
+// carryLife keeps, under the persistLife rule, the life each member of side
+// 1 won the match with for the run's next fight, as Ikemen GO keeps a
+// fighter's life that was not KOed (start.lua:1735-1745 @ 54d4148a). A member
+// with no life left (KOed, or a double KO) carries 1, the least Ikemen GO
+// revives with.
 func (f *Flow) carryLife() {
 	if !f.Mode.Rules.PersistLife {
 		return
 	}
-	f.carriedLife = max(f.Match.State.Fighters[0].Health, 1)
+	for member := range match.MaxTeamSize {
+		slot := SlotOf(0, member)
+		if f.Match.Present(slot) {
+			f.carriedLife[slot] = max(f.Match.FighterState(slot).Health, 1)
+		}
+	}
 }
 
 // enterScreen shows the flow's first step of the screen type s, or the error

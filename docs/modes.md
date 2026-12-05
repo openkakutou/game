@@ -83,7 +83,7 @@ Title, main menu, options, pause and move list belong to the game itself, not to
 | `onWin`, `onLose` | `results`, `nextOpponent`, `continue` or `gameOver` | What follows a won or a lost match. |
 | `roster` | object, optional | Which characters and stages the mode shows, see below. Absent: everything. |
 | `training` | boolean, optional | `true` turns on the training behaviour, see Training. Default `false`. |
-| `persistLife` | boolean, optional | `true`: player 1 starts each next fight of a run with the life the last one left, see Survival. Default `false`. |
+| `persistLife` | boolean, optional | `true`: each member of the players' side starts each next fight of a run with the life it was left with, see Survival. Default `false`. |
 | `recordTime` | boolean, optional | `true`: the fight time of the run is counted, shown when the run is cleared and kept as the character's best time, see Time Attack. Default `false`. |
 
 ### Pause entries
@@ -122,7 +122,7 @@ A mode whose `opponents.kind` is `endless` fights CPU opponents in a row until t
 
 - `onWin: nextOpponent`: the next opponent's `versus` screen; an endless run never reaches `victory`.
 - `onLose: results`: the `results` screen says the run is over and how many fights were won. Try again starts a new run with the same character and stage (a new draw, full life, no win); Back to selection goes to the character select.
-- `persistLife: true`: player 1 starts the next fight with the life the last one left, as Ikemen GO keeps the life of a fighter who was not KOed (`start.lua:1744`). A single fighter gets no recovery between fights: Ikemen GO's recovery (`Options.Turns.Recovery`) applies to a team member between Turns fights, which the team match does; a single fighter is not a team. A win with no life left (a double KO) carries 1.
+- `persistLife: true`: every member of the players' side starts the next fight with the life it was left with, as Ikemen GO keeps the life of a fighter who was not KOed (`start.lua:1735-1745`; a one-on-one run has one member, player 1's). A single fighter gets no recovery between fights: Ikemen GO's recovery (`Options.Turns.Recovery`) applies to a team member between Turns fights, which the team match does; a single fighter is not a team. A member with no life left (KOed in a Simul team that won, or a double KO) carries 1, the least Ikemen GO revives with.
 
 The built-in Survival mode picks the character and the stage, then plays one-round fights of 99 seconds: `onWin: nextOpponent`, `onLose: results`, `persistLife: true`. Survival Co-op is the same with a co-op team on side 1 (see Co-op).
 
@@ -136,9 +136,9 @@ A side with `coop: true` is a team of players, not one player and CPU teammates 
 
 - Member to player. When only side 1 is co-op, its member k is player k (Team Co-op, Survival Co-op: players 1 to 4). When both sides are co-op, side 1's member k is player 2k-1 and side 2's is player 2k (Versus Co-op: players 1 and 3 against players 2 and 4).
 - Team size. A co-op side offers Simul and Tag only, of 2 to 4 members, but Versus Co-op's two co-op sides share the four players, so they offer 2.
-- Picking. After the side's team menu, its members are picked one after another: each member's cursor is moved and confirmed by that member's player alone (the other players' menu inputs do nothing meanwhile). This is Ikemen GO's queue variant (`coopqueue`, `defaultMotif.ini:701`), which a screenpack cannot choose in this format. The team menu itself is answered by any player.
+- Picking. After the side's team menu, its members are picked one after another: each member's cursor is moved and confirmed by that member's player alone (the other players' menu inputs do nothing meanwhile). Players 1 and 2 share the menu device (the keyboard, or the web page's one menu input, both arrive as player 1), so a member of player 1 or 2 takes the shared menu; a member of player 3 or 4 takes its own pad, or the shared menu when that player has no pad. Cancel backs out of a pick from the shared menu whoever is picking. This is Ikemen GO's queue variant (`coopqueue`, `defaultMotif.ini:701`), which a screenpack cannot choose in this format. The team menu itself is answered by any player.
 - CPU fallback. A member whose player has no controller (no third or fourth gamepad connected) is played by the CPU at the match difficulty, and player 1 picks it, so two players on a keyboard still play a co-op mode with CPU teammates. Ikemen GO leaves such a member idle. A gamepad connected or lost during a fight does not change who plays a member until the next fight.
-- Fight. Each co-op member fights under its player's held input. Shortcut: in a Tag team each person keeps its own member, a Tag switch hands the lead to the partner without handing over the player.
+- Fight. Each co-op member fights under its player's held input. A Simul member a person plays loses the round alone when knocked out (Ikemen GO's `Simul.LoseOnKO` for `aiLevel` 0, `system.go:3590`), so in a co-op Simul team any member's KO ends the round; a CPU-played member does not. The pause menu opens the move list of the side of the player who paused. Shortcut: in a Tag team each person keeps its own member, a Tag switch hands the lead to the partner without handing over the player.
 
 Built in: Team Co-op is Team Arcade's ladder (continue, victory, the CPU team set on the enemy team menu) with a co-op Simul or Tag team on side 1 (`main.lua:2561-2600`); Survival Co-op is Survival (endless, one round, `persistLife`, results) with the same side 1 (`main.lua:2519-2560`); Versus Co-op is Team Versus with two human co-op teams of 2, Simul or Tag (`main.lua:2710-2730`).
 

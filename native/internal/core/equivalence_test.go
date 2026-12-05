@@ -118,7 +118,7 @@ func menuRequest(inputs ...string) string {
 // reply, decoded, with the frame index. The scripted fight is timed from
 // frame fightFrom of its script, whatever the length of the opening: the main
 // menu's number of entries must not change how a session plays out.
-func playUntilResults(t *testing.T, c *Core, opening []string, fightFrom int, observe func(i int, f sessionFrame)) (requests, replies []string) {
+func playUntilResults(t *testing.T, c *Core, opening []string, fightFrom int, fight func(i int) string, observe func(i int, f sessionFrame)) (requests, replies []string) {
 	t.Helper()
 	requests = opening
 	reachedMatch := false
@@ -131,7 +131,7 @@ func playUntilResults(t *testing.T, c *Core, opening []string, fightFrom int, ob
 			if i > maxFrames {
 				t.Fatalf("no results screen after %d frames (match reached: %t)", i, reachedMatch)
 			}
-			requests = append(requests, matchRequest(i-len(opening)+fightFrom))
+			requests = append(requests, fight(i-len(opening)+fightFrom))
 		}
 		reply := c.Frame(requests[i])
 		replies = append(replies, reply)
@@ -175,7 +175,7 @@ func playNatively(t *testing.T, mounts [][2]string) (requests, replies []string)
 	}
 	opening = append(opening, menuRequest("confirm"), menuRequest("confirm"), menuRequest("confirm"), menuRequest("confirm"), menuRequest("confirm"))
 	lowest := [2]int{1 << 30, 1 << 30}
-	requests, replies = playUntilResults(t, c, opening, versusFightFrom, func(_ int, f sessionFrame) {
+	requests, replies = playUntilResults(t, c, opening, versusFightFrom, matchRequest, func(_ int, f sessionFrame) {
 		if f.Match == nil || len(f.Match.Fighters) != 2 {
 			return
 		}
@@ -356,7 +356,7 @@ func playTeamNatively(t *testing.T, mounts [][2]string) (requests, replies []str
 	var sawMenu, sawSimulBar bool
 	maxFighters := 0
 	turnsSheets := map[int]bool{}
-	requests, replies = playUntilResults(t, c, teamOpening(t), teamFightFrom, func(_ int, f sessionFrame) {
+	requests, replies = playUntilResults(t, c, teamOpening(t), teamFightFrom, matchRequest, func(_ int, f sessionFrame) {
 		if c.flow.flow.TeamMenuOpen() {
 			sawMenu = true
 		}

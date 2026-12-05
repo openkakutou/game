@@ -142,6 +142,9 @@ type Setup struct {
 	TimeLimitSeconds int
 	// Start overrides each side's life and power at the start of the match.
 	Start [2]StartValues
+	// MateLife overrides the life of the members after a side's first, by
+	// slot, at the start of the match; 0 starts the member at full life.
+	MateLife [match.MaxPlayers]int
 	// Training refills a fighter's life after a second without a hit and ends
 	// no round (mode rule training).
 	Training bool
@@ -562,6 +565,13 @@ func (m *Match) applyStart() {
 		if power > 0 {
 			m.fighterState(i).Power = power
 			m.runtime(i).Context.Power = power
+		}
+	}
+	for slot := 2; slot < match.MaxPlayers; slot++ {
+		if m.Setup.MateLife[slot] > 0 && m.Present(slot) {
+			life := min(m.Setup.MateLife[slot], m.LifeMaxOf(slot))
+			m.fighterState(slot).Health = life
+			m.runtime(slot).Context.Health = life
 		}
 	}
 }

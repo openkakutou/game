@@ -182,15 +182,31 @@ func (f *Flow) teamMax(side int) int {
 	return Players
 }
 
-// picker is the player who moves and confirms the picking member's cursor: a
-// co-op member's own player, player 1 when that player has no device, -1 when
-// any player may.
-func (f *Flow) picker() int {
+// sharedMenu is whether the player's menu input comes from the menu device
+// players 1 and 2 share: the keyboard and the web send both as player 1
+// (actor 0), a second pad as player 2.
+func sharedMenu(player int) bool { return player < 2 }
+
+// pickerAccepts is whether the input of actor moves and confirms the picking
+// member's cursor. A co-op member of player 1 or 2 takes the shared menu; one
+// of player 3 or 4 takes its own pad, or the shared menu when that player has
+// no device (Ikemen GO's coopqueue picks each member with its own player,
+// start.lua:4155-4170 @ 54d4148a).
+func (f *Flow) pickerAccepts(actor int) bool {
 	player := f.Mode.Rules.CoopPlayer(f.Picking, f.member)
-	if player >= 0 && !f.HasDevice(player) {
-		return 0
+	if player < 0 {
+		return true
 	}
-	return player
+	if sharedMenu(player) || !f.HasDevice(player) {
+		return sharedMenu(actor)
+	}
+	return actor == player
+}
+
+// cancelAccepts is whether the input of actor backs out of a pick: any pick
+// is cancelled from the shared menu, a co-op member's own pad cancels it too.
+func (f *Flow) cancelAccepts(actor int) bool {
+	return sharedMenu(actor) || f.pickerAccepts(actor)
 }
 
 // confirmTeam chooses the highlighted mode and count and starts the picks.
@@ -237,3 +253,20 @@ func (h *HUDLifebar) TeamLayout(t Team) sharedlifebar.TeamLayout {
 
 // single is whether the side has no team: Single, or too few members for one.
 func (t Team) single() bool { return t.Mode == mode.TeamSingle || t.Size < minTeamSize }
+
+// sideOfPlayer is the side the player's fighter is on: a co-op member's own
+// side, else side 1 for player 2 and side 0 for the others (players 3 and 4
+// play only in co-op modes, where they have a member).
+func (f *Flow) sideOfPlayer(player int) int {
+	for side := range f.Mode.Rules.Sides {
+		for member := range match.MaxTeamSize {
+			if f.Mode.Rules.CoopPlayer(side, member) == player {
+				return side
+			}
+		}
+	}
+	if player == 1 {
+		return 1
+	}
+	return 0
+}

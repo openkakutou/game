@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
+import { PLAYER_COUNT } from "../input/pad-assignment.ts";
 import {
   characterName,
   frame,
@@ -144,6 +145,29 @@ describe("the real game core's screen flow through the bridge", () => {
     expect(played.ok).toBe(false);
     if (played.ok) return;
     expect(played.error).toContain("startFlow");
+  });
+
+  it("takes the input of exactly as many players as the web has (PLAYER_COUNT) and refuses a further one", async () => {
+    await startFlow(flowRequest, realCore);
+    const players = Array.from({ length: PLAYER_COUNT + 1 }, (_, i) => i + 1);
+    const results = [];
+    for (const player of players) {
+      const request = {
+        menu: noMenu,
+        p1: {},
+        p2: {},
+        elapsedMs: 0,
+        [`p${player}`]: {},
+        ...(player >= 3 ? { [`menu${player}`]: noMenu } : {}),
+      };
+      const played = await frame(request as FrameRequest, realCore);
+      results.push(played.ok);
+    }
+
+    expect(results).toEqual([
+      ...players.slice(0, PLAYER_COUNT).map(() => true),
+      false,
+    ]);
   });
 
   it("refuses a flow over a character that was never mounted, with the core's reason", async () => {
