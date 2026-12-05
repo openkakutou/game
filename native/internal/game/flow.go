@@ -5,6 +5,7 @@ import (
 	"github.com/openkakutou/engine/v2/round"
 	sharedlifebar "github.com/openkakutou/lifebar"
 	"io/fs"
+	"math"
 	"path"
 	"slices"
 
@@ -814,8 +815,8 @@ func (f *Flow) finishMatch() {
 // carryLife keeps, under the persistLife rule, the life each member of side
 // 1 won the match with for the run's next fight, as Ikemen GO keeps a
 // fighter's life that was not KOed (start.lua:1735-1745 @ 54d4148a). A member
-// with no life left (KOed, or a double KO) carries 1, the least Ikemen GO
-// revives with.
+// with no life left (KOed, or a double KO) comes back with Ikemen GO's
+// recovery, at least 1 (reviveLife).
 func (f *Flow) carryLife() {
 	if !f.Mode.Rules.PersistLife {
 		return
@@ -823,9 +824,34 @@ func (f *Flow) carryLife() {
 	for member := range match.MaxTeamSize {
 		slot := SlotOf(0, member)
 		if f.Match.Present(slot) {
-			f.carriedLife[slot] = max(f.Match.FighterState(slot).Health, 1)
+			health := f.Match.FighterState(slot).Health
+			if health <= 0 {
+				health = f.reviveLife(f.Match.LifeMaxOf(slot))
+			}
+			f.carriedLife[slot] = health
 		}
 	}
+}
+
+// Ikemen GO's defaults of Options.Turns.Recovery.Base and .Bonus, in percent
+// of the life max (defaultConfig.ini:93-95).
+const (
+	recoveryBasePercent  = 0.0
+	recoveryBonusPercent = 27.5
+)
+
+// reviveLife is the life a KOed member comes back with: the base share of its
+// life max plus the bonus share scaled by the part of the round's time that was
+// left (rounded half up), and at least 1 (start.lua:1655-1661, 1735-1745).
+func (f *Flow) reviveLife(lifeMax int) int {
+	left, elapsed := f.Match.RoundTimeLeftAndElapsed()
+	base := float64(lifeMax) * recoveryBasePercent / 100
+	bonus := float64(lifeMax) * recoveryBonusPercent / 100
+	timeShare := 0.0
+	if left+elapsed != 0 {
+		timeShare = float64(left) / float64(left+elapsed)
+	}
+	return max(1, int(base)+int(math.Floor(timeShare*bonus+0.5)))
 }
 
 // enterScreen shows the flow's first step of the screen type s, or the error

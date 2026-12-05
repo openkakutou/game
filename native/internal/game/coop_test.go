@@ -340,18 +340,48 @@ func TestCoopMatch_APersonsMemberKnockedOutLosesTheRoundOfASimulSide(t *testing.
 func TestSurvivalCoop_EveryMemberOfThePlayersSideKeepsItsOwnLife(t *testing.T) {
 	f := coopMatch(t, "survivalcoop", [2]Team{simul2, simul2}, [2]bool{})
 	f.Match.fighterState(SlotOf(0, 0)).Health = 400
-	f.Match.fighterState(SlotOf(0, 1)).Health = 0 // KOed: revived at 1 (start.lua:1735-1745)
+	f.Match.fighterState(SlotOf(0, 1)).Health = 0 // KOed with the whole round time left: revived at 27.5% of its life max (start.lua:1735-1745)
 	f.carryLife()
 	f.startMatch()
 	if f.Match == nil {
 		t.Fatalf("no match: %q", f.Message)
 	}
-	for slot, want := range map[int]int{SlotOf(0, 0): 400, SlotOf(0, 1): 1} {
+	for slot, want := range map[int]int{SlotOf(0, 0): 400, SlotOf(0, 1): 275} {
 		if got := f.Match.FighterState(slot).Health; got != want {
 			t.Errorf("slot %d starts the next fight at %d life, want %d", slot, got, want)
 		}
 	}
 	if got, full := f.Match.FighterState(SlotOf(1, 1)).Health, f.Match.LifeMaxOf(SlotOf(1, 1)); got != full {
 		t.Errorf("the CPU side's member starts at %d, want its full %d", got, full)
+	}
+}
+
+// A KOed member of the players' side comes back with Ikemen GO's turns
+// recovery (start.lua:1655-1661, 1735-1745): 27.5% of its life max scaled by
+// the share of the round's time left, at least 1.
+func TestSurvivalCoop_AKnockedOutMemberComesBackWithTheTimeLeftRecovery(t *testing.T) {
+	f := coopMatch(t, "survivalcoop", [2]Team{simul2, simul2}, [2]bool{})
+	mate := SlotOf(0, 1)
+	if got := f.Match.LifeMaxOf(mate); got != 1000 {
+		t.Fatalf("life max = %d, this test's numbers assume 1000", got)
+	}
+	f.Match.Setup.TimeLimitSeconds = 90
+	f.Match.State.RoundTimer = 45 * TickRateHz // half of the 90 s left: round(0.5 * 275) = 138
+	f.Match.fighterState(mate).Health = 0
+	f.carryLife()
+	if got := f.carriedLife[mate]; got != 138 {
+		t.Errorf("KOed with half the time left, the member carries %d life, want 138", got)
+	}
+}
+
+func TestSurvivalCoop_AMemberKnockedOutWithNoTimeLeftComesBackWith1Life(t *testing.T) {
+	f := coopMatch(t, "survivalcoop", [2]Team{simul2, simul2}, [2]bool{})
+	mate := SlotOf(0, 1)
+	f.Match.Setup.TimeLimitSeconds = 90
+	f.Match.State.RoundTimer = 0
+	f.Match.fighterState(mate).Health = 0
+	f.carryLife()
+	if got := f.carriedLife[mate]; got != 1 {
+		t.Errorf("KOed with no time left, the member carries %d life, want 1", got)
 	}
 }

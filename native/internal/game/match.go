@@ -327,6 +327,8 @@ type Match struct {
 	roundOver bool
 	// fightTicks is the fight time of the match's rounds so far.
 	fightTicks int
+	// roundFightTicks is the fight time of the current round alone.
+	roundFightTicks int
 
 	starting [match.MaxPlayers]match.FighterState
 	// cam is the match's own camera, in stage units: Ikemen GO's camera is
@@ -469,6 +471,7 @@ func (m *Match) refillLife() {
 // reset starts round roundNo, the random generator going on from where the
 // match's last tick left it (Ikemen GO does not reseed between rounds).
 func (m *Match) reset(roundNo int) error {
+	m.roundFightTicks = 0
 	seed := m.State.RandSeed
 	m.runner = nil
 	var err error
@@ -723,7 +726,20 @@ func (m *Match) advance(in *[match.MaxPlayers]input.TickInput, cfg engine.TickCo
 func (m *Match) countFightTick() {
 	if m.RoundState() == 2 && m.State.PauseTime <= 0 && m.State.SuperTime <= 0 {
 		m.fightTicks++
+		m.roundFightTicks++
 	}
+}
+
+// RoundTimeLeftAndElapsed are the finished round's time left and time played
+// in ticks as Ikemen GO's timeRemaining and timeElapsed give them
+// (system.go:3259-3273): a timed round's clock and the time it ran, an
+// unlimited round's -1 and the fight time it lasted.
+func (m *Match) RoundTimeLeftAndElapsed() (left, elapsed int) {
+	if m.Setup.TimeLimitSeconds == 0 {
+		return -1, m.roundFightTicks
+	}
+	left = max(m.State.RoundTimer, 0)
+	return left, m.Setup.RoundTimerTicks() - left
 }
 
 // settleRound takes the runner's round result after a tick: the KO slow
