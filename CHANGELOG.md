@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Free Battle on the main menu, as in Ikemen GO: pick your fighter or team, the computer's opponent and the stage, play one match, then come back to the select screen with your choices kept for the next one. The opponent's team starts on your own team mode and size.
+
 ## [0.40.0] - 2026-12-05
 
 ### Added

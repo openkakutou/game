@@ -246,7 +246,7 @@ func TestScreens_TheClockRestartsWhenTheScreenChangesNotWithinOne(t *testing.T) 
 	if s.ElapsedMs() != 700 {
 		t.Errorf("main menu elapsed = %d, want 700, the same screen going on", s.ElapsedMs())
 	}
-	navAll(f, game.NavDown, game.NavDown, game.NavDown, game.NavConfirm) // Versus: the select
+	navAll(f, game.NavDown, game.NavDown, game.NavDown, game.NavConfirm) // Survival Co-op: a mode that opens on the select
 	fillWith(t, &s, f, 2000)
 	if s.ElapsedMs() != 0 {
 		t.Errorf("select elapsed = %d, want 0 on its first frame", s.ElapsedMs())
