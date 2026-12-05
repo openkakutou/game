@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Team Arcade and Team Versus on the main menu, as in Ikemen GO. In Team Arcade you pick your team (Single, Simul, Turns or Tag, 2 to 4 fighters), then the opposing team's mode and size, which starts as yours; each fight of the ladder draws a new CPU team led by the next opponent, never with your own characters, and a continue fights the same team again. In Team Versus both players choose any of the four team modes.
+
 ## [0.38.0] - 2026-12-04
 
 ### Added

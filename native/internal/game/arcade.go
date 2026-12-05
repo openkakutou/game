@@ -146,9 +146,10 @@ func (f *Flow) isPlayerMember(i int) bool {
 // drawEnemyTeam fills the members after the leader of the CPU team of the
 // fight: drawn at random from the ladder's opponent pool, leaving out player
 // 1's members and the leader and, as they are drawn, the ones already in the
-// team. Only when nobody is left is the whole pool drawn again, so a team
-// repeats characters only when the pool is too short (Ikemen GO,
-// start.lua:2317-2320 @ 54d4148a). A pool left empty by the final (the ladder
+// team. Only when nobody is left are those same characters drawn again, so a
+// team repeats characters only when the pool is too short, and never the
+// leader or player 1's (Ikemen GO, start.lua:2300, 2317-2320 @ 54d4148a); the
+// whole pool is used only when it holds nobody else. A pool left empty by the final (the ladder
 // is the final alone) is drawn with the final in; with no pool at all the
 // leader fights alone.
 func (f *Flow) drawEnemyTeam() {
@@ -164,12 +165,16 @@ func (f *Flow) drawEnemyTeam() {
 		f.Teams[1] = singleTeam
 		return
 	}
-	candidates := slices.DeleteFunc(slices.Clone(pool), func(i int) bool {
+	others := slices.DeleteFunc(slices.Clone(pool), func(i int) bool {
 		return i == f.Picks[1] || f.isPlayerMember(i)
 	})
+	if len(others) == 0 {
+		others = pool
+	}
+	candidates := slices.Clone(others)
 	for i := 1; i < team.Size; i++ {
 		if len(candidates) == 0 {
-			candidates = slices.Clone(pool)
+			candidates = slices.Clone(others)
 		}
 		j := f.Rand(len(candidates))
 		f.mates[1][i-1] = candidates[j]

@@ -113,14 +113,24 @@ func TestTeamArcade_EachFightsTeamHasTheOpponentAsLeaderAndDrawsTheRestFromThePo
 }
 
 func TestTeamArcade_APoolTooShortRepeatsCharactersToFillTheTeam(t *testing.T) {
-	// Pool b, c; player 1 is Single a. Ladder candidates [1 2]: draw 0 gives [2 1]
-	// and the fight is c. Mates from [b] (leader c left out): b; then nobody is
-	// left, so the pool b, c is drawn again and draw 1 gives c a second time.
-	f, _ := arcadeFlow(t, teamLadderSrc(1, pool2, `["single"]`, `["tag"]`), scripted(t, 0, 0, 1, 0))
+	// Pool b, c; player 1 is Single a; the fight is c. Mates from [b] (leader c
+	// left out): b; then nobody is left, so b is drawn again: the repeats come from the same set, without the
+	// leader or player 1's team (start.lua:2300, 2317-2319 @ 54d4148a).
+	// The ladder draw 0 makes c the leader; every later draw takes the last
+	// candidate, so a refill that offered c again would pick it.
+	draws := 0
+	rand := func(n int) int {
+		draws++
+		if draws == 1 {
+			return 0
+		}
+		return n - 1
+	}
+	f, _ := arcadeFlow(t, teamLadderSrc(1, pool2, `["single"]`, `["tag"]`), rand)
 	pick(f, 0)
 	press(f, NavRight, NavConfirm) // enemy: Tag of 3
-	if got, want := members(f, 1), []int{2, 1, 2}; !slices.Equal(got, want) {
-		t.Errorf("CPU team = %v, want %v", got, want)
+	if got, want := members(f, 1), []int{2, 1, 1}; !slices.Equal(got, want) {
+		t.Errorf("CPU team = %v, want %v: c leads, b twice", got, want)
 	}
 }
 
