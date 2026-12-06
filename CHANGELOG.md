@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.46.0] - 2026-12-06
+
 ### Added
 
 - Side-by-side fidelity videos: one command films the same recorded match in Ikemen GO and in OpenKakutou, image by image of the simulation, and puts the two halves side by side with each engine's name, the frame counter and how many frames are identical before the two first differ. A credits file lists the characters, stage and lifebar with their authors and licences. Videos run up to 999 frames (about 16 seconds), without sound.
@@ -384,7 +386,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.45.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.46.0...HEAD
+[0.46.0]: https://github.com/openkakutou/game/compare/v0.45.0...v0.46.0
 [0.45.0]: https://github.com/openkakutou/game/compare/v0.44.0...v0.45.0
 [0.44.0]: https://github.com/openkakutou/game/compare/v0.43.0...v0.44.0
 [0.43.0]: https://github.com/openkakutou/game/compare/v0.42.0...v0.43.0
