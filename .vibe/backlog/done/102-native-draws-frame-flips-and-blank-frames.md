@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 ---
 # Native draws AIR frame flips and blank frames as the web and Ikemen GO do
 
@@ -12,6 +12,6 @@ Found by the review of item 060 (2026-11-29), pre-existing. The core now picks o
 🔒 MUST: as Ikemen GO draws them (roadmap decision `038`); both builds the same (roadmap decision `045`).
 
 ## Acceptance Criteria
-- [ ] Native applies the frame's horizontal flip XOR facing, and its vertical flip, for fighters, afterimages and explods, from one helper in the cgo-free core (test)
-- [ ] `VH` flips both ways on both builds (test)
-- [ ] A blank frame draws nothing on native, no placeholder (test)
+- [x] Native applies the frame's horizontal flip XOR facing, and its vertical flip, for fighters, afterimages and explods, from one helper in the cgo-free core (test)
+- [x] `VH` flips both ways on both builds (test)
+- [x] A blank frame draws nothing on native, no placeholder (test)
