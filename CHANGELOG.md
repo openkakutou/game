@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.45.0] - 2026-12-06
+
 ### Added
 
 - The native game now draws animation frames that the character's files turn over, horizontally, vertically or both, as Ikemen GO does: for fighters, their afterimages, effects, hit sparks and projectiles. A frame that shows nothing leaves the fighter invisible instead of drawing a coloured stand-in. On the web, a frame turned over both ways is also drawn that way, whatever order the file writes the two letters in.
@@ -378,7 +380,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.44.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.45.0...HEAD
+[0.45.0]: https://github.com/openkakutou/game/compare/v0.44.0...v0.45.0
 [0.44.0]: https://github.com/openkakutou/game/compare/v0.43.0...v0.44.0
 [0.43.0]: https://github.com/openkakutou/game/compare/v0.42.0...v0.43.0
 [0.42.0]: https://github.com/openkakutou/game/compare/v0.41.0...v0.42.0
