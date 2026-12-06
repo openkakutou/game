@@ -1,5 +1,5 @@
 ---
-status: todo
+status: in_progress
 depends_on: [051]
 ---
 # Side-by-side fidelity videos: Ikemen GO vs OpenKakutou

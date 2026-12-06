@@ -45,13 +45,7 @@ func RunGame(m enginediff.Match, content fs.FS) ([]Frame, error) {
 		}
 		fighters[i] = f
 	}
-	setup := game.Setup{
-		Rounds:           1,
-		TimeLimitSeconds: ikemenRoundSeconds,
-		Timings:          timings(m.Timings),
-		Seed:             m.Seed,
-	}
-	match, err := game.NewMatch(fighters[0], fighters[1], st, setup)
+	match, err := game.NewMatch(fighters[0], fighters[1], st, matchSetup(m))
 	if err != nil {
 		return nil, err
 	}
@@ -70,6 +64,17 @@ func RunGame(m enginediff.Match, content fs.FS) ([]Frame, error) {
 		}
 	}
 	return frames, nil
+}
+
+// matchSetup is the setup the match folder is played with: one round, Ikemen
+// GO's round time, the folder's timings and seed.
+func matchSetup(m enginediff.Match) game.Setup {
+	return game.Setup{
+		Rounds:           1,
+		TimeLimitSeconds: ikemenRoundSeconds,
+		Timings:          timings(m.Timings),
+		Seed:             m.Seed,
+	}
 }
 
 // timings is the match folder's round timings; a zero value is Ikemen GO's

@@ -3,6 +3,12 @@
 //
 //	game-trace extract -in STDOUT -out FILE [-frames N]
 //	game-trace compare [-content DIR] [-update-baseline [-allow-lower]] MATCHDIR...
+//
+// and, for the side-by-side videos (docs/fidelity-videos.md):
+//
+//	game-trace replay -match MATCHDIR -out FILE
+//	game-trace video-frames -ikemen-out F -ikemen-shots GLOB -game-out F -game-shots GLOB -max N -dir DIR
+//	game-trace video-text -match MATCHDIR [-content DIR] -ikemen DIR -frames N -dir DIR
 package main
 
 import (
@@ -22,7 +28,10 @@ var errUsage = errors.New("usage")
 
 const usage = `usage:
   game-trace extract -in STDOUT -out FILE [-frames N]
-  game-trace compare [-content DIR] [-update-baseline [-allow-lower]] MATCHDIR...`
+  game-trace compare [-content DIR] [-update-baseline [-allow-lower]] MATCHDIR...
+  game-trace replay -match MATCHDIR -out FILE
+  game-trace video-frames -ikemen-out F -ikemen-shots GLOB -game-out F -game-shots GLOB -max N -dir DIR
+  game-trace video-text -match MATCHDIR [-content DIR] -ikemen DIR -frames N -dir DIR`
 
 func main() {
 	err := run(os.Args[1:], os.Stdout)
@@ -46,6 +55,12 @@ func run(args []string, stdout io.Writer) error {
 		return runExtract(args[1:])
 	case "compare":
 		return runCompare(args[1:], stdout)
+	case "replay":
+		return runReplay(args[1:])
+	case "video-frames":
+		return runVideoFrames(args[1:], stdout)
+	case "video-text":
+		return runVideoText(args[1:], stdout)
 	}
 	return fmt.Errorf("%w: unknown command %q", errUsage, args[0])
 }

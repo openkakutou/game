@@ -264,3 +264,16 @@ func TestStartQuickVersus_UnknownStageFallsBackWithANoticeAndUnknownCharacterIsA
 		t.Errorf("screen, message = %v, %q, want an error naming nobody", f.Screen, f.Message)
 	}
 }
+
+func TestQuickVersusFrom_TheVideoOptionsAreHiddenButKnown(t *testing.T) {
+	cl := ParseArgs([]string{"-replay", "m.replay", "-shots", "out"})
+
+	_, _, notices, err := QuickVersusFrom(cl)
+
+	if err != nil || len(notices) != 0 {
+		t.Errorf("notices %v, err %v, want none: the options drive the run", notices, err)
+	}
+	if strings.Contains(HelpText, "-replay") || strings.Contains(HelpText, "-shots") {
+		t.Error("the help names the hidden video options")
+	}
+}

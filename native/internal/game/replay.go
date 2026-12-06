@@ -211,6 +211,17 @@ func parseInputs(text string) ([]inputRun, error) {
 	return runs, nil
 }
 
+// NewReplay is the replay of head's match with the inputs of slots 1 and 2
+// on each tick; the other slots hold nothing.
+func NewReplay(head Replay, ticks [][2]input.TickInput) *Replay {
+	t := tape{head: head}
+	for _, in := range ticks {
+		slots := [match.MaxPlayers]input.TickInput{in[0], in[1]}
+		t.add(&slots)
+	}
+	return t.replay()
+}
+
 // tape keeps the inputs of the match being played, as runs: it grows
 // only when the inputs change, and never allocates on a tick that repeats the
 // last.
@@ -250,7 +261,9 @@ type replayPlayer struct {
 	sides [2][]Entry
 	run   int // the run being played
 	done  int // ticks of it played
-	held  [match.MaxPlayers]input.TickInput
+	// played is the ticks of the whole replay played.
+	played int
+	held   [match.MaxPlayers]input.TickInput
 }
 
 // next writes the inputs of the next tick into slots; false when the replay
@@ -274,6 +287,7 @@ func (p *replayPlayer) next(slots *[match.MaxPlayers]input.TickInput) bool {
 		slots[i] = *held
 	}
 	p.done++
+	p.played++
 	if p.done == run.count {
 		p.run, p.done = p.run+1, 0
 	}
@@ -422,15 +436,24 @@ func (f *Flow) navReplays(n Nav) {
 			f.toMainMenu()
 			return
 		}
-		f.startReplay(f.replayList[f.ReplayCursor].Replay)
+		f.PlayReplay(f.replayList[f.ReplayCursor].Replay)
 	case NavCancel:
 		f.toMainMenu()
 	}
 }
 
-// startReplay plays r on the match screen, or shows an error naming what is
+// ReplayTicks is how many ticks the replay being played has advanced the
+// match; 0 when the match is no replay.
+func (f *Flow) ReplayTicks() int {
+	if f.replay == nil {
+		return 0
+	}
+	return f.replay.played
+}
+
+// PlayReplay plays r on the match screen, or shows an error naming what is
 // no longer installed.
-func (f *Flow) startReplay(r *Replay) {
+func (f *Flow) PlayReplay(r *Replay) {
 	if r.Mode != "" {
 		i := slices.IndexFunc(f.Modes, func(m mode.Mode) bool { return m.ID == r.Mode })
 		if i < 0 {

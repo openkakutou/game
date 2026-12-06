@@ -3,11 +3,13 @@ package differential
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -475,5 +477,107 @@ func TestRunGame_ADrawnRoundIsFollowedByAnother(t *testing.T) {
 	}
 	if last := frames[len(frames)-1]; restarts != 1 || last.Wins != [2]int{} {
 		t.Fatalf("%d timer restarts, last wins %v: want one new round and no win", restarts, last.Wins)
+	}
+}
+
+func TestReplayOf_CarriesTheMatchSetupAndEveryScriptTick(t *testing.T) {
+	m, err := enginediff.LoadMatch(filepath.Join(matchesDir, "kfm-mirror"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	r, err := ReplayOf(m)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := game.EncodeReplay(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file struct {
+		Stage string
+		Setup struct {
+			Rounds, TimeLimitSeconds int
+			Seed                     int32
+			Timings                  struct{ StartWaitTime, CtrlTime, OverTime int }
+		}
+		Sides  [2]struct{ Characters []string }
+		Inputs string
+	}
+	if err := json.Unmarshal(data, &file); err != nil {
+		t.Fatal(err)
+	}
+	// The values are those of testdata/differential/kfm-mirror/match.json.
+	if file.Stage != "stages/stage0.def" || file.Sides[0].Characters[0] != "chars/kfm/kfm.def" || file.Sides[1].Characters[0] != "chars/kfm/kfm.def" {
+		t.Errorf("stage %q, sides %+v", file.Stage, file.Sides)
+	}
+	if s := file.Setup; s.Rounds != 1 || s.TimeLimitSeconds != 99 || s.Seed != 1234 || s.Timings.StartWaitTime != 30 || s.Timings.CtrlTime != 50 || s.Timings.OverTime != 300 {
+		t.Errorf("setup %+v, want 1 round, 99 s, seed 1234 and the match's timings", s)
+	}
+	if !strings.HasPrefix(file.Inputs, "210 - -\n") {
+		t.Errorf("inputs start %q, want the script's first run of 210 idle ticks", file.Inputs[:min(20, len(file.Inputs))])
+	}
+	total := 0
+	for _, line := range strings.Split(strings.TrimSpace(file.Inputs), "\n") {
+		n, _ := strconv.Atoi(strings.Fields(line)[0])
+		total += n
+	}
+	if total != len(m.Script) {
+		t.Errorf("the replay holds %d ticks, the script %d", total, len(m.Script))
+	}
+}
+
+func TestReplayOf_RejectsATeamMatch(t *testing.T) {
+	m, err := enginediff.LoadMatch(filepath.Join(matchesDir, "kfm-mirror"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.P3 = m.P1
+
+	if _, err := ReplayOf(m); err == nil {
+		t.Error("a team match was turned into a replay")
+	}
+}
+
+// TestReplayOf_PlayedByAFlowGivesRunGamesFrames is the video's premise: the
+// game's replay playback advances the match through the same states as
+// RunGame, one per tick.
+func TestReplayOf_PlayedByAFlowGivesRunGamesFrames(t *testing.T) {
+	m, err := enginediff.LoadMatch(filepath.Join(matchesDir, "kfm-mirror"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := os.DirFS(referenceDir)
+	want, err := RunGame(m, content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := ReplayOf(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := game.NewFlow(content, nil, nil, game.DefaultLoader(content, commonDir), nil)
+	f.PlayReplay(r)
+	if f.Match == nil {
+		t.Fatalf("no match: screen %v, %q", f.Screen, f.Message)
+	}
+
+	var got []Frame
+	for f.Screen == game.ScreenMatch && len(got) < len(want) {
+		before := f.ReplayTicks()
+		f.Tick([2]input.TickInput{})
+		if f.ReplayTicks() != before {
+			got = append(got, snapshot(f.ReplayTicks(), f.Match))
+		}
+	}
+
+	if len(got) < 300 {
+		t.Fatalf("%d ticks played, want at least 300 (the intro and the first moves)", len(got))
+	}
+	for i := range got {
+		if !reflect.DeepEqual(got[i], want[i]) {
+			t.Fatalf("tick %d: the flow's match is %+v, RunGame's %+v", i+1, got[i], want[i])
+		}
 	}
 }

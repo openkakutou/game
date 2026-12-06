@@ -4,12 +4,65 @@
 -- engine's okdiff.lua keys) and what the game adds: the camera, the round
 -- timer, each side's combo and rounds won. The keys are the JSON names of
 -- Frame and Camera in native/internal/differential/frame.go (a test checks it).
+--
+-- With OK_SHOTS set it also films the match for the side-by-side video
+-- (docs/fidelity-videos.md): it pauses after each simulation tick, takes a
+-- screenshot, and resumes when the image is whole, which lets one tick
+-- run. A paused match reads no replay input. Each screenshot is announced
+-- with "OKSHOT <tick>" (the Nth image of the folder is the Nth line), and the
+-- trace has one line per tick. Ikemen GO draws at a fixed rate and skips
+-- drawing when late, so a run at its own pace shoots a quarter of the ticks.
 local replay = os.getenv('OK_REPLAY')
 if replay ~= nil and replay ~= '' then
 	print('okgame: enterReplay ' .. tostring(enterReplay(replay)))
 end
 
+local shots = os.getenv('OK_SHOTS')
+local filming = shots ~= nil and shots ~= ''
+local lastShot, shotFile, shotsAsked = -1, nil, 0
+-- Ikemen GO numbers its screenshots 000 to 998 (image.go, requestScreenshot).
+local maxShots = 999
+if filming then
+	-- Every filtering off, as the game draws.
+	modifyGameOption('Video.RGBSpriteBilinearFilter', false)
+	modifyGameOption('Video.WindowScaleMode', false)
+end
+
+-- imageWritten tells whether the screenshot is whole: Ikemen GO creates the
+-- file, then encodes the PNG in the background, and a PNG ends with its IEND
+-- chunk and that chunk's CRC.
+local function imageWritten(name)
+	local f = io.open(name, 'rb')
+	if f == nil then return false end
+	local tail = nil
+	if f:seek('end', -8) ~= nil then tail = f:read(8) end
+	f:close()
+	return tail == 'IEND\174B`\130'
+end
+
+-- film is called after each simulation tick, and each drawn frame while the
+-- match is paused. It reports whether this is a new tick.
+local function film()
+	if gameTime() ~= lastShot then
+		if shotsAsked >= maxShots then
+			if not imageWritten(shotFile) then return false end
+			esc(true)
+			return false
+		end
+		lastShot = gameTime()
+		shotFile = string.format('Ikemen_GO%03d.png', shotsAsked)
+		shotsAsked = shotsAsked + 1
+		togglePause(true)
+		screenshot()
+		print('OKSHOT ' .. lastShot)
+		return true
+	end
+	if imageWritten(shotFile) then togglePause(false) end
+	return false
+end
+
 function __ikemen_debug_dump()
+	if filming and not film() then return nil end
 	if not player(1) or not player(2) then return nil end
 	local out = {
 		t = gameTime(), rs = roundState(), p = {},

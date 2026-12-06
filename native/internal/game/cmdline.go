@@ -146,6 +146,8 @@ var handledFlags = []string{
 	"-p1", "-p2", "-p1.ai", "-p2.ai", "-p1.life", "-p2.life", "-p1.power", "-p2.power",
 	"-time", "-rounds", "-s", "-windowed", "-width", "-height", "-nomusic", "-nosound",
 	"-content", "-frames", "-capture",
+	// The fidelity videos' (docs/fidelity-videos.md), left out of the help.
+	"-replay", "-shots",
 }
 
 // QuickVersusFrom reads the quick versus match from cl. ok is false when cl

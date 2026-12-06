@@ -329,7 +329,7 @@ func TestReplay_PlaysBackATeamMatchTickByTick(t *testing.T) {
 	}
 	f.Rand = func(int) int { t.Fatal("the replay drew a random number"); return 0 }
 	f.toMainMenu()
-	f.startReplay(parsed)
+	f.PlayReplay(parsed)
 	if f.Screen != ScreenMatch || f.Match == nil {
 		t.Fatalf("screen = %v (%q), want the replayed match", f.Screen, f.Message)
 	}
@@ -346,7 +346,7 @@ func TestReplay_ARunOfInputsEndedEarlyLeavesTheMatchForTheMenu(t *testing.T) {
 	playMatch(t, f, 6000)
 	rep := f.Replays.List()[0].Replay
 	rep.runs = rep.runs[:len(rep.runs)/2]
-	f.startReplay(rep)
+	f.PlayReplay(rep)
 	for i := 0; i < 6000 && f.Screen == ScreenMatch; i++ {
 		f.Tick([2]input.TickInput{})
 	}
@@ -480,13 +480,13 @@ func TestReplay_ContentOutsideTheRosterIsPlayedWhenItsFilesAreStillThere(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.startReplay(rep)
+	f.PlayReplay(rep)
 	if f.Screen != ScreenMatch || f.Match == nil {
 		t.Fatalf("screen = %v (%q), want the replayed match of files outside the roster", f.Screen, f.Message)
 	}
 	f.endReplay()
 	rep.Stage = "stages/gone.def"
-	f.startReplay(rep)
+	f.PlayReplay(rep)
 	if f.Screen != ScreenError || !strings.Contains(f.Message, "no longer installed") {
 		t.Errorf("screen = %v (%q), want a missing stage reported", f.Screen, f.Message)
 	}
@@ -517,5 +517,34 @@ func TestMatch_ReplayNameUsesUTC(t *testing.T) {
 	playMatch(t, f, 6000)
 	if got, want := replayNames(f), []string{"2026-12-05_15-30-12_a_vs_b"}; !slices.Equal(got, want) {
 		t.Errorf("replays = %v, want %v", got, want)
+	}
+}
+
+func TestNewReplay_GroupsTheTicksOfEachSlotIntoRuns(t *testing.T) {
+	left := input.TickInput{Left: true}
+	hit := input.TickInput{Down: true, Right: true, Buttons: map[string]bool{"a": true, "x": true}}
+
+	r := NewReplay(Replay{Stage: "stages/s.def"}, [][2]input.TickInput{{left, {}}, {left, {}}, {left, {}}, {{}, {}}, {hit, left}})
+
+	if got, want := inputsText(r.runs), "3 L -\n1 - -\n1 DRax L\n"; got != want {
+		t.Errorf("inputs = %q, want %q", got, want)
+	}
+	if r.Stage != "stages/s.def" {
+		t.Errorf("stage = %q, want the head's", r.Stage)
+	}
+}
+
+func TestFlowReplayTicks_CountsTheTicksTheReplayedMatchAdvanced(t *testing.T) {
+	f := versusReplayFlow(t, false)
+	playMatch(t, f, 6000)
+	if f.ReplayTicks() != 0 {
+		t.Errorf("ReplayTicks = %d for a match that is no replay, want 0", f.ReplayTicks())
+	}
+	f.PlayReplay(f.Replays.List()[0].Replay)
+	for range 7 {
+		f.Tick([2]input.TickInput{})
+	}
+	if got := f.ReplayTicks(); got != 7 {
+		t.Errorf("ReplayTicks = %d after 7 ticks, want 7", got)
 	}
 }

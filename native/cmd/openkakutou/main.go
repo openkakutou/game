@@ -56,6 +56,18 @@ func run() error {
 		return err
 	}
 	capture := cl.Flags["-capture"]
+	// -replay and -shots are the fidelity videos' (docs/fidelity-videos.md),
+	// left out of the help: -replay FILE plays a replay file, and -shots DIR
+	// then steps one tick per frame and saves an image of each tick.
+	replayFile, shotDir := cl.Flags["-replay"], cl.Flags["-shots"]
+	if shotDir != "" && replayFile == "" {
+		return errors.New("-shots needs -replay")
+	}
+	if shotDir != "" {
+		if err := os.MkdirAll(shotDir, 0o755); err != nil {
+			return err
+		}
+	}
 
 	root := cl.Flags["-content"]
 	if root == "" {
@@ -160,6 +172,16 @@ func run() error {
 	// The screenpack's select screens say how their rosters are ordered.
 	pack.Arrange(flow)
 	switch {
+	case replayFile != "":
+		data, err := os.ReadFile(replayFile)
+		if err != nil {
+			return err
+		}
+		replay, err := game.ParseReplay(data)
+		if err != nil {
+			return fmt.Errorf("%s: %w", replayFile, err)
+		}
+		flow.PlayReplay(replay)
 	case isQuick:
 		for _, n := range flow.StartQuickVersus(quick) {
 			fmt.Fprintln(os.Stderr, "openkakutou:", n)
@@ -184,7 +206,7 @@ func run() error {
 	applyVideo(width, height)
 	renderer := gfx.NewRenderer(win, pack, loadPack)
 	drawn := 0 // frames drawn, the screens' clock under -frames
-	if frames > 0 {
+	if frames > 0 || shotDir != "" {
 		renderer.Clock = func() int { return drawn * 1000 / 60 }
 	}
 
@@ -213,11 +235,12 @@ func run() error {
 	bindings.Update(settings) // the first PollEvents already reads the bound start
 	var held [game.Players]input.TickInput
 	var acc float64
+	shotTick := 0 // the replay tick the last image shows
 	last := time.Now()
 	for n := 0; !flow.Quit && gfx.PollEvents(flow, pads, bindings); n++ {
 		now := time.Now()
 		ticks := game.Ticks(&acc, float64(now.Sub(last).Microseconds())/1000)
-		if frames > 0 {
+		if frames > 0 || shotDir != "" {
 			ticks = 1 // -frames: one tick per frame, so a capture is the same on every run
 		}
 		last = now
@@ -252,6 +275,13 @@ func run() error {
 		win.BeginFrame()
 		renderer.Draw(flow)
 		drawn++
+		if shotDir != "" && flow.ReplayTicks() > shotTick {
+			shotTick = flow.ReplayTicks()
+			if err := win.SavePNG(filepath.Join(shotDir, fmt.Sprintf("tick-%04d.png", shotTick))); err != nil {
+				return err
+			}
+			fmt.Printf("OKSHOT %d\n", shotTick)
+		}
 		lastFrame := frames > 0 && n+1 >= frames
 		if lastFrame && capture != "" {
 			if err := win.SavePNG(capture); err != nil { // before the swap: the back buffer is still defined
@@ -259,6 +289,9 @@ func run() error {
 			}
 		}
 		win.EndFrame()
+		if shotDir != "" && flow.Screen != game.ScreenMatch {
+			break // the replay is over
+		}
 		if lastFrame {
 			break
 		}

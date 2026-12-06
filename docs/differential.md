@@ -67,6 +67,11 @@ Xvfb and extracts its `IKEMEN_DUMP:` lines. `game-trace compare` without
 `-update-baseline` only prints the report lines; it refuses to lower a
 baseline unless `-allow-lower` is given.
 
+## Video
+
+`differential/video/video.sh` turns a match folder into a side-by-side video
+of Ikemen GO and the game, frame by frame: see `docs/fidelity-videos.md`.
+
 ## Known limits
 
 - The game plays a one-round match, as Ikemen GO's `-rounds 1`: a drawn

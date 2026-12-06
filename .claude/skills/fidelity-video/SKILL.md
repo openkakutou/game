@@ -9,7 +9,7 @@ Films one match twice, with the same key presses, and puts the two recordings si
 - left: Ikemen GO's Linux release (`nightly` by default, which is the reference commit of roadmap decision 041; check it with `gh release view nightly -R ikemen-engine/Ikemen-GO`);
 - right: OpenKakutou's native game (`game/native`), built on the local `engine` and `character` HEAD commits.
 
-Both run headless in Docker (Xvfb, software OpenGL), driven by `xdotool`, recorded by `ffmpeg x11grab` at 60 fps. Real time, not frame-stepped: a first look, not the frame-exact comparison of game#051 (game#052 makes that version).
+Both run headless in Docker (Xvfb, software OpenGL), driven by `xdotool`, recorded by `ffmpeg x11grab` at 60 fps. Real time, not frame-stepped: a first look. For the frame-stepped video of a recorded differential match, use `native/differential/video/video.sh` (`docs/fidelity-videos.md`).
 
 ## Inputs
 

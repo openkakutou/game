@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Side-by-side fidelity videos: one command films the same recorded match in Ikemen GO and in OpenKakutou, image by image of the simulation, and puts the two halves side by side with each engine's name, the frame counter and how many frames are identical before the two first differ. A credits file lists the characters, stage and lifebar with their authors and licences. Videos run up to 999 frames (about 16 seconds), without sound.
+
 ## [0.45.0] - 2026-12-06
 
 ### Added

@@ -1,0 +1,75 @@
+# Sourced by record.sh and ../video/video.sh: the Ikemen GO nightly they both
+# run. The caller sets native (the path of native/), work (an absolute folder)
+# and the commands' tools (gh, docker, go, unzip, sha256sum).
+record_dir="$native/differential/record"
+reference="$native/testdata/reference"
+image="ikemen-record"
+trace="go run github.com/openkakutou/engine/v2/cmd/ikemen-trace"
+
+# fetch_ikemen downloads the nightly into $work/ikemen, checks its SHA-256,
+# puts the reference content and okgame.lua in it, and builds the container
+# image. It sets ikemen, commit (the nightly's) and zip_sha.
+fetch_ikemen() {
+	# Which commit the nightly is, read before the download so that a nightly
+	# published in between shows as a mismatch of the checksums.
+	commit="$(gh release view nightly -R ikemen-engine/Ikemen-GO --json targetCommitish --jq .targetCommitish)"
+
+	local download="$work/download"
+	mkdir -p "$download"
+	gh release download nightly -R ikemen-engine/Ikemen-GO --clobber --dir "$download" \
+		-p Ikemen_GO-dev-linux.zip -p SHA256SUMS.txt
+	(cd "$download" && grep ' \*\?Ikemen_GO-dev-linux.zip$' SHA256SUMS.txt | sha256sum --check -)
+	zip_sha="$(sha256sum "$download/Ikemen_GO-dev-linux.zip" | cut -d' ' -f1)"
+
+	ikemen="$work/ikemen"
+	rm -rf "$ikemen"
+	mkdir -p "$ikemen"
+	unzip -q "$download/Ikemen_GO-dev-linux.zip" -d "$ikemen"
+	chmod +x "$ikemen/Ikemen_GO_Linux"
+
+	# Both characters and the common states the game loads; the stage must be the
+	# one the game plays (its sprites aside, the .def is what matters).
+	mkdir -p "$ikemen/chars"
+	cp -r "$reference/chars/." "$ikemen/chars/"
+	cp "$reference/common/common1.cns" "$ikemen/data/common1.cns"
+	cp "$reference/common/common1.cns.zss" "$ikemen/data/common1.cns.zss"
+	mkdir -p "$ikemen/external/mods"
+	cp "$record_dir/okgame.lua" "$ikemen/external/mods/okgame.lua"
+
+	docker build -q -t "$image" "$record_dir" >/dev/null
+}
+
+# ikemen_setup MATCHDIR sets p1, p2 and stage as Ikemen GO names them, and
+# fails unless the nightly's stage is the committed one.
+ikemen_setup() {
+	local match="$1" key value
+	p1="" p2="" stage=""
+	while IFS== read -r key value; do
+		case "$key" in
+		p1) p1="$value" ;;
+		p2) p2="$value" ;;
+		stage) stage="$value" ;;
+		esac
+	done < <($trace setup -match "$match" -ikemen "$ikemen")
+	[ -n "$p1" ] && [ -n "$p2" ] && [ -n "$stage" ] || { echo "$match: ikemen-trace setup gave no p1, p2 and stage" >&2; return 1; }
+	cmp -s "$ikemen/$stage" "$reference/$stage" || { echo "$match: $stage differs from $reference/$stage" >&2; return 1; }
+}
+
+# run_ikemen STDOUT SECONDS [DOCKER-ARG...] plays $work/match.replay on the
+# setup of ikemen_setup, writing Ikemen GO's standard output to STDOUT. Xvfb is
+# started by hand (xvfb-run hung in this image), and the run is capped inside
+# the container, where the timeout reaches it. Ikemen GO's working folder is
+# $ikemen, where its screenshots go.
+run_ikemen() {
+	local stdout="$1" seconds="$2"
+	shift 2
+	docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+		-v "$ikemen:/ikemen" -v "$work/match.replay:/match.replay:ro" \
+		-w /ikemen \
+		-e OK_REPLAY=/match.replay -e LIBGL_ALWAYS_SOFTWARE=1 -e SDL_AUDIODRIVER=dummy -e LD_LIBRARY_PATH=lib \
+		-e DISPLAY=:99 "$@" \
+		"$image" \
+		bash -c 'Xvfb :99 -screen 0 1280x720x24 >/dev/null 2>&1 & sleep 1; exec timeout "$0" ./Ikemen_GO_Linux "$@"' "$seconds" \
+		-p1 "$p1" -p2 "$p2" -p2.color 2 -s "$stage" \
+		-rounds 1 -debugdump -nosound -windowed -loadmotif 1 >"$stdout"
+}
