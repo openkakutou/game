@@ -1,5 +1,5 @@
 ---
-status: in_progress
+status: done
 depends_on: [051]
 ---
 # Side-by-side fidelity videos: Ikemen GO vs OpenKakutou
@@ -16,10 +16,10 @@ Content: any character, stage or lifebar from the Product Owner's local Ikemen G
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO compatibility, verified through Ikemen GO.
 
 ## Acceptance Criteria
-- [ ] One command turns a recorded replay into a side-by-side video (web-friendly format, 60 fps, both engines at the same internal resolution)
-- [ ] The video shows both engine names, the frame counter, and the frames identical before the first divergence
-- [ ] A caption file lists characters, stage, lifebar and their authors and licenses
-- [ ] At least one video produced from the local Ikemen GO collection, ready for roadmap#024
+- [x] One command turns a recorded replay into a side-by-side video (web-friendly format, 60 fps, both engines at the same internal resolution)
+- [x] The video shows both engine names, the frame counter, and the frames identical before the first divergence
+- [x] A caption file lists characters, stage, lifebar and their authors and licenses
+- [x] At least one video produced from the local Ikemen GO collection, ready for roadmap#024
 
 ## Notes
 Cross-repo: needs engine#036 (replay, seed, Ikemen GO trace) through 051. Consumed by roadmap#024 (showcase site). Encoding may use an external encoder (e.g. ffmpeg) as a tool, not as a runtime dependency of `game`.
