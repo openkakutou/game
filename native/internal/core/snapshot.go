@@ -163,7 +163,7 @@ func (s *session) appendAnimFrame(b []byte, i int) []byte {
 	b = appendInt(b, "x", fr.X)
 	b = appendInt(b, "y", fr.Y)
 	b = append(b, `,"flip":`...)
-	b = appendString(b, string(fr.Flip))
+	b = appendString(b, game.FlipToken(fr.Flip))
 	b = append(b, `,"blend":`...)
 	b = appendString(b, string(fr.Blend))
 	return append(b, '}')

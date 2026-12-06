@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The native game now draws animation frames that the character's files turn over, horizontally, vertically or both, as Ikemen GO does: for fighters, their afterimages, effects, hit sparks and projectiles. A frame that shows nothing leaves the fighter invisible instead of drawing a coloured stand-in. On the web, a frame turned over both ways is also drawn that way, whatever order the file writes the two letters in.
+
 ## [0.44.0] - 2026-12-05
 
 ### Added

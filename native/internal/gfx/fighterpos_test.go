@@ -1,7 +1,9 @@
 package gfx
 
 import (
+	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/engine/v2/evaluator"
+	"github.com/openkakutou/game/native/internal/game"
 	"testing"
 
 	"github.com/openkakutou/engine/v2/match"
@@ -104,23 +106,27 @@ func TestAngleDrawn(t *testing.T) {
 	}
 }
 
-// A sprite's x offset from the fighter is its frame offset minus its axis;
-// facing left it is mirrored around the fighter: the sprite's far edge sits
-// as far on the other side.
-func TestSpriteOffsetX_MirrorsAroundTheFighterFacingLeft(t *testing.T) {
+// Only facing negates the frame offset; the frame's H only decides whether
+// the sprite extends axisX or width-axisX from the axis (Ikemen GO anim.go).
+func TestSpriteOffsetX_FrameFlipKeepsTheAxisAtTheFrameOffset(t *testing.T) {
+	R, L := match.FacingRight, match.FacingLeft
 	for _, c := range []struct {
 		frameX, width, axisX int
-		flip                 bool
+		facing               match.Facing
+		frameH               bool
 		want                 float32
 	}{
-		{0, 40, 20, false, -20},
-		{0, 40, 20, true, -20},
-		{5, 40, 10, false, -5},
-		{5, 40, 10, true, -35},
-		{0, 0, 0, true, 0},
+		{10, 60, 20, R, false, -10},
+		{10, 60, 20, R, true, -30},
+		{10, 60, 20, L, false, -50},
+		{10, 60, 20, L, true, -30},
+		{0, 40, 20, L, false, -20},
+		{5, 40, 10, L, false, -35},
+		{0, 0, 0, L, false, 0},
 	} {
-		if got := spriteOffsetX(c.frameX, c.width, c.axisX, c.flip); got != c.want {
-			t.Errorf("spriteOffsetX(%d, %d, %d, %v) = %v, want %v", c.frameX, c.width, c.axisX, c.flip, got, c.want)
+		mirror := game.MirrorOf(c.facing, air.Flip(map[bool]string{true: "H", false: ""}[c.frameH]))
+		if got := spriteOffsetX(c.frameX, c.width, c.axisX, c.facing, mirror); got != c.want {
+			t.Errorf("%+v: got %v", c, got)
 		}
 	}
 }

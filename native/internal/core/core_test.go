@@ -295,3 +295,14 @@ func TestSnapshot_ListsEveryFighterOfATeamMatchWithItsSlotAndSide(t *testing.T) 
 		t.Errorf("wins = %v, want one count per side", reply.Wins)
 	}
 }
+
+// The web only knows the flip tokens H, V and HV: a frame written VH reaches
+// it as HV.
+func TestSnapshot_SendsTheCanonicalFlipOfAFrameWrittenVH(t *testing.T) {
+	c, _ := matchOn(t, "stages/close.def")
+	c.flow.flow.Fighters[0].Char.Animations[0].Frames[0].Flip = "VH"
+	got := fighterOf(t, frame(t, c, `{}`), 0)["frame"].(map[string]any)
+	if got["flip"] != "HV" {
+		t.Errorf("flip = %v, want HV", got["flip"])
+	}
+}

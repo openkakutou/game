@@ -119,12 +119,12 @@ func (l *lifebarHUD) paint(w *Window, faces *[lifebarview.Portraits]faceSprite) 
 		switch op.Kind {
 		case lifebarview.OpSprite:
 			if t := l.sheet[spriteKey{lifebarSheet, op.Group, op.Image}]; t != nil {
-				w.SpriteSized(t, op.X, op.Y, op.W, op.H, op.FlipX)
+				w.SpriteSized(t, op.X, op.Y, op.W, op.H, game.Mirror{H: op.FlipX})
 			}
 		case lifebarview.OpFace:
-			w.SpriteSized(faces[op.Face].tex, op.X, op.Y, op.W, op.H, op.FlipX)
+			w.SpriteSized(faces[op.Face].tex, op.X, op.Y, op.W, op.H, game.Mirror{H: op.FlipX})
 		case lifebarview.OpGlyph:
-			w.SpriteSized(l.glyph(op), op.X, op.Y, op.W, op.H, false)
+			w.SpriteSized(l.glyph(op), op.X, op.Y, op.W, op.H, game.Mirror{})
 		case lifebarview.OpText:
 			w.Text(op.X, op.Y, 1, white, l.list.Texts[op.Text])
 		case lifebarview.OpClip:

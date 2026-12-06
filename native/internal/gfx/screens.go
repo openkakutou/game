@@ -295,15 +295,16 @@ func (r *Renderer) drawSparks(f *game.Flow, groundY, camX float32) {
 		if !ok {
 			continue
 		}
-		flip := sp.Facing == match.FacingLeft
+		mirror := game.MirrorOf(sp.Facing, fr.Flip)
 		sx := VW/2 + float32(sp.X) - camX
 		sy := fighterScreenY(groundY, float32(sp.Y))
-		ox := spriteOffsetX(fr.X, t.W, axis[0], flip)
+		ox := spriteOffsetX(fr.X, t.W, axis[0], sp.Facing, mirror)
+		oy := spriteOffsetY(fr.Y, t.H, axis[1], mirror)
 		if additiveBlend(string(fr.Blend)) {
-			r.win.SpriteAdd(t, sx+ox, sy+float32(fr.Y-axis[1]), flip)
+			r.win.SpriteAdd(t, sx+ox, sy+oy, mirror)
 			continue
 		}
-		r.win.Sprite(t, sx+ox, sy+float32(fr.Y-axis[1]), flip)
+		r.win.Sprite(t, sx+ox, sy+oy, mirror)
 	}
 }
 
@@ -345,11 +346,12 @@ func (r *Renderer) drawGhosts(f *game.Flow, slot int, groundY, camX float32) {
 		if t == nil || !found {
 			continue
 		}
-		flip := g.Facing == match.FacingLeft
-		ox := spriteOffsetX(fr.X, sp.Width, sp.AxisX, flip)
+		mirror := game.MirrorOf(g.Facing, fr.Flip)
+		ox := spriteOffsetX(fr.X, sp.Width, sp.AxisX, g.Facing, mirror)
+		oy := spriteOffsetY(fr.Y, t.H, sp.AxisY, mirror)
 		sx := VW/2 + float32(g.Position.X) - camX
 		sy := fighterScreenY(groundY, float32(g.Position.Y))
-		r.win.SpriteTinted(t, sx+ox, sy+float32(fr.Y-sp.AxisY), flip, f.Match.AfterImages[slot].Additive, g.Mul, g.Add)
+		r.win.SpriteTinted(t, sx+ox, sy+oy, mirror, f.Match.AfterImages[slot].Additive, g.Mul, g.Add)
 	}
 }
 
@@ -459,15 +461,16 @@ func unscaled(pos match.Position, facing match.Facing) placed {
 // blit draws texture t of frame fr, whose sprite axis is axis, where at
 // places it, scaled around the axis, additively when the frame asks.
 func (r *Renderer) blit(t *Texture, fr air.Frame, axis [2]int, at placed, groundY, camX float32) {
-	flip := at.facing == match.FacingLeft
+	mirror := game.MirrorOf(at.facing, fr.Flip)
 	kx, ky := float32(at.scale[0]), float32(at.scale[1])
 	sx := VW/2 + float32(at.pos.X) - camX
 	sy := fighterScreenY(groundY, float32(at.pos.Y))
-	ox := spriteOffsetX(fr.X, t.W, axis[0], flip)
-	x, y := sx+ox*kx, sy+float32(fr.Y-axis[1])*ky
+	ox := spriteOffsetX(fr.X, t.W, axis[0], at.facing, mirror)
+	oy := spriteOffsetY(fr.Y, t.H, axis[1], mirror)
+	x, y := sx+ox*kx, sy+oy*ky
 	w, h := float32(t.W)*kx, float32(t.H)*ky
 	blend, alpha := spriteBlend(at.trans, at.alpha, string(fr.Blend))
-	r.win.SpriteRotated(t, x, y, w, h, flip, blend, alpha, sx, sy, float32(at.angle))
+	r.win.SpriteRotated(t, x, y, w, h, mirror, blend, alpha, sx, sy, float32(at.angle))
 }
 
 // spriteBlend is how a trans type (an explod's, or a fighter's Trans) mixes
@@ -592,10 +595,10 @@ func (r *Renderer) drawLayers(f *game.Flow, idx []int, ticks int, camX float64) 
 				y := y0 + float64(ty)*(ht+float64(e.TileSpacingY)*r.stageScale)
 				if f.Match.StagePalFX.Active() {
 					mul, add := f.Match.StagePalFX.Tint()
-					r.win.SpriteTintedSized(t, float32(x), float32(y), float32(wd), float32(ht), false, false, mul, add)
+					r.win.SpriteTintedSized(t, float32(x), float32(y), float32(wd), float32(ht), game.Mirror{}, false, mul, add)
 					continue
 				}
-				r.win.SpriteSized(t, float32(x), float32(y), float32(wd), float32(ht), false)
+				r.win.SpriteSized(t, float32(x), float32(y), float32(wd), float32(ht), game.Mirror{})
 			}
 		}
 	}
@@ -645,39 +648,44 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 		off := m.FighterContext(i).DrawOffset
 		sx := VW/2 + float32(fs.Position.X+off[0]) - camX
 		sy := fighterScreenY(groundY, float32(fs.Position.Y)) + float32(off[1])
-		flip := fs.Facing == match.FacingLeft
-		drawn := false
 		// A thrown fighter may show its thrower's animation, drawn with the
 		// thrower's sprites.
 		anim := m.Anim[i]
 		owner := m.Fighter(anim.Owner)
-		if fr, ok := m.AnimFrame(anim); ok && !fr.IsBlank() && owner != nil {
-			if t := r.sprites[spriteKey{m.SheetOf(anim.Owner), fr.Group, fr.Image}]; t != nil {
-				if sp, ok := spriteMeta(owner, fr); ok {
-					ox := spriteOffsetX(fr.X, sp.Width, sp.AxisX, flip)
-					x, y := sx+ox, sy+float32(fr.Y-sp.AxisY)
-					trans, transAlpha := m.Trans(i)
-					blend, alpha := spriteBlend(trans, transAlpha, string(fr.Blend))
-					at := angleDrawn(fs.Position, fs.Facing, m.FighterContext(i))
-					switch {
-					case at.angle != 0 || at.scale != [2]float64{1, 1}:
-						// shortcut: a rotated or scaled fighter is drawn without its PalFX tint.
-						kx, ky := float32(at.scale[0]), float32(at.scale[1])
-						w.SpriteRotated(t, sx+ox*kx, sy+float32(fr.Y-sp.AxisY)*ky, float32(t.W)*kx, float32(t.H)*ky, flip, blend, alpha, sx, sy, float32(at.angle))
-					case m.PalFX[i].Active():
-						mul, add := m.PalFX[i].Tint()
-						w.SpriteTinted(t, x, y, flip, blend == BlendAdd, mul, add)
-					case m.AllPalFX:
-						mul, add := m.StagePalFX.Tint()
-						w.SpriteTinted(t, x, y, flip, blend == BlendAdd, mul, add)
-					default:
-						w.SpriteBlended(t, x, y, float32(t.W), float32(t.H), flip, blend, alpha)
-					}
-					drawn = true
-				}
+		fr, hasFrame := m.AnimFrame(anim)
+		var t *Texture
+		var sp sff.Sprite
+		hasSprite := false
+		if hasFrame && !fr.IsBlank() && owner != nil {
+			t = r.sprites[spriteKey{m.SheetOf(anim.Owner), fr.Group, fr.Image}]
+			if t != nil {
+				sp, hasSprite = spriteMeta(owner, fr)
 			}
 		}
-		if !drawn { // no sprite available: a placeholder body keeps the fighter visible
+		switch fighterDrawn(hasFrame && fr.IsBlank(), hasSprite) {
+		case drawSprite:
+			mirror := game.MirrorOf(fs.Facing, fr.Flip)
+			ox := spriteOffsetX(fr.X, sp.Width, sp.AxisX, fs.Facing, mirror)
+			oy := spriteOffsetY(fr.Y, t.H, sp.AxisY, mirror)
+			x, y := sx+ox, sy+oy
+			trans, transAlpha := m.Trans(i)
+			blend, alpha := spriteBlend(trans, transAlpha, string(fr.Blend))
+			at := angleDrawn(fs.Position, fs.Facing, m.FighterContext(i))
+			switch {
+			case at.angle != 0 || at.scale != [2]float64{1, 1}:
+				// shortcut: a rotated or scaled fighter is drawn without its PalFX tint.
+				kx, ky := float32(at.scale[0]), float32(at.scale[1])
+				w.SpriteRotated(t, sx+ox*kx, sy+oy*ky, float32(t.W)*kx, float32(t.H)*ky, mirror, blend, alpha, sx, sy, float32(at.angle))
+			case m.PalFX[i].Active():
+				mul, add := m.PalFX[i].Tint()
+				w.SpriteTinted(t, x, y, mirror, blend == BlendAdd, mul, add)
+			case m.AllPalFX:
+				mul, add := m.StagePalFX.Tint()
+				w.SpriteTinted(t, x, y, mirror, blend == BlendAdd, mul, add)
+			default:
+				w.SpriteBlended(t, x, y, float32(t.W), float32(t.H), mirror, blend, alpha)
+			}
+		case drawPlaceholder: // no sprite available: a placeholder body keeps the fighter visible
 			col := blue
 			if i&1 == 1 {
 				col = red
@@ -701,13 +709,48 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 func fighterScreenY(groundY, y float32) float32 { return groundY - y }
 
 // spriteOffsetX is how far right of the fighter a sprite of width, axis
-// axisX and frame offset frameX starts; facing left (flip) the sprite is
-// mirrored around the fighter.
-func spriteOffsetX(frameX, width, axisX int, flip bool) float32 {
-	if flip {
-		return -float32(frameX) - float32(width-axisX)
+// axisX and frame offset frameX starts. Only facing negates the frame offset
+// (the frame's own H cancels out, as in Ikemen GO); the mirror decides which
+// side of the axis the sprite extends further.
+func spriteOffsetX(frameX, width, axisX int, facing match.Facing, mirror game.Mirror) float32 {
+	x := float32(frameX)
+	if facing == match.FacingLeft {
+		x = -x
 	}
-	return float32(frameX - axisX)
+	if mirror.H {
+		return x - float32(width-axisX)
+	}
+	return x - float32(axisX)
+}
+
+// spriteOffsetY is spriteOffsetX's twin down the view: the frame offset is
+// never negated; mirrored vertically the sprite hangs below the axis row.
+func spriteOffsetY(frameY, height, axisY int, mirror game.Mirror) float32 {
+	if mirror.V {
+		return float32(frameY - (height - axisY))
+	}
+	return float32(frameY - axisY)
+}
+
+// fighterDrawing is what a fighter's body is drawn as.
+type fighterDrawing int
+
+const (
+	drawSprite fighterDrawing = iota
+	drawPlaceholder
+	drawNothing
+)
+
+// fighterDrawn decides the body drawn: a blank frame shows nothing, a frame
+// without a sprite (or no frame) a placeholder.
+func fighterDrawn(blank, hasSprite bool) fighterDrawing {
+	if blank {
+		return drawNothing
+	}
+	if !hasSprite {
+		return drawPlaceholder
+	}
+	return drawSprite
 }
 
 func spriteMeta(fighter *game.Fighter, fr air.Frame) (sff.Sprite, bool) {

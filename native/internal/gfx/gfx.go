@@ -252,44 +252,48 @@ func (t *Texture) Delete() {
 	gl.DeleteTextures(1, &t.id)
 }
 
-// Sprite draws tex with its top-left at (x, y), optionally mirrored horizontally.
-func (w *Window) Sprite(t *Texture, x, y float32, flip bool) {
-	w.SpriteSized(t, x, y, float32(t.W), float32(t.H), flip)
+// Sprite draws tex with its top-left at (x, y), optionally mirrored.
+func (w *Window) Sprite(t *Texture, x, y float32, mirror game.Mirror) {
+	w.SpriteSized(t, x, y, float32(t.W), float32(t.H), mirror)
 }
 
 // SpriteSized draws t with its top-left at x,y stretched to wd x ht.
-func (w *Window) SpriteSized(t *Texture, x, y, wd, ht float32, flip bool) {
-	w.SpriteRotated(t, x, y, wd, ht, flip, BlendNormal, 1, 0, 0, 0)
+func (w *Window) SpriteSized(t *Texture, x, y, wd, ht float32, mirror game.Mirror) {
+	w.SpriteRotated(t, x, y, wd, ht, mirror, BlendNormal, 1, 0, 0, 0)
 }
 
-// sprite queues t over corners (top-left first, clockwise), mirrored when
-// flip, with s's shade and blend.
-func (w *Window) sprite(t *Texture, corners [4][2]float32, flip bool, sh shade, blend Blend, c Color) {
+// sprite queues t over corners (top-left first, clockwise), mirrored as
+// mirror says, with s's shade and blend.
+func (w *Window) sprite(t *Texture, corners [4][2]float32, mirror game.Mirror, sh shade, blend Blend, c Color) {
 	w.use(batchState{tex: t, shade: sh, blend: blend})
 	u0, u1 := float32(0), float32(1)
-	if flip {
+	if mirror.H {
 		u0, u1 = 1, 0
 	}
-	w.quad(corners, u0, 0, u1, 1, c)
+	v0, v1 := float32(0), float32(1)
+	if mirror.V {
+		v0, v1 = 1, 0
+	}
+	w.quad(corners, u0, v0, u1, v1, c)
 }
 
 // SpriteTinted is Sprite with its colours multiplied by mul and add added
 // where it is opaque (a PalFX): a second, additive pass paints the add colour
 // through the sprite's alpha.
-func (w *Window) SpriteTinted(t *Texture, x, y float32, flip, additive bool, mul, add [3]float32) {
-	w.SpriteTintedSized(t, x, y, float32(t.W), float32(t.H), flip, additive, mul, add)
+func (w *Window) SpriteTinted(t *Texture, x, y float32, mirror game.Mirror, additive bool, mul, add [3]float32) {
+	w.SpriteTintedSized(t, x, y, float32(t.W), float32(t.H), mirror, additive, mul, add)
 }
 
 // SpriteTintedSized is SpriteTinted stretched to wd x ht.
-func (w *Window) SpriteTintedSized(t *Texture, x, y, wd, ht float32, flip, additive bool, mul, add [3]float32) {
+func (w *Window) SpriteTintedSized(t *Texture, x, y, wd, ht float32, mirror game.Mirror, additive bool, mul, add [3]float32) {
 	blend := BlendNormal
 	if additive {
 		blend = BlendAdd
 	}
 	corners := box(x, y, x+wd, y+ht)
-	w.sprite(t, corners, flip, shadeTexture, blend, Color{mul[0], mul[1], mul[2], 1})
+	w.sprite(t, corners, mirror, shadeTexture, blend, Color{mul[0], mul[1], mul[2], 1})
 	if add != [3]float32{} {
-		w.sprite(t, corners, flip, shadeAddPass, BlendAdd, Color{add[0], add[1], add[2], 1})
+		w.sprite(t, corners, mirror, shadeAddPass, BlendAdd, Color{add[0], add[1], add[2], 1})
 	}
 }
 
@@ -304,24 +308,24 @@ const (
 
 // SpriteBlended is SpriteSized drawn with blend, its colours weighted by
 // alpha (0..1).
-func (w *Window) SpriteBlended(t *Texture, x, y, wd, ht float32, flip bool, blend Blend, alpha float32) {
-	w.SpriteRotated(t, x, y, wd, ht, flip, blend, alpha, 0, 0, 0)
+func (w *Window) SpriteBlended(t *Texture, x, y, wd, ht float32, mirror game.Mirror, blend Blend, alpha float32) {
+	w.SpriteRotated(t, x, y, wd, ht, mirror, blend, alpha, 0, 0, 0)
 }
 
 // SpriteRotated is SpriteBlended turned deg degrees counter-clockwise on
 // screen around px, py.
-func (w *Window) SpriteRotated(t *Texture, x, y, wd, ht float32, flip bool, blend Blend, alpha, px, py, deg float32) {
+func (w *Window) SpriteRotated(t *Texture, x, y, wd, ht float32, mirror game.Mirror, blend Blend, alpha, px, py, deg float32) {
 	corners := box(x, y, x+wd, y+ht)
 	if deg != 0 {
 		corners = turned(corners, px, py, deg)
 	}
-	w.sprite(t, corners, flip, shadeTexture, blend, Color{1, 1, 1, alpha})
+	w.sprite(t, corners, mirror, shadeTexture, blend, Color{1, 1, 1, alpha})
 }
 
 // SpriteAdd is Sprite drawn additively: the sprite's colours are added to
 // what is behind it, as an .air frame's A blend asks.
-func (w *Window) SpriteAdd(t *Texture, x, y float32, flip bool) {
-	w.SpriteBlended(t, x, y, float32(t.W), float32(t.H), flip, BlendAdd, 1)
+func (w *Window) SpriteAdd(t *Texture, x, y float32, mirror game.Mirror) {
+	w.SpriteBlended(t, x, y, float32(t.W), float32(t.H), mirror, BlendAdd, 1)
 }
 
 // TexturedQuad queues the u0, v0 to u1, v1 part of t over x0, y0 to x1, y1,
