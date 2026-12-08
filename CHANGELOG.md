@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.48.0] - 2026-12-08
+
 ### Added
 
 - The game now builds for Android as an APK. It plays fullscreen in landscape and draws every frame the same as the desktop game. It is driven by a gamepad or by on-screen touch controls: a directional pad, six attack buttons and Start, which appear on the first touch. Until the folder picker arrives, the game reads its content from the app's own folder, filled over USB. Each build is checked by starting a match in an Android emulator.
@@ -396,7 +398,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.47.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.48.0...HEAD
+[0.48.0]: https://github.com/openkakutou/game/compare/v0.47.0...v0.48.0
 [0.47.0]: https://github.com/openkakutou/game/compare/v0.46.0...v0.47.0
 [0.46.0]: https://github.com/openkakutou/game/compare/v0.45.0...v0.46.0
 [0.45.0]: https://github.com/openkakutou/game/compare/v0.44.0...v0.45.0
