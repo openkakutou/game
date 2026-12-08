@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Arcade, Team Arcade and Team Co-op now play the player character's intro before the first fight and its ending after the final win, as Ikemen GO does, on native and on the web: scenes with their timing and fades, animated layers, backgrounds, music and sounds. Start skips to the next scene, an attack button or cancel ends it. A character without an intro or ending, or whose one cannot be read, goes straight on. Mode files can place these two screens in their own flow (`intro`, `ending`).
+
 ## [0.46.0] - 2026-12-06
 
 ### Added

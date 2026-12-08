@@ -43,6 +43,9 @@ const (
 	ScreenError
 	ScreenBonus   // a bonus games mode's characters, then Back
 	ScreenReplays // the saved replays, newest first, then Back
+	// ScreenStoryboard plays a character's intro or ending storyboard
+	// (Flow.Storyboard).
+	ScreenStoryboard
 )
 
 // Nav is a menu input, already decoded from keyboard or gamepad.
@@ -267,8 +270,10 @@ type Flow struct {
 	Lifebars []lifebar.Entry
 	Packs    []string
 	Match    *Match
-	cpus     [match.MaxPlayers]*CPU // drive the slots the match gives to the CPU
-	cpuIn    [match.MaxPlayers]input.TickInput
+	// Storyboard is the storyboard playing on ScreenStoryboard.
+	Storyboard *StoryboardPlayer
+	cpus       [match.MaxPlayers]*CPU // drive the slots the match gives to the CPU
+	cpuIn      [match.MaxPlayers]input.TickInput
 	// quick is the setup of a quick versus match started from the command
 	// line: no menus before it, and the game quits when it ends.
 	quick *Setup
@@ -576,8 +581,10 @@ func (f *Flow) navigate(n Nav) {
 		f.navContinue(n)
 	case ScreenVictory:
 		if n == NavConfirm {
-			f.toMenu()
+			f.leaveVictory()
 		}
+	case ScreenStoryboard:
+		f.Storyboard.Press(n)
 	case ScreenOptions:
 		f.navOptions(n)
 	case ScreenOptionsGameplay, ScreenOptionsAudio, ScreenOptionsVideo, ScreenOptionsControls, ScreenOptionsAppearance:
@@ -668,6 +675,10 @@ func (f *Flow) enter(i int, returning bool) {
 		f.Screen, f.ContinueCursor, f.continueTicks = ScreenContinue, 0, ContinueTicks
 	case mode.ScreenVictory:
 		f.Screen, f.victoryTicks = ScreenVictory, f.VictoryTicks
+	case mode.ScreenIntro:
+		f.enterStoryboard(f.introOfSide1())
+	case mode.ScreenEnding:
+		f.enterStoryboard(f.endingOfSide1())
 	default:
 		f.fail(fmt.Sprintf("The %s screen is not supported yet.", step.Screen))
 	}
@@ -1228,6 +1239,9 @@ func (f *Flow) Tick(in [2]input.TickInput) {
 		return
 	case ScreenVictory:
 		f.tickVictory()
+		return
+	case ScreenStoryboard:
+		f.tickStoryboard()
 		return
 	case ScreenTitle:
 		f.tickTitle()

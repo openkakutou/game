@@ -1,0 +1,124 @@
+package game
+
+import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/openkakutou/character"
+	"github.com/openkakutou/character/def"
+	"github.com/openkakutou/character/storyboard"
+)
+
+// corpusTickLimit is ten minutes of ticks: no storyboard of the corpus runs
+// longer without input.
+const corpusTickLimit = 10 * 60 * TickRateHz
+
+// reachableScenes is the scenes a storyboard plays when nobody presses a key:
+// from its start scene, a scene's jump or else the next one, until the end. It
+// reports false when the chain comes back to a scene (the storyboard never
+// ends by itself).
+func reachableScenes(sb *storyboard.Storyboard) (scenes []int, ends bool) {
+	for i := sb.SceneDef.StartScene; i >= 0 && i < len(sb.Scenes); {
+		if slices.Contains(scenes, i) {
+			return scenes, false
+		}
+		scenes = append(scenes, i)
+		scene := sb.Scenes[i]
+		if scene.Jump != nil && *scene.Jump != i {
+			i = *scene.Jump
+		} else {
+			i++
+		}
+	}
+	return scenes, true
+}
+
+// TestCorpus_Storyboards_EveryPlayableOnePlaysToItsEnd plays the intro and
+// ending of every character of the ikemen-quick-versus corpus whose storyboard
+// the library reads, with no input: it must end within ten minutes and visit
+// every scene it reaches.
+func TestCorpus_Storyboards_EveryPlayableOnePlaysToItsEnd(t *testing.T) {
+	root := filepath.Join(os.Getenv("HOME"), "workspace", "ikemen-quick-versus", "chars")
+	if _, err := os.Stat(root); err != nil {
+		t.Skip("ikemen-quick-versus corpus not found")
+	}
+	fsys := os.DirFS(root)
+	played, unreadable, looping, noReference, musicStarts := 0, 0, 0, 0, 0
+	_ = fs.WalkDir(fsys, ".", func(name string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.EqualFold(filepath.Ext(name), ".def") {
+			return nil
+		}
+		raw, err := fs.ReadFile(fsys, name)
+		if err != nil {
+			return nil
+		}
+		info, err := def.Parse(strings.NewReader(string(raw)))
+		if err != nil || (info.IntroStoryboard == "" && info.EndingStoryboard == "") {
+			noReference++
+			return nil
+		}
+		c, err := character.LoadFS(fsys, name)
+		if err != nil {
+			return nil
+		}
+		for kind, file := range map[string]*character.StoryboardFile{"intro": c.Intro, "ending": c.Ending} {
+			if file == nil {
+				continue
+			}
+			if !StoryboardPlayable(file) {
+				unreadable++
+				continue
+			}
+			want, ends := reachableScenes(&file.Storyboard)
+			if !ends {
+				looping++
+				continue
+			}
+			visited, endedAt, music := playToEnd(file, fsys)
+			musicStarts += music
+			label := name + " " + kind
+			if endedAt == 0 {
+				t.Errorf("%s: still playing after %d ticks", label, corpusTickLimit)
+				continue
+			}
+			if !slices.Equal(visited, want) {
+				t.Errorf("%s: scenes visited %v, want %v", label, visited, want)
+			}
+			played++
+		}
+		return nil
+	})
+	t.Logf("storyboards played to their end: %d (%d music files found and started), unreadable or without a start scene: %d, jumping back for ever: %d, characters without one: %d", played, musicStarts, unreadable, looping, noReference)
+	if played == 0 {
+		t.Error("no storyboard of the corpus was played")
+	}
+}
+
+// playToEnd plays file, read from fsys, with no input and returns
+// the scenes it visited in order, the tick it ended at (0 when it did not end)
+// and how many music files it started.
+func playToEnd(file *character.StoryboardFile, fsys fs.FS) (visited []int, endedAt, musicStarts int) {
+	files, _ := character.LoadStoryboardFiles(fsys, file, storyboardSearchDirs...) // a missing file plays without
+	p := NewStoryboardPlayer(file, files, fsys, func(int) int { return 0 })
+	var cues []StoryboardMusic
+	for tick := 1; tick <= corpusTickLimit; tick++ {
+		p.Tick()
+		cues = p.DrainMusic(cues)
+		for _, c := range cues {
+			if !c.Stop {
+				musicStarts++
+			}
+		}
+		if !p.Active() {
+			return visited, tick, musicStarts
+		}
+		if len(visited) == 0 || visited[len(visited)-1] != p.scene {
+			visited = append(visited, p.scene)
+		}
+	}
+	return visited, 0, musicStarts
+}

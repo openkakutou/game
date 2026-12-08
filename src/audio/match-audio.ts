@@ -97,7 +97,10 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
 }
 
 /** Builds a real `AudioBuffer` from a decoded `Sound`'s interleaved PCM, or `null` when there is nothing to play (empty/degenerate PCM) -- never throws; a `createBuffer` failure (e.g. an invalid sample rate) also degrades to `null`. */
-function buildAudioBuffer(ctx: AudioContext, sound: Sound): AudioBuffer | null {
+export function buildAudioBuffer(
+  ctx: AudioContext,
+  sound: Sound,
+): AudioBuffer | null {
   const channels = buildPlanarChannels(sound.pcm, sound.channels);
   const frameCount = channels[0]?.length ?? 0;
   if (channels.length === 0 || frameCount === 0) return null;

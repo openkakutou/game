@@ -60,7 +60,9 @@
               "match",
               "results",
               "continue",
-              "victory"
+              "victory",
+              "intro",
+              "ending"
             ]
           },
           "params": { "type": "object" }

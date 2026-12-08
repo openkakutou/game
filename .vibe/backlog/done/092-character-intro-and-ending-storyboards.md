@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: [023, 024, 051]
 ---
 # Character intro and ending storyboards in Arcade
@@ -10,6 +10,6 @@ Roadmap decision `050`: Arcade plays the player character's intro storyboard bef
 🔒 MUST: storyboards that play in Ikemen GO play here the same way (roadmap decision `038`).
 
 ## Acceptance Criteria
-- [ ] Arcade shows the intro before the first match and the ending after the final win, skipped when the character has none
-- [ ] Scenes, layers, timing, fades and music follow Ikemen GO
-- [ ] A key skips the storyboard as Ikemen GO allows
+- [x] Arcade shows the intro before the first match and the ending after the final win, skipped when the character has none
+- [x] Scenes, layers, timing, fades and music follow Ikemen GO
+- [x] A key skips the storyboard as Ikemen GO allows

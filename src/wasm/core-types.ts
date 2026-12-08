@@ -247,9 +247,52 @@ export interface LifebarFrame {
   texts: string[];
 }
 
+/**
+ * One op of a storyboard's draw list, `[code, ...numbers]`, in pixels of the
+ * storyboard's view (see `native/internal/core/storyboard.go`):
+ * `[0,x,y,w,h,r,g,b,alpha]` a rectangle of a color, `[1,group,image,x,y,w,h,flipX,flipY,blend,alpha]`
+ * a sprite of the storyboard's sheet (`storyboardSprite(group, image)`).
+ * A flip is 0 or 1, a blend 0 (normal), 1 (add) or 2 (subtract), an alpha 0 to 1.
+ */
+export type StoryboardOp = readonly number[];
+
+/** The codes of a storyboard op, the first number of each (the Go side's `storyboardview.Kind`). */
+export const STORYBOARD_OP = { RECT: 0, SPRITE: 1 } as const;
+
+/** The blends of a storyboard sprite op, the Go side's `game.Blend`. */
+export const STORYBOARD_BLEND = { NORMAL: 0, ADD: 1, SUBTRACT: 2 } as const;
+
+/** A music command of a storyboard: stop the music, or play a mounted file (`storyboardMusic(path)`) at a percent of the settings' volume. */
+export type StoryboardMusicCommand =
+  | { kind: "stop" }
+  | { kind: "play"; path: string; loop: boolean; volume: number };
+
+/** A sound a storyboard starts: the sample of its own sound file (`storyboardSound(group, sample)`) at a percent volume. */
+export interface StoryboardSoundCue {
+  group: number;
+  sample: number;
+  volume: number;
+}
+
+/**
+ * The storyboard of a frame: what to draw while its screen is shown and the
+ * music and sounds it asks for. The frame in which a storyboard ended still
+ * carries the music commands it left (no ops, no sounds) on the next screen.
+ */
+export interface StoryboardFrame {
+  /** Counts the storyboards played: a new one has new sprites. */
+  id: number;
+  /** The storyboard's view, in pixels. */
+  width: number;
+  height: number;
+  ops: StoryboardOp[];
+  music: StoryboardMusicCommand[];
+  sounds: StoryboardSoundCue[];
+}
+
 /** What one frame of the screen flow shows. */
 export interface FlowFrame {
-  /** The screenpack screen shown ("match" for a match with none over it). */
+  /** The screenpack screen shown ("match" for a match with none over it, "storyboard" while a character's intro or ending plays). */
   screen: string;
   /** The screenpack the files of the ops come from. */
   pack: string;
@@ -265,6 +308,8 @@ export interface FlowFrame {
   defs: MatchDefs | null;
   /** The lifebar drawn over the match or the appearance sample; null when the web's own bars show. */
   lifebar: LifebarFrame | null;
+  /** The character's intro or ending playing ("storyboard" screen), and the music and sounds it asks for. */
+  storyboard: StoryboardFrame | null;
   cues: MenuCue[];
   /** The files the game wrote since the last frame, for the page to keep. */
   saves: SavedFile[];

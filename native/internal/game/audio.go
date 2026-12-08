@@ -63,24 +63,39 @@ func (m *Match) DrainCues(dst []Cue) []Cue {
 
 type soundKey struct{ group, sample int }
 
-// FindSound returns the decoded sample for a PlaySnd (group, sample). It
-// reports false for an unknown key, an empty PCM, or a sound that failed to decode.
-func (f *Fighter) FindSound(group, sample int) (character.Sound, bool) {
-	if f.sounds == nil {
-		f.sounds = map[soundKey]character.Sound{}
-		if f.Char != nil {
-			for _, g := range f.Char.Sounds {
-				for _, s := range g.Sounds {
-					f.sounds[soundKey{s.Group, s.Sample}] = s
-				}
-			}
+// soundTable indexes the sounds of groups by (group, sample).
+func soundTable(groups []character.SoundGroup) map[soundKey]character.Sound {
+	table := map[soundKey]character.Sound{}
+	for _, g := range groups {
+		for _, s := range g.Sounds {
+			table[soundKey{s.Group, s.Sample}] = s
 		}
 	}
-	s, ok := f.sounds[soundKey{group, sample}]
+	return table
+}
+
+// playableSound returns the decoded sample of the table for (group, sample).
+// It reports false for an unknown key, an empty PCM, or a sound that failed to
+// decode.
+func playableSound(table map[soundKey]character.Sound, group, sample int) (character.Sound, bool) {
+	s, ok := table[soundKey{group, sample}]
 	if !ok || len(s.PCM) == 0 || s.Error != "" {
 		return character.Sound{}, false
 	}
 	return s, true
+}
+
+// FindSound returns the decoded sample for a PlaySnd (group, sample). It
+// reports false for an unknown key, an empty PCM, or a sound that failed to decode.
+func (f *Fighter) FindSound(group, sample int) (character.Sound, bool) {
+	if f.sounds == nil {
+		var groups []character.SoundGroup
+		if f.Char != nil {
+			groups = f.Char.Sounds
+		}
+		f.sounds = soundTable(groups)
+	}
+	return playableSound(f.sounds, group, sample)
 }
 
 // WAVBytes wraps a sound's 16-bit PCM in a canonical 44-byte RIFF/WAVE header.
@@ -125,6 +140,9 @@ func (f *Flow) MatchOwnsMusic() bool {
 // "" when rejected or when there is none). On any other screen with a
 // screenpack screen, menu names that screen, whose music (or silence) the
 // pack decides; the error screen has none. Only one of owner and menu is set.
+// While a storyboard plays (ScreenStoryboard) neither is: the storyboard owns
+// the music through its own commands (StoryboardPlayer.DrainMusic), and the
+// screens around it name theirs again when it ends.
 func (f *Flow) Music() (path string, owner *Match, menu string) {
 	if f.inDemo {
 		// fight.playbgm = 0 and stopbgm = 0: no stage music, the title's goes on

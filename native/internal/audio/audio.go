@@ -11,6 +11,7 @@ import (
 	"log"
 	"runtime"
 
+	"github.com/openkakutou/character"
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/game/native/internal/ui"
 	"github.com/veandco/go-sdl2/mix"
@@ -25,6 +26,11 @@ const (
 	// effects only, so the menu sound that caused it is heard.
 	fighterGroup = 1
 	menuGroup    = 2
+	// storyboardSheet is the chunkKey sheet of a storyboard's sounds, and
+	// storyboardSlot the fighter a storyboard's sound plays for on the
+	// fighters' channels: no match has either.
+	storyboardSheet = -1
+	storyboardSlot  = -1
 )
 
 // chunkKey identifies one character sample, or one common sample when
@@ -59,6 +65,15 @@ type Player struct {
 	menuChunks map[ui.Asset]*mix.Chunk
 	menuCues   []game.MenuCue
 	owner      *game.Match
+	// storyboard is the storyboard whose music and sounds play, nil for none;
+	// storyboardMusic is whether the music playing is its own, at the volume
+	// storyboardVolume (0 to 1) of its track. The two slices are the drained
+	// commands.
+	storyboard       *game.StoryboardPlayer
+	storyboardMusic  bool
+	storyboardVolume float32
+	storyboardTracks []game.StoryboardMusic
+	storyboardSounds []game.StoryboardSound
 	// demo is the title's demo match whose effects play, owner of no music.
 	demo  *game.Match
 	music *mix.Music
@@ -143,6 +158,9 @@ func (p *Player) applyMusicVolume() {
 	if p.menuPlaying {
 		v = int(float32(v) * p.menuMusic.Volume)
 	}
+	if p.storyboardMusic {
+		v = int(float32(v) * p.storyboardVolume)
+	}
 	mix.VolumeMusic(v)
 }
 
@@ -183,8 +201,13 @@ func (p *Player) Update(f *game.Flow) {
 		p.demo = demo
 	}
 	if p.owner == nil {
-		_, _, menu := f.Music()
-		p.syncMenuMusic(menu)
+		p.playStoryboard(f)
+		// A storyboard leaves the music to its own commands: stopmusic and
+		// its scenes' bgm (storyboard.go:674-677 @ 54d4148a).
+		if f.Screen != game.ScreenStoryboard {
+			_, _, menu := f.Music()
+			p.syncMenuMusic(menu)
+		}
 		// A demo's fight is heard without its music (fight.playbgm = 0).
 		if m := f.DemoMatch(); m != nil {
 			p.playCues(f, m)
@@ -233,6 +256,7 @@ func (p *Player) stopAll() {
 // stopMusic halts and frees the music, whoever owns it; effects play on.
 func (p *Player) stopMusic() {
 	p.menuPlaying = false
+	p.storyboardMusic = false
 	p.applyMusicVolume()
 	mix.HaltMusic()
 	if p.music != nil {
@@ -470,6 +494,11 @@ func loadChunk(f *game.Flow, c game.Cue) (*mix.Chunk, error) {
 	if err != nil {
 		return nil, err
 	}
+	return chunkOf(snd)
+}
+
+// chunkOf is the mixer chunk of a decoded sound.
+func chunkOf(snd character.Sound) (*mix.Chunk, error) {
 	wav := game.WAVBytes(snd)
 	if wav == nil {
 		return nil, fmt.Errorf("sample has no playable PCM")

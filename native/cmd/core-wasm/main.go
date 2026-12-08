@@ -21,12 +21,16 @@
 //	                      number portrait (the face op's), in the fighter's palette
 //	lifebarGlyph(font, bank, codepoint)  {pixels: Uint8Array|null, width, height, error}: the RGBA of a
 //	                      glyph of the lifebar font shown in the last frame
+//	storyboardSprite(group, image)  {pixels: Uint8Array|null, width, height, error}: the RGBA of a sprite of the
+//	                      sprite file of the storyboard the last frame showed
+//	storyboardSound(group, sample)  {sound} of the sound file of that storyboard (a character's sound shape)
+//	storyboardMusic(path)  {data: Uint8Array|null, error}: a music file a frame's storyboard music command names
 //	resolveSprites(sheet, refs)  refs is [[group, image], ...]; returns an array of
 //	                      {pixels: Uint8Array|null, width, height, error: string|null}
 //
 // Every function returns a JSON string, {"ok":true,...} or
 // {"ok":false,"error":{"reason"}}, and never throws, except resolveSprites,
-// packFile, packSound, portrait, lifebarFace and lifebarGlyph: their bytes are not JSON, so they return the objects
+// packFile, packSound, portrait, lifebarFace, lifebarGlyph, storyboardSprite and storyboardMusic: their bytes are not JSON, so they return the objects
 // above (a bad call is an error string, or one entry with an error). See package core.
 package main
 
@@ -107,6 +111,31 @@ func lifebarFace(_ js.Value, args []js.Value) any {
 	return spriteToJS(c.LifebarFace(args[0].Int()))
 }
 
+func storyboardSprite(_ js.Value, args []js.Value) any {
+	if len(args) != 2 || args[0].Type() != js.TypeNumber || args[1].Type() != js.TypeNumber {
+		return spriteToJS(core.SpritePixels{Err: "storyboardSprite(group, image) takes two numbers"})
+	}
+	return spriteToJS(c.StoryboardSprite(args[0].Int(), args[1].Int()))
+}
+
+func storyboardSound(_ js.Value, args []js.Value) any {
+	if len(args) != 2 || args[0].Type() != js.TypeNumber || args[1].Type() != js.TypeNumber {
+		return core.Failure("storyboardSound(group, sample) takes two numbers")
+	}
+	return c.StoryboardSound(args[0].Int(), args[1].Int())
+}
+
+func storyboardMusic(_ js.Value, args []js.Value) any {
+	if len(args) != 1 || args[0].Type() != js.TypeString {
+		return map[string]any{"data": nil, "error": "storyboardMusic(path) takes a string"}
+	}
+	data, err := c.StoryboardMusic(args[0].String())
+	if err != nil {
+		return map[string]any{"data": nil, "error": err.Error()}
+	}
+	return map[string]any{"data": bytesToJS(data), "error": nil}
+}
+
 func lifebarGlyph(_ js.Value, args []js.Value) any {
 	if len(args) != 3 || args[0].Type() != js.TypeNumber || args[1].Type() != js.TypeNumber || args[2].Type() != js.TypeNumber {
 		return spriteToJS(core.SpritePixels{Err: "lifebarGlyph(font, bank, codepoint) takes three numbers"})
@@ -171,19 +200,22 @@ func resolveSprites(_ js.Value, args []js.Value) any {
 
 func main() {
 	js.Global().Set("OpenKakutouCore", js.ValueOf(map[string]any{
-		"mount":          js.FuncOf(mount),
-		"loadCharacter":  js.FuncOf(stringCall("loadCharacter", c.LoadCharacter)),
-		"characterName":  js.FuncOf(stringCall("characterName", c.CharacterName)),
-		"missingFiles":   js.FuncOf(stringCall("missingFiles", c.MissingFiles)),
-		"loadStage":      js.FuncOf(stringCall("loadStage", c.LoadStage)),
-		"resolveSprites": js.FuncOf(resolveSprites),
-		"startFlow":      js.FuncOf(startFlow),
-		"frame":          js.FuncOf(frame),
-		"packFile":       js.FuncOf(packFile),
-		"packSound":      js.FuncOf(packSound),
-		"portrait":       js.FuncOf(portrait),
-		"lifebarFace":    js.FuncOf(lifebarFace),
-		"lifebarGlyph":   js.FuncOf(lifebarGlyph),
+		"mount":            js.FuncOf(mount),
+		"loadCharacter":    js.FuncOf(stringCall("loadCharacter", c.LoadCharacter)),
+		"characterName":    js.FuncOf(stringCall("characterName", c.CharacterName)),
+		"missingFiles":     js.FuncOf(stringCall("missingFiles", c.MissingFiles)),
+		"loadStage":        js.FuncOf(stringCall("loadStage", c.LoadStage)),
+		"resolveSprites":   js.FuncOf(resolveSprites),
+		"startFlow":        js.FuncOf(startFlow),
+		"frame":            js.FuncOf(frame),
+		"packFile":         js.FuncOf(packFile),
+		"packSound":        js.FuncOf(packSound),
+		"portrait":         js.FuncOf(portrait),
+		"lifebarFace":      js.FuncOf(lifebarFace),
+		"lifebarGlyph":     js.FuncOf(lifebarGlyph),
+		"storyboardSprite": js.FuncOf(storyboardSprite),
+		"storyboardSound":  js.FuncOf(storyboardSound),
+		"storyboardMusic":  js.FuncOf(storyboardMusic),
 	}))
 	select {}
 }

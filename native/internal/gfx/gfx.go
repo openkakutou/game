@@ -298,12 +298,12 @@ func (w *Window) SpriteTintedSized(t *Texture, x, y, wd, ht float32, mirror game
 }
 
 // Blend is how a sprite mixes with what is behind it.
-type Blend int
+type Blend = game.Blend
 
 const (
-	BlendNormal Blend = iota
-	BlendAdd
-	BlendSub
+	BlendNormal = game.BlendNormal
+	BlendAdd    = game.BlendAdd
+	BlendSub    = game.BlendSub
 )
 
 // SpriteBlended is SpriteSized drawn with blend, its colours weighted by
@@ -338,15 +338,6 @@ func (w *Window) TexturedQuad(t *Texture, repeat [2]bool, x0, y0, x1, y1, u0, v0
 	}
 	w.use(batchState{tex: t, shade: sh, repeat: repeat})
 	w.quad(box(x0, y0, x1, y1), u0, v0, u1, v1, c)
-}
-
-// additiveBlend reports whether an .air frame's blend adds the sprite (A,
-// A1, AS…D…).
-// shortcut: the source/destination weights of AS…D… and the S
-// (subtractive) blend are not applied.
-func additiveBlend(blend string) bool {
-	b := strings.TrimSpace(blend)
-	return b != "" && (b[0] == 'A' || b[0] == 'a')
 }
 
 // Clip limits drawing to the virtual rectangle x, y, wd, ht until NoClip.

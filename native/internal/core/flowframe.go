@@ -22,13 +22,14 @@ const (
 //
 //	{"ok":true,"screen":"title","pack":"default","appearanceGen":0,"audio":{"master":100,"music":100,"effects":100},
 //	 "ops":[[0,...],...],"glyphs":[rune,x,rune,x,...],"match":<snapshot>|null,
-//	 "defs":["p1.def","p2.def","stage.def","sheet2.def",...]|null,"lifebar":<see appendLifebar>|null,"cues":[["move","title"],...],
+//	 "defs":["p1.def","p2.def","stage.def","sheet2.def",...]|null,"lifebar":<see appendLifebar>|null,
+//	 "storyboard":<see appendStoryboard>|null,"cues":[["move","title"],...],
 //	 "saves":[["save/records.json","{...}"],...]}
 //
 // audio are the volumes of the settings, from 0 to 100: the master multiplies
 // the music and the effects volume, as the native player applies them.
 // screen is the screenpack screen shown ("match" for a match with none over
-// it); pack names the screenpack the files come from, appearanceGen counts
+// it, "storyboard" while a character's intro or ending plays); pack names the screenpack the files come from, appearanceGen counts
 // the changes of the appearance (the rosters' order, so the portraits'
 // indexes, change with it); match is the snapshot Tick replies with, plus the
 // HUD values of a match start, while a match is shown (as long as it owns the
@@ -43,6 +44,9 @@ func (s *flowSession) appendFrame(b []byte, pack *ui.Pack) []byte {
 	f := s.flow
 	b = append(b, `{"ok":true,"screen":`...)
 	screen := f.PackScreen()
+	if screen == "" && f.Screen == game.ScreenStoryboard {
+		screen = "storyboard"
+	}
 	if screen == "" {
 		screen = "match"
 	}
@@ -97,6 +101,8 @@ func (s *flowSession) appendFrame(b []byte, pack *ui.Pack) []byte {
 	}
 	b = append(b, `,"lifebar":`...)
 	b = s.appendLifebar(b)
+	b = append(b, `,"storyboard":`...)
+	b = s.appendStoryboard(b)
 	b = append(b, `,"cues":[`...)
 	s.menuCues = f.DrainMenuCues(s.menuCues)
 	for i, cue := range s.menuCues {

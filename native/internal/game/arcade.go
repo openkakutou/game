@@ -269,10 +269,21 @@ func (f *Flow) tickContinue() {
 	}
 }
 
-// tickVictory counts the victory screen down one tick, then shows the main menu.
+// tickVictory counts the victory screen down one tick, then leaves it.
 func (f *Flow) tickVictory() {
 	f.victoryTicks--
 	if f.victoryTicks <= 0 {
-		f.toMenu()
+		f.leaveVictory()
 	}
+}
+
+// leaveVictory shows the step after the victory screen when it is the ending,
+// else the main menu.
+func (f *Flow) leaveVictory() {
+	next := f.Step + 1
+	if next < len(f.Mode.Flow) && f.Mode.Flow[next].Screen == mode.ScreenEnding {
+		f.enter(next, false)
+		return
+	}
+	f.toMenu()
 }

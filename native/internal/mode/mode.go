@@ -31,10 +31,14 @@ const (
 	ScreenResults         Screen = "results"
 	ScreenContinue        Screen = "continue"
 	ScreenVictory         Screen = "victory"
+	// ScreenIntro and ScreenEnding play the intro and ending storyboard of
+	// side 1's first character; a character without one skips them.
+	ScreenIntro  Screen = "intro"
+	ScreenEnding Screen = "ending"
 )
 
 // Screens lists every Screen in the order the spec documents them.
-var Screens = []Screen{ScreenCharacterSelect, ScreenStageSelect, ScreenMatchSetup, ScreenVersus, ScreenMatch, ScreenResults, ScreenContinue, ScreenVictory}
+var Screens = []Screen{ScreenCharacterSelect, ScreenStageSelect, ScreenMatchSetup, ScreenVersus, ScreenMatch, ScreenResults, ScreenContinue, ScreenVictory, ScreenIntro, ScreenEnding}
 
 // Control is who drives a side.
 type Control string

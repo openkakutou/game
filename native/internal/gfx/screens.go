@@ -69,6 +69,8 @@ type Renderer struct {
 	lifebar *lifebarHUD
 	// sample draws the candidate lifebar of the appearance screen.
 	sample *lifebarHUD
+	// storyboard paints the storyboard playing, while one does.
+	storyboard *storyboardPainter
 	// The screenpack screens: views holds the packs loaded by name (the one
 	// in use, and the candidate while the appearance screen is open), load
 	// loads another. layout and painter are those of the view being drawn,
@@ -114,11 +116,18 @@ func (r *Renderer) Draw(f *game.Flow) {
 	if sample == nil {
 		r.releaseSample()
 	}
+	if f.Screen != game.ScreenStoryboard {
+		r.releaseStoryboard()
+	}
 	if kind != ui.PackNone && kind != ui.PackPause && kind != ui.PackMoveList {
 		r.drawPack(f)
 		if sample != nil {
 			r.drawSample(f, sample)
 		}
+		return
+	}
+	if f.Screen == game.ScreenStoryboard {
+		r.drawStoryboard(f)
 		return
 	}
 	w.Rect(0, 0, VW, VH, darkBg)
@@ -298,9 +307,9 @@ func (r *Renderer) drawSparks(f *game.Flow, groundY, camX float32) {
 		mirror := game.MirrorOf(sp.Facing, fr.Flip)
 		sx := VW/2 + float32(sp.X) - camX
 		sy := fighterScreenY(groundY, float32(sp.Y))
-		ox := spriteOffsetX(fr.X, t.W, axis[0], sp.Facing, mirror)
-		oy := spriteOffsetY(fr.Y, t.H, axis[1], mirror)
-		if additiveBlend(string(fr.Blend)) {
+		ox := game.SpriteOffsetX(fr.X, t.W, axis[0], sp.Facing, mirror)
+		oy := game.SpriteOffsetY(fr.Y, t.H, axis[1], mirror)
+		if game.AdditiveBlend(string(fr.Blend)) {
 			r.win.SpriteAdd(t, sx+ox, sy+oy, mirror)
 			continue
 		}
@@ -347,8 +356,8 @@ func (r *Renderer) drawGhosts(f *game.Flow, slot int, groundY, camX float32) {
 			continue
 		}
 		mirror := game.MirrorOf(g.Facing, fr.Flip)
-		ox := spriteOffsetX(fr.X, sp.Width, sp.AxisX, g.Facing, mirror)
-		oy := spriteOffsetY(fr.Y, t.H, sp.AxisY, mirror)
+		ox := game.SpriteOffsetX(fr.X, sp.Width, sp.AxisX, g.Facing, mirror)
+		oy := game.SpriteOffsetY(fr.Y, t.H, sp.AxisY, mirror)
 		sx := VW/2 + float32(g.Position.X) - camX
 		sy := fighterScreenY(groundY, float32(g.Position.Y))
 		r.win.SpriteTinted(t, sx+ox, sy+oy, mirror, f.Match.AfterImages[slot].Additive, g.Mul, g.Add)
@@ -465,35 +474,12 @@ func (r *Renderer) blit(t *Texture, fr air.Frame, axis [2]int, at placed, ground
 	kx, ky := float32(at.scale[0]), float32(at.scale[1])
 	sx := VW/2 + float32(at.pos.X) - camX
 	sy := fighterScreenY(groundY, float32(at.pos.Y))
-	ox := spriteOffsetX(fr.X, t.W, axis[0], at.facing, mirror)
-	oy := spriteOffsetY(fr.Y, t.H, axis[1], mirror)
+	ox := game.SpriteOffsetX(fr.X, t.W, axis[0], at.facing, mirror)
+	oy := game.SpriteOffsetY(fr.Y, t.H, axis[1], mirror)
 	x, y := sx+ox*kx, sy+oy*ky
 	w, h := float32(t.W)*kx, float32(t.H)*ky
-	blend, alpha := spriteBlend(at.trans, at.alpha, string(fr.Blend))
+	blend, alpha := game.SpriteBlend(at.trans, at.alpha, string(fr.Blend))
 	r.win.SpriteRotated(t, x, y, w, h, mirror, blend, alpha, sx, sy, float32(at.angle))
-}
-
-// spriteBlend is how a trans type (an explod's, or a fighter's Trans) mixes
-// a sprite (paramTrans): add and
-// add1 add it, addalpha draws it at its source alpha, sub subtracts it, none
-// draws it plainly; without one, the frame's own blend applies.
-// shortcut: add1's halved backdrop and addalpha's destination weight are not
-// applied.
-func spriteBlend(trans string, alpha [2]int, frameBlend string) (Blend, float32) {
-	switch trans {
-	case "add", "add1":
-		return BlendAdd, 1
-	case "addalpha":
-		return BlendNormal, float32(alpha[0]) / 255
-	case "sub", "subadd":
-		return BlendSub, 1
-	case "none", "default":
-		return BlendNormal, 1
-	}
-	if additiveBlend(frameBlend) {
-		return BlendAdd, 1
-	}
-	return BlendNormal, 1
 }
 
 // drawOwnAnim draws side's animation anim, animTime ticks in, at a world
@@ -665,11 +651,11 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 		switch fighterDrawn(hasFrame && fr.IsBlank(), hasSprite) {
 		case drawSprite:
 			mirror := game.MirrorOf(fs.Facing, fr.Flip)
-			ox := spriteOffsetX(fr.X, sp.Width, sp.AxisX, fs.Facing, mirror)
-			oy := spriteOffsetY(fr.Y, t.H, sp.AxisY, mirror)
+			ox := game.SpriteOffsetX(fr.X, sp.Width, sp.AxisX, fs.Facing, mirror)
+			oy := game.SpriteOffsetY(fr.Y, t.H, sp.AxisY, mirror)
 			x, y := sx+ox, sy+oy
 			trans, transAlpha := m.Trans(i)
-			blend, alpha := spriteBlend(trans, transAlpha, string(fr.Blend))
+			blend, alpha := game.SpriteBlend(trans, transAlpha, string(fr.Blend))
 			at := angleDrawn(fs.Position, fs.Facing, m.FighterContext(i))
 			switch {
 			case at.angle != 0 || at.scale != [2]float64{1, 1}:
@@ -707,30 +693,6 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 // fighterScreenY is the view row of a fighter at height y (the engine's Y
 // points up) over the ground line.
 func fighterScreenY(groundY, y float32) float32 { return groundY - y }
-
-// spriteOffsetX is how far right of the fighter a sprite of width, axis
-// axisX and frame offset frameX starts. Only facing negates the frame offset
-// (the frame's own H cancels out, as in Ikemen GO); the mirror decides which
-// side of the axis the sprite extends further.
-func spriteOffsetX(frameX, width, axisX int, facing match.Facing, mirror game.Mirror) float32 {
-	x := float32(frameX)
-	if facing == match.FacingLeft {
-		x = -x
-	}
-	if mirror.H {
-		return x - float32(width-axisX)
-	}
-	return x - float32(axisX)
-}
-
-// spriteOffsetY is spriteOffsetX's twin down the view: the frame offset is
-// never negated; mirrored vertically the sprite hangs below the axis row.
-func spriteOffsetY(frameY, height, axisY int, mirror game.Mirror) float32 {
-	if mirror.V {
-		return float32(frameY - (height - axisY))
-	}
-	return float32(frameY - axisY)
-}
 
 // fighterDrawing is what a fighter's body is drawn as.
 type fighterDrawing int

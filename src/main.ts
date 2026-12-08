@@ -5,6 +5,10 @@ import {
   type MenuAudio,
   createMenuAudio as createMenuAudioDefault,
 } from "./audio/menu-audio.ts";
+import {
+  type StoryboardAudio,
+  createStoryboardAudio as createStoryboardAudioDefault,
+} from "./audio/storyboard-audio.ts";
 import { getI18n, initAppI18n, onLocaleChange, t } from "./i18n/i18n.ts";
 import {
   type MenuInputSource,
@@ -32,6 +36,10 @@ import {
   type MatchRendererOptions,
   createMatchRenderer as createMatchRendererDefault,
 } from "./rendering/match-renderer.ts";
+import {
+  type StoryboardPainter,
+  createStoryboardPainter as createStoryboardPainterDefault,
+} from "./rendering/storyboard-painter.ts";
 import { discoverRoster } from "./roster/discovery.ts";
 import {
   type FetchRosterManifestOptions,
@@ -100,6 +108,10 @@ export interface RenderAppOptions {
   createPainter?: () => DrawListPainter;
   /** Overrides the painter of the core's lifebar -- for testing. */
   createLifebarPainter?: () => LifebarPainter;
+  /** Overrides the painter of the character's intro and ending -- for testing. */
+  createStoryboardPainter?: () => StoryboardPainter;
+  /** Overrides the music and sounds of the intro and ending -- for testing. */
+  createStoryboardAudio?: () => StoryboardAudio;
   /** Overrides the match scene -- for testing. */
   createMatchRenderer?: (options: MatchRendererOptions) => MatchRenderer;
   /** Overrides the menu sounds -- for testing. */
@@ -391,6 +403,9 @@ async function startGame(
 
   const createMenuAudio = options.createMenuAudio ?? createMenuAudioDefault;
   const menuAudio = createMenuAudio();
+  const storyboardAudio = (
+    options.createStoryboardAudio ?? createStoryboardAudioDefault
+  )();
   const menuInput = createMenuInput();
   const matchInput = createTickInputSource();
   const painter = createPainter();
@@ -398,6 +413,14 @@ async function startGame(
     options.createLifebarPainter ??
     (() =>
       createLifebarPainterDefault({ width: VIEW_WIDTH, height: VIEW_HEIGHT }))
+  )();
+  const storyboardPainter = (
+    options.createStoryboardPainter ??
+    (() =>
+      createStoryboardPainterDefault({
+        width: VIEW_WIDTH,
+        height: VIEW_HEIGHT,
+      }))
   )();
 
   function stop(): void {
@@ -407,6 +430,7 @@ async function startGame(
     menuInput.dispose();
     matchInput.dispose();
     menuAudio.stop();
+    storyboardAudio.stop();
     matchRenderer.end();
   }
 
@@ -441,9 +465,20 @@ async function startGame(
     onError: fail,
   });
 
+  /** The storyboard of a character's intro or ending fills the canvas on its screen. */
+  async function showStoryboard(shown: FlowFrame): Promise<boolean> {
+    if (shown.screen !== "storyboard" || shown.storyboard === null) {
+      return false;
+    }
+    matchRenderer.end();
+    await storyboardPainter.paint(context, shown.storyboard);
+    return true;
+  }
+
   /** In a match the lifebar is drawn over it and under the screens over it (pause); the appearance sample is drawn over its screen. */
   async function show(shown: FlowFrame): Promise<void> {
     context.clearRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
+    if (await showStoryboard(shown)) return;
     const { lifebar } = shown;
     if (shown.match !== null && shown.defs !== null) {
       await matchRenderer.draw(context, {
@@ -501,6 +536,8 @@ async function startGame(
       }
       menuAudio.setVolumes(played.data.audio);
       menuAudio.play(played.data.cues, played.data.pack);
+      storyboardAudio.setVolumes(played.data.audio);
+      storyboardAudio.play(played.data.storyboard, played.data.match !== null);
       const notKept = savedFiles.save(played.data.saves);
       if (notKept !== null) {
         status.textContent = t(

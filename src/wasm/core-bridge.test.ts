@@ -17,6 +17,9 @@ import {
   resetCoreBridgeForTests,
   resolveSprites,
   startFlow,
+  storyboardMusic,
+  storyboardSound,
+  storyboardSprite,
 } from "./core-bridge.ts";
 import type { FlowRequest, FrameRequest } from "./core-types.ts";
 
@@ -46,6 +49,9 @@ interface FakeCore {
   missingFiles: ReturnType<typeof vi.fn>;
   loadStage: ReturnType<typeof vi.fn>;
   resolveSprites: ReturnType<typeof vi.fn>;
+  storyboardSprite: ReturnType<typeof vi.fn>;
+  storyboardSound: ReturnType<typeof vi.fn>;
+  storyboardMusic: ReturnType<typeof vi.fn>;
 }
 
 function installFakeCore(): FakeCore {
@@ -63,6 +69,9 @@ function installFakeCore(): FakeCore {
     missingFiles: vi.fn(),
     loadStage: vi.fn(),
     resolveSprites: vi.fn(),
+    storyboardSprite: vi.fn(),
+    storyboardSound: vi.fn(),
+    storyboardMusic: vi.fn(),
   };
   (globalThis as unknown as { __fakeCore: FakeCore }).__fakeCore = fake;
   return fake;
@@ -169,6 +178,24 @@ function lifebarObject(
   };
 }
 
+/** A frame's storyboard field: a clear color, a sprite, a music to play and a sound. */
+function storyboardObject(
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    id: 1,
+    width: 320,
+    height: 240,
+    ops: [
+      [0, 0, 0, 320, 240, 1, 2, 3, 1],
+      [1, 9000, 1, 10, 20, 64, 48, 0, 1, 1, 0.5],
+    ],
+    music: [[1, "chars/a/story/intro.mp3", 1, 80]],
+    sounds: [[3, 1, 100]],
+    ...overrides,
+  };
+}
+
 /** A frame reply with the shape the core writes (see `native/internal/core/flowframe.go`). */
 function frameObject(
   overrides: Record<string, unknown> = {},
@@ -184,6 +211,7 @@ function frameObject(
     match: snapshotObject(hudValues),
     defs: ["chars/a/a.def", "chars/b/b.def", "stages/s.def"],
     lifebar: null,
+    storyboard: null,
     cues: [],
     saves: [],
     ...overrides,
@@ -713,6 +741,56 @@ describe("frame", () => {
       { ops: [[3, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 0, 2]] },
     ],
     ["an op is not a list", { ops: ["rect"] }],
+    ["the storyboard key is missing", { storyboard: undefined }],
+    ["the storyboard is not an object", { storyboard: "intro" }],
+    [
+      "the storyboard has no numeric id",
+      { storyboard: storyboardObject({ id: "1" }) },
+    ],
+    [
+      "the storyboard's view has no size",
+      { storyboard: storyboardObject({ width: 0 }) },
+    ],
+    [
+      "the storyboard's ops are not a list",
+      { storyboard: storyboardObject({ ops: {} }) },
+    ],
+    [
+      "a storyboard op has an unknown code",
+      { storyboard: storyboardObject({ ops: [[2]] }) },
+    ],
+    [
+      "a storyboard rect op is short of its alpha",
+      { storyboard: storyboardObject({ ops: [[0, 0, 0, 320, 240, 1, 2, 3]] }) },
+    ],
+    [
+      "a storyboard sprite op has a non-numeric field",
+      {
+        storyboard: storyboardObject({
+          ops: [[1, 9000, "1", 10, 20, 64, 48, 0, 1, 1, 0.5]],
+        }),
+      },
+    ],
+    [
+      "a storyboard sprite op has a blend beyond subtract",
+      {
+        storyboard: storyboardObject({
+          ops: [[1, 9000, 1, 10, 20, 64, 48, 0, 1, 3, 0.5]],
+        }),
+      },
+    ],
+    [
+      "a storyboard music command is unknown",
+      { storyboard: storyboardObject({ music: [[2]] }) },
+    ],
+    [
+      "a storyboard music command has no path",
+      { storyboard: storyboardObject({ music: [[1, 7, 1, 80]] }) },
+    ],
+    [
+      "a storyboard sound is short of its volume",
+      { storyboard: storyboardObject({ sounds: [[3, 1]] }) },
+    ],
     ["the lifebar key is missing", { lifebar: undefined }],
     ["the lifebar is not an object", { lifebar: "bars" }],
     ["the lifebar has no sheet", { lifebar: lifebarObject({ sheet: 3 }) }],
@@ -926,6 +1004,165 @@ describe("frame, lifebar", () => {
     if (!match.ok) return;
     expect(match.data.lifebar?.sheet).toBe("lifebars/default/fight.sff");
     expect(match.data.lifebar?.ops[0]).toEqual([0, 1, 0, 8, 8, 132, 12, 0]);
+  });
+});
+
+describe("frame, storyboard", () => {
+  it("parses the id, the view, the ops, the music commands and the sounds", async () => {
+    core.frame.mockReturnValue(
+      JSON.stringify(
+        frameObject({
+          screen: "storyboard",
+          match: null,
+          defs: null,
+          storyboard: storyboardObject({
+            music: [[0], [1, "chars/a/story/intro.mp3", 0, 80]],
+          }),
+        }),
+      ),
+    );
+
+    const result = await frame(frameRequest, loadOptions);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data.storyboard).toEqual({
+      id: 1,
+      width: 320,
+      height: 240,
+      ops: [
+        [0, 0, 0, 320, 240, 1, 2, 3, 1],
+        [1, 9000, 1, 10, 20, 64, 48, 0, 1, 1, 0.5],
+      ],
+      music: [
+        { kind: "stop" },
+        {
+          kind: "play",
+          path: "chars/a/story/intro.mp3",
+          loop: false,
+          volume: 80,
+        },
+      ],
+      sounds: [{ group: 3, sample: 1, volume: 100 }],
+    });
+  });
+
+  it("parses a frame with no storyboard as null", async () => {
+    core.frame.mockReturnValue(JSON.stringify(frameObject()));
+
+    const result = await frame(frameRequest, loadOptions);
+
+    expect(result.ok && result.data.storyboard).toBeNull();
+  });
+});
+
+describe("storyboardSprite", () => {
+  it("returns the RGBA pixels of a sprite of the storyboard's sheet", async () => {
+    const pixels = new Uint8Array(16);
+    core.storyboardSprite.mockReturnValue({
+      pixels,
+      width: 2,
+      height: 2,
+      error: null,
+    });
+
+    const result = await storyboardSprite(9000, 1, loadOptions);
+
+    expect(core.storyboardSprite).toHaveBeenCalledWith(9000, 1);
+    expect(result).toEqual({ ok: true, pixels, width: 2, height: 2 });
+  });
+
+  it("returns the core's error for a sprite the sheet lacks", async () => {
+    core.storyboardSprite.mockReturnValue({
+      pixels: null,
+      width: 0,
+      height: 0,
+      error: "no sprite",
+    });
+
+    expect(await storyboardSprite(1, 1, loadOptions)).toEqual({
+      ok: false,
+      error: "no sprite",
+    });
+  });
+
+  it("returns an error instead of throwing when the core call throws", async () => {
+    core.storyboardSprite.mockImplementation(() => {
+      throw new Error("runtime exited");
+    });
+
+    expect(await storyboardSprite(1, 1, loadOptions)).toEqual({
+      ok: false,
+      error: "game core storyboardSprite failed: runtime exited",
+    });
+  });
+});
+
+describe("storyboardSound", () => {
+  const sound = {
+    group: 3,
+    sample: 1,
+    sampleRate: 11025,
+    channels: 1,
+    bitsPerSample: 16,
+    pcm: [1, -2, 3],
+  };
+
+  it("returns the decoded sample of the storyboard's sound file", async () => {
+    core.storyboardSound.mockReturnValue(JSON.stringify({ ok: true, sound }));
+
+    const result = await storyboardSound(3, 1, loadOptions);
+
+    expect(core.storyboardSound).toHaveBeenCalledWith(3, 1);
+    expect(result).toEqual({ ok: true, sound });
+  });
+
+  it("returns the core's reason for a sample the file lacks", async () => {
+    core.storyboardSound.mockReturnValue(
+      JSON.stringify({ ok: false, error: { reason: "no sound 3,2" } }),
+    );
+
+    expect(await storyboardSound(3, 2, loadOptions)).toEqual({
+      ok: false,
+      error: "no sound 3,2",
+    });
+  });
+});
+
+describe("storyboardMusic", () => {
+  it("returns the bytes of a music file the core has mounted", async () => {
+    const data = new Uint8Array([1, 2, 3]);
+    core.storyboardMusic.mockReturnValue({ data, error: null });
+
+    const result = await storyboardMusic(
+      "chars/a/story/intro.mp3",
+      loadOptions,
+    );
+
+    expect(core.storyboardMusic).toHaveBeenCalledWith(
+      "chars/a/story/intro.mp3",
+    );
+    expect(result).toEqual({ ok: true, data });
+  });
+
+  it("returns the core's error for a file it has not", async () => {
+    core.storyboardMusic.mockReturnValue({ data: null, error: "not mounted" });
+
+    expect(await storyboardMusic("x.mp3", loadOptions)).toEqual({
+      ok: false,
+      error: "not mounted",
+    });
+  });
+
+  it("returns an error instead of throwing when the core call throws", async () => {
+    core.storyboardMusic.mockImplementation(() => {
+      throw new Error("runtime exited");
+    });
+
+    expect(await storyboardMusic("x.mp3", loadOptions)).toEqual({
+      ok: false,
+      error: "game core storyboardMusic failed: runtime exited",
+    });
   });
 });
 

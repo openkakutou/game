@@ -103,6 +103,7 @@ function frameOf(overrides: Partial<FlowFrame> = {}): FlowFrame {
     match: null,
     defs: null,
     lifebar: null,
+    storyboard: null,
     cues: [],
     saves: [],
     ...overrides,
@@ -172,6 +173,8 @@ function fakes() {
   const menuAudio = { play: vi.fn(), setVolumes: vi.fn(), stop: vi.fn() };
   const painter = { paint: vi.fn() };
   const lifebarPainter = { paint: vi.fn(async () => {}) };
+  const storyboardPainter = { paint: vi.fn(async () => {}) };
+  const storyboardAudio = { play: vi.fn(), setVolumes: vi.fn(), stop: vi.fn() };
   const matchRenderer = { draw: vi.fn(async () => {}), end: vi.fn() };
   const rendererOptions: MatchRendererOptions[] = [];
   const context = { clearRect: vi.fn() };
@@ -205,6 +208,8 @@ function fakes() {
       getContext: () => context as unknown as CanvasRenderingContext2D,
       createPainter: () => painter,
       createLifebarPainter: () => lifebarPainter,
+      createStoryboardPainter: () => storyboardPainter,
+      createStoryboardAudio: () => storyboardAudio,
       createMenuAudio: () => menuAudio,
       createMatchRenderer: (options: MatchRendererOptions) => {
         rendererOptions.push(options);
@@ -233,6 +238,8 @@ function fakes() {
     matchDispose,
     painter,
     lifebarPainter,
+    storyboardPainter,
+    storyboardAudio,
     menuAudio,
     matchRenderer,
     rendererOptions,
@@ -816,6 +823,74 @@ describe("the frame loop", () => {
     );
   });
 
+  it("paints the storyboard of the frame instead of the screens' draw list, and hands its commands to the storyboard audio", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    const storyboard = {
+      id: 1,
+      width: 320,
+      height: 240,
+      ops: [[0, 0, 0, 320, 240, 1, 2, 3, 1]],
+      music: [],
+      sounds: [],
+    };
+    f.frame.mockResolvedValue({
+      ok: true,
+      data: frameOf({ screen: "storyboard", storyboard }),
+    });
+    await renderApp(root, "0.1.0", f.options);
+
+    await runFrame(f, 1000);
+
+    expect(f.storyboardPainter.paint).toHaveBeenCalledWith(
+      f.context,
+      storyboard,
+    );
+    expect(f.painter.paint).not.toHaveBeenCalled();
+    expect(f.matchRenderer.end).toHaveBeenCalled();
+    expect(f.storyboardAudio.play).toHaveBeenCalledWith(storyboard, false);
+  });
+
+  it("carries the last commands of a storyboard that ended to its audio without painting it on the next screen", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    const left = {
+      id: 1,
+      width: 320,
+      height: 240,
+      ops: [],
+      music: [{ kind: "stop" as const }],
+      sounds: [],
+    };
+    f.frame.mockResolvedValue({
+      ok: true,
+      data: frameOf({ screen: "title", storyboard: left }),
+    });
+    await renderApp(root, "0.1.0", f.options);
+
+    await runFrame(f, 1000);
+
+    expect(f.storyboardAudio.play).toHaveBeenCalledWith(left, false);
+    expect(f.storyboardPainter.paint).not.toHaveBeenCalled();
+    expect(f.painter.paint).toHaveBeenCalled();
+  });
+
+  it("tells the storyboard audio a match is shown, and gives it the settings' volumes", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    f.frame.mockResolvedValue({ ok: true, data: matchFrame("match") });
+    await renderApp(root, "0.1.0", f.options);
+
+    await runFrame(f, 1000);
+
+    expect(f.storyboardAudio.play).toHaveBeenCalledWith(null, true);
+    expect(f.storyboardAudio.setVolumes).toHaveBeenCalledWith({
+      master: 100,
+      music: 100,
+      effects: 100,
+    });
+  });
+
   it("keeps the match renderer alive over the screens the core still draws the match under, and ends it when the match is gone", async () => {
     const root = document.createElement("div");
     const f = fakes();
@@ -915,6 +990,7 @@ describe("the frame loop", () => {
     expect(f.menuDispose).toHaveBeenCalledTimes(1);
     expect(f.matchDispose).toHaveBeenCalledTimes(1);
     expect(f.menuAudio.stop).toHaveBeenCalledTimes(1);
+    expect(f.storyboardAudio.stop).toHaveBeenCalledTimes(1);
   });
 
   it("stops the previous app's loop when it renders again on the same root", async () => {

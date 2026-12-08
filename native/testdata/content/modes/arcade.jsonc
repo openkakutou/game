@@ -14,10 +14,12 @@
   "name": "Arcade",
   "flow": [
     { "screen": "characterSelect", "params": { "sides": ["p1"] } },
+    { "screen": "intro" }, // the character's intro storyboard, when it has one
     { "screen": "versus" },
     { "screen": "match" },
     { "screen": "continue" }, // after a loss
-    { "screen": "victory" } // after the last opponent
+    { "screen": "victory" }, // after the last opponent
+    { "screen": "ending" } // the character's ending storyboard, when it has one
   ],
   "rules": {
     "sides": [

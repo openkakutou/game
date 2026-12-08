@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing/fstest"
 
+	"github.com/openkakutou/character"
 	"github.com/openkakutou/game/native/internal/game"
 )
 
@@ -66,6 +67,7 @@ func (c *Core) MissingFiles(def string) string {
 		if fighter == nil {
 			break
 		}
+		probeStoryboards(probe, fighter)
 		added := false
 		for _, folder := range missingFolders(overlay, probe.missed, fighter.Missing) {
 			if !virtual[folder] {
@@ -90,6 +92,27 @@ func (c *Core) MissingFiles(def string) string {
 		return fail("cannot encode the missing files")
 	}
 	return string(b)
+}
+
+// probeStoryboards makes the probe ask for the sprite, sound and music files of
+// the character's intro and ending storyboards, which the loader leaves to the
+// game to read when the storyboard plays (game.LoadStoryboardAssets). A
+// storyboard whose own file is not mounted yet has none to name: its next
+// pass does.
+func probeStoryboards(probe fs.FS, fighter *game.Fighter) {
+	if fighter.Char == nil {
+		return
+	}
+	for _, file := range []*character.StoryboardFile{fighter.Char.Intro, fighter.Char.Ending} {
+		if file == nil {
+			continue
+		}
+		// The misses are what the probe records; what loaded is not used.
+		_, _ = game.LoadStoryboardAssets(probe, file)
+		for _, name := range game.StoryboardMusicNames(file) {
+			_, _ = fs.Stat(probe, name)
+		}
+	}
 }
 
 // missingFolders returns the misses that are a folder on the way to one of the

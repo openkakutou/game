@@ -48,6 +48,8 @@ type flowSession struct {
 	lbMatch         *game.Match
 	faces           lifebarview.Faces
 	shown           *game.HUDLifebar
+	// storyboard is the storyboard of the frame, drawn on ScreenStoryboard.
+	storyboard storyboardFrame
 	// acc is the tick accumulator, clock the time of the screens in ms.
 	acc, clock float64
 	in         frameInput
@@ -271,6 +273,7 @@ func (c *Core) Frame(req string) string {
 	s.drawn = v.pack
 	s.screens.Fill(&s.list, v.layout, s.flow, s.view, s.portraits, int(s.clock))
 	s.buildLifebar()
+	s.buildStoryboard()
 	s.buf = s.appendFrame(s.buf[:0], v.pack)
 	return string(s.buf)
 }

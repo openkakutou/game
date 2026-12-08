@@ -248,11 +248,11 @@ func TestBuiltIn_TimeAttackIsTheArcadeLadderEndingOnTheResultsWithItsTimeRecorde
 	}
 }
 
-func TestBuiltIn_ArcadeIsALadderOfSixAgainstTheCPUWithContinueAndVictory(t *testing.T) {
+func TestBuiltIn_ArcadeIsALadderOfSixAgainstTheCPUWithIntroContinueVictoryAndEnding(t *testing.T) {
 	a := builtIn(t, "arcade")
 	want := []Step{
-		{Screen: ScreenCharacterSelect, Sides: []string{"p1"}}, {Screen: ScreenVersus}, {Screen: ScreenMatch},
-		{Screen: ScreenContinue}, {Screen: ScreenVictory},
+		{Screen: ScreenCharacterSelect, Sides: []string{"p1"}}, {Screen: ScreenIntro}, {Screen: ScreenVersus}, {Screen: ScreenMatch},
+		{Screen: ScreenContinue}, {Screen: ScreenVictory}, {Screen: ScreenEnding},
 	}
 	if a.Name != "Arcade" || !reflect.DeepEqual(a.Flow, want) {
 		t.Errorf("arcade = %q, flow %+v, want Arcade and %+v", a.Name, a.Flow, want)
@@ -667,5 +667,47 @@ func TestBuiltIn_FreeBattleIsOneMatchVsAChosenCPUWithoutSetupThenBackToTheSelect
 	}
 	if len(r.Sides[0].Teams) != 4 || len(r.Sides[1].Teams) != 4 {
 		t.Errorf("teams = %v / %v, want the four team modes on both sides", r.Sides[0].Teams, r.Sides[1].Teams)
+	}
+}
+
+func TestBuiltIn_ArcadeTypeModesPlayTheIntroAfterTheSelectAndTheEndingAfterTheVictory(t *testing.T) {
+	for _, id := range []string{"arcade", "teamarcade", "teamcoop"} {
+		m := builtIn(t, id)
+		screens := make([]Screen, len(m.Flow))
+		for i, s := range m.Flow {
+			screens[i] = s.Screen
+		}
+		want := []Screen{ScreenCharacterSelect, ScreenIntro, ScreenVersus, ScreenMatch, ScreenContinue, ScreenVictory, ScreenEnding}
+		if !slices.Equal(screens, want) {
+			t.Errorf("%s flow = %v, want %v", id, screens, want)
+		}
+	}
+}
+
+func TestBuiltIn_ModesWithoutAnArcadeRunPlayNoStoryboard(t *testing.T) {
+	modes, err := BuiltIn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range modes {
+		if slices.Contains([]string{"arcade", "teamarcade", "teamcoop"}, m.ID) {
+			continue
+		}
+		for _, s := range m.Flow {
+			if s.Screen == ScreenIntro || s.Screen == ScreenEnding {
+				t.Errorf("%s lists %s", m.ID, s.Screen)
+			}
+		}
+	}
+}
+
+func TestParse_IntroAndEndingSteps_AreValidInAnyModeFile(t *testing.T) {
+	src := strings.Replace(valid, `{"screen": "match"}]`, `{"screen": "intro"}, {"screen": "match"}, {"screen": "ending"}]`, 1)
+	m, err := Parse("arcade.jsonc", []byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Flow) != 4 || m.Flow[1].Screen != ScreenIntro || m.Flow[3].Screen != ScreenEnding {
+		t.Errorf("flow = %+v, want characterSelect, intro, match, ending", m.Flow)
 	}
 }

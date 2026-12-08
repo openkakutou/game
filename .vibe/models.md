@@ -102,6 +102,7 @@ Defined in: `src/wasm/core-types.ts`; written by `native/internal/core/snapshot.
 | glyphs | `number[]` | `[code, x, code, x, …]` pairs that text ops index |
 | match, defs | `FlowMatch \| null`, `MatchDefs \| null` | The match while one is shown, and its `{p1, p2, stage, mates}` `.def` names (`mates`: the members after each side's first, by sheet from 2) |
 | cues | `MenuCue[]` | Menu sounds to play, `{sound, screen}` |
+| storyboard | `StoryboardFrame \| null` | The character intro or ending playing (screen `"storyboard"`): its id, view size, draw ops, and the music commands and sounds of the frame; the frame where it ended still carries its last commands |
 Defined in: `src/wasm/core-types.ts`; written by `native/internal/core/flowframe.go` (ops sent as arrays starting with an op code), parsed by `src/wasm/core-bridge.ts`.
 
 ## DrawOp
@@ -116,6 +117,16 @@ Defined in: `src/wasm/core-types.ts`; written by `native/internal/core/flowframe
 | px, first, n | number | `text` only: font size and the range of the frame's `glyphs` |
 | character, large | number, boolean | `portrait` only: the roster index and which portrait |
 Defined in: `src/wasm/core-types.ts` (`RectOp`, `ImageOp`, `TextOp`, `PortraitOp`); produced by `native/internal/ui` (`ui.Screens.Fill`), painted by `src/rendering/draw-list.ts`.
+
+## StoryboardFrame / StoryboardOp
+| Field | Type | Notes |
+|---|---|---|
+| id | number | Counts the storyboards played: a new one has new sprites |
+| width, height | number | The storyboard's view (its `localcoord`, 320x240 by default) |
+| ops | `StoryboardOp[]` | `[0,x,y,w,h,r,g,b,alpha]` a filled rect (clear color, fade); `[1,group,image,x,y,w,h,flipX,flipY,blend,alpha]` a sprite of the storyboard's sheet (`storyboardSprite`) |
+| music | `StoryboardMusic[]` | Stop, or play a mounted file (`storyboardMusic(path)`) at a percent of the settings' volume, looping or not |
+| sounds | `StoryboardSound[]` | A sample of the storyboard's sound file (`storyboardSound`) at a percent volume |
+Defined in: `src/wasm/core-types.ts`; built by `native/internal/storyboardview` from `game.StoryboardView` (`native/internal/game/storyboard.go`), written by `native/internal/core/storyboard.go`, painted by `src/rendering/storyboard-painter.ts`, heard through `src/audio/storyboard-audio.ts` (`.vibe/decisions/042`).
 
 ## MenuInput / FrameRequest
 | Field | Type | Notes |

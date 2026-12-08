@@ -23,15 +23,15 @@ The diagram shows Versus: the flow's screens in order, then what follows a match
 
 ```mermaid
 flowchart LR
-  cs[characterSelect<br/>side p1] --> vs[versus] --> m[match]
+  cs[characterSelect<br/>side p1] --> i[intro] --> vs[versus] --> m[match]
   m -- "onWin = nextOpponent,<br/>opponents left" --> vs
-  m -- "onWin = nextOpponent,<br/>last opponent" --> v[victory] --> menu[main menu]
+  m -- "onWin = nextOpponent,<br/>last opponent" --> v[victory] --> e[ending] --> menu[main menu]
   m -- "onLose = continue" --> c[continue]
   c -- "Yes" --> m
   c -- "No or 10 s" --> menu
 ```
 
-The diagram shows what follows a match in a ladder mode: the next opponent's VS screen, the victory screen after the last one, the continue screen after a loss, and where each ends. The outcome `gameOver` goes straight to the main menu.
+The diagram shows what follows a match in a ladder mode: the next opponent's VS screen, the victory screen and then the ending after the last one, the continue screen after a loss, and where each ends. The intro comes once, after the select, before the first VS screen. The outcome `gameOver` goes straight to the main menu.
 
 ## File
 
@@ -62,7 +62,9 @@ Each step is `{ "screen": <type>, "params": { ... } }`; `params` is optional.
 | `match` | The fight. | none |
 | `results` | The match result, with rematch or back to selection; at the end of an endless run, the fights won, with try again or back to selection. Must come after a `match`. | none |
 | `continue` | The continue countdown after a loss. | none |
-| `victory` | The ending after the last ladder opponent. | none |
+| `victory` | The victory screen after the last ladder opponent. | none |
+| `intro` | The intro storyboard of side 1's first character, see [Storyboards](#storyboards). Goes on to the next step when the character has none. | none |
+| `ending` | The ending storyboard of side 1's first character, see [Storyboards](#storyboards). Goes on to the next step, to the main menu after the last one, when the character has none. | none |
 
 Title, main menu, options, pause and move list belong to the game itself, not to a mode's flow. How each screen looks comes from the screenpack (decision `029`), never from the mode.
 
@@ -117,6 +119,19 @@ A mode whose `opponents.kind` is `ladder` draws its ladder once the player has p
 - The `victory` screen shows the player's character and name and a message for the screenpack's `durationMs` (default 8000), then the main menu; confirm skips it.
 
 The screenpack draws both screens and decides their music (`continue.json` is silent by default) and the `tick` and `gameOver` sounds. The Arcade mode is `onWin: nextOpponent`, `onLose: continue`, a ladder of 6, 3 rounds, 99 seconds and no roster filter; to add a boss, edit the file: set `opponents.final` and hide the boss from the select screen with `roster.characters.select.exclude`.
+
+### Storyboards
+
+The `intro` and `ending` steps play the storyboard that the `.def` of side 1's first character names in its `[Arcade]` section (`intro.storyboard`, `ending.storyboard`), as Ikemen GO's Arcade, Team Arcade and Team Co-op do (`external/script/default.lua:7-8` and `22-25`, `main.lua:2185-2188` and `2585-2588` at `54d4148a`). Arcade, Team Arcade and Team Co-op list `intro` right after the character select, and `ending` after `victory`; any other mode file may list them too.
+
+- `intro` plays once per run, before the first VS screen: a retry after Continue, and the next opponents, do not replay it; going back to the character select and picking again does.
+- `ending` plays after the victory screen of a cleared run (a confirm on the victory screen goes on to it), then the main menu. A lost run, a game over and a mode without `victory` play none.
+- A character without a storyboard, or whose storyboard cannot be read (a missing file, a parse error, a sprite or sound file that does not load; the problem is in `character.Intro.Error`), skips the step. Ikemen GO then plays the motif's default ending (`default.lua:23-24`); the screenpack format has no such ending, so nothing plays here.
+- Playing follows Ikemen GO's `src/storyboard.go` (`step`, 60 ticks per second): the scenes in file order from `startscene`, a scene's `jump`, `end.time` with the fade-out starting `fadeout.time` before it, fade-in and fade-out as a color and a time, the clear color, `layerall.pos`, the layers' `offset`, `starttime`, `endtime` and animation (stepped only while the layer shows), the scene's `bg.name` background, the scene's `bgm` (one candidate picked at random, found beside the storyboard, from the content root or in `data/`, each also under `sound/`) and `stopmusic`, and the `sound` cues of the storyboard's own sound file.
+- Skip and cancel: the start button (Ikemen GO's `s`) skips the scene when `key.skip` names it, an attack button skips or cancels when `key.skip` or `key.cancel` names one, and Escape or a pad's B cancels the whole storyboard unless `disablecancel`. Skipping or cancelling cuts the fade-out short, as Ikemen GO does (`startFadeOutFrom` with the storyboard's `FadeStop` policy). The flow sees menu inputs, not the pressed button, so this is a mapping: start, confirm and cancel.
+- Not played yet: text layers (typewriter, fonts, dialogue skip), `palfx`, layer windows, angle, shear and focal length, velocity, acceleration and friction, fade animations and sounds, `clearalpha`, videos, 3D models, and the `waitforloading` end (it only disables skip).
+
+The core plays the storyboard (`internal/game/storyboard.go`) and exposes, per tick, what to draw (the clear color, the background and its ticks, each visible layer with its sprite, position, flip and blend, the fade) and the music and sound commands; the adapters draw and play them.
 
 ### Survival
 

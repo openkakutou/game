@@ -83,3 +83,8 @@ _Sources: `native/internal/game/cmdline.go`, `docs/command-line.md`_
 How a side forms its team before a match, as in Ikemen GO: Single (one fighter), Simul (2 to 4 fighters on the field together, teammates under CPU control), Turns (2 to 4 fighters, the next one enters after a KO) or Tag (2 to 4 fighters, one on the field, partners switching in). A mode file lists the team modes each side offers; the side chooses one and its size on the screenpack's team menu, then picks its members.
 **Do not confuse with:** Mode (a mode file: the flow of screens and the match rules).
 _Sources: `native/internal/mode/mode.go`, `native/internal/game/team.go`, `native/internal/game/match_team.go`_
+
+## Storyboard
+A character's intro or ending, a sequence of scenes with timed layers, fades, a background and music, named by the `[Arcade]` section of its `.def`. Arcade, Team Arcade and Team Co-op play side 1's leader's intro before the first fight and its ending after the final win, when the mode file lists the `intro` and `ending` screens.
+**Do not confuse with:** the versus and victory screens, which come from the screenpack, not the character.
+_Sources: `native/internal/game/storyboard.go`, `native/internal/game/storyboard_screen.go`, `native/internal/mode/mode.go`_

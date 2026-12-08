@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 	"testing/fstest"
 )
@@ -205,5 +206,45 @@ func TestMissingFiles_VirtualizesASubfolderOfAFolderMountedUnderAnotherCase(t *t
 	got := missingOf(t, c, "chars/x/x.def")
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("files = %v, want %v", got, want)
+	}
+}
+
+// probeStoryboardChar mounts the probe character with an intro storyboard
+// story/intro.def naming a sprite file, a sound file and a scene's music.
+func probeStoryboardChar(t *testing.T, c *Core) {
+	t.Helper()
+	probeChar(t, c, "\n[Arcade]\nintro.storyboard = story/intro.def\n")
+	c.Mount("chars/x/story/intro.def", []byte("[SceneDef]\nspr = intro.sff\nsnd = intro.snd\n\n[Scene 1]\nend.time = 30\nbgm = intro.mp3\n"))
+}
+
+func TestMissingFiles_ListsTheFilesOfAnIntroStoryboardOnceItsDefIsMounted(t *testing.T) {
+	c := New()
+	probeChar(t, c, "\n[Arcade]\nintro.storyboard = story/intro.def\n")
+	got := missingOf(t, c, "chars/x/x.def")
+	if !slices.Contains(got, "chars/x/story/intro.def") {
+		t.Fatalf("files = %v, want the storyboard's def listed", got)
+	}
+	probeStoryboardChar(t, c)
+	got = missingOf(t, c, "chars/x/x.def")
+	for _, want := range []string{"chars/x/story/intro.sff", "chars/x/story/intro.snd", "chars/x/story/intro.mp3", "chars/x/story/sound/intro.mp3", "intro.mp3", "data/intro.mp3", "data/sound/intro.mp3"} {
+		if !slices.Contains(got, want) {
+			t.Errorf("files = %v, want %q listed", got, want)
+		}
+	}
+}
+
+func TestMissingFiles_StopsListingAStoryboardFileOnceMountedAndKeepsTheOthers(t *testing.T) {
+	c := New()
+	probeStoryboardChar(t, c)
+	c.Mount("chars/x/story/intro.sff", []byte("x"))
+	c.Mount("chars/x/story/intro.mp3", []byte("x"))
+	got := missingOf(t, c, "chars/x/x.def")
+	for _, name := range []string{"chars/x/story/intro.sff", "chars/x/story/intro.mp3"} {
+		if slices.Contains(got, name) {
+			t.Errorf("files = %v, mounted %q listed", got, name)
+		}
+	}
+	if !slices.Contains(got, "chars/x/story/intro.snd") {
+		t.Errorf("files = %v, want the sound file still listed", got)
 	}
 }

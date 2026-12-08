@@ -54,7 +54,7 @@ export interface LifebarPainter {
 /** An image of a cache: null once the asset failed (reported, not retried). */
 type Cache = Map<number, CanvasImageSource | null>;
 
-function defaultBake(
+export function defaultBake(
   pixels: Uint8Array,
   width: number,
   height: number,

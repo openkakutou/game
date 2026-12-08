@@ -2,7 +2,7 @@
 // `core-wasm_exec.js`, instantiates `core.wasm` and wraps the global
 // `OpenKakutouCore` calls in typed, never-throwing functions. Injectable
 // fetch, `Function`-executed glue, unawaited `go.run`.
-// Every core call but `resolveSprites`, `packFile`, `packSound`, `portrait`, `lifebarFace` and `lifebarGlyph` returns a
+// Every core call but `resolveSprites`, `packFile`, `packSound`, `portrait`, `lifebarFace`, `lifebarGlyph`, `storyboardSprite` and `storyboardMusic` returns a
 // JSON string, either `{"ok":true,...}` or `{"ok":false,"error":{"reason"}}`;
 // this bridge parses it and validates the frame, so what reaches the UI is
 // always well formed.
@@ -22,12 +22,21 @@ import type {
   RoundOutcome,
   SavedFile,
   SoundCue,
+  StoryboardFrame,
+  StoryboardMusicCommand,
+  StoryboardSoundCue,
 } from "./core-types.ts";
-import { LIFEBAR_OP, MAX_FIGHTERS } from "./core-types.ts";
+import {
+  LIFEBAR_OP,
+  MAX_FIGHTERS,
+  STORYBOARD_BLEND,
+  STORYBOARD_OP,
+} from "./core-types.ts";
 import type { StageResult, StageSummary } from "./stage-types.ts";
 import type {
   CharacterResult,
   CharacterSummary,
+  Sound,
   SpritePixelResult,
 } from "./types.ts";
 
@@ -59,6 +68,12 @@ interface OpenKakutouCoreGlobal {
     bank: number,
     codepoint: number,
   ): RawSpritePixelResult;
+  storyboardSprite(group: number, image: number): RawSpritePixelResult;
+  storyboardSound(group: number, sample: number): string;
+  storyboardMusic(path: string): {
+    data: Uint8Array | null;
+    error: string | null;
+  };
   loadCharacter(def: string): string;
   characterName(def: string): string;
   missingFiles(def: string): string;
@@ -605,6 +620,107 @@ function parseLifebar(raw: unknown): CoreResult<LifebarFrame | null> {
   };
 }
 
+/** The number of fields of each storyboard op, by code (see `native/internal/core/storyboard.go`). */
+const STORYBOARD_OP_LENGTHS: Readonly<Record<number, number>> = {
+  [STORYBOARD_OP.RECT]: 9,
+  [STORYBOARD_OP.SPRITE]: 11,
+};
+
+/** What is wrong with one storyboard op, or null when it is well formed. */
+function storyboardOpFault(raw: unknown, index: number): string | null {
+  if (!Array.isArray(raw)) return `storyboard op ${index} is not a list`;
+  const length = STORYBOARD_OP_LENGTHS[raw[0]];
+  if (length === undefined) {
+    return `storyboard op ${index} has an unknown code`;
+  }
+  if (raw.length !== length) {
+    return `storyboard op ${index} does not have ${length} fields`;
+  }
+  if (!numbersAt(raw, 0, length - 1)) {
+    return `storyboard op ${index} has a non-numeric field`;
+  }
+  if (raw[0] === STORYBOARD_OP.SPRITE && raw[9] > STORYBOARD_BLEND.SUBTRACT) {
+    return `storyboard op ${index} has an unknown blend`;
+  }
+  return null;
+}
+
+/** Reads one music command, `[0]` or `[1, path, loop, volume]`, or null when malformed. */
+function parseStoryboardMusic(raw: unknown): StoryboardMusicCommand | null {
+  if (!Array.isArray(raw)) return null;
+  if (raw.length === 1 && raw[0] === 0) return { kind: "stop" };
+  if (raw.length !== 4 || raw[0] !== 1) return null;
+  if (typeof raw[1] !== "string" || !isFiniteNumber(raw[3])) return null;
+  return { kind: "play", path: raw[1], loop: raw[2] === 1, volume: raw[3] };
+}
+
+/** Reads one sound, `[group, sample, volume]`, or null when malformed. */
+function parseStoryboardSound(raw: unknown): StoryboardSoundCue | null {
+  if (!Array.isArray(raw) || raw.length !== 3 || !numbersAt(raw, 0, 2)) {
+    return null;
+  }
+  return { group: raw[0], sample: raw[1], volume: raw[2] };
+}
+
+function parseStoryboard(raw: unknown): CoreResult<StoryboardFrame | null> {
+  if (raw === null) return { ok: true, data: null };
+  if (!isRecord(raw)) {
+    return { ok: false, error: "frame storyboard is not an object" };
+  }
+  const { id, width, height, ops, music, sounds } = raw;
+  if (!isFiniteNumber(id)) {
+    return { ok: false, error: "frame storyboard has no numeric id" };
+  }
+  if (
+    !isFiniteNumber(width) ||
+    !isFiniteNumber(height) ||
+    width < 1 ||
+    height < 1
+  ) {
+    return { ok: false, error: "frame storyboard has no view size" };
+  }
+  if (!Array.isArray(ops) || !Array.isArray(music) || !Array.isArray(sounds)) {
+    return {
+      ok: false,
+      error: "frame storyboard has no ops, music and sounds lists",
+    };
+  }
+  for (const [index, op] of ops.entries()) {
+    const fault = storyboardOpFault(op, index);
+    if (fault !== null) return { ok: false, error: fault };
+  }
+  const commands: StoryboardMusicCommand[] = [];
+  for (const command of music) {
+    const parsed = parseStoryboardMusic(command);
+    if (parsed === null) {
+      return { ok: false, error: "a storyboard music command is malformed" };
+    }
+    commands.push(parsed);
+  }
+  const cues: StoryboardSoundCue[] = [];
+  for (const sound of sounds) {
+    const parsed = parseStoryboardSound(sound);
+    if (parsed === null) {
+      return {
+        ok: false,
+        error: "a storyboard sound is not [group, sample, volume]",
+      };
+    }
+    cues.push(parsed);
+  }
+  return {
+    ok: true,
+    data: {
+      id,
+      width,
+      height,
+      ops: ops as number[][],
+      music: commands,
+      sounds: cues,
+    },
+  };
+}
+
 function parseMenuCue(raw: unknown): MenuCue | null {
   if (!Array.isArray(raw) || raw.length !== 2) return null;
   if (typeof raw[0] !== "string" || typeof raw[1] !== "string") return null;
@@ -741,6 +857,8 @@ function parseFrameReply(
   if (!defs.ok) return defs;
   const lifebar = parseLifebar(reply.lifebar);
   if (!lifebar.ok) return lifebar;
+  const storyboard = parseStoryboard(reply.storyboard);
+  if (!storyboard.ok) return storyboard;
   const saves = parseSaves(reply.saves);
   if (saves === null) {
     return { ok: false, error: "frame saves are not [name, text] pairs" };
@@ -761,6 +879,7 @@ function parseFrameReply(
       match: match.data,
       defs: defs.data,
       lifebar: lifebar.data,
+      storyboard: storyboard.data,
       cues,
       saves,
     },
@@ -943,6 +1062,68 @@ export async function lifebarGlyph(
     const message = err instanceof Error ? err.message : String(err);
     return { ok: false, error: `game core lifebarGlyph failed: ${message}` };
   }
+}
+
+/** The RGBA pixels of sprite `(group, image)` of the sprite file of the storyboard the last frame showed, in the sheet's palette. */
+export async function storyboardSprite(
+  group: number,
+  image: number,
+  options: CoreWasmBridgeOptions = {},
+): Promise<SpritePixelResult> {
+  const ready = await ensureGoRuntimeReadyOrError(options);
+  if (!ready.ok) return ready;
+  try {
+    return spritePixelResult(
+      getCore().storyboardSprite(group, image),
+      "storyboardSprite",
+    );
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    return {
+      ok: false,
+      error: `game core storyboardSprite failed: ${message}`,
+    };
+  }
+}
+
+/** The decoded sample `(group, sample)` of the sound file of the storyboard the last frame showed. */
+export async function storyboardSound(
+  group: number,
+  sample: number,
+  options: CoreWasmBridgeOptions = {},
+): Promise<{ ok: true; sound: Sound } | { ok: false; error: string }> {
+  const ready = await ensureGoRuntimeReadyOrError(options);
+  if (!ready.ok) return ready;
+  const called = callCore("storyboardSound", (core) =>
+    core.storyboardSound(group, sample),
+  );
+  const found = replyObject(called, "storyboardSound", "sound");
+  if (!found.ok) return found;
+  return { ok: true, sound: found.data as unknown as Sound };
+}
+
+/** The bytes of a music file a storyboard music command of a frame names. */
+export async function storyboardMusic(
+  path: string,
+  options: CoreWasmBridgeOptions = {},
+): Promise<{ ok: true; data: Uint8Array } | { ok: false; error: string }> {
+  const ready = await ensureGoRuntimeReadyOrError(options);
+  if (!ready.ok) return ready;
+  let raw: { data: Uint8Array | null; error: string | null };
+  try {
+    raw = getCore().storyboardMusic(path);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { ok: false, error: `game core storyboardMusic failed: ${message}` };
+  }
+  if (raw.error !== null) return { ok: false, error: raw.error };
+  if (raw.data === null) {
+    return {
+      ok: false,
+      error: "game core storyboardMusic returned neither data nor an error",
+    };
+  }
+  return { ok: true, data: raw.data };
 }
 
 /** Reads the object a success reply carries under `key`, or says it is missing. */
