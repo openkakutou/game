@@ -4,10 +4,8 @@ github.com/go-gl/gl v0.0.0-20260331235117-4566fea9a276 h1:IO5P06Pcj9K04d+l4nrf3c
 github.com/go-gl/gl v0.0.0-20260331235117-4566fea9a276/go.mod h1:9YTyiznxEY1fVinfM7RvRcjRHbw2xLBJ3AAGIT0I4Nw=
 github.com/google/go-cmp v0.7.0 h1:wk8382ETsv4JYUZwIsn6YpYiWiBsYLSJiTsyBybVuN8=
 github.com/google/go-cmp v0.7.0/go.mod h1:pXiqmnSA92OHEEa9HXL2W4E7lf9JzCmGVUdgjX3N/iU=
-github.com/openkakutou/character v0.28.0 h1:ai5WV3di0CgI1chdLQl/cFxXs3kpDU+RsWo+dTp+fpg=
-github.com/openkakutou/character v0.28.0/go.mod h1:dPp2jgqYpZKaSJKPjdeuW+Vr5JiMPQozYvgULUrjP70=
-github.com/openkakutou/character v0.29.0 h1:DtmIN7xKhUYKNcF6/WsetNKQSgHnKu1CimfoFoYPS9k=
-github.com/openkakutou/character v0.29.0/go.mod h1:dPp2jgqYpZKaSJKPjdeuW+Vr5JiMPQozYvgULUrjP70=
+github.com/openkakutou/character v0.29.1 h1:sAcYKBrCXBQVXVxeqmehU4lKYSu2/jisl+zsHKGUJJg=
+github.com/openkakutou/character v0.29.1/go.mod h1:dPp2jgqYpZKaSJKPjdeuW+Vr5JiMPQozYvgULUrjP70=
 github.com/openkakutou/engine/v2 v2.82.0 h1:AQbuZNEG43ZD1KvOLko+J0UfaKZosDhdXHlsfPtWq6M=
 github.com/openkakutou/engine/v2 v2.82.0/go.mod h1:l8LZtU1hpxFpxJyPhoTOXl9l//PVJ+l9d0XT1Gul5nI=
 github.com/openkakutou/fnt v0.2.0 h1:ZLMWv1eX8vSGkSOEz+634l9sCxPCCak3n5dihrJVP0A=
