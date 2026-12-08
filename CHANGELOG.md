@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.47.0] - 2026-12-08
+
 ### Added
 
 - Arcade, Team Arcade and Team Co-op now play the player character's intro before the first fight and its ending after the final win, as Ikemen GO does, on native and on the web: scenes with their timing and fades, animated layers, backgrounds, music and sounds. Start skips to the next scene, an attack button or cancel ends it. A character without an intro or ending, or whose one cannot be read, goes straight on. Mode files can place these two screens in their own flow (`intro`, `ending`).
@@ -390,7 +392,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.46.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.47.0...HEAD
+[0.47.0]: https://github.com/openkakutou/game/compare/v0.46.0...v0.47.0
 [0.46.0]: https://github.com/openkakutou/game/compare/v0.45.0...v0.46.0
 [0.45.0]: https://github.com/openkakutou/game/compare/v0.44.0...v0.45.0
 [0.44.0]: https://github.com/openkakutou/game/compare/v0.43.0...v0.44.0
