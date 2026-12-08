@@ -1,0 +1,116 @@
+//go:build gles || android
+
+package gl
+
+import (
+	gl "github.com/go-gl/gl/v3.1/gles2"
+	"github.com/veandco/go-sdl2/sdl"
+)
+
+// The symbols the renderer uses, re-exported under one name so the call sites
+// read gl.X in both dialects.
+const (
+	ARRAY_BUFFER          = gl.ARRAY_BUFFER
+	BLEND                 = gl.BLEND
+	CLAMP_TO_EDGE         = gl.CLAMP_TO_EDGE
+	COLOR_BUFFER_BIT      = gl.COLOR_BUFFER_BIT
+	COMPILE_STATUS        = gl.COMPILE_STATUS
+	FALSE                 = gl.FALSE
+	FLOAT                 = gl.FLOAT
+	FRAGMENT_SHADER       = gl.FRAGMENT_SHADER
+	FUNC_ADD              = gl.FUNC_ADD
+	FUNC_REVERSE_SUBTRACT = gl.FUNC_REVERSE_SUBTRACT
+	INFO_LOG_LENGTH       = gl.INFO_LOG_LENGTH
+	LINEAR                = gl.LINEAR
+	LINK_STATUS           = gl.LINK_STATUS
+	NEAREST               = gl.NEAREST
+	ONE                   = gl.ONE
+	ONE_MINUS_SRC_ALPHA   = gl.ONE_MINUS_SRC_ALPHA
+	PACK_ALIGNMENT        = gl.PACK_ALIGNMENT
+	R8                    = gl.R8
+	RED                   = gl.RED
+	RENDERER              = gl.RENDERER
+	REPEAT                = gl.REPEAT
+	RGBA                  = gl.RGBA
+	SCISSOR_TEST          = gl.SCISSOR_TEST
+	SRC_ALPHA             = gl.SRC_ALPHA
+	STREAM_DRAW           = gl.STREAM_DRAW
+	TEXTURE0              = gl.TEXTURE0
+	TEXTURE_2D            = gl.TEXTURE_2D
+	TEXTURE_MAG_FILTER    = gl.TEXTURE_MAG_FILTER
+	TEXTURE_MIN_FILTER    = gl.TEXTURE_MIN_FILTER
+	TEXTURE_WRAP_S        = gl.TEXTURE_WRAP_S
+	TEXTURE_WRAP_T        = gl.TEXTURE_WRAP_T
+	TRIANGLES             = gl.TRIANGLES
+	UNPACK_ALIGNMENT      = gl.UNPACK_ALIGNMENT
+	UNSIGNED_BYTE         = gl.UNSIGNED_BYTE
+	VERSION               = gl.VERSION
+	VERTEX_SHADER         = gl.VERTEX_SHADER
+)
+
+var (
+	ActiveTexture                 = gl.ActiveTexture
+	AttachShader                  = gl.AttachShader
+	BindBuffer                    = gl.BindBuffer
+	BindTexture                   = gl.BindTexture
+	BindVertexArray               = gl.BindVertexArray
+	BlendEquation                 = gl.BlendEquation
+	BlendFunc                     = gl.BlendFunc
+	BufferData                    = gl.BufferData
+	Clear                         = gl.Clear
+	ClearColor                    = gl.ClearColor
+	CompileShader                 = gl.CompileShader
+	CreateProgram                 = gl.CreateProgram
+	CreateShader                  = gl.CreateShader
+	DeleteShader                  = gl.DeleteShader
+	DeleteTextures                = gl.DeleteTextures
+	Disable                       = gl.Disable
+	DrawArrays                    = gl.DrawArrays
+	Enable                        = gl.Enable
+	EnableVertexAttribArray       = gl.EnableVertexAttribArray
+	GenBuffers                    = gl.GenBuffers
+	GenTextures                   = gl.GenTextures
+	GenVertexArrays               = gl.GenVertexArrays
+	GetProgramInfoLog             = gl.GetProgramInfoLog
+	GetProgramiv                  = gl.GetProgramiv
+	GetShaderInfoLog              = gl.GetShaderInfoLog
+	GetShaderiv                   = gl.GetShaderiv
+	GetString                     = gl.GetString
+	GetUniformLocation            = gl.GetUniformLocation
+	GoStr                         = gl.GoStr
+	Init                          = gl.Init
+	LinkProgram                   = gl.LinkProgram
+	PixelStorei                   = gl.PixelStorei
+	ReadPixels                    = gl.ReadPixels
+	Scissor                       = gl.Scissor
+	ShaderSource                  = gl.ShaderSource
+	Str                           = gl.Str
+	Strs                          = gl.Strs
+	TexImage2D                    = gl.TexImage2D
+	TexParameteri                 = gl.TexParameteri
+	TexSubImage2D                 = gl.TexSubImage2D
+	Uniform1i                     = gl.Uniform1i
+	UniformMatrix4fv              = gl.UniformMatrix4fv
+	UseProgram                    = gl.UseProgram
+	VertexAttribPointerWithOffset = gl.VertexAttribPointerWithOffset
+	Viewport                      = gl.Viewport
+)
+
+// Dialect is what the renderer calls this OpenGL flavour in messages.
+const Dialect = "OpenGL ES 3.0"
+
+// VersionPrefix precedes GL_VERSION when the renderer is logged: an ES
+// version string already starts with "OpenGL ES".
+const VersionPrefix = ""
+
+// ShaderHeader opens every shader source: GLSL ES 3.00 has no default float
+// precision in the fragment shader. Ikemen GO does the same
+// (render_gles32.go, `#version 320 es` + `precision highp float;` @ 54d4148a).
+const ShaderHeader = "#version 300 es\nprecision highp float;\n"
+
+// ConfigureContext asks SDL for an OpenGL ES 3.0 context, before the window is created.
+func ConfigureContext() {
+	sdl.GLSetAttribute(sdl.GL_CONTEXT_MAJOR_VERSION, 3)
+	sdl.GLSetAttribute(sdl.GL_CONTEXT_MINOR_VERSION, 0)
+	sdl.GLSetAttribute(sdl.GL_CONTEXT_PROFILE_MASK, sdl.GL_CONTEXT_PROFILE_ES)
+}

@@ -1,0 +1,28 @@
+// The APK around the Go game (native/scripts/android.sh puts libmain.so, built
+// from cmd/openkakutou, and SDL2/SDL2_mixer under src/main/jniLibs/<abi>).
+// SDL's Java half (org.libsdl.app) comes from the SDL2 sources of the
+// toolchain image, at the version the native libraries are built from.
+plugins {
+    id 'com.android.application'
+}
+
+def sdlJava = System.getenv('SDL_JAVA_DIR') ?: '/opt/sdl2-src/android-project/app/src/main/java'
+
+android {
+    namespace 'org.openkakutou.game'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'org.openkakutou.game'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '0.0.0'
+    }
+    sourceSets {
+        main.java.srcDirs += sdlJava
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

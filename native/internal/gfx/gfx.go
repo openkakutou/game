@@ -17,8 +17,9 @@ import (
 	"unicode"
 	"unsafe"
 
-	"github.com/go-gl/gl/v3.3-core/gl"
 	"github.com/openkakutou/game/native/internal/game"
+	"github.com/openkakutou/game/native/internal/gfx/gl"
+	"github.com/openkakutou/game/native/internal/touch"
 	"github.com/veandco/go-sdl2/sdl"
 )
 
@@ -58,22 +59,18 @@ type Window struct {
 	// shiftY is the vertical offset BeginShift applies, which Clip follows.
 	shiftY float32
 	// round is RoundRect's reused triangle buffer.
-	round []float32
+	round       []float32
+	touchShapes []touch.Shape // the touch layout's controls, reused every frame
 }
 
-// requiredGL names the OpenGL version the renderer needs.
-const requiredGL = "OpenGL 3.3 (core profile)"
-
-// NewWindow opens a window with an OpenGL 3.3 core context (Xvfb provides a
-// display when headless); ApplyVideo sets vsync and fullscreen.
+// NewWindow opens a window with an OpenGL context of the build's dialect, 3.3
+// core or ES 3.0 (Xvfb provides a display when headless); ApplyVideo sets
+// vsync and fullscreen.
 func NewWindow(title string, w, h int32) (*Window, error) {
 	if err := sdl.Init(sdl.INIT_VIDEO); err != nil {
 		return nil, fmt.Errorf("initializing SDL: %w", err)
 	}
-	sdl.GLSetAttribute(sdl.GL_CONTEXT_MAJOR_VERSION, 3)
-	sdl.GLSetAttribute(sdl.GL_CONTEXT_MINOR_VERSION, 3)
-	sdl.GLSetAttribute(sdl.GL_CONTEXT_PROFILE_MASK, sdl.GL_CONTEXT_PROFILE_CORE)
-	sdl.GLSetAttribute(sdl.GL_CONTEXT_FLAGS, sdl.GL_CONTEXT_FORWARD_COMPATIBLE_FLAG) // macOS only opens a core context this way
+	gl.ConfigureContext()
 	win, err := sdl.CreateWindow(title, sdl.WINDOWPOS_CENTERED, sdl.WINDOWPOS_CENTERED, w, h,
 		sdl.WINDOW_OPENGL|sdl.WINDOW_RESIZABLE)
 	if err != nil {
@@ -84,7 +81,7 @@ func NewWindow(title string, w, h int32) (*Window, error) {
 	if err != nil {
 		win.Destroy()
 		sdl.Quit()
-		return nil, fmt.Errorf("this game needs %s, which this machine's graphics driver does not provide: %w", requiredGL, err)
+		return nil, fmt.Errorf("this game needs %s, which this machine's graphics driver does not provide: %w", gl.Dialect, err)
 	}
 	fail := func(err error) (*Window, error) {
 		sdl.GLDeleteContext(ctx)
@@ -93,11 +90,11 @@ func NewWindow(title string, w, h int32) (*Window, error) {
 		return nil, err
 	}
 	if err := gl.Init(); err != nil {
-		return fail(fmt.Errorf("loading %s: %w", requiredGL, err))
+		return fail(fmt.Errorf("loading %s: %w", gl.Dialect, err))
 	}
 	p, err := newPipeline()
 	if err != nil {
-		return fail(fmt.Errorf("preparing %s: %w", requiredGL, err))
+		return fail(fmt.Errorf("preparing %s: %w", gl.Dialect, err))
 	}
 	gl.Enable(gl.BLEND)
 	applyBlend(BlendNormal)
@@ -142,7 +139,7 @@ func (w *Window) Close() {
 
 // Renderer returns the OpenGL renderer and version strings (useful to log).
 func (w *Window) Renderer() string {
-	return gl.GoStr(gl.GetString(gl.RENDERER)) + ", OpenGL " + gl.GoStr(gl.GetString(gl.VERSION))
+	return gl.GoStr(gl.GetString(gl.RENDERER)) + ", " + gl.VersionPrefix + gl.GoStr(gl.GetString(gl.VERSION))
 }
 
 // BeginFrame clears the screen and sets a VWxVH virtual coordinate space,

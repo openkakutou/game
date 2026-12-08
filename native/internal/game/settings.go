@@ -160,6 +160,16 @@ func NewSettings() *Settings {
 	return &Settings{Gameplay: defaultGameplay, Audio: defaultAudio, Video: defaultVideo, Controls: defaultControls, Appearance: defaultAppearance}
 }
 
+// defaultVideoFor is the video section a platform starts with: Android plays
+// fullscreen, a phone having no window to size.
+func defaultVideoFor(platform string) Video {
+	v := defaultVideo
+	if platform == "android" {
+		v.Fullscreen = true
+	}
+	return v
+}
+
 // LoadSettings reads the settings files of fsys for platform (a
 // SettingsPlatform key). A concern whose file is unreadable or invalid keeps
 // its defaults, with a notice and a call of warn, and is left alone on disk
@@ -168,6 +178,7 @@ func NewSettings() *Settings {
 func LoadSettings(fsys fs.FS, platform string, write WriteFunc, warn func(string)) *Settings {
 	s := NewSettings()
 	s.platform, s.write, s.warn = platform, write, warn
+	s.Video = defaultVideoFor(platform)
 	dir := joinResolved(fsys, []string{"."}, "config")
 	var states [concernCount]fileState
 	for c := range concernCount {
@@ -231,7 +242,7 @@ func (s *Settings) decode(c Concern, data []byte) error {
 		}
 		s.Audio = a
 	case ConcernVideo:
-		v := defaultVideo
+		v := defaultVideoFor(s.platform)
 		if section, ok := obj[s.platform]; ok {
 			if err := json.Unmarshal(section, &v); err != nil {
 				return fmt.Errorf("%s: %w", s.platform, err)

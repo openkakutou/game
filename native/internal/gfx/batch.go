@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unsafe"
 
-	"github.com/go-gl/gl/v3.3-core/gl"
+	"github.com/openkakutou/game/native/internal/gfx/gl"
 )
 
 // floatsPerVertex is one vertex of the batch: x, y, u, v, r, g, b, a.
@@ -28,8 +28,7 @@ const (
 	shadeAddPass
 )
 
-const vertexShader = `#version 330 core
-layout(location = 0) in vec2 pos;
+const vertexShader = gl.ShaderHeader + `layout(location = 0) in vec2 pos;
 layout(location = 1) in vec2 uv;
 layout(location = 2) in vec4 color;
 uniform mat4 proj;
@@ -42,8 +41,7 @@ void main() {
 }
 ` + "\x00"
 
-const fragmentShader = `#version 330 core
-in vec2 vUV;
+const fragmentShader = gl.ShaderHeader + `in vec2 vUV;
 in vec4 vColor;
 uniform sampler2D tex;
 uniform int mode;

@@ -9,7 +9,7 @@ import (
 	"os"
 	"unsafe"
 
-	"github.com/go-gl/gl/v3.3-core/gl"
+	"github.com/openkakutou/game/native/internal/gfx/gl"
 	"github.com/openkakutou/game/native/internal/ui"
 	"golang.org/x/image/font"
 	"golang.org/x/image/math/fixed"

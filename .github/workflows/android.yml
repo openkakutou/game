@@ -1,0 +1,68 @@
+name: Android
+
+on:
+  push:
+    branches: [main]
+    paths: ['native/**', '.github/workflows/android.yml']
+  pull_request:
+    paths: ['native/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # The APK (backlog item 093), signed with Gradle's debug key, built in the
+  # repo's Android toolchain image (native/android/Dockerfile), the same one
+  # used locally.
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Build the APK
+        run: native/scripts/android.sh
+      - name: Upload the APK
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: openkakutou-android
+          path: native/dist/openkakutou-android-debug.apk
+
+  # The APK started in an x86_64 emulator (KVM): a quick versus match must be
+  # on screen under OpenGL ES 3, and the touch layout must drive it. An
+  # emulator run does not verify the build (roadmap decision 051): a real
+  # device does, backlog item 094.
+  emulator:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Download the APK
+        uses: actions/download-artifact@v4
+        with:
+          name: openkakutou-android
+          path: apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install ImageMagick
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends imagemagick
+      - name: Start a match in the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: default
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: native/android/check.sh apk/openkakutou-android-debug.apk native/testdata/content emulator-out
+      - name: Upload the screenshots
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: android-emulator-screenshots
+          path: emulator-out

@@ -21,6 +21,7 @@ import (
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/game/native/internal/gfx"
 	"github.com/openkakutou/game/native/internal/host"
+	"github.com/openkakutou/game/native/internal/touch"
 	"github.com/openkakutou/game/native/internal/ui"
 )
 
@@ -232,12 +233,13 @@ func run() error {
 	}
 	defer pads.Close()
 	bindings := gfx.NewBindings()
+	fingers := touch.NewPad() // the on-screen controls, shown once a finger touches the screen
 	bindings.Update(settings) // the first PollEvents already reads the bound start
 	var held [game.Players]input.TickInput
 	var acc float64
 	shotTick := 0 // the replay tick the last image shows
 	last := time.Now()
-	for n := 0; !flow.Quit && gfx.PollEvents(flow, pads, bindings); n++ {
+	for n := 0; !flow.Quit && gfx.PollEvents(flow, pads, bindings, fingers); n++ {
 		now := time.Now()
 		ticks := game.Ticks(&acc, float64(now.Sub(last).Microseconds())/1000)
 		if frames > 0 || shotDir != "" {
@@ -245,10 +247,13 @@ func run() error {
 		}
 		last = now
 		bindings.Update(settings)
-		gfx.Held(&held, pads, bindings)
+		gfx.Held(&held, pads, bindings, fingers)
 		flow.Pads[2], flow.Pads[3] = pads.Has(2), pads.Has(3)
 		for i := 0; i < ticks; i++ {
 			flow.TickAll(&held)
+		}
+		if ticks > 0 {
+			fingers.Settle() // a tick has read the lifted fingers' taps
 		}
 		if settings.AudioGen != audioGen {
 			audioGen = settings.AudioGen
@@ -274,6 +279,7 @@ func run() error {
 		aud.Update(flow)
 		win.BeginFrame()
 		renderer.Draw(flow)
+		win.DrawTouch(fingers)
 		drawn++
 		if shotDir != "" && flow.ReplayTicks() > shotTick {
 			shotTick = flow.ReplayTicks()

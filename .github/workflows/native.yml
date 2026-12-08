@@ -25,6 +25,8 @@ jobs:
         run: native/scripts/test.sh
       - name: Run under Xvfb (screenshots must not be blank)
         run: native/scripts/smoke.sh
+      - name: Same frames under OpenGL 3.3 core and OpenGL ES 3
+        run: native/scripts/dialects.sh
       - name: Cross-compile for Windows
         run: native/scripts/build.sh windows
       - name: Upload artifacts

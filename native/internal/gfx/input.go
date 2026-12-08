@@ -3,16 +3,22 @@ package gfx
 import (
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/game/native/internal/game"
+	"github.com/openkakutou/game/native/internal/touch"
 	"github.com/veandco/go-sdl2/sdl"
 )
 
 // Held reads the players' held inputs into dst, reusing the button maps
 // already in dst so a tick allocates nothing. A player with a controller uses
-// it instead of the keyboard; players 3 and 4 have no keyboard keys, so
+// it instead of the keyboard; the touch layout, while shown, replaces the
+// keyboard's player; players 3 and 4 have no keyboard keys, so
 // without a controller they hold nothing.
-func Held(dst *[game.Players]input.TickInput, pads *Gamepads, b *Bindings) {
+func Held(dst *[game.Players]input.TickInput, pads *Gamepads, b *Bindings, fingers *touch.Pad) {
 	keys := sdl.GetKeyboardState()
 	for i := range dst {
+		if fingers.Visible() && i == pads.pads.KeyboardPlayer() {
+			fingers.Held(&dst[i])
+			continue
+		}
 		if s, ok := pads.state(i, &b.pads[i]); ok {
 			s.Apply(&dst[i])
 			continue
@@ -39,7 +45,7 @@ func Held(dst *[game.Players]input.TickInput, pads *Gamepads, b *Bindings) {
 //
 // While the controls screen waits for a key or button, the next one goes to
 // f.Bind instead of the menus; Escape cancels the wait.
-func PollEvents(f *game.Flow, pads *Gamepads, b *Bindings) bool {
+func PollEvents(f *game.Flow, pads *Gamepads, b *Bindings, fingers *touch.Pad) bool {
 	device, waiting := f.WaitingForBinding()
 	padWait := waiting && device == game.DevicePad
 	for ev := sdl.PollEvent(); ev != nil; ev = sdl.PollEvent() {
@@ -50,17 +56,23 @@ func PollEvents(f *game.Flow, pads *Gamepads, b *Bindings) bool {
 			if e.Type != sdl.KEYDOWN {
 				continue
 			}
+			fingers.Hide()
 			if device, waiting := f.WaitingForBinding(); waiting {
 				bindKey(f, device, e)
 				continue
 			}
 			if n, ok := navFor(e.Keysym.Scancode); ok {
-				if n == game.NavCancel && e.Keysym.Scancode == sdl.SCANCODE_ESCAPE && f.Screen == game.ScreenMatch {
-					n = game.NavPause // Escape pauses; a match's other cancel inputs are fighter buttons
+				if n == game.NavCancel && isEscape(e.Keysym.Scancode) && f.Screen == game.ScreenMatch {
+					n = game.NavPause // Escape and the Android back key pause; a match's other cancel inputs are fighter buttons
 				}
 				f.NavigateBy(n, pads.pads.KeyboardPlayer())
 			}
+		case *sdl.TouchFingerEvent:
+			touchFinger(fingers, e)
 		case *sdl.ControllerButtonEvent:
+			if e.Type == sdl.CONTROLLERBUTTONDOWN {
+				fingers.Hide()
+			}
 			if device, waiting := f.WaitingForBinding(); waiting && device == game.DevicePad && e.Type == sdl.CONTROLLERBUTTONDOWN {
 				f.Bind(game.DevicePad, sdl.GameControllerGetStringForButton(sdl.GameControllerButton(e.Button)))
 			}
@@ -76,7 +88,35 @@ func PollEvents(f *game.Flow, pads *Gamepads, b *Bindings) bool {
 	// A button bound this frame is not also a menu press; during a keyboard
 	// wait a pad's B still cancels it.
 	pads.navigate(f, b, padWait)
+	navigateTouch(f, fingers, pads, waiting)
 	return true
+}
+
+// touchFinger moves a finger on the touch layout; SDL gives its position as a
+// fraction of the window.
+func touchFinger(fingers *touch.Pad, e *sdl.TouchFingerEvent) {
+	width, height := fingers.Size()
+	id, x, y := int64(e.FingerID), e.X*width, e.Y*height
+	switch e.Type {
+	case sdl.FINGERDOWN:
+		fingers.Down(id, x, y)
+	case sdl.FINGERMOTION:
+		fingers.Move(id, x, y)
+	case sdl.FINGERUP:
+		fingers.Up(id)
+	}
+}
+
+// navigateTouch feeds the layout's new presses to the menus as the keyboard
+// player's. While a binding is awaited they are only noted, not menu inputs.
+func navigateTouch(f *game.Flow, fingers *touch.Pad, pads *Gamepads, waiting bool) {
+	navs := fingers.Navs(pads.navs[:0])
+	if waiting {
+		return
+	}
+	for _, n := range navs {
+		f.NavigateBy(n, pads.pads.KeyboardPlayer())
+	}
 }
 
 // bindKey handles a key press while the controls screen waits for a binding:
@@ -84,11 +124,16 @@ func PollEvents(f *game.Flow, pads *Gamepads, b *Bindings) bool {
 // is awaited and is otherwise ignored; held keys repeating do not rebind.
 func bindKey(f *game.Flow, device game.Device, e *sdl.KeyboardEvent) {
 	switch {
-	case e.Keysym.Scancode == sdl.SCANCODE_ESCAPE:
+	case isEscape(e.Keysym.Scancode):
 		f.Navigate(game.NavCancel)
 	case device == game.DeviceKeyboard && e.Repeat == 0:
 		f.Bind(game.DeviceKeyboard, sdl.GetScancodeName(e.Keysym.Scancode))
 	}
+}
+
+// isEscape is Escape and Android's back key, which both cancel.
+func isEscape(sc sdl.Scancode) bool {
+	return sc == sdl.SCANCODE_ESCAPE || sc == sdl.SCANCODE_AC_BACK
 }
 
 func navFor(sc sdl.Scancode) (game.Nav, bool) {
@@ -103,7 +148,7 @@ func navFor(sc sdl.Scancode) (game.Nav, bool) {
 		return game.NavRight, true
 	case sdl.SCANCODE_RETURN, sdl.SCANCODE_SPACE, sdl.SCANCODE_KP_ENTER:
 		return game.NavConfirm, true
-	case sdl.SCANCODE_ESCAPE, sdl.SCANCODE_BACKSPACE:
+	case sdl.SCANCODE_ESCAPE, sdl.SCANCODE_BACKSPACE, sdl.SCANCODE_AC_BACK:
 		return game.NavCancel, true
 	}
 	return 0, false

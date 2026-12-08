@@ -10,7 +10,7 @@ ARG SDL2_MIXER_MINGW_VERSION=2.8.0
 ARG SDL2_MIXER_MINGW_SHA256=4f426c9f0863707a1315333c7e41e0b56099fa412d26a27756ad8fa4ef0240ae
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      build-essential pkg-config libsdl2-dev libsdl2-mixer-dev libgl1-mesa-dev libgl1-mesa-dri \
+      build-essential pkg-config libsdl2-dev libsdl2-mixer-dev libgl1-mesa-dev libgl1-mesa-dri libegl-dev libgles-dev \
       xvfb xauth x11-utils imagemagick xdotool \
       gcc-mingw-w64-x86-64 wine64 ca-certificates curl \
     && rm -rf /var/lib/apt/lists/*

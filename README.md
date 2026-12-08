@@ -36,13 +36,14 @@ In the desktop game:
 - The match draws a MUGEN or Ikemen GO lifebar: life and power bars, names and timer in the lifebar's own fonts, portraits, win icons that show how each round was won, a combo counter, and the round, fight and KO calls with their sounds.
 - Options to change the rounds, the time limit, the CPU difficulty, the sound volumes and the display (fullscreen, vsync, window size), and to pick a screenpack and a lifebar with a live preview. Each player can rebind their keys and gamepad buttons; a key already in use is never taken silently. Settings are saved in the game folder.
 - Game modes are data files in the game folder: change one, or add one, without touching the program. A broken file is left out with a message saying why.
+- An Android version: fullscreen and landscape, played with a gamepad or with on-screen touch controls (a directional pad, six attack buttons and Start). It reads the game folder from the app's own storage, filled over USB (see [docs/deployment.md](docs/deployment.md)).
 - Ikemen GO's command line works, so a launcher made for Ikemen GO or MUGEN can start a match straight away, with no menu (see [docs/command-line.md](docs/command-line.md)).
 
 Planned:
 
 - Web settings saved between visits, and a Controls page on the web.
 - More game modes: free battle and bonus games.
-- An Android build (see [docs/deployment.md](docs/deployment.md)).
+- Picking the game folder on Android, and checking the Android build on a real device.
 <!-- vibe:end:features -->
 
 <!-- vibe:begin:install -->

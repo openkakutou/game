@@ -88,3 +88,8 @@ _Sources: `native/internal/mode/mode.go`, `native/internal/game/team.go`, `nativ
 A character's intro or ending, a sequence of scenes with timed layers, fades, a background and music, named by the `[Arcade]` section of its `.def`. Arcade, Team Arcade and Team Co-op play side 1's leader's intro before the first fight and its ending after the final win, when the mode file lists the `intro` and `ending` screens.
 **Do not confuse with:** the versus and victory screens, which come from the screenpack, not the character.
 _Sources: `native/internal/game/storyboard.go`, `native/internal/game/storyboard_screen.go`, `native/internal/mode/mode.go`_
+
+## Touch layout
+The on-screen controls of a touchscreen: a directional pad, the six attack buttons a b c / x y z and Start. They appear on the first touch and drive the player the keyboard would drive, in menus and in a match. Using a key or a gamepad button hides them.
+**Do not confuse with:** the controls bindings of `controls.json`, which map keys and gamepad buttons, not touches.
+_Sources: `native/internal/touch/pad.go`, `native/internal/gfx/touch.go`, `native/internal/gfx/input.go`_

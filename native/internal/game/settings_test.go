@@ -395,3 +395,18 @@ func TestSettings_DifficultyIsReadAndOutOfRangeIsRefused(t *testing.T) {
 		t.Errorf("difficulty 9: %d with notices %q, want the defaults and a notice", s.Gameplay.Difficulty, s.Notices())
 	}
 }
+
+func TestLoadSettings_AndroidPlaysFullscreenByDefault(t *testing.T) {
+	s := LoadSettings(fstest.MapFS{}, "android", nil, nil)
+	if !s.Video.Fullscreen {
+		t.Errorf("a phone has no window to size: video = %+v, want fullscreen", s.Video)
+	}
+	section := LoadSettings(fstest.MapFS{"config/video.json": {Data: []byte(`{"android": {"vsync": false}}`)}}, "android", nil, nil)
+	if !section.Video.Fullscreen || section.Video.VSync {
+		t.Errorf("a section without fullscreen keeps the android default: video = %+v", section.Video)
+	}
+	desktop := LoadSettings(fstest.MapFS{"config/video.json": {Data: []byte(`{"android": {"fullscreen": false}}`)}}, "linux", nil, nil)
+	if desktop.Video.Fullscreen {
+		t.Errorf("the desktop default stays windowed: video = %+v", desktop.Video)
+	}
+}
