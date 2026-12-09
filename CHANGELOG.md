@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.49.1] - 2026-12-09
+
 ### Fixed
 
 - A life bar shows the element of a threshold the life is exactly on, as Ikemen GO does: 290 life out of 1000 shows a lifebar's 29 % front. The choice follows the fighter's life itself, as in Ikemen GO.
@@ -409,7 +411,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.49.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.49.1...HEAD
+[0.49.1]: https://github.com/openkakutou/game/compare/v0.49.0...v0.49.1
 [0.49.0]: https://github.com/openkakutou/game/compare/v0.48.0...v0.49.0
 [0.48.0]: https://github.com/openkakutou/game/compare/v0.47.0...v0.48.0
 [0.47.0]: https://github.com/openkakutou/game/compare/v0.46.0...v0.47.0
