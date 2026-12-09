@@ -58,6 +58,8 @@ The diagram shows what the game does with its arguments: two characters skip the
 | `-r <name>` | Screenpack of this run. Ikemen GO names a motif folder or `system.def`; OpenKakutou screenpacks have their own format, so `<name>` is a `screenpacks/` folder (an unknown one falls back to `default` with a notice). |
 | `-content <folder>` | OpenKakutou only: the folder holding `chars/`, `stages/` and `common/` (default: the program's folder). |
 | `-frames <num>`, `-capture <file.png>` | OpenKakutou only: quit after that many frames, saving the last one (tests). Each frame then plays exactly one tick, the screens' animations follow the frames instead of the clock and the random draws (CPU, arcade ladder, stages) start from a fixed seed, so a capture is the same on every run. |
+| `-clsn` | OpenKakutou only: the match starts with the fighters' collision boxes shown (Clsn2 blue, Clsn1 red), as Ctrl+C toggles them during play, Ikemen GO's debug key. |
+| `-bench <seconds>` | OpenKakutou only: plays one tick per frame with vsync off for that many seconds, then prints the frame times (count, mean, p99, maximum, frames over 16.6 ms, per round state) and quits (see [testing.md](testing.md)). |
 
 ## Ikemen GO options not supported yet
 

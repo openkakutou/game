@@ -7,7 +7,7 @@ import {
   createMatchRenderer,
 } from "./match-renderer.ts";
 import type { MatchRendererOptions, MatchView } from "./match-renderer.ts";
-import type { DrawCommand } from "./scene-composition.ts";
+import type { DrawCommand, ImageCommand } from "./scene-composition.ts";
 
 function sprite(group: number, image: number) {
   return {
@@ -268,8 +268,9 @@ async function settle(): Promise<void> {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 }
 
-function plansOf(h: Harness): DrawCommand[][] {
-  return h.drawScene.mock.calls.map((call) => call[1] as DrawCommand[]);
+/** The commands of each scene drawn, as the image commands the tests read the coordinates of. */
+function plansOf(h: Harness): ImageCommand[][] {
+  return h.drawScene.mock.calls.map((call) => call[1] as ImageCommand[]);
 }
 
 /** The calls that place the stage on the canvas, without the flat backdrop's. */
@@ -1116,7 +1117,7 @@ describe("the canvas scene drawer", () => {
     return { calls, context: context as unknown as CanvasRenderingContext2D };
   }
 
-  function sprite(overrides: Partial<DrawCommand> = {}): DrawCommand {
+  function sprite(overrides: Partial<ImageCommand> = {}): ImageCommand {
     return {
       kind: "sprite",
       space: "fighter",
@@ -1187,6 +1188,41 @@ describe("the canvas scene drawer", () => {
     expect(calls[3]).toEqual(["drawImage", baked[0], -10, -30]);
   });
 
+  it("draws a model between two sprites at its place in the order", () => {
+    withFakeCanvases();
+    const log: string[] = [];
+    const { context } = recordingContext();
+    const logged = context as unknown as Record<string, unknown>;
+    logged.drawImage = () => log.push("sprite");
+    const model: DrawCommand = { kind: "model", model: { slot: 1, sheet: 7 } };
+
+    createCanvasSceneDrawer()(
+      context,
+      [sprite(), model, sprite({ pixels: new Uint8Array(40 * 80 * 4) })],
+      noFit,
+      (command) => log.push(`model ${command.model.sheet}`),
+    );
+
+    expect(log).toEqual(["sprite", "model 7", "sprite"]);
+  });
+
+  it("skips a model command without a model drawer and still draws the sprites", () => {
+    withFakeCanvases();
+    const log: string[] = [];
+    const { context } = recordingContext();
+    const logged = context as unknown as Record<string, unknown>;
+    logged.drawImage = () => log.push("sprite");
+    const model: DrawCommand = { kind: "model", model: { slot: 1, sheet: 7 } };
+
+    createCanvasSceneDrawer()(
+      context,
+      [sprite(), model, sprite({ pixels: new Uint8Array(40 * 80 * 4) })],
+      noFit,
+    );
+
+    expect(log).toEqual(["sprite", "sprite"]);
+  });
+
   it("draws a sprite that faces right from its axis, unmirrored", () => {
     const baked = withFakeCanvases();
     const { calls, context } = recordingContext();
@@ -1234,5 +1270,228 @@ describe("the canvas scene drawer", () => {
       ["drawImage", baked[1], -10, -30],
       ["restore"],
     ]);
+  });
+});
+
+describe("a 3D fighter", () => {
+  const surface = { fake: "off-screen canvas" } as unknown as HTMLCanvasElement;
+  const placement = new Float32Array(16).fill(1);
+  const skin = new Float32Array(24).fill(2);
+  const meshPrimitive = {
+    vertices: new Float32Array(20 * 3),
+    indices: new Uint32Array([0, 1, 2]),
+    baseColor: new Float32Array([1, 1, 1, 1]),
+    texture: null,
+    texWidth: 0,
+    texHeight: 0,
+  };
+  const mesh = {
+    ok: true as const,
+    jointCount: 2,
+    primitives: [meshPrimitive],
+  };
+
+  /** Slot 0 shows a 3D frame, slot 1 a sprite. */
+  function threeDMatch(overrides: Partial<FlowMatch["fighters"][number]> = {}) {
+    const base = match();
+    const [first, second] = base.fighters;
+    if (first === undefined || second === undefined) throw new Error("fixture");
+    return match({
+      fighters: [
+        {
+          ...first,
+          frame: {
+            group: -1,
+            image: -1,
+            x: 0,
+            y: 0,
+            flip: "",
+            blend: "",
+            pose: { clip: "Fight_Idle_Loop", tick: 4 },
+          },
+          ...overrides,
+        },
+        second,
+      ],
+    });
+  }
+
+  class ModelContext extends FakeContext {
+    setTransform(...args: number[]): void {
+      this.calls.push(["setTransform", ...args]);
+    }
+    drawImage(...args: unknown[]): void {
+      this.calls.push(["drawImage", ...args]);
+    }
+  }
+
+  function modelHarness(
+    options: {
+      mesh?: unknown;
+      pose?: unknown;
+      hasModel?: boolean;
+    } = {},
+  ) {
+    const added = new Set<number>();
+    const painter = {
+      addModel: vi.fn((sheet: number) => {
+        const accepted = options.hasModel ?? true;
+        if (accepted) added.add(sheet);
+        return accepted;
+      }),
+      hasModel: vi.fn((sheet: number) => added.has(sheet)),
+      draw: vi.fn(() => surface),
+      clear: vi.fn(),
+    };
+    const shownMesh = options.mesh ?? mesh;
+    const modelMesh = vi.fn(async () => shownMesh);
+    const fighterPose = vi.fn(
+      async () => options.pose ?? { ok: true as const, placement, skin },
+    );
+    const onProblem = vi.fn();
+    const h = harness({
+      modelMesh,
+      fighterPose,
+      onProblem,
+      createModelPainter: () => painter,
+    } as unknown as Partial<MatchRendererOptions>);
+    // The scene drawer paints the 3D bodies when its turn comes, in order.
+    const order: string[] = [];
+    h.drawScene.mockImplementation(
+      (_ctx, commands: DrawCommand[], _fit, drawModel) => {
+        for (const c of commands) {
+          order.push(c.kind);
+          if (c.kind === "model") drawModel(c);
+        }
+      },
+    );
+    return { h, painter, modelMesh, fighterPose, onProblem, order };
+  }
+
+  async function drawFrames(
+    h: Harness,
+    shown: FlowMatch,
+    frames = 1,
+  ): Promise<ModelContext> {
+    const context = new ModelContext();
+    const renderer = createMatchRenderer(h.options);
+    await renderer.draw(
+      context as unknown as CanvasRenderingContext2D,
+      viewOf({ match: shown }),
+    );
+    await settle();
+    for (let i = 0; i < frames; i++) {
+      await renderer.draw(
+        context as unknown as CanvasRenderingContext2D,
+        viewOf({ match: shown }),
+      );
+    }
+    return context;
+  }
+
+  it("uploads the mesh of each sheet once, when the match is prepared, not in the frames", async () => {
+    const { h, painter, modelMesh } = modelHarness();
+
+    await drawFrames(h, threeDMatch(), 3);
+
+    expect(modelMesh.mock.calls).toEqual([[0], [1]]);
+    expect(painter.addModel).toHaveBeenCalledWith(0, mesh);
+  });
+
+  it("draws the 3D body through the painter, in the fighters' order, over the match canvas", async () => {
+    const { h, painter, fighterPose, order } = modelHarness();
+
+    const context = await drawFrames(h, threeDMatch());
+
+    expect(order).toEqual(["model", "sprite"]);
+    expect(fighterPose).toHaveBeenCalledWith(0);
+    expect(painter.draw).toHaveBeenCalledWith(0, placement, skin);
+    expect(
+      context.calls.filter(
+        ([name]) => name === "setTransform" || name === "drawImage",
+      ),
+    ).toEqual([
+      ["setTransform", 1, 0, 0, 1, 0, 0],
+      ["drawImage", surface, 0, 0],
+    ]);
+  });
+
+  it("draws a fighter that shows its thrower's animation with the thrower's model", async () => {
+    const { h, painter, fighterPose } = modelHarness();
+    const shown = threeDMatch({ slot: 0, animOwner: 1, sheet: 0 });
+
+    await drawFrames(h, shown);
+
+    expect(fighterPose).toHaveBeenCalledWith(0);
+    expect(painter.draw).toHaveBeenCalledWith(1, placement, skin);
+  });
+
+  it("asks for no pose and draws no model for sprite fighters", async () => {
+    const { h, painter, fighterPose, onProblem, order } = modelHarness({
+      mesh: { ok: false, error: "sheet 0 has no model" },
+    });
+
+    await drawFrames(h, match(), 2);
+
+    expect(fighterPose).not.toHaveBeenCalled();
+    expect(painter.draw).not.toHaveBeenCalled();
+    expect(onProblem).not.toHaveBeenCalled();
+    expect(order).toEqual(["sprite", "sprite", "sprite", "sprite"]);
+  });
+
+  it("shows the placeholder and reports once when the model could not be fetched", async () => {
+    const { h, painter, onProblem, order } = modelHarness({
+      mesh: { ok: false, error: "model not loaded: bad glb" },
+    });
+
+    await drawFrames(h, threeDMatch(), 3);
+
+    expect(painter.draw).not.toHaveBeenCalled();
+    expect(order.slice(0, 2)).toEqual(["placeholder", "sprite"]);
+    expect(onProblem).toHaveBeenCalledTimes(1);
+    expect(onProblem.mock.calls[0]?.[0]).toContain("model not loaded: bad glb");
+  });
+
+  it("shows the placeholder and reports once when the pose cannot be had", async () => {
+    const { h, painter, onProblem, order } = modelHarness({
+      pose: { ok: false, error: "unknown clip" },
+    });
+
+    await drawFrames(h, threeDMatch(), 3);
+
+    expect(painter.draw).not.toHaveBeenCalled();
+    expect(order.slice(0, 2)).toEqual(["placeholder", "sprite"]);
+    expect(onProblem).toHaveBeenCalledTimes(1);
+    expect(onProblem.mock.calls[0]?.[0]).toContain("unknown clip");
+  });
+
+  it("shows the placeholder when the painter accepted no model", async () => {
+    const { h, fighterPose, order } = modelHarness({ hasModel: false });
+
+    await drawFrames(h, threeDMatch());
+
+    expect(fighterPose).not.toHaveBeenCalled();
+    expect(order.slice(0, 2)).toEqual(["placeholder", "sprite"]);
+  });
+
+  it("shows the placeholder without reporting while the models are still being fetched", async () => {
+    const { h, onProblem, order } = modelHarness();
+    h.options.modelMesh = () => new Promise(() => {});
+
+    await drawFrames(h, threeDMatch(), 2);
+
+    expect(order.slice(0, 2)).toEqual(["placeholder", "sprite"]);
+    expect(onProblem).not.toHaveBeenCalled();
+  });
+
+  it("frees the models when the match ends", async () => {
+    const { h, painter } = modelHarness();
+    const renderer = createMatchRenderer(h.options);
+    await renderer.draw(asContext(ctx), viewOf({ match: threeDMatch() }));
+    await settle();
+
+    renderer.end();
+
+    expect(painter.clear).toHaveBeenCalled();
   });
 });

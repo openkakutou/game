@@ -1,6 +1,7 @@
 // Package gfx is the native renderer: a raw go-gl (OpenGL 3.3 core) + SDL2
 // window that draws colored quads, textured sprites and bitmap text through
-// one shader program. It draws what the game package describes and holds no
+// a sprite program and skinned 3D character meshes through a mesh program
+// (decision 044). It draws what the game package describes and holds no
 // game rules. See the project's "Native rendering performance constraints":
 // the batch buffer (batch.go) is reused every frame (no per-frame
 // allocation), and consecutive quads of one texture and blend go out in a
@@ -56,12 +57,19 @@ type Window struct {
 	// blend is the blend the context is set to.
 	blend Blend
 	gl    pipeline
+	// body is the program of the 3D bodies; placement is the reused
+	// matrix uniform of the body being drawn.
+	body      bodyProgram
+	placement [16]float32
 	// shiftY is the vertical offset BeginShift applies, which Clip follows.
 	shiftY float32
 	// round is RoundRect's reused triangle buffer.
 	round       []float32
 	touchShapes []touch.Shape // the touch layout's controls, reused every frame
 }
+
+// minDepthBits is the depth buffer a 3D body needs; the context asks for more.
+const minDepthBits = 16
 
 // NewWindow opens a window with an OpenGL context of the build's dialect, 3.3
 // core or ES 3.0 (Xvfb provides a display when headless); ApplyVideo sets
@@ -96,10 +104,22 @@ func NewWindow(title string, w, h int32) (*Window, error) {
 	if err != nil {
 		return fail(fmt.Errorf("preparing %s: %w", gl.Dialect, err))
 	}
+	body, err := newBodyProgram()
+	if err != nil {
+		return fail(fmt.Errorf("preparing the 3D bodies on %s: %w", gl.Dialect, err))
+	}
+	bits, err := sdl.GLGetAttribute(sdl.GL_DEPTH_SIZE)
+	if err != nil {
+		return fail(fmt.Errorf("reading the depth buffer size: %w", err))
+	}
+	if bits < minDepthBits {
+		return fail(fmt.Errorf("the window has a %d-bit depth buffer, %d are needed to draw 3D bodies", bits, minDepthBits))
+	}
+	gl.UseProgram(p.program)
 	gl.Enable(gl.BLEND)
 	applyBlend(BlendNormal)
 	gl.ActiveTexture(gl.TEXTURE0)
-	open = &Window{win: win, ctx: ctx, W: w, H: h, gl: p, verts: make([]float32, 0, floatsPerVertex*6*4096)}
+	open = &Window{win: win, ctx: ctx, W: w, H: h, gl: p, body: body, verts: make([]float32, 0, floatsPerVertex*6*4096)}
 	return open, nil
 }
 
@@ -185,6 +205,12 @@ func (w *Window) EndPixels() {
 func (w *Window) EndFrame() {
 	w.Flush()
 	w.win.GLSwap()
+}
+
+// Finish waits until the GPU has drawn everything issued, so that a frame's
+// time counts its GPU work.
+func (w *Window) Finish() {
+	gl.Finish()
 }
 
 // Rect queues a filled rectangle in virtual coordinates.

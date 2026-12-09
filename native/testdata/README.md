@@ -8,3 +8,5 @@ python3 -c "import wave,math,struct;w=wave.open('content/stages/arena.wav','wb')
 ```
 
 `reference/` holds files copied unchanged from engine's `testdata/reference` (Kung Fu Man as `.cns` in `chars/kfm`, as `.zss` in `chars/kfm_zss`, and the two common-state files in `common/`; see `reference/PROVENANCE.md` and its licence). Intro, ending and movelist files are left out.
+
+`model3d/mannequin/` is the CC0 3D fixture copied unchanged from character v0.29.1's `testdata/3d/mannequin` (without the Blender and Python sources); see its `CREDITS` and `README.md`. The `model3d` tests read its `.glb`.

@@ -11,11 +11,14 @@ export interface RosterManifestEntry {
   files: {
     def: string;
     air: string;
-    sff: string;
+    /** The sprite file. Optional for a 3D character (one with `model`), as in its `.def` the `sprite` key is. */
+    sff?: string;
     cns: string;
+    /** Marks a 3D character: its glTF model, which the core's loader asks for (probed) and is mounted like the other files it names. */
+    model?: string;
     /** The character's `.cmd` (input command) file path, parsed at match start so routed input (backlog item 006) can resolve to recognized commands. */
     cmd: string;
-    /** The character's `.snd` sound file path, decoded at match start so its hit/voice/taunt sound effects (backlog item 013) can play. Optional and legitimately absent for a character with no sound file — unlike `def`/`air`/`sff`/`cns`/`cmd`, which every entry must have. */
+    /** The character's `.snd` sound file path, decoded at match start so its hit/voice/taunt sound effects (backlog item 013) can play. Optional and legitimately absent for a character with no sound file — unlike `def`/`air`/`cns`/`cmd`, which every entry must have (and `sff`, which every entry without a `model` must have). */
     snd?: string;
   };
   portrait: string;
@@ -50,10 +53,13 @@ function isValidEntry(value: unknown): value is RosterManifestEntry {
   const files = entry.files;
   if (typeof files !== "object" || files === null) return false;
   const f = files as Record<string, unknown>;
+  const hasModel = typeof f.model === "string" && f.model.length > 0;
+  if (f.model !== undefined && !hasModel) return false;
+  if (f.sff === undefined && !hasModel) return false;
+  if (f.sff !== undefined && typeof f.sff !== "string") return false;
   return (
     typeof f.def === "string" &&
     typeof f.air === "string" &&
-    typeof f.sff === "string" &&
     typeof f.cns === "string" &&
     typeof f.cmd === "string" &&
     (f.snd === undefined || typeof f.snd === "string")
@@ -100,7 +106,7 @@ export async function fetchRosterManifest(
     if (!isValidEntry(item)) {
       return {
         ok: false,
-        error: `roster manifest entry at index ${index} is missing required fields (id, portrait, files.def/air/sff/cns)`,
+        error: `roster manifest entry at index ${index} is missing required fields (id, portrait, files.def/air/cns and files.sff or files.model)`,
       };
     }
     entries.push(item);

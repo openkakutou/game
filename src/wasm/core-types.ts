@@ -32,7 +32,44 @@ export interface FighterFrame {
   y: number;
   flip: Flip;
   blend: BlendMode;
+  /** Set on a 3D frame only (group and image are -1): the clip of the owner's model and the tick in it. */
+  pose?: FramePose;
 }
+
+/** The 3D part of a frame: a clip of the character's model and the position in it, in game ticks (1/60 s). */
+export interface FramePose {
+  clip: string;
+  tick: number;
+}
+
+/** Floats of one vertex in `MeshPrimitive.vertices`: position (3), normal (3), joint indices (4), weights (4), colour (4), UV (2). */
+export const MESH_STRIDE = 20;
+
+/** One triangle list of a character's 3D model, as the core sends it. */
+export interface MeshPrimitive {
+  /** `MESH_STRIDE` floats per vertex. */
+  vertices: Float32Array;
+  /** Three per triangle, each below the vertex count. */
+  indices: Uint32Array;
+  /** RGBA factor of the material of the palette slot the game shows. */
+  baseColor: Float32Array;
+  /** Non-premultiplied RGBA pixels (`texWidth` x `texHeight`) of the material's base colour texture, or null. */
+  texture: Uint8Array | null;
+  texWidth: number;
+  texHeight: number;
+}
+
+/** The 3D model of a character: its primitives and the number of joints of its skin. */
+export interface ModelMesh {
+  jointCount: number;
+  primitives: MeshPrimitive[];
+}
+
+/** Floats of a fighter's placement matrix (column-major 4x4, in view pixels) at the start of its pose. */
+export const POSE_PLACEMENT_FLOATS = 16;
+
+/** Floats per joint of a pose's skin matrices: the first 3 rows of a 4x4 matrix, row by row. */
+export const POSE_JOINT_FLOATS = 12;
 
 /** The most fighters on the field: slot `2k + side` is member k of a side. */
 export const MAX_FIGHTERS = 8;

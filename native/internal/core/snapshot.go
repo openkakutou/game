@@ -166,6 +166,12 @@ func (s *session) appendAnimFrame(b []byte, i int) []byte {
 	b = appendString(b, game.FlipToken(fr.Flip))
 	b = append(b, `,"blend":`...)
 	b = appendString(b, string(fr.Blend))
+	if fr.Pose != nil {
+		b = append(b, `,"pose":{"clip":`...)
+		b = appendString(b, fr.Pose.Clip)
+		b = appendInt(b, "tick", fr.Pose.Tick)
+		b = append(b, '}')
+	}
 	return append(b, '}')
 }
 

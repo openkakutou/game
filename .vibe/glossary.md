@@ -93,3 +93,12 @@ _Sources: `native/internal/game/storyboard.go`, `native/internal/game/storyboard
 The on-screen controls of a touchscreen: a directional pad, the six attack buttons a b c / x y z and Start. They appear on the first touch and drive the player the keyboard would drive, in menus and in a match. Using a key or a gamepad button hides them.
 **Do not confuse with:** the controls bindings of `controls.json`, which map keys and gamepad buttons, not touches.
 _Sources: `native/internal/touch/pad.go`, `native/internal/gfx/touch.go`, `native/internal/gfx/input.go`_
+
+## 3D character
+An OpenKakutou-only character whose body is a glTF model (the `.def` `model` key) posed by `Pose3D` frames, instead of sprites. It is read and posed once in Go and drawn by each build's GPU code; it turns around by a half turn, wears its palette slot's material variant, and is refused over the asset budget.
+**Do not confuse with:** Placeholder sprite (the stand-in a fighter shows when its model or clip is missing is the same placeholder body).
+_Sources: `native/internal/model3d/model.go`, `native/internal/game/frame.go`, `src/rendering/model-painter.ts`_
+
+## Clsn boxes
+A fighter's collision boxes for its current frame: Clsn1 where it hits, Clsn2 where it can be hit. The native game shows them on Ctrl+C or `-clsn`, mirrored with the fighter's facing.
+_Sources: `native/internal/game/clsn.go`, `native/internal/gfx/clsn.go`_

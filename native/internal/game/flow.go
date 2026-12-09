@@ -132,6 +132,9 @@ type Flow struct {
 	Pads [Players]bool
 	// MaxPowerMode is -maxpowermode, applied to every match of the run.
 	MaxPowerMode bool
+	// ClsnDisplay shows every fighter's Clsn boxes in a match (Ctrl+C, or
+	// -clsn at start); the renderer reads it, the host toggles it.
+	ClsnDisplay bool
 	// HideLifebars is -togglelifebars: matches show no life or power bars.
 	HideLifebars bool
 	// RunAILevel is -ailevel: the CPU level of this run, 0 for the

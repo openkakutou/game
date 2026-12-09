@@ -32,8 +32,8 @@ export interface DiscoverRosterDeps {
 const MAX_PROBE_ROUNDS = 4;
 
 /**
- * Fetches a character's files as the core's files: its `.def`, `.air`, `.sff`
- * and `.cns` (a failed fetch rejects), and its `.snd` and `.cmd` when the
+ * Fetches a character's files as the core's files: its `.def`, `.air`, `.cns`
+ * and `.sff` (a 3D character may have none) (a failed fetch rejects), and its `.snd` and `.cmd` when the
  * manifest lists them -- those two degrade rather than block, a character
  * with no sound file being legitimate (backlog item 013).
  */
@@ -41,13 +41,14 @@ export async function fetchCharacterFiles(
   entry: RosterManifestEntry,
   fetchBytes: (filePath: string) => Promise<Uint8Array>,
 ): Promise<CoreFile[]> {
+  const requiredPaths = [entry.files.def, entry.files.air];
+  if (entry.files.sff !== undefined) requiredPaths.push(entry.files.sff);
+  requiredPaths.push(entry.files.cns);
   const required = await Promise.all(
-    [entry.files.def, entry.files.air, entry.files.sff, entry.files.cns].map(
-      async (filePath) => ({
-        name: coreName(filePath),
-        bytes: await fetchBytes(filePath),
-      }),
-    ),
+    requiredPaths.map(async (filePath) => ({
+      name: coreName(filePath),
+      bytes: await fetchBytes(filePath),
+    })),
   );
   const optional = await Promise.all(
     [entry.files.snd, entry.files.cmd].map((filePath) =>

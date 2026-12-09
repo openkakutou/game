@@ -4,12 +4,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   characterName,
   coreName,
+  fighterPose,
   frame,
   lifebarFace,
   lifebarGlyph,
   loadCharacter,
   loadStage,
   missingFiles,
+  modelMesh,
   mountFiles,
   packFile,
   packSound,
@@ -21,6 +23,7 @@ import {
   storyboardSound,
   storyboardSprite,
 } from "./core-bridge.ts";
+import { MESH_STRIDE } from "./core-types.ts";
 import type { FlowRequest, FrameRequest } from "./core-types.ts";
 
 // A fake core: the Go runtime glue is replaced by a tiny script whose
@@ -43,6 +46,8 @@ interface FakeCore {
   packSound: ReturnType<typeof vi.fn>;
   portrait: ReturnType<typeof vi.fn>;
   lifebarFace: ReturnType<typeof vi.fn>;
+  modelMesh: ReturnType<typeof vi.fn>;
+  fighterPose: ReturnType<typeof vi.fn>;
   lifebarGlyph: ReturnType<typeof vi.fn>;
   loadCharacter: ReturnType<typeof vi.fn>;
   characterName: ReturnType<typeof vi.fn>;
@@ -63,6 +68,8 @@ function installFakeCore(): FakeCore {
     packSound: vi.fn(),
     portrait: vi.fn(),
     lifebarFace: vi.fn(),
+    modelMesh: vi.fn(),
+    fighterPose: vi.fn(),
     lifebarGlyph: vi.fn(),
     loadCharacter: vi.fn(),
     characterName: vi.fn(),
@@ -642,6 +649,39 @@ describe("frame", () => {
       expect(refused.ok).toBe(false);
       if (refused.ok) return;
       expect(refused.error).toContain("fighter 1 has a malformed frame");
+    }
+  });
+
+  it("returns the pose of a 3D frame and refuses a malformed one", async () => {
+    const withFrame = (frameValue: unknown) => {
+      const match = snapshotObject(hudValues);
+      (match.fighters as Record<string, unknown>[])[0].frame = frameValue;
+      return JSON.stringify(frameObject({ match }));
+    };
+    const threeD = {
+      group: -1,
+      image: -1,
+      x: 0,
+      y: 0,
+      flip: "",
+      blend: "",
+      pose: { clip: "Fight_Idle_Loop", tick: 30 },
+    };
+    core.frame.mockReturnValue(withFrame(threeD));
+    const accepted = await frame(frameRequest, loadOptions);
+    expect(accepted.ok).toBe(true);
+    if (!accepted.ok) return;
+    expect(accepted.data.match?.fighters[0].frame?.pose).toEqual({
+      clip: "Fight_Idle_Loop",
+      tick: 30,
+    });
+
+    for (const pose of [null, "idle", { clip: 3, tick: 0 }, { clip: "a" }]) {
+      core.frame.mockReturnValue(withFrame({ ...threeD, pose }));
+      const refused = await frame(frameRequest, loadOptions);
+      expect(refused.ok).toBe(false);
+      if (refused.ok) return;
+      expect(refused.error).toContain("fighter 0 has a malformed frame");
     }
   });
 
@@ -1744,4 +1784,188 @@ describe("coreName", () => {
       expect(coreName(path)).toBe(name);
     },
   );
+});
+
+describe("modelMesh", () => {
+  const cube = () => ({
+    vertices: new Float32Array(3 * MESH_STRIDE),
+    indices: new Uint32Array([0, 1, 2]),
+    baseColor: new Float32Array([1, 0.5, 0.25, 1]),
+  });
+
+  it("returns the primitives and the joint count of a model", async () => {
+    const primitive = cube();
+    core.modelMesh.mockReturnValue({
+      jointCount: 2,
+      primitives: [primitive],
+      error: null,
+    });
+
+    const result = await modelMesh(1, loadOptions);
+
+    expect(core.modelMesh).toHaveBeenCalledWith(1);
+    expect(result).toEqual({
+      ok: true,
+      jointCount: 2,
+      primitives: [{ ...primitive, texture: null, texWidth: 0, texHeight: 0 }],
+    });
+  });
+
+  it("returns the texture of a primitive with its size, and none for an untextured one", async () => {
+    const texture = new Uint8Array(2 * 3 * 4);
+    const textured = { ...cube(), texture, texWidth: 2, texHeight: 3 };
+    core.modelMesh.mockReturnValue({
+      jointCount: 1,
+      primitives: [textured, { ...cube(), texture: null }],
+      error: null,
+    });
+
+    const result = await modelMesh(0, loadOptions);
+
+    expect(result.ok).toBe(true);
+    const primitives = result.ok ? result.primitives : [];
+    expect(primitives[0]?.texture).toBe(texture);
+    expect([primitives[0]?.texWidth, primitives[0]?.texHeight]).toEqual([2, 3]);
+    expect(primitives[1]?.texture).toBeNull();
+  });
+
+  it("rejects a texture whose pixels do not fill its size", async () => {
+    const short = {
+      ...cube(),
+      texture: new Uint8Array(2 * 3 * 4 - 1),
+      texWidth: 2,
+      texHeight: 3,
+    };
+    const flat = {
+      ...cube(),
+      texture: new Uint8Array(0),
+      texWidth: 0,
+      texHeight: 0,
+    };
+    for (const primitive of [short, flat]) {
+      core.modelMesh.mockReturnValue({
+        jointCount: 1,
+        primitives: [primitive],
+        error: null,
+      });
+      const result = await modelMesh(0, loadOptions);
+      expect(result.ok).toBe(false);
+      expect(result.ok === false && result.error).toContain("texture");
+    }
+  });
+
+  it("returns the core's reason for a sheet without model", async () => {
+    core.modelMesh.mockReturnValue({
+      jointCount: 0,
+      primitives: null,
+      error: "sheet 0 has no model",
+    });
+
+    expect(await modelMesh(0, loadOptions)).toEqual({
+      ok: false,
+      error: "sheet 0 has no model",
+    });
+  });
+
+  it("rejects a mesh whose arrays cannot be uploaded as they are", async () => {
+    const outOfRange = { ...cube(), indices: new Uint32Array([0, 1, 3]) };
+    const ragged = { ...cube(), vertices: new Float32Array(MESH_STRIDE + 1) };
+    const badColour = { ...cube(), baseColor: new Float32Array(3) };
+    const notTyped = { ...cube(), indices: [0, 1, 2] };
+    for (const [primitive, problem] of [
+      [outOfRange, "an index past its vertices"],
+      [ragged, "malformed vertices"],
+      [badColour, "a base colour"],
+      [notTyped, "malformed indices"],
+    ] as const) {
+      core.modelMesh.mockReturnValue({
+        jointCount: 2,
+        primitives: [primitive],
+        error: null,
+      });
+      const result = await modelMesh(0, loadOptions);
+      expect(result.ok).toBe(false);
+      expect(result.ok === false && result.error).toContain(problem);
+    }
+  });
+
+  it("rejects a mesh without joint or without primitive", async () => {
+    core.modelMesh.mockReturnValue({
+      jointCount: 0,
+      primitives: [cube()],
+      error: null,
+    });
+    expect((await modelMesh(0, loadOptions)).ok).toBe(false);
+    core.modelMesh.mockReturnValue({
+      jointCount: 1,
+      primitives: [],
+      error: null,
+    });
+    expect((await modelMesh(0, loadOptions)).ok).toBe(false);
+  });
+
+  it("returns an error instead of throwing when the core call throws", async () => {
+    core.modelMesh.mockImplementation(() => {
+      throw new Error("runtime exited");
+    });
+
+    expect(await modelMesh(0, loadOptions)).toEqual({
+      ok: false,
+      error: "game core modelMesh failed: runtime exited",
+    });
+  });
+});
+
+describe("fighterPose", () => {
+  it("splits the placement matrix from the skin matrices", async () => {
+    const data = new Float32Array(16 + 24).map((_, i) => i);
+    core.fighterPose.mockReturnValue({ data, error: null });
+
+    const result = await fighterPose(1, loadOptions);
+
+    expect(core.fighterPose).toHaveBeenCalledWith(1);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(Array.from(result.placement)).toEqual(
+      Array.from({ length: 16 }, (_, i) => i),
+    );
+    expect(Array.from(result.skin)).toEqual(
+      Array.from({ length: 24 }, (_, i) => 16 + i),
+    );
+  });
+
+  it("returns the core's reason for a fighter with no 3D body", async () => {
+    core.fighterPose.mockReturnValue({
+      data: null,
+      error: "the fighter in slot 0 shows no 3D body",
+    });
+
+    expect(await fighterPose(0, loadOptions)).toEqual({
+      ok: false,
+      error: "the fighter in slot 0 shows no 3D body",
+    });
+  });
+
+  it("rejects a reply that is not whole joints after the matrix", async () => {
+    for (const data of [
+      null,
+      new Float32Array(16),
+      new Float32Array(16 + 13),
+      [1, 2],
+    ]) {
+      core.fighterPose.mockReturnValue({ data, error: null });
+      expect((await fighterPose(0, loadOptions)).ok).toBe(false);
+    }
+  });
+
+  it("returns an error instead of throwing when the core call throws", async () => {
+    core.fighterPose.mockImplementation(() => {
+      throw new Error("runtime exited");
+    });
+
+    expect(await fighterPose(0, loadOptions)).toEqual({
+      ok: false,
+      error: "game core fighterPose failed: runtime exited",
+    });
+  });
 });

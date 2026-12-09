@@ -277,3 +277,28 @@ func TestQuickVersusFrom_TheVideoOptionsAreHiddenButKnown(t *testing.T) {
 		t.Error("the help names the hidden video options")
 	}
 }
+
+func TestQuickVersusFrom_ClsnAndBenchAreKnownOptions(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		args []string
+		flag string
+		want string
+	}{
+		{"-clsn takes no value", []string{"kfm", "kfm", "-clsn", "5", "-s", "Training"}, "-clsn", "true"},
+		{"-bench takes its seconds", []string{"kfm", "kfm", "-bench", "5", "-s", "Training"}, "-bench", "5"},
+	} {
+		cl := ParseArgs(c.args)
+		qv, ok, notices, err := QuickVersusFrom(cl)
+
+		if !ok || err != nil || len(notices) != 0 {
+			t.Errorf("%s: ok, notices, err = %v, %v, %v, want a match and no notice", c.name, ok, notices, err)
+		}
+		if qv.Stage != "Training" {
+			t.Errorf("%s: stage = %q, want Training: the option swallowed the next argument", c.name, qv.Stage)
+		}
+		if c.flag != "" && cl.Flags[c.flag] != c.want {
+			t.Errorf("%s: %s = %q, want %q", c.name, c.flag, cl.Flags[c.flag], c.want)
+		}
+	}
+}

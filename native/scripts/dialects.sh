@@ -11,7 +11,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   scripts/captures.sh dist/openkakutou-linux-amd64 dist/captures-gl33 >/dev/null
   scripts/captures.sh dist/openkakutou-linux-amd64-gles dist/captures-gles >/dev/null
   grep -h "^renderer:" dist/captures-gl33/title-90.log dist/captures-gles/title-90.log
-  # Differing pixels allowed per capture: llvmpipe draws the 26 captures of both
+  # Differing pixels allowed per capture: llvmpipe draws the 30 captures of both
   # dialects identically (0 differing pixels each, measured 2026-12-08).
   tolerance=0
   failed=0

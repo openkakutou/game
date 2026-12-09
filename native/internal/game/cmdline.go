@@ -21,7 +21,7 @@ type CommandLine struct {
 }
 
 // boolFlags take no value (main.go:260-269).
-var boolFlags = []string{"-windowed", "-togglelifebars", "-maxpowermode", "-debug", "-debugdump", "-nojoy", "-nomusic", "-nosound"}
+var boolFlags = []string{"-windowed", "-togglelifebars", "-maxpowermode", "-clsn", "-debug", "-debugdump", "-nojoy", "-nomusic", "-nosound"}
 
 var (
 	playerFlag = regexp.MustCompile(`^-p[0-9]+$`)
@@ -108,6 +108,7 @@ OpenKakutou only:
 -content <folder>       Folder holding chars/, stages/ and common/
 -frames <num>           Exits after this many frames (smoke tests)
 -capture <file.png>     Saves the last frame (with -frames)
+-clsn                   Starts with the Clsn boxes shown (Ctrl+C toggles them in a match)
 
 Characters are found as Ikemen GO finds them: "kfm" is chars/kfm/kfm.def,
 "kfm/kfm2.def" is chars/kfm/kfm2.def; stages likewise under stages/.
@@ -145,9 +146,11 @@ func (q QuickVersus) Setup() Setup {
 var handledFlags = []string{
 	"-p1", "-p2", "-p1.ai", "-p2.ai", "-p1.life", "-p2.life", "-p1.power", "-p2.power",
 	"-time", "-rounds", "-s", "-windowed", "-width", "-height", "-nomusic", "-nosound",
-	"-content", "-frames", "-capture",
+	"-content", "-frames", "-capture", "-clsn",
 	// The fidelity videos' (docs/fidelity-videos.md), left out of the help.
 	"-replay", "-shots",
+	// The frame time measure (docs/testing.md), left out of the help.
+	"-bench",
 }
 
 // QuickVersusFrom reads the quick versus match from cl. ok is false when cl

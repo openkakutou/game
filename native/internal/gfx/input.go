@@ -61,6 +61,10 @@ func PollEvents(f *game.Flow, pads *Gamepads, b *Bindings, fingers *touch.Pad) b
 				bindKey(f, device, e)
 				continue
 			}
+			if isClsnHotkey(e) {
+				f.ClsnDisplay = !f.ClsnDisplay
+				continue
+			}
 			if n, ok := navFor(e.Keysym.Scancode); ok {
 				if n == game.NavCancel && isEscape(e.Keysym.Scancode) && f.Screen == game.ScreenMatch {
 					n = game.NavPause // Escape and the Android back key pause; a match's other cancel inputs are fighter buttons
@@ -129,6 +133,12 @@ func bindKey(f *game.Flow, device game.Device, e *sdl.KeyboardEvent) {
 	case device == game.DeviceKeyboard && e.Repeat == 0:
 		f.Bind(game.DeviceKeyboard, sdl.GetScancodeName(e.Keysym.Scancode))
 	}
+}
+
+// isClsnHotkey is Ctrl+C pressed, not repeated: Ikemen GO's key for the Clsn
+// display (external/script/debug.lua:5).
+func isClsnHotkey(e *sdl.KeyboardEvent) bool {
+	return e.Keysym.Scancode == sdl.SCANCODE_C && e.Keysym.Mod&sdl.KMOD_CTRL != 0 && e.Repeat == 0
 }
 
 // isEscape is Escape and Android's back key, which both cancel.

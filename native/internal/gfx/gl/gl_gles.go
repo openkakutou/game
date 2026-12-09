@@ -15,6 +15,9 @@ const (
 	CLAMP_TO_EDGE         = gl.CLAMP_TO_EDGE
 	COLOR_BUFFER_BIT      = gl.COLOR_BUFFER_BIT
 	COMPILE_STATUS        = gl.COMPILE_STATUS
+	DEPTH_BUFFER_BIT      = gl.DEPTH_BUFFER_BIT
+	DEPTH_TEST            = gl.DEPTH_TEST
+	ELEMENT_ARRAY_BUFFER  = gl.ELEMENT_ARRAY_BUFFER
 	FALSE                 = gl.FALSE
 	FLOAT                 = gl.FLOAT
 	FRAGMENT_SHADER       = gl.FRAGMENT_SHADER
@@ -34,6 +37,7 @@ const (
 	RGBA                  = gl.RGBA
 	SCISSOR_TEST          = gl.SCISSOR_TEST
 	SRC_ALPHA             = gl.SRC_ALPHA
+	STATIC_DRAW           = gl.STATIC_DRAW
 	STREAM_DRAW           = gl.STREAM_DRAW
 	TEXTURE0              = gl.TEXTURE0
 	TEXTURE_2D            = gl.TEXTURE_2D
@@ -44,6 +48,7 @@ const (
 	TRIANGLES             = gl.TRIANGLES
 	UNPACK_ALIGNMENT      = gl.UNPACK_ALIGNMENT
 	UNSIGNED_BYTE         = gl.UNSIGNED_BYTE
+	UNSIGNED_INT          = gl.UNSIGNED_INT
 	VERSION               = gl.VERSION
 	VERTEX_SHADER         = gl.VERTEX_SHADER
 )
@@ -62,11 +67,15 @@ var (
 	CompileShader                 = gl.CompileShader
 	CreateProgram                 = gl.CreateProgram
 	CreateShader                  = gl.CreateShader
+	DeleteBuffers                 = gl.DeleteBuffers
 	DeleteShader                  = gl.DeleteShader
 	DeleteTextures                = gl.DeleteTextures
+	DeleteVertexArrays            = gl.DeleteVertexArrays
 	Disable                       = gl.Disable
 	DrawArrays                    = gl.DrawArrays
+	DrawElementsWithOffset        = gl.DrawElementsWithOffset
 	Enable                        = gl.Enable
+	Finish                        = gl.Finish
 	EnableVertexAttribArray       = gl.EnableVertexAttribArray
 	GenBuffers                    = gl.GenBuffers
 	GenTextures                   = gl.GenTextures
@@ -90,6 +99,8 @@ var (
 	TexParameteri                 = gl.TexParameteri
 	TexSubImage2D                 = gl.TexSubImage2D
 	Uniform1i                     = gl.Uniform1i
+	Uniform4f                     = gl.Uniform4f
+	Uniform4fv                    = gl.Uniform4fv
 	UniformMatrix4fv              = gl.UniformMatrix4fv
 	UseProgram                    = gl.UseProgram
 	VertexAttribPointerWithOffset = gl.VertexAttribPointerWithOffset
@@ -110,6 +121,7 @@ const ShaderHeader = "#version 300 es\nprecision highp float;\n"
 
 // ConfigureContext asks SDL for an OpenGL ES 3.0 context, before the window is created.
 func ConfigureContext() {
+	sdl.GLSetAttribute(sdl.GL_DEPTH_SIZE, 24) // 3D bodies are depth tested
 	sdl.GLSetAttribute(sdl.GL_CONTEXT_MAJOR_VERSION, 3)
 	sdl.GLSetAttribute(sdl.GL_CONTEXT_MINOR_VERSION, 0)
 	sdl.GLSetAttribute(sdl.GL_CONTEXT_PROFILE_MASK, sdl.GL_CONTEXT_PROFILE_ES)

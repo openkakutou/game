@@ -10,11 +10,13 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { PLAYER_COUNT } from "../input/pad-assignment.ts";
 import {
   characterName,
+  fighterPose,
   frame,
   lifebarFace,
   lifebarGlyph,
   loadCharacter,
   loadStage,
+  modelMesh,
   mountFiles,
   packFile,
   packSound,
@@ -512,5 +514,72 @@ describe("the real game core's drawing data through the bridge", () => {
     for (const r of results) {
       if (!r.ok) expect(r.error).toContain("chars/nobody/nobody.sff");
     }
+  });
+});
+
+describe("the real game core's 3D character through the bridge", () => {
+  const mannequinRoot = path.resolve(
+    import.meta.dirname,
+    "..",
+    "..",
+    "native",
+    "testdata",
+    "model3d",
+    "mannequin",
+  );
+  const commonRoot = path.resolve(import.meta.dirname, "..", "..", "common");
+
+  async function playMannequinMatch(): Promise<void> {
+    const files = contentFiles(mannequinRoot, "chars/mannequin/");
+    files.push({
+      name: "common/common1.cns.zss",
+      bytes: new Uint8Array(
+        readFileSync(path.join(commonRoot, "common1.cns.zss")),
+      ),
+    });
+    const mounted = await mountFiles(files, realCore);
+    if (!mounted.ok) throw new Error(mounted.error);
+    const started = await startFlow(
+      {
+        ...flowRequest,
+        characters: [
+          {
+            id: "mannequin",
+            files: { def: "chars/mannequin/mannequin.def" },
+          },
+        ],
+      },
+      realCore,
+    );
+    if (!started.ok) throw new Error(started.error);
+    let shown = await play();
+    shown = await play({ confirm: true });
+    for (let i = 0; i < 9; i++) shown = await play({ down: true });
+    for (const step of [1, 2, 3, 4, 5]) {
+      shown = await play({ confirm: true }, step);
+    }
+    for (let i = 0; i < 900 && shown.screen !== "match"; i++) {
+      shown = await play({}, 16.7);
+    }
+    expect(shown.screen).toBe("match");
+  }
+
+  it("sends the mannequin's mesh once and its pose every frame, and refuses a sheet that has no model", async () => {
+    await playMannequinMatch();
+
+    const mesh = await modelMesh(0, realCore);
+    expect(mesh.ok).toBe(true);
+    if (!mesh.ok) return;
+    expect(mesh.jointCount).toBeGreaterThan(1);
+    expect(mesh.primitives.length).toBeGreaterThan(0);
+
+    const pose = await fighterPose(0, realCore);
+    expect(pose.ok).toBe(true);
+    if (!pose.ok) return;
+    expect(pose.placement).toHaveLength(16);
+    expect(pose.skin).toHaveLength(12 * mesh.jointCount);
+
+    expect((await modelMesh(5, realCore)).ok).toBe(false);
+    expect((await fighterPose(7, realCore)).ok).toBe(false);
   });
 });

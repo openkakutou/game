@@ -3,6 +3,8 @@ package game
 import (
 	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/engine/v2/evaluator"
+	"github.com/openkakutou/engine/v2/match"
+	"github.com/openkakutou/game/native/internal/model3d"
 )
 
 // CurrentFrame is the frame of animation animNo showing animTime ticks after
@@ -24,4 +26,64 @@ func CurrentFrame(anims []air.Animation, animNo, animTime int) (air.Frame, bool)
 // a.Owner's character. It reports false when that character has none such.
 func (m *Match) AnimFrame(a Anim) (air.Frame, bool) {
 	return CurrentFrame(m.fighterAnims[a.Owner], a.No, a.Time)
+}
+
+// BodyKind is how a fighter's body is drawn this tick.
+type BodyKind int
+
+const (
+	// BodySprite: a sprite frame, or no frame: drawn from the owner's sprites.
+	BodySprite BodyKind = iota
+	// BodyModel: a 3D frame, drawn from the owner's model with Body.Skin.
+	BodyModel
+	// BodyPlaceholder: a 3D frame the owner's model cannot show (no model, or
+	// no such clip): the renderer draws its placeholder body.
+	BodyPlaceholder
+)
+
+// Body is what a fighter's body is drawn from. Skin is the owner's skin
+// matrices (model3d.Pose.Skin) and is reused by the next call that poses
+// the same model.
+type Body struct {
+	Kind  BodyKind
+	Model *model3d.Model
+	Skin  []float32
+}
+
+// BodyOf is the body the fighter of slot shows: its frame's owner decides the
+// model, as it decides the sprites (see AnimFrame). A 3D frame samples the
+// owner's pose, allocating nothing.
+func (m *Match) BodyOf(slot int) Body {
+	anim := m.Anim[slot]
+	fr, ok := m.AnimFrame(anim)
+	if !ok || fr.Pose == nil {
+		return Body{Kind: BodySprite}
+	}
+	owner := m.Fighter(anim.Owner)
+	if owner == nil || owner.Model == nil {
+		return Body{Kind: BodyPlaceholder}
+	}
+	clip, ok := owner.Model.Clip(fr.Pose.Clip)
+	if !ok {
+		return Body{Kind: BodyPlaceholder}
+	}
+	owner.pose.Sample(clip, fr.Pose.Tick)
+	return Body{Kind: BodyModel, Model: owner.Model, Skin: owner.pose.Skin()}
+}
+
+// BodyPlacement is the matrix that puts body's model on the fighter of slot
+// in the view (see model3d.Model.Placement): the fighter's position less the
+// camera camX, over the ground line groundY, shifted by its Offset as sprites
+// are, turned about the vertical axis when it faces left. Models are not
+// scaled by [Size], as sprites are not.
+func (m *Match) BodyPlacement(slot int, body Body, groundY, camX float64) [16]float32 {
+	fs := m.FighterState(slot)
+	facing := 1
+	if fs.Facing == match.FacingLeft {
+		facing = -1
+	}
+	off := m.FighterContext(slot).DrawOffset
+	x := ViewW/2 + fs.Position.X + off[0] - camX
+	y := groundY - fs.Position.Y + off[1]
+	return body.Model.Placement(facing, x, y)
 }

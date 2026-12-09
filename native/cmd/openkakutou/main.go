@@ -70,6 +70,14 @@ func run() error {
 		}
 	}
 
+	// -bench SECONDS is the frame time measure (docs/testing.md), left out of
+	// the help: one tick per frame, vsync off, each frame waited for on the
+	// GPU, a summary printed after SECONDS.
+	benchSeconds, err := intFlag(cl.Flags, "-bench", 0, 0)
+	if err != nil {
+		return err
+	}
+
 	root := cl.Flags["-content"]
 	if root == "" {
 		exe, err := os.Executable()
@@ -159,6 +167,7 @@ func run() error {
 	flow.Records = game.LoadRecords(fsys, host.ConfigWriter(root), warn)
 	flow.Replays = game.LoadReplays(fsys, host.ConfigWriter(root), host.ConfigRemover(root), warn)
 	flow.MaxPowerMode, flow.HideLifebars, flow.RunAILevel = run.MaxPowerMode, run.HideLifebars, run.AILevel
+	_, flow.ClsnDisplay = cl.Flags["-clsn"]
 	// The arcade ladder, the stages and the CPUs; a fixed seed under -frames,
 	// so that a capture is the same on every run.
 	seed := uint64(time.Now().UnixNano())
@@ -200,14 +209,14 @@ func run() error {
 	fmt.Println("renderer:", win.Renderer())
 	applyVideo := func(w, h int) {
 		v := settings.Video
-		if err := win.ApplyVideo(v.Fullscreen, v.VSync, int32(w), int32(h)); err != nil {
+		if err := win.ApplyVideo(v.Fullscreen, v.VSync && benchSeconds == 0, int32(w), int32(h)); err != nil {
 			warn(err.Error())
 		}
 	}
 	applyVideo(width, height)
 	renderer := gfx.NewRenderer(win, pack, loadPack)
 	drawn := 0 // frames drawn, the screens' clock under -frames
-	if frames > 0 || shotDir != "" {
+	if frames > 0 || shotDir != "" || benchSeconds > 0 {
 		renderer.Clock = func() int { return drawn * 1000 / 60 }
 	}
 
@@ -238,11 +247,16 @@ func run() error {
 	var held [game.Players]input.TickInput
 	var acc float64
 	shotTick := 0 // the replay tick the last image shows
+	var frameTimes game.FrameTimes
+	byPhase := map[string]*game.FrameTimes{}
+	var memStats runtime.MemStats
+	var gcCount uint32
+	benchEnd := time.Now().Add(time.Duration(benchSeconds) * time.Second)
 	last := time.Now()
 	for n := 0; !flow.Quit && gfx.PollEvents(flow, pads, bindings, fingers); n++ {
 		now := time.Now()
 		ticks := game.Ticks(&acc, float64(now.Sub(last).Microseconds())/1000)
-		if frames > 0 || shotDir != "" {
+		if frames > 0 || shotDir != "" || benchSeconds > 0 {
 			ticks = 1 // -frames: one tick per frame, so a capture is the same on every run
 		}
 		last = now
@@ -277,6 +291,8 @@ func run() error {
 			applyVideo(width, height)
 		}
 		aud.Update(flow)
+		tickTime := time.Since(now)
+		phase := benchPhase(flow)
 		win.BeginFrame()
 		renderer.Draw(flow)
 		win.DrawTouch(fingers)
@@ -295,6 +311,30 @@ func run() error {
 			}
 		}
 		win.EndFrame()
+		if benchSeconds > 0 {
+			drawTime := time.Since(now) - tickTime
+			win.Finish()
+			frame := time.Since(now)
+			frameTimes.Add(frame)
+			if byPhase[phase] == nil {
+				byPhase[phase] = &game.FrameTimes{}
+			}
+			byPhase[phase].Add(frame)
+			runtime.ReadMemStats(&memStats) // after the timed part
+			if frame > 16600*time.Microsecond {
+				fmt.Printf("slow: frame %d at %.2f s, %s, %.2f ms = tick %.2f + draw %.2f + finish %.2f, GCs since the last frame %d\n",
+					n, time.Since(benchEnd.Add(-time.Duration(benchSeconds)*time.Second)).Seconds(), phase,
+					float64(frame)/1e6, float64(tickTime)/1e6, float64(drawTime)/1e6, float64(frame-tickTime-drawTime)/1e6, memStats.NumGC-gcCount)
+			}
+			gcCount = memStats.NumGC
+			if time.Now().After(benchEnd) {
+				fmt.Println("bench:", frameTimes.Summary())
+				for name, times := range byPhase {
+					fmt.Printf("bench %s: %s\n", name, times.Summary())
+				}
+				break
+			}
+		}
 		if shotDir != "" && flow.Screen != game.ScreenMatch {
 			break // the replay is over
 		}
@@ -303,4 +343,13 @@ func run() error {
 		}
 	}
 	return nil
+}
+
+// benchPhase names what the frame shows: the screen, and in a match the
+// round state (0 to 4, Ikemen GO's RoundState: 2 is the fight).
+func benchPhase(flow *game.Flow) string {
+	if flow.Match == nil {
+		return fmt.Sprintf("screen %d", flow.Screen)
+	}
+	return fmt.Sprintf("round state %d", flow.Match.RoundState())
 }

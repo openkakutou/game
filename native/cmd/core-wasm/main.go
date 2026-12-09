@@ -25,17 +25,23 @@
 //	                      sprite file of the storyboard the last frame showed
 //	storyboardSound(group, sample)  {sound} of the sound file of that storyboard (a character's sound shape)
 //	storyboardMusic(path)  {data: Uint8Array|null, error}: a music file a frame's storyboard music command names
+//	modelMesh(sheet)      {jointCount, primitives:[{vertices: Float32Array, indices: Uint32Array,
+//	                      baseColor: Float32Array, texture: Uint8Array|null (RGBA), texWidth, texHeight}], error}:
+//	                      the 3D model of a sheet of the match shown, once
+//	fighterPose(slot)     {data: Float32Array|null, error}: the 16 floats of a fighter's placement matrix then
+//	                      its skin matrices (12 per joint), every frame
 //	resolveSprites(sheet, refs)  refs is [[group, image], ...]; returns an array of
 //	                      {pixels: Uint8Array|null, width, height, error: string|null}
 //
 // Every function returns a JSON string, {"ok":true,...} or
 // {"ok":false,"error":{"reason"}}, and never throws, except resolveSprites,
-// packFile, packSound, portrait, lifebarFace, lifebarGlyph, storyboardSprite and storyboardMusic: their bytes are not JSON, so they return the objects
+// packFile, packSound, portrait, lifebarFace, lifebarGlyph, storyboardSprite, storyboardMusic, modelMesh and fighterPose: their bytes are not JSON, so they return the objects
 // above (a bad call is an error string, or one entry with an error). See package core.
 package main
 
 import (
 	"syscall/js"
+	"unsafe"
 
 	"github.com/openkakutou/game/native/internal/core"
 )
@@ -70,6 +76,65 @@ func bytesToJS(data []byte) js.Value {
 	out := js.Global().Get("Uint8Array").New(len(data))
 	js.CopyBytesToJS(out, data)
 	return out
+}
+
+// floatsToJS copies data into a new Float32Array.
+func floatsToJS(data []float32) js.Value {
+	out := js.Global().Get("Float32Array").New(len(data))
+	if len(data) == 0 {
+		return out
+	}
+	view := js.Global().Get("Uint8Array").New(out.Get("buffer"))
+	js.CopyBytesToJS(view, unsafe.Slice((*byte)(unsafe.Pointer(&data[0])), len(data)*4))
+	return out
+}
+
+// indicesToJS copies data into a new Uint32Array.
+func indicesToJS(data []uint32) js.Value {
+	out := js.Global().Get("Uint32Array").New(len(data))
+	if len(data) == 0 {
+		return out
+	}
+	view := js.Global().Get("Uint8Array").New(out.Get("buffer"))
+	js.CopyBytesToJS(view, unsafe.Slice((*byte)(unsafe.Pointer(&data[0])), len(data)*4))
+	return out
+}
+
+func modelMesh(_ js.Value, args []js.Value) any {
+	if len(args) != 1 || args[0].Type() != js.TypeNumber {
+		return map[string]any{"jointCount": 0, "primitives": nil, "error": "modelMesh(sheet) takes a number"}
+	}
+	mesh := c.ModelMesh(args[0].Int())
+	if mesh.Err != "" {
+		return map[string]any{"jointCount": 0, "primitives": nil, "error": mesh.Err}
+	}
+	primitives := make([]any, len(mesh.Primitives))
+	for i, p := range mesh.Primitives {
+		primitive := map[string]any{
+			"vertices":  floatsToJS(p.Vertices),
+			"indices":   indicesToJS(p.Indices),
+			"baseColor": floatsToJS(p.BaseColor[:]),
+			"texture":   nil,
+		}
+		if p.Texture != nil {
+			primitive["texture"] = bytesToJS(p.Texture)
+			primitive["texWidth"] = p.TexWidth
+			primitive["texHeight"] = p.TexHeight
+		}
+		primitives[i] = primitive
+	}
+	return map[string]any{"jointCount": mesh.JointCount, "primitives": primitives, "error": nil}
+}
+
+func fighterPose(_ js.Value, args []js.Value) any {
+	if len(args) != 1 || args[0].Type() != js.TypeNumber {
+		return map[string]any{"data": nil, "error": "fighterPose(slot) takes a number"}
+	}
+	pose, err := c.FighterPose(args[0].Int())
+	if err != nil {
+		return map[string]any{"data": nil, "error": err.Error()}
+	}
+	return map[string]any{"data": floatsToJS(pose), "error": nil}
 }
 
 func packFile(_ js.Value, args []js.Value) any {
@@ -206,6 +271,8 @@ func main() {
 		"missingFiles":     js.FuncOf(stringCall("missingFiles", c.MissingFiles)),
 		"loadStage":        js.FuncOf(stringCall("loadStage", c.LoadStage)),
 		"resolveSprites":   js.FuncOf(resolveSprites),
+		"modelMesh":        js.FuncOf(modelMesh),
+		"fighterPose":      js.FuncOf(fighterPose),
 		"startFlow":        js.FuncOf(startFlow),
 		"frame":            js.FuncOf(frame),
 		"packFile":         js.FuncOf(packFile),

@@ -155,6 +155,12 @@ function anyPressed(menu: MenuInput): boolean {
   return Object.values(menu).includes(true);
 }
 
+/** The core's name of a character's sprite sheet; none for a 3D character without one, whose sprites never resolve. */
+function sheetName(sff: string | undefined): string {
+  if (sff === undefined) return "";
+  return coreName(sff);
+}
+
 function flowEntry(entry: { id: string; files: { def: string } }): FlowEntry {
   return { id: entry.id, files: { def: coreName(entry.files.def) } };
 }
@@ -449,7 +455,7 @@ async function startGame(
       characterSheets: new Map(
         characters.map((entry): [string, string] => [
           coreName(entry.files.def),
-          coreName(entry.files.sff),
+          sheetName(entry.files.sff),
         ]),
       ),
       stageDefPaths: new Map(

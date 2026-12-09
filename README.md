@@ -20,6 +20,7 @@ In both the web game and the desktop game:
 - The pause menu freezes the match and its sound. It offers Continue, Restart, Character Change, Options and a Move List that shows the paused player's moves with button icons.
 - The stage music loops through the rounds and on the results screen, and each fighter's sounds play as they happen. Options sets the master, music and effects volumes. Missing or broken sound only means silence, never a stopped match.
 - A character or stage that fails to load is left out, and the game keeps working.
+- OpenKakutou 3D characters: a character made of a 3D model (an OpenKakutou-only format) fights sprite characters or other 3D ones. It takes the pose each frame asks for, turns around by a half turn instead of a mirror image, and wears its palette's colours. It needs no sprite file, and a missing or broken model only shows a placeholder.
 
 In the web game:
 
@@ -37,6 +38,7 @@ In the desktop game:
 - Options to change the rounds, the time limit, the CPU difficulty, the sound volumes and the display (fullscreen, vsync, window size), and to pick a screenpack and a lifebar with a live preview. Each player can rebind their keys and gamepad buttons; a key already in use is never taken silently. Settings are saved in the game folder.
 - Game modes are data files in the game folder: change one, or add one, without touching the program. A broken file is left out with a message saying why.
 - An Android version: fullscreen and landscape, played with a gamepad or with on-screen touch controls (a directional pad, six attack buttons and Start). It reads the game folder from the app's own storage, filled over USB (see [docs/deployment.md](docs/deployment.md)).
+- Ctrl+C shows or hides the fighters' collision boxes, as in Ikemen GO.
 - Ikemen GO's command line works, so a launcher made for Ikemen GO or MUGEN can start a match straight away, with no menu (see [docs/command-line.md](docs/command-line.md)).
 
 Planned:

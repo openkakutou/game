@@ -4,8 +4,10 @@ import { type Hud, createHud } from "../hud/hud-renderer.ts";
 import { resolveStageAssetPath } from "../stage/manifest.ts";
 import {
   coreName,
+  fighterPose as defaultFighterPose,
   loadCharacter as defaultLoadCharacter,
   loadStage as defaultLoadStage,
+  modelMesh as defaultModelMesh,
   resolveSprites as defaultResolveSprites,
 } from "../wasm/core-bridge.ts";
 import type {
@@ -26,8 +28,14 @@ import type { CharacterSummary, Sound, Sprite } from "../wasm/types.ts";
 // See `.vibe/decisions/004-match-rendering-architecture.md` for the drawing
 // decisions and `.vibe/decisions/034-web-screens-follow-the-core-flow.md`.
 import {
+  type ModelPainter,
+  createModelPainter as defaultCreateModelPainter,
+} from "./model-painter.ts";
+import {
   type DrawCommand,
   type FighterRenderInput,
+  type ImageCommand,
+  type ModelCommand,
   buildMatchDrawPlan,
 } from "./scene-composition.ts";
 import {
@@ -45,7 +53,7 @@ const FLOOR_COLOR = "rgb(70, 60, 50)";
 
 /** What the match renderer knows of the content, by name in the core's file system. */
 export interface MatchContent {
-  /** The name of each character's `.sff` sprite sheet, by the name of its `.def`. */
+  /** The name of each character's `.sff` sprite sheet, by the name of its `.def` (empty for a 3D character without sprites). */
   characterSheets: ReadonlyMap<string, string>;
   /** The path a stage's `.def` is fetched from, by the name of the `.def`: its music is fetched beside it. */
   stageDefPaths: ReadonlyMap<string, string>;
@@ -65,7 +73,20 @@ export interface MatchRendererOptions {
   loadStage?: typeof defaultLoadStage;
   /** Decodes sprites of a mounted sheet, for fighters and stage alike. */
   resolveSprites?: ResolveSpritesFn;
-  drawScene?: (ctx: CanvasRenderingContext2D, commands: DrawCommand[]) => void;
+  /** Draws the plan; `drawModel` paints a `model` command where its turn comes. */
+  drawScene?: (
+    ctx: CanvasRenderingContext2D,
+    commands: DrawCommand[],
+    stageFit: StageFit,
+    drawModel: (command: ModelCommand) => void,
+  ) => void;
+  /** The 3D model of a sheet, fetched once when a match is prepared. */
+  modelMesh?: typeof defaultModelMesh;
+  /** The pose of a fighter's 3D body, asked in each frame it shows one. */
+  fighterPose?: typeof defaultFighterPose;
+  createModelPainter?: typeof defaultCreateModelPainter;
+  /** Told once of each 3D body that cannot be drawn (its fighter shows the placeholder); the match goes on. Defaults to a console warning. */
+  onProblem?: (message: string) => void;
   createAudio?: () => MatchAudio;
   createHud?: typeof createHud;
 }
@@ -95,7 +116,7 @@ export interface MatchRenderer {
 
 /** What a match needs once, loaded when it starts. */
 interface PreparedCharacter {
-  /** The name of its `.sff` sprite sheet in the core's file system. */
+  /** The name of its `.sff` sprite sheet in the core's file system (empty for a 3D character without sprites). */
   sheet: string;
   spriteMeta: Map<string, Sprite>;
   sounds: Map<string, Sound>;
@@ -110,6 +131,13 @@ interface PreparedMatch {
   stageCache: ReturnType<typeof createSpritePixelCache>;
   audio: MatchAudio;
   hud: Hud;
+  /** Why the model of a sheet could not be had, by sheet: what a sheet without model also has. */
+  meshErrors: Map<number, string>;
+  /** The models are being fetched: a 3D frame shows the placeholder meanwhile, unreported. */
+  meshesPending: boolean;
+  released: boolean;
+  /** The 3D bodies already reported, by fighter slot. */
+  reported: Set<number>;
 }
 
 type Preparation =
@@ -129,6 +157,16 @@ export function createMatchRenderer(
   const loadStage = options.loadStage ?? defaultLoadStage;
   const resolveSprites = options.resolveSprites ?? defaultResolveSprites;
   const drawScene = options.drawScene ?? createCanvasSceneDrawer();
+  const modelMesh = options.modelMesh ?? defaultModelMesh;
+  const fighterPose = options.fighterPose ?? defaultFighterPose;
+  const onProblem =
+    options.onProblem ?? ((message: string) => console.warn(message));
+  const createModelPainter =
+    options.createModelPainter ?? defaultCreateModelPainter;
+  const modelPainter: ModelPainter = createModelPainter({
+    view: options.view,
+    onProblem,
+  });
   const createAudio = options.createAudio ?? (() => createMatchAudio());
   const makeHud = options.createHud ?? createHud;
 
@@ -152,9 +190,11 @@ export function createMatchRenderer(
     for (const [sheet, result] of loaded.entries()) {
       if (result === null) continue;
       if (!result.ok) return result.error;
-      const sff = options.content.characterSheets.get(
-        characterDefs[sheet] ?? "",
-      );
+      const defName = characterDefs[sheet];
+      let sff: string | undefined;
+      if (defName !== undefined) {
+        sff = options.content.characterSheets.get(defName);
+      }
       if (sff === undefined) {
         return "the match has a character the roster does not list";
       }
@@ -166,7 +206,11 @@ export function createMatchRenderer(
       };
     }
     const stage = loadedStage.stage;
-    return {
+    const prepared: PreparedMatch = {
+      meshErrors: new Map(),
+      meshesPending: true,
+      released: false,
+      reported: new Set(),
       characters,
       stage,
       stageSheet: coreName(
@@ -178,6 +222,21 @@ export function createMatchRenderer(
         bestOf: 2 * Math.max(match.roundsToWin[0], match.roundsToWin[1]) - 1,
       }),
     };
+    // Not waited for: a match of sprites is drawn at once.
+    void uploadModels(prepared);
+    return prepared;
+  }
+
+  /** Uploads the model of each sheet that has one, and notes the reason of each that has none or whose model failed. */
+  async function uploadModels(prepared: PreparedMatch): Promise<void> {
+    for (const [sheet, character] of prepared.characters.entries()) {
+      if (character === undefined) continue;
+      const mesh = await modelMesh(sheet);
+      if (prepared.released) return;
+      if (mesh.ok) modelPainter.addModel(sheet, mesh);
+      else prepared.meshErrors.set(sheet, mesh.error);
+    }
+    prepared.meshesPending = false;
   }
 
   /**
@@ -227,6 +286,8 @@ export function createMatchRenderer(
   }
 
   function release(prepared: PreparedMatch): void {
+    prepared.released = true;
+    modelPainter.clear();
     prepared.audio.stop();
     prepared.hud.element.remove();
     prepared.hud.dispose();
@@ -320,6 +381,44 @@ export function createMatchRenderer(
     }
   }
 
+  /** The pose of each fighter showing a 3D frame whose body can be drawn, by slot; the others show the placeholder, each reported once. */
+  async function poseFighters(
+    prepared: PreparedMatch,
+    match: FlowMatch,
+  ): Promise<Map<number, { placement: Float32Array; skin: Float32Array }>> {
+    const poses = new Map<
+      number,
+      { placement: Float32Array; skin: Float32Array }
+    >();
+    for (const fighter of fieldFighters(match)) {
+      if (fighter.frame?.pose === undefined) continue;
+      const sheet = spriteSheetOf(match, fighter);
+      if (prepared.meshesPending) continue;
+      if (!modelPainter.hasModel(sheet)) {
+        let reason = prepared.meshErrors.get(sheet);
+        if (reason === undefined) reason = "the model cannot be drawn";
+        reportOnce(prepared, fighter.slot, reason);
+        continue;
+      }
+      const pose = await fighterPose(fighter.slot);
+      if (pose.ok) poses.set(fighter.slot, pose);
+      else reportOnce(prepared, fighter.slot, pose.error);
+    }
+    return poses;
+  }
+
+  function reportOnce(
+    prepared: PreparedMatch,
+    slot: number,
+    reason: string,
+  ): void {
+    if (prepared.reported.has(slot)) return;
+    prepared.reported.add(slot);
+    onProblem(
+      `The 3D body of the fighter in slot ${slot} is not drawn: ${reason}`,
+    );
+  }
+
   async function drawPrepared(
     ctx: CanvasRenderingContext2D,
     prepared: PreparedMatch,
@@ -328,12 +427,14 @@ export function createMatchRenderer(
     const { match } = view;
     await resolveFighterSprites(prepared, match);
     const animSprites = await resolveStageSprites(prepared, match);
+    const poses = await poseFighters(prepared, match);
     const fighters: FighterRenderInput[] = fieldFighters(match).map(
       (fighter) => ({
         position: { x: fighter.x, y: fighter.y },
         facing: fighter.facing,
         frame: fighter.frame,
         sheet: spriteSheetOf(match, fighter),
+        model: poses.has(fighter.slot) ? { slot: fighter.slot } : undefined,
       }),
     );
     const plan = buildMatchDrawPlan({
@@ -357,13 +458,38 @@ export function createMatchRenderer(
     );
     ctx.imageSmoothingEnabled = false;
     if (prepared.stage.elements.length === 0) paintBackdrop(ctx, match.groundY);
-    drawScene(ctx, plan, { scale: match.stageScale, shift: match.stageShift });
+    drawScene(
+      ctx,
+      plan,
+      { scale: match.stageScale, shift: match.stageShift },
+      (command) => paintModel(ctx, command, poses),
+    );
     ctx.restore();
     prepared.hud.setBarsHidden(view.lifebarShown || match.barsHidden);
     prepared.hud.update(match);
     prepared.audio.setVolumes(view.audio);
     playCues(prepared, match);
     prepared.audio.setPaused(match.paused);
+  }
+
+  /** Draws the 3D body of a `model` command on the off-screen canvas, and that canvas over the match canvas (which is the view's size, so unscaled). */
+  function paintModel(
+    ctx: CanvasRenderingContext2D,
+    command: ModelCommand,
+    poses: ReadonlyMap<number, { placement: Float32Array; skin: Float32Array }>,
+  ): void {
+    const pose = poses.get(command.model.slot);
+    if (pose === undefined) return;
+    const body = modelPainter.draw(
+      command.model.sheet,
+      pose.placement,
+      pose.skin,
+    );
+    if (body === null) return;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(body, 0, 0);
+    ctx.restore();
   }
 
   /** A stage with no art keeps a flat sky above the ground line and a floor below it, like the native game. */
@@ -414,10 +540,11 @@ export function createCanvasSceneDrawer(): (
   ctx: CanvasRenderingContext2D,
   commands: DrawCommand[],
   stageFit: StageFit,
+  drawModel?: (command: ModelCommand) => void,
 ) => void {
   const blitCache = new WeakMap<Uint8Array, HTMLCanvasElement>();
 
-  function getOrBakeSpriteCanvas(cmd: DrawCommand): HTMLCanvasElement | null {
+  function getOrBakeSpriteCanvas(cmd: ImageCommand): HTMLCanvasElement | null {
     if (!cmd.pixels) return null;
     const cached = blitCache.get(cmd.pixels);
     if (cached) return cached;
@@ -433,8 +560,12 @@ export function createCanvasSceneDrawer(): (
     return off;
   }
 
-  return (ctx, commands, stageFit) => {
+  return (ctx, commands, stageFit, drawModel) => {
     for (const cmd of commands) {
+      if (cmd.kind === "model") {
+        drawModel?.(cmd);
+        continue;
+      }
       ctx.save();
       // A stage command is in the stage's own units, the fighters' in view pixels.
       if (cmd.space === "stage") {

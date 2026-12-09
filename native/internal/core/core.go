@@ -16,6 +16,7 @@ import (
 	"testing/fstest"
 
 	"github.com/openkakutou/game/native/internal/game"
+	"github.com/openkakutou/game/native/internal/model3d"
 	"github.com/openkakutou/stage"
 )
 
@@ -23,6 +24,9 @@ import (
 type Core struct {
 	files fstest.MapFS
 	flow  *flowSession // nil until StartFlow
+	// pose is FighterPose's reply: a placement matrix and the skin of a
+	// model of at most model3d.MaxJoints joints.
+	pose [16 + 12*model3d.MaxJoints]float32
 }
 
 // session is the flow's match as the frame's snapshot reads it.

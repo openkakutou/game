@@ -160,7 +160,7 @@ Defined in: `src/input/key-bindings.ts`; `DEFAULT_KEYBOARD_BINDINGS` gives Playe
 ## DrawCommand
 | Field | Type | Notes |
 |---|---|---|
-| kind | `"sprite" \| "placeholder"` | Discriminant |
+| kind | `"sprite" \| "placeholder"` (an `ImageCommand`) or `"model"` (a `ModelCommand`, only `model: {slot, sheet}`: the 3D body the model painter draws there, placed by the core's `fighterPose`) | Discriminant |
 | space | `"stage" \| "fighter"` | The units of the numbers: the stage's own (scaled into the view by the stage's fit) or the view's pixels |
 | canvasX, canvasY | number | The sprite's axis (pivot) point in canvas space |
 | axisX, axisY | number | That point's pixel offset within the sprite image from its own top-left |
@@ -168,3 +168,10 @@ Defined in: `src/input/key-bindings.ts`; `DEFAULT_KEYBOARD_BINDINGS` gives Playe
 | pixels | `Uint8Array` | Only present for `kind: "sprite"` |
 | flipH, flipV | boolean | Resolved mirroring — facing/frame-flip for a fighter, always `false` for a stage element (no axis metadata available, see `.vibe/decisions/004`) |
 Defined in: `src/rendering/scene-composition.ts`
+
+## ModelMesh / MeshPrimitive (a 3D character's mesh, from the core)
+| Field | Type | Notes |
+|---|---|---|
+| jointCount | number | Skin joints, at most 64 |
+| primitives | `MeshPrimitive[]` | Per primitive: `vertices` (`Float32Array`, `MESH_STRIDE` = 20 floats per vertex: position, normal, joints, weights, colour, uv), `indices` (`Uint32Array`), `baseColor` (the palette slot's material), `texture` (non-premultiplied RGBA or `null`), `texWidth`, `texHeight` |
+Defined in: `src/wasm/core-types.ts` (built by `native/internal/core/model.go`; the pose each frame is one `Float32Array`: 16 placement floats, then 12 per joint)

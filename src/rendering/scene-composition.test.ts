@@ -3,6 +3,8 @@ import type { FighterFrame } from "../wasm/core-types.ts";
 import type { BGElement } from "../wasm/stage-types.ts";
 import type { Sprite } from "../wasm/types.ts";
 import {
+  type BuildMatchDrawPlanInput,
+  type ImageCommand,
   PLACEHOLDER_SIZE,
   buildFighterDrawCommand,
   buildMatchDrawPlan,
@@ -414,16 +416,17 @@ describe("buildMatchDrawPlan", () => {
 
     // sky, P1, P2, fence -- behind/fighters/front ordering.
     expect(plan).toHaveLength(4);
-    expect(plan[0].canvasY).toBe(0); // sky's startY
-    expect(plan[1].canvasX).toBe(stageXToCanvasX(-10, 400)); // P1
-    expect(plan.map((c) => c.space)).toEqual([
+    const images = plan as ImageCommand[];
+    expect(images[0].canvasY).toBe(0); // sky's startY
+    expect(images[1].canvasX).toBe(stageXToCanvasX(-10, 400)); // P1
+    expect(images.map((c) => c.space)).toEqual([
       "stage",
       "fighter",
       "fighter",
       "stage",
     ]);
-    expect(plan[2].canvasX).toBe(stageXToCanvasX(10, 400)); // P2
-    expect(plan[3].canvasY).toBe(0); // fence's startY
+    expect(images[2].canvasX).toBe(stageXToCanvasX(10, 400)); // P2
+    expect(images[3].canvasY).toBe(0); // fence's startY
   });
 
   it("skips a fighter draw command entirely for a blank current frame", () => {
@@ -455,5 +458,83 @@ describe("buildMatchDrawPlan", () => {
     });
 
     expect(plan).toHaveLength(0);
+  });
+});
+
+describe("buildMatchDrawPlan with 3D fighters", () => {
+  const threeD = frame({
+    group: -1,
+    image: -1,
+    pose: { clip: "Fight_Idle_Loop", tick: 3 },
+  });
+  const pixelsByKey = new Map([
+    [spriteKey(0, 0), { pixels: new Uint8Array(4), width: 1, height: 1 }],
+  ]);
+  const spriteMeta = new Map([
+    [spriteKey(0, 0), sprite({ width: 1, height: 1 })],
+  ]);
+
+  function planOf(fighters: BuildMatchDrawPlanInput["fighters"]) {
+    return buildMatchDrawPlan({
+      elements: [],
+      resolvedAnimSpriteByElementIndex: new Map(),
+      fighters,
+      fighterSpriteMetaByKey: [spriteMeta, spriteMeta],
+      fighterPixelsByKey: [pixelsByKey, pixelsByKey],
+      stagePixelsByKey: pixelsByKey,
+      groundY: 100,
+      viewWidth: 400,
+      fighterCameraX: 0,
+      localCoordWidth: 400,
+      cameraX: 0,
+    });
+  }
+
+  it("draws a 3D fighter between the sprites of the fighters before and after it", () => {
+    const plan = planOf([
+      { position: { x: -10, y: 0 }, facing: 1, frame: frame(), sheet: 0 },
+      {
+        position: { x: 10, y: 0 },
+        facing: -1,
+        frame: threeD,
+        sheet: 1,
+        model: { slot: 1 },
+      },
+    ]);
+
+    expect(plan.map((c) => c.kind)).toEqual(["sprite", "model"]);
+    expect(plan[1]).toEqual({
+      kind: "model",
+      model: { slot: 1, sheet: 1 },
+    });
+  });
+
+  it("puts a 3D fighter first when it is the first fighter", () => {
+    const plan = planOf([
+      {
+        position: { x: -10, y: 0 },
+        facing: 1,
+        frame: threeD,
+        sheet: 0,
+        model: { slot: 0 },
+      },
+      { position: { x: 10, y: 0 }, facing: -1, frame: frame(), sheet: 1 },
+    ]);
+
+    expect(plan.map((c) => c.kind)).toEqual(["model", "sprite"]);
+  });
+
+  it("shows the placeholder for a 3D frame whose body cannot be drawn", () => {
+    const plan = planOf([
+      { position: { x: 10, y: 0 }, facing: 1, frame: threeD, sheet: 0 },
+    ]);
+
+    expect(plan).toHaveLength(1);
+    expect(plan[0]).toMatchObject({
+      kind: "placeholder",
+      canvasX: stageXToCanvasX(10, 400),
+      canvasY: 100,
+      width: PLACEHOLDER_SIZE,
+    });
   });
 });

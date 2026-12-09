@@ -2,7 +2,7 @@
 // `core-wasm_exec.js`, instantiates `core.wasm` and wraps the global
 // `OpenKakutouCore` calls in typed, never-throwing functions. Injectable
 // fetch, `Function`-executed glue, unawaited `go.run`.
-// Every core call but `resolveSprites`, `packFile`, `packSound`, `portrait`, `lifebarFace`, `lifebarGlyph`, `storyboardSprite` and `storyboardMusic` returns a
+// Every core call but `resolveSprites`, `packFile`, `packSound`, `portrait`, `lifebarFace`, `lifebarGlyph`, `storyboardSprite`, `storyboardMusic`, `modelMesh` and `fighterPose` returns a
 // JSON string, either `{"ok":true,...}` or `{"ok":false,"error":{"reason"}}`;
 // this bridge parses it and validates the frame, so what reaches the UI is
 // always well formed.
@@ -18,6 +18,8 @@ import type {
   MatchDefs,
   MatchSnapshot,
   MenuCue,
+  MeshPrimitive,
+  ModelMesh,
   PackSource,
   RoundOutcome,
   SavedFile,
@@ -29,6 +31,9 @@ import type {
 import {
   LIFEBAR_OP,
   MAX_FIGHTERS,
+  MESH_STRIDE,
+  POSE_JOINT_FLOATS,
+  POSE_PLACEMENT_FLOATS,
   STORYBOARD_BLEND,
   STORYBOARD_OP,
 } from "./core-types.ts";
@@ -63,6 +68,15 @@ interface OpenKakutouCoreGlobal {
   ): { data: Uint8Array | null; error: string | null };
   portrait(character: number, large: boolean): RawSpritePixelResult;
   lifebarFace(portrait: number): RawSpritePixelResult;
+  modelMesh(sheet: number): {
+    jointCount: number;
+    primitives: RawMeshPrimitive[] | null;
+    error: string | null;
+  };
+  fighterPose(slot: number): {
+    data: Float32Array | null;
+    error: string | null;
+  };
   lifebarGlyph(
     font: number,
     bank: number,
@@ -82,6 +96,15 @@ interface OpenKakutouCoreGlobal {
     sheet: string,
     refs: [number, number][],
   ): RawSpritePixelResult[] | null;
+}
+
+interface RawMeshPrimitive {
+  vertices: unknown;
+  indices: unknown;
+  baseColor: unknown;
+  texture?: unknown;
+  texWidth?: unknown;
+  texHeight?: unknown;
 }
 
 /** One `resolveSprites` result as the core returns it: exactly one of `pixels`/`error` is non-null. */
@@ -287,7 +310,16 @@ function isFighterFrame(value: unknown): boolean {
     isFiniteNumber(value.x) &&
     isFiniteNumber(value.y) &&
     typeof value.flip === "string" &&
-    typeof value.blend === "string"
+    typeof value.blend === "string" &&
+    (value.pose === undefined || isFramePose(value.pose))
+  );
+}
+
+function isFramePose(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    typeof value.clip === "string" &&
+    isFiniteNumber(value.tick)
   );
 }
 
@@ -1027,6 +1059,141 @@ export async function portrait(
     const message = err instanceof Error ? err.message : String(err);
     return { ok: false, error: `game core portrait failed: ${message}` };
   }
+}
+
+/** The 3D model of the character of `sheet` in the match shown, or the reason it cannot be drawn (the fighter then shows its placeholder). */
+export type ModelMeshResult =
+  | ({ ok: true } & ModelMesh)
+  | { ok: false; error: string };
+
+/** The model of a sheet, once per model: the web keeps it. Validated whole, so the renderer can upload it as it is. */
+export async function modelMesh(
+  sheet: number,
+  options: CoreWasmBridgeOptions = {},
+): Promise<ModelMeshResult> {
+  const ready = await ensureGoRuntimeReadyOrError(options);
+  if (!ready.ok) return ready;
+  let raw: ReturnType<OpenKakutouCoreGlobal["modelMesh"]>;
+  try {
+    raw = getCore().modelMesh(sheet);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { ok: false, error: `game core modelMesh failed: ${message}` };
+  }
+  if (raw.error !== null) return { ok: false, error: raw.error };
+  const invalid = meshProblem(raw.jointCount, raw.primitives);
+  if (invalid !== null) {
+    return { ok: false, error: `game core modelMesh returned ${invalid}` };
+  }
+  return {
+    ok: true,
+    jointCount: raw.jointCount,
+    primitives: (raw.primitives ?? []).map(withTexture),
+  };
+}
+
+/** A validated raw primitive with its texture fields filled: no texture is `null` and 0 x 0. */
+function withTexture(raw: RawMeshPrimitive): MeshPrimitive {
+  const { vertices, indices, baseColor } = raw;
+  const primitive = { vertices, indices, baseColor } as MeshPrimitive;
+  if (raw.texture instanceof Uint8Array) {
+    return {
+      ...primitive,
+      texture: raw.texture,
+      texWidth: raw.texWidth as number,
+      texHeight: raw.texHeight as number,
+    };
+  }
+  return { ...primitive, texture: null, texWidth: 0, texHeight: 0 };
+}
+
+/** What is wrong with a mesh reply, or null when every array can be uploaded as it is. */
+function meshProblem(
+  jointCount: number,
+  primitives: RawMeshPrimitive[] | null,
+): string | null {
+  if (!Number.isInteger(jointCount) || jointCount < 1) {
+    return "no joint";
+  }
+  if (!Array.isArray(primitives) || primitives.length === 0) {
+    return "no primitive";
+  }
+  for (const [index, p] of primitives.entries()) {
+    if (!isRecord(p)) return `primitive ${index} that is not an object`;
+    const { vertices, indices, baseColor } = p;
+    if (
+      !(vertices instanceof Float32Array) ||
+      vertices.length % MESH_STRIDE !== 0
+    ) {
+      return `primitive ${index} with malformed vertices`;
+    }
+    if (!(baseColor instanceof Float32Array) || baseColor.length !== 4) {
+      return `primitive ${index} with a base colour that is not 4 floats`;
+    }
+    if (!(indices instanceof Uint32Array) || indices.length % 3 !== 0) {
+      return `primitive ${index} with malformed indices`;
+    }
+    const vertexCount = vertices.length / MESH_STRIDE;
+    if (indices.some((i) => i >= vertexCount)) {
+      return `primitive ${index} with an index past its vertices`;
+    }
+    if (!textureFits(p)) return `primitive ${index} with a malformed texture`;
+  }
+  return null;
+}
+
+/** Whether the texture of a raw primitive is absent, or RGBA pixels filling a positive width and height. */
+function textureFits(p: RawMeshPrimitive): boolean {
+  if (p.texture === null || p.texture === undefined) return true;
+  const { texture, texWidth, texHeight } = p;
+  return (
+    texture instanceof Uint8Array &&
+    typeof texWidth === "number" &&
+    typeof texHeight === "number" &&
+    Number.isInteger(texWidth) &&
+    Number.isInteger(texHeight) &&
+    texWidth > 0 &&
+    texHeight > 0 &&
+    texture.length === texWidth * texHeight * 4
+  );
+}
+
+/** A fighter's 3D body this frame: the placement matrix then the skin matrices, or the reason it has none. */
+export type FighterPoseResult =
+  | { ok: true; placement: Float32Array; skin: Float32Array }
+  | { ok: false; error: string };
+
+/** The placement matrix and the skin matrices of the 3D body of the fighter in `slot`, from the frame the core just played. */
+export async function fighterPose(
+  slot: number,
+  options: CoreWasmBridgeOptions = {},
+): Promise<FighterPoseResult> {
+  const ready = await ensureGoRuntimeReadyOrError(options);
+  if (!ready.ok) return ready;
+  let raw: { data: Float32Array | null; error: string | null };
+  try {
+    raw = getCore().fighterPose(slot);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { ok: false, error: `game core fighterPose failed: ${message}` };
+  }
+  if (raw.error !== null) return { ok: false, error: raw.error };
+  const data = raw.data;
+  if (
+    !(data instanceof Float32Array) ||
+    data.length < POSE_PLACEMENT_FLOATS + POSE_JOINT_FLOATS ||
+    (data.length - POSE_PLACEMENT_FLOATS) % POSE_JOINT_FLOATS !== 0
+  ) {
+    return {
+      ok: false,
+      error: "game core fighterPose returned neither a pose nor an error",
+    };
+  }
+  return {
+    ok: true,
+    placement: data.subarray(0, POSE_PLACEMENT_FLOATS),
+    skin: data.subarray(POSE_PLACEMENT_FLOATS),
+  };
 }
 
 /** The RGBA pixels of lifebar portrait number `portrait` (a face op's first number: a sheet, plus 8 for a Turns teammate's face) in the lifebar shown by the last frame (a new match has new faces). */

@@ -20,7 +20,7 @@ func contentWithShippedCommon(t *testing.T, char string) string {
 	return root
 }
 
-func copyDir(t *testing.T, src, dst string) {
+func copyDir(t testing.TB, src, dst string) {
 	t.Helper()
 	entries, err := os.ReadDir(src)
 	if err != nil {

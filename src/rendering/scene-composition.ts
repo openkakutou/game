@@ -37,7 +37,7 @@ export const PLACEHOLDER_SIZE = 32;
  * draw position — accounting for `flipH`/`flipV` — is a canvas-drawing
  * concern, not computed here.
  */
-export interface DrawCommand {
+export interface ImageCommand {
   kind: "sprite" | "placeholder";
   /** The space the command's numbers are in: the stage's own units (scaled and shifted into the view by the stage's fit) or the view's pixels (the fighters'). */
   space: "stage" | "fighter";
@@ -52,6 +52,17 @@ export interface DrawCommand {
   flipH: boolean;
   flipV: boolean;
 }
+
+/**
+ * The 3D body of a fighter: the core places it (`fighterPose`), so the command
+ * names only the fighter's slot and the sheet whose model is drawn.
+ */
+export interface ModelCommand {
+  kind: "model";
+  model: { slot: number; sheet: number };
+}
+
+export type DrawCommand = ImageCommand | ModelCommand;
 
 /** A stable key for a `(group, image)` sprite reference pair. */
 export function spriteKey(group: number, image: number): string {
@@ -130,7 +141,7 @@ export function buildFighterDrawCommand(
   groundY: number,
   viewWidth: number,
   cameraX: number,
-): DrawCommand | null {
+): ImageCommand | null {
   if (frame !== null && (frame.group < 0 || frame.image < 0)) return null; // blank frame
 
   const canvasX = stageXToCanvasX(position.x - cameraX, viewWidth);
@@ -211,7 +222,7 @@ export function buildStageElementDrawCommand(
   pixelsByKey: ReadonlyMap<string, ResolvedSpritePixels>,
   localCoordWidth: number,
   cameraX: number,
-): DrawCommand | null {
+): ImageCommand | null {
   let spriteRef: SpriteRef;
   if (element.type === "normal" || element.type === "parallax") {
     spriteRef = element.sprite;
@@ -269,6 +280,8 @@ export interface FighterRenderInput {
   frame: FighterFrame | null;
   /** The sheet (member of the match) whose sprites `frame` comes from: the fighter's own, or its thrower's (ChangeAnim2). */
   sheet: number;
+  /** Set when the frame is a 3D one and its body can be drawn: the fighter's slot, for its pose. A 3D frame without it shows the placeholder. */
+  model?: { slot: number };
 }
 
 export interface BuildMatchDrawPlanInput {
@@ -323,7 +336,7 @@ export function buildMatchDrawPlan(
     input.elements.map((element, index) => [element, index] as const),
   );
 
-  const buildElementCommand = (element: BGElement): DrawCommand | null => {
+  const buildElementCommand = (element: BGElement): ImageCommand | null => {
     const elementIndex = indexByElement.get(element);
     const resolvedSprite =
       elementIndex === undefined
@@ -341,19 +354,40 @@ export function buildMatchDrawPlan(
   const behindCommands = behind.map(buildElementCommand);
   const frontCommands = front.map(buildElementCommand);
   const fighterCommands = input.fighters.map((fighter) =>
-    buildFighterDrawCommand(
-      fighter.position,
-      fighter.facing,
-      fighter.frame,
-      input.fighterSpriteMetaByKey[fighter.sheet] ?? NO_SPRITES,
-      input.fighterPixelsByKey[fighter.sheet] ?? NO_SPRITES,
-      input.groundY,
-      input.viewWidth,
-      input.fighterCameraX,
-    ),
+    buildFighterBodyCommand(fighter, input),
   );
 
   return [...behindCommands, ...fighterCommands, ...frontCommands].filter(
     (command): command is DrawCommand => command !== null,
+  );
+}
+
+/** One fighter's draw command: its sprite, or its 3D body, or the placeholder of a 3D frame that has no body to draw. */
+function buildFighterBodyCommand(
+  fighter: FighterRenderInput,
+  input: BuildMatchDrawPlanInput,
+): DrawCommand | null {
+  const isModelFrame = fighter.frame?.pose !== undefined;
+  if (isModelFrame && fighter.model) {
+    return {
+      kind: "model",
+      model: { slot: fighter.model.slot, sheet: fighter.sheet },
+    };
+  }
+  let frame = fighter.frame;
+  if (isModelFrame) frame = null;
+  let spriteMeta = input.fighterSpriteMetaByKey[fighter.sheet];
+  if (spriteMeta === undefined) spriteMeta = NO_SPRITES;
+  let pixels = input.fighterPixelsByKey[fighter.sheet];
+  if (pixels === undefined) pixels = NO_SPRITES;
+  return buildFighterDrawCommand(
+    fighter.position,
+    fighter.facing,
+    frame,
+    spriteMeta,
+    pixels,
+    input.groundY,
+    input.viewWidth,
+    input.fighterCameraX,
   );
 }

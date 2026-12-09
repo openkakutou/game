@@ -19,6 +19,7 @@ import (
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/round"
+	"github.com/openkakutou/game/native/internal/model3d"
 	"github.com/openkakutou/stage"
 )
 
@@ -50,7 +51,12 @@ type Fighter struct {
 	// GO loadPalettes, char.go:4743-4800); nil without one, and the sprites
 	// keep their own palettes.
 	Palette *sff.Palette
+	// Model is the character's 3D model (.def "model"), nil for a sprite
+	// character and when the model could not be loaded, which ModelErr tells.
+	Model    *model3d.Model
+	ModelErr error
 
+	pose   *model3d.Pose                // scratch of Model's sampler, sized at load
 	sounds map[soundKey]character.Sound // built lazily by FindSound
 }
 
@@ -103,7 +109,40 @@ func loadFighterWith(load programLoader, fsys fs.FS, defName string, searchDirs 
 	}
 	f := &Fighter{Char: c, Cmd: commands, SffPath: joinResolved(fsys, []string{dir}, c.SpriteFile), Program: program, Missing: missing}
 	f.Palette = firstActPalette(fsys, dir, c.Palettes)
+	if c.Model != "" {
+		f.loadModel(fsys, dir, c.Model)
+		if f.ModelErr != nil {
+			log.Printf("%s: model not loaded: %v", defName, f.ModelErr)
+		}
+	}
 	return f, nil
+}
+
+// ModelPaletteSlot is the palette slot a 3D body shows its material variant
+// of: the first, as the sprites show the character's first palette.
+// shortcut: always the first slot, until backlog items 073 and 109 pick others.
+const ModelPaletteSlot = 1
+
+// loadModel reads the model the .def names, a path relative to the .def
+// folder. A model that cannot be read leaves Model nil and ModelErr set: the
+// match goes on with a placeholder body.
+func (f *Fighter) loadModel(fsys fs.FS, dir, name string) {
+	resolved := joinResolved(fsys, []string{dir}, name)
+	if resolved == "" {
+		f.ModelErr = fmt.Errorf("model %q is not a path under the character folder", name)
+		return
+	}
+	raw, err := fs.ReadFile(fsys, resolved)
+	if err != nil {
+		f.ModelErr = fmt.Errorf("reading model: %w", err)
+		return
+	}
+	model, err := model3d.Parse(raw)
+	if err != nil {
+		f.ModelErr = fmt.Errorf("parsing model %q: %w", resolved, err)
+		return
+	}
+	f.Model, f.pose = model, model.NewPose()
 }
 
 // firstActPalette is the first of the character's .act palettes that reads,

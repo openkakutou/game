@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Matches can now feature OpenKakutou 3D characters, natively and in the browser, against sprite characters or other 3D ones. A 3D character is drawn from its model in the pose each frame asks for, stands on the stage floor, turns around by a half turn (never a mirror image), and wears the colours of its palette. Sprite frames of a 3D character, such as effects, are drawn as before, and a thrown fighter shows its thrower's poses. A 3D character needs no sprite file. A missing or unreadable model never stops the match: the fighter is shown as a placeholder. Models over the asset budget (20 000 triangles, 64 joints, 4 textures of at most 1024 pixels) are refused.
+- Ctrl+C shows or hides the fighters' collision boxes in the native game, as in Ikemen GO.
+
 ## [0.48.0] - 2026-12-08
 
 ### Added

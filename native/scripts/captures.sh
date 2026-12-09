@@ -36,5 +36,30 @@ for frames in 250 350 450 550 650 750 850 950; do
   shot kfm-cpu-$frames "$reference" $frames kfm kfm_zss -s stage0 -rounds 1 -maxpowermode -p1.ai 8 -p2.ai 8
   shot fixture-cpu-$frames "$fixture" $frames fighter rival -s arena -rounds 1 -p1.ai 8 -p2.ai 8
 done
+# A 3D character (the mannequin, which needs the common states of the
+# reference content) against Kung Fu Man on each side, with and without the
+# Clsn boxes (-clsn): the 3D body stands where its boxes are and faces the
+# opponent on both sides; the boxes of a sprite fighter follow its sprites.
+cp -r testdata/model3d/mannequin "$reference/chars/mannequin"
+shot mannequin-p1-240 "$reference" 240 mannequin kfm -s stage0 -rounds 1
+shot mannequin-p1-clsn-240 "$reference" 240 mannequin kfm -s stage0 -rounds 1 -clsn
+shot mannequin-p2-clsn-240 "$reference" 240 kfm mannequin -s stage0 -rounds 1 -clsn
+shot fixture-clsn-240 "$fixture" 240 fighter rival -s arena -rounds 1 -clsn
+# The 3D body must be drawn: probe pixels of the captures (960x720) are the
+# mannequin's orange where its body is and the stage's blue where it is not,
+# on the right (first capture) and facing left (second, away from the Clsn outlines).
+probe() { # capture x y orange|blue
+  local rgb r g b
+  rgb="$(convert "$out/$1.png" -format "%[fx:int(255*p{$2,$3}.r)] %[fx:int(255*p{$2,$3}.g)] %[fx:int(255*p{$2,$3}.b)]" info:)"
+  read -r r g b <<<"$rgb"
+  case "$4" in
+    orange) [ "$r" -ge 150 ] && [ "$g" -ge 60 ] && [ "$g" -le 130 ] && [ "$b" -le 50 ] ;;
+    blue) [ "$b" -ge 70 ] && [ "$r" -le 40 ] ;;
+  esac || { echo "$1: pixel ($2,$3) is $r,$g,$b, want $4" >&2; exit 1; }
+}
+for at in 262,290 270,200 250,420; do probe mannequin-p1-240 "${at%,*}" "${at#*,}" orange; done
+for at in 600,150 450,300 100,600; do probe mannequin-p1-240 "${at%,*}" "${at#*,}" blue; done
+for at in 700,200 690,300 760,480; do probe mannequin-p2-clsn-240 "${at%,*}" "${at#*,}" orange; done
+for at in 850,300 500,150 100,600; do probe mannequin-p2-clsn-240 "${at%,*}" "${at#*,}" blue; done
 rm -rf "$fixture" "$reference"
 ls "$out"/*.png

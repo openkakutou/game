@@ -14,6 +14,7 @@ import (
 	"github.com/openkakutou/engine/v2/round"
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/game/native/internal/lifebarview"
+	"github.com/openkakutou/game/native/internal/model3d"
 	"github.com/openkakutou/game/native/internal/ui"
 	"github.com/openkakutou/sff"
 	"github.com/openkakutou/stage"
@@ -48,8 +49,10 @@ type spriteKey struct{ fighter, group, image int }
 // Renderer draws a game.Flow. It caches sprite textures per match so
 // nothing is decoded or uploaded while the match runs.
 type Renderer struct {
-	win       *Window
-	sprites   map[spriteKey]*Texture
+	win     *Window
+	sprites map[spriteKey]*Texture
+	// bodies are the fighters' 3D models, uploaded once per match.
+	bodies    map[*model3d.Model]*bodyModel
 	loadedFor *game.Match
 	// faces are the fighters' lifebar portraits.
 	faces [lifebarview.Portraits]faceSprite
@@ -97,7 +100,7 @@ type Renderer struct {
 func NewRenderer(win *Window, pack *ui.Pack, load func(name string) *ui.Pack) *Renderer {
 	portraits := newPortraitCache()
 	r := &Renderer{
-		win: win, sprites: map[spriteKey]*Texture{}, stageAxis: map[spriteKey][2]int{},
+		win: win, sprites: map[spriteKey]*Texture{}, bodies: map[*model3d.Model]*bodyModel{}, stageAxis: map[spriteKey][2]int{},
 		portraits: portraits, start: time.Now(), views: map[string]*packView{}, active: pack.Name(), load: load,
 	}
 	r.views[r.active] = newPackView(win, pack, portraits)
@@ -171,6 +174,7 @@ func (r *Renderer) loadSprites(f *game.Flow) {
 		t.Delete()
 	}
 	clear(r.sprites)
+	r.loadBodies(f)
 	r.loadedFor = f.Match
 	r.behind, r.front = game.SplitLayers(f.Stage.Elements)
 	r.stageScale = game.StageScale(f.Stage, VW)
@@ -203,6 +207,22 @@ func (r *Renderer) loadSprites(f *game.Flow) {
 				r.sprites[k] = NewTexture(px, wd, ht)
 			}
 		}
+	}
+}
+
+// loadBodies uploads the model of every fighter of the match, once, and frees
+// those of the previous match.
+func (r *Renderer) loadBodies(f *game.Flow) {
+	for _, b := range r.bodies {
+		deleteBody(b)
+	}
+	clear(r.bodies)
+	for sheet := range match.MaxPlayers {
+		fighter := f.Match.Member(sheet)
+		if fighter == nil || fighter.Model == nil || r.bodies[fighter.Model] != nil {
+			continue
+		}
+		r.bodies[fighter.Model] = r.win.uploadBody(fighter.Model)
 	}
 }
 
@@ -630,10 +650,16 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 		}
 		fs := m.FighterState(i)
 		r.drawGhosts(f, i, groundY, camX)
-		// An Offset moves the drawing, x not mirrored (char.go:10441-10445).
-		off := m.FighterContext(i).DrawOffset
-		sx := VW/2 + float32(fs.Position.X+off[0]) - camX
-		sy := fighterScreenY(groundY, float32(fs.Position.Y)) + float32(off[1])
+		sx, sy := fighterAt(m, i, groundY, camX)
+		body := m.BodyOf(i)
+		switch bodyDrawn(body.Kind, r.bodies[body.Model] != nil) {
+		case drawModel:
+			w.Body(r.bodies[body.Model], m.BodyPlacement(i, body, float64(groundY), float64(camX)), body.Skin)
+			continue
+		case drawPlaceholder:
+			r.drawPlaceholder(i, sx, sy)
+			continue
+		}
 		// A thrown fighter may show its thrower's animation, drawn with the
 		// thrower's sprites.
 		anim := m.Anim[i]
@@ -672,11 +698,7 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 				w.SpriteBlended(t, x, y, float32(t.W), float32(t.H), mirror, blend, alpha)
 			}
 		case drawPlaceholder: // no sprite available: a placeholder body keeps the fighter visible
-			col := blue
-			if i&1 == 1 {
-				col = red
-			}
-			w.Rect(sx-8, sy-60, 16, 60, col)
+			r.drawPlaceholder(i, sx, sy)
 		}
 	}
 	r.drawProjectiles(f, groundY, camX)
@@ -686,8 +708,30 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 	}
 	r.drawSparks(f, groundY, camX)
 	r.drawExplods(f, explodsOnTop, groundY, camX)
+	if f.ClsnDisplay {
+		r.drawClsn(m, groundY, camX)
+	}
 	w.EndShift()
 	r.drawHUD(f)
+}
+
+// fighterAt is the view position of the feet of the fighter in slot: an
+// Offset moves the drawing, x not mirrored (char.go:10441-10445).
+func fighterAt(m *game.Match, slot int, groundY, camX float32) (x, y float32) {
+	fs := m.FighterState(slot)
+	off := m.FighterContext(slot).DrawOffset
+	x = VW/2 + float32(fs.Position.X+off[0]) - camX
+	y = fighterScreenY(groundY, float32(fs.Position.Y)) + float32(off[1])
+	return x, y
+}
+
+// drawPlaceholder is the body of a fighter that has nothing to show.
+func (r *Renderer) drawPlaceholder(slot int, x, y float32) {
+	col := blue
+	if slot&1 == 1 {
+		col = red
+	}
+	r.win.Rect(x-8, y-60, 16, 60, col)
 }
 
 // fighterScreenY is the view row of a fighter at height y (the engine's Y
@@ -701,7 +745,24 @@ const (
 	drawSprite fighterDrawing = iota
 	drawPlaceholder
 	drawNothing
+	drawModel
 )
+
+// bodyDrawn decides how a fighter's body is drawn from the kind of body its
+// frame has: a 3D body is drawn from its uploaded model, or as a placeholder
+// when the model never reached the GPU; any other frame is a sprite's.
+func bodyDrawn(kind game.BodyKind, uploaded bool) fighterDrawing {
+	switch kind {
+	case game.BodyModel:
+		if uploaded {
+			return drawModel
+		}
+		return drawPlaceholder
+	case game.BodyPlaceholder:
+		return drawPlaceholder
+	}
+	return drawSprite
+}
 
 // fighterDrawn decides the body drawn: a blank frame shows nothing, a frame
 // without a sprite (or no frame) a placeholder.

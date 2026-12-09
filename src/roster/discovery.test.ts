@@ -197,6 +197,27 @@ describe("fetchCharacterFiles", () => {
     );
   });
 
+  it("fetches no sprite file for a 3D character that lists none", async () => {
+    const { sff: _sff, ...files } = entry("ryu").files;
+    const fetched: string[] = [];
+
+    const result = await fetchCharacterFiles(
+      { ...entry("ryu"), files: { ...files, model: "roster/ryu/ryu.glb" } },
+      async (filePath) => {
+        fetched.push(filePath);
+        return new Uint8Array([1]);
+      },
+    );
+
+    expect(result.map((f) => f.name)).toEqual([
+      "roster/ryu/character.def",
+      "roster/ryu/character.air",
+      "roster/ryu/character.cns",
+      "roster/ryu/character.cmd",
+    ]);
+    expect(fetched).not.toContain("roster/ryu/character.sff");
+  });
+
   it("leaves out an optional file the manifest does not list or whose fetch fails", async () => {
     const files = await fetchCharacterFiles(
       entry("ryu", { snd: "roster/ryu/ryu.snd" }),
