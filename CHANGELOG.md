@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.49.0] - 2026-12-09
+
 ### Added
 
 - Matches can now feature OpenKakutou 3D characters, natively and in the browser, against sprite characters or other 3D ones. A 3D character is drawn from its model in the pose each frame asks for, stands on the stage floor, turns around by a half turn (never a mirror image), and wears the colours of its palette. Sprite frames of a 3D character, such as effects, are drawn as before, and a thrown fighter shows its thrower's poses. A 3D character needs no sprite file. A missing or unreadable model never stops the match: the fighter is shown as a placeholder. Models over the asset budget (20 000 triangles, 64 joints, 4 textures of at most 1024 pixels) are refused.
@@ -403,7 +405,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.48.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.49.0...HEAD
+[0.49.0]: https://github.com/openkakutou/game/compare/v0.48.0...v0.49.0
 [0.48.0]: https://github.com/openkakutou/game/compare/v0.47.0...v0.48.0
 [0.47.0]: https://github.com/openkakutou/game/compare/v0.46.0...v0.47.0
 [0.46.0]: https://github.com/openkakutou/game/compare/v0.45.0...v0.46.0
