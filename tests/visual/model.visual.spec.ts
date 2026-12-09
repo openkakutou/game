@@ -15,6 +15,8 @@ const MANNEQUIN_DIR = path.resolve("native/testdata/model3d/mannequin");
 const COMMON_DIR = path.resolve("common");
 const ASSETS_MS = 1500;
 const FRAMES_MS = 2000;
+const FRAME_MS = 17;
+const FRAME_SETTLE_MS = 150;
 
 const ROSTER = [
   {
@@ -50,6 +52,19 @@ async function serveMannequin(page: Page) {
   });
 }
 
+/**
+ * Plays the page's clock one frame at a time, letting each frame finish in
+ * real time before the next: the core catches up at most 5 ticks per frame,
+ * so a frame skipped by a slow (software WebGL) browser would lose time and
+ * the match would be at another tick on another machine.
+ */
+async function playFrames(page: Page, ms: number) {
+  for (let played = 0; played < ms; played += FRAME_MS) {
+    await page.clock.runFor(FRAME_MS);
+    await page.waitForTimeout(FRAME_SETTLE_MS);
+  }
+}
+
 async function press(page: Page, ...keys: string[]) {
   for (const key of keys) {
     await page.keyboard.press(key);
@@ -79,9 +94,9 @@ test("two 3D characters stand on the floor facing each other", async ({
     "Enter",
   );
   await press(page, "Enter", "Enter", "Enter");
-  await page.clock.runFor(1000);
+  await playFrames(page, 1000);
   await page.waitForTimeout(ASSETS_MS);
-  await page.clock.runFor(300);
+  await playFrames(page, 300);
 
   // The software WebGL of a headless browser is slow to read back.
   await expect(canvas).toHaveScreenshot("match-3d.png", { timeout: 60_000 });
