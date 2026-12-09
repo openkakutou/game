@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A power bar element written under two spellings of one number (`front5` and `front05`) is now drawn the same way at every launch, from one of them as Ikemen GO does, instead of switching between the two.
+
 ## [0.49.1] - 2026-12-09
 
 ### Fixed
