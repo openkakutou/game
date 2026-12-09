@@ -282,7 +282,7 @@ func (v *View) addLifeBars(s lifebar.Screen, fr *frame, side, layer, ticks int) 
 	for k := first; k != last; k += step {
 		slot := game.SlotOf(side, k)
 		m := fr.meters[slot]
-		bar := atValue(sf.layout.Life[slot].Bar, float64(m.Top)*100, 100)
+		bar := atRatio(sf.layout.Life[slot].Bar, lifeRatio(sf.bars[k]))
 		v.addBar(s, bar, layer, ticks, m.Top, m.Mid)
 	}
 }
@@ -297,7 +297,7 @@ func (v *View) addPowerBars(s lifebar.Screen, fr *frame, side, layer, ticks int)
 			continue
 		}
 		p := sf.bars[k].power
-		bar := atValue(sf.layout.Power[game.SlotOf(side, k)].Bar, min(p.Value, p.Max), p.Max)
+		bar := atPower(sf.layout.Power[game.SlotOf(side, k)].Bar, int(min(p.Value, p.Max)), int(p.Max))
 		fill := float32(p.Fraction())
 		v.addBar(s, bar, layer, ticks, fill, fill)
 	}
@@ -320,14 +320,33 @@ func (v *View) addNameBgs(s lifebar.Screen, fr *frame, side, layer, ticks int) {
 	}
 }
 
-// atValue is b with the backgrounds and front its per-value variants pick
-// at value (of max): a life percentage, or a power.
-func atValue(b lifebar.Bar, value, max float64) lifebar.Bar {
-	b.Bg0 = lifebar.Pick(b.Bg0, b.Bg0Variants, value, max)
-	b.Bg1 = lifebar.Pick(b.Bg1, b.Bg1Variants, value, max)
-	b.Bg2 = lifebar.Pick(b.Bg2, b.Bg2Variants, value, max)
-	b.Front = lifebar.Pick(b.Front, b.FrontVariants, value, max)
+// atRatio is b with the backgrounds and front its per-value variants pick at
+// ratio, the life over the max life.
+func atRatio(b lifebar.Bar, ratio float32) lifebar.Bar {
+	b.Bg0 = lifebar.Pick(b.Bg0, b.Bg0Variants, ratio)
+	b.Bg1 = lifebar.Pick(b.Bg1, b.Bg1Variants, ratio)
+	b.Bg2 = lifebar.Pick(b.Bg2, b.Bg2Variants, ratio)
+	b.Front = lifebar.Pick(b.Front, b.FrontVariants, ratio)
 	return b
+}
+
+// atPower is b with the backgrounds and front its per-value variants pick at
+// power (of max).
+func atPower(b lifebar.Bar, power, max int) lifebar.Bar {
+	b.Bg0 = lifebar.PickPower(b.Bg0, b.Bg0Variants, power, max)
+	b.Bg1 = lifebar.PickPower(b.Bg1, b.Bg1Variants, power, max)
+	b.Bg2 = lifebar.PickPower(b.Bg2, b.Bg2Variants, power, max)
+	b.Front = lifebar.PickPower(b.Front, b.FrontVariants, power, max)
+	return b
+}
+
+// lifeRatio is s's life over its max life, in float32 as Ikemen GO computes
+// it for the bar variants (fightscreen.go:556); 0 without a max life.
+func lifeRatio(s seat) float32 {
+	if s.lifeMax <= 0 {
+		return 0
+	}
+	return float32(s.health) / float32(s.lifeMax)
 }
 
 func (v *View) addClip(r lifebar.Rect) {

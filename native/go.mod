@@ -6,8 +6,8 @@ require (
 	github.com/go-gl/gl v0.0.0-20260331235117-4566fea9a276
 	github.com/openkakutou/character v0.29.1
 	github.com/openkakutou/engine/v2 v2.82.0
-	github.com/openkakutou/fnt v0.2.0
-	github.com/openkakutou/lifebar v0.5.0
+	github.com/openkakutou/fnt v0.3.0
+	github.com/openkakutou/lifebar v0.7.0
 	github.com/openkakutou/screenpack v0.9.0
 	github.com/openkakutou/sff v0.10.2
 	github.com/openkakutou/snd v0.7.2

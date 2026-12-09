@@ -135,12 +135,28 @@ func TestCallText_PutsTheRoundNumber(t *testing.T) {
 	}
 }
 
-func TestAtValue_PicksTheBarsVariants(t *testing.T) {
-	b := lifebar.Bar{Front: lifebar.Element{Anim: 1}, FrontVariants: []lifebar.Variant{{From: 50, Element: lifebar.Element{Anim: 2}}}}
-	if got := atValue(b, 60, 100).Front.Anim; got != 2 {
-		t.Errorf("at 60%%: front anim %d, want 2", got)
+func TestAtRatio_PicksTheBarsVariants(t *testing.T) {
+	b := lifebar.Bar{Front: lifebar.Element{Anim: 1}, FrontVariants: []lifebar.Variant{{From: 29, Element: lifebar.Element{Anim: 2}}}}
+	if got := atRatio(b, lifeRatio(seat{health: 290, lifeMax: 1000})).Front.Anim; got != 2 {
+		t.Errorf("at 290/1000: front anim %d, want 2", got)
 	}
-	if got := atValue(b, 40, 100).Front.Anim; got != 1 {
-		t.Errorf("at 40%%: front anim %d, want 1", got)
+	if got := atRatio(b, lifeRatio(seat{health: 289, lifeMax: 1000})).Front.Anim; got != 1 {
+		t.Errorf("at 289/1000: front anim %d, want 1", got)
+	}
+	if got := atRatio(b, lifeRatio(seat{health: 290})).Front.Anim; got != 1 {
+		t.Errorf("without a max life: front anim %d, want 1", got)
+	}
+}
+
+func TestAtPower_PicksTheBarsVariants(t *testing.T) {
+	b := lifebar.Bar{Front: lifebar.Element{Anim: 1}, FrontVariants: []lifebar.Variant{{From: 1000, Element: lifebar.Element{Anim: 2}}, {Max: true, Element: lifebar.Element{Anim: 3}}}}
+	if got := atPower(b, 1500, 3000).Front.Anim; got != 2 {
+		t.Errorf("at 1500: front anim %d, want 2", got)
+	}
+	if got := atPower(b, 999, 3000).Front.Anim; got != 1 {
+		t.Errorf("at 999: front anim %d, want 1", got)
+	}
+	if got := atPower(b, 3000, 3000).Front.Anim; got != 3 {
+		t.Errorf("at max: front anim %d, want 3", got)
 	}
 }

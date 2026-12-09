@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A life bar shows the element of a threshold the life is exactly on, as Ikemen GO does: 290 life out of 1000 shows a lifebar's 29 % front. The choice follows the fighter's life itself, as in Ikemen GO.
+
 ## [0.49.0] - 2026-12-09
 
 ### Added
