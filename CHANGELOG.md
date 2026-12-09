@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.49.2] - 2026-12-09
+
 ### Fixed
 
 - A power bar element written under two spellings of one number (`front5` and `front05`) is now drawn the same way at every launch, from one of them as Ikemen GO does, instead of switching between the two.
@@ -415,7 +417,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.49.1...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.49.2...HEAD
+[0.49.2]: https://github.com/openkakutou/game/compare/v0.49.1...v0.49.2
 [0.49.1]: https://github.com/openkakutou/game/compare/v0.49.0...v0.49.1
 [0.49.0]: https://github.com/openkakutou/game/compare/v0.48.0...v0.49.0
 [0.48.0]: https://github.com/openkakutou/game/compare/v0.47.0...v0.48.0
