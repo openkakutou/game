@@ -18,3 +18,5 @@ Related: item 073 (character `.act` palettes, SFF v2 palette selection, the sele
 - [ ] Two different characters both keep their default palette
 - [ ] A character with a single palette keeps it on both sides
 - [ ] Checked in the game against Ikemen GO with a fidelity video on Kung Fu Man against Kung Fu Man
+
+- 2026-12-11: item 073 made the palette a per-fighter number (`Fighter.PaletteNo`), but the web core finds a fighter by its sprite file path (`core/drawing.go` `fighterOfSheet`), so two fighters sharing one file get the first one's palette there: give each slot its own resolution when the palettes differ.

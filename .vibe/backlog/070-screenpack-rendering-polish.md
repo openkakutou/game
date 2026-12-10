@@ -21,3 +21,4 @@ Left out of item 030 (ADR 025), each marked `shortcut:` in `native/internal/ui`:
 - 2026-11-20: the Appearance page's sample lifebar is drawn in the page's lower half, no longer over the heading.
 - 2026-11-20: portraits are decoded at most 8 per frame, a big roster's select screen fills in over a few frames.
 - 2026-11-20: the grid's `random` cell follows the last character; confirming on it picks a visible character at random, with the `random` sound.
+- 2026-12-11: the select screen palette choice sets `game.Fighter.PaletteNo` (item 073); nothing sets it yet.
