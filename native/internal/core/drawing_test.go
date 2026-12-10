@@ -5,6 +5,8 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"github.com/openkakutou/game/native/internal/game"
+	"github.com/openkakutou/sff"
+	"image/color"
 	"os"
 	"path/filepath"
 	"strings"
@@ -477,5 +479,27 @@ func TestSnapshot_GivesTheMovedCameraInViewPixels(t *testing.T) {
 	f = frame(t, c, `{}`)
 	if got, want := f.Match["camX"], game.ViewCamX(m); got != want || got == 0.0 {
 		t.Errorf("camX = %v, want %v (the match camera in view pixels, not 0)", got, want)
+	}
+}
+
+// The web draws the match bodies through ResolveSprites: a fighter's sheet
+// takes the fighter's .act palette, as its lifebar face does; a stage's sheet
+// keeps its own.
+func TestResolveSprites_DrawsAFighterSheetWithItsPaletteAndAStageSheetWithItsOwn(t *testing.T) {
+	c, _ := matchOn(t, "stages/arena.def")
+	var pal sff.Palette
+	for i := range pal {
+		pal[i] = color.RGBA{R: 1, G: 2, B: 3, A: 255}
+	}
+	c.flow.flow.Match.Member(0).Acts[0] = &pal
+
+	at1010 := (10*57 + 10) * 4
+	fighter := c.ResolveSprites("chars/fighter/fighter.sff", [][2]int{{0, 0}})[0]
+	if got := fighter.Pixels[at1010 : at1010+4]; got[0] != 1 || got[1] != 2 || got[2] != 3 || got[3] != 255 {
+		t.Errorf("fighter pixel (10,10) = %v, want the act colour 1,2,3,255", got)
+	}
+	stage := c.ResolveSprites("stages/stage0.sff", [][2]int{{2, 0}})[0]
+	if stage.Pixels[0] != 240 || stage.Pixels[1] != 130 || stage.Pixels[2] != 30 {
+		t.Errorf("stage first pixel = %v, want its own 240,130,30", stage.Pixels[:4])
 	}
 }

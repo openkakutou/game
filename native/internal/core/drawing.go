@@ -6,6 +6,7 @@ import (
 	"image/color"
 
 	"github.com/openkakutou/character"
+	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/sff"
 	"github.com/openkakutou/stage"
@@ -105,7 +106,8 @@ type SpritePixels struct {
 }
 
 // ResolveSprites decodes the [group, image] sprites of a mounted .sff sheet,
-// each with the sprite's own palette, one result per request in order. The
+// each with the sprite's own palette, one result per request in order; a
+// fighter's sheet is drawn with the fighter's selected palette. The
 // sheet is read from the mounted bytes on every call (the decoder seeks to the
 // sprite, nothing is parsed up front), so mounting it again takes effect at once.
 func (c *Core) ResolveSprites(sheet string, refs [][2]int) []SpritePixels {
@@ -118,8 +120,16 @@ func (c *Core) ResolveSprites(sheet string, refs [][2]int) []SpritePixels {
 		return out
 	}
 	r := bytes.NewReader(file.Data)
+	fighter := c.fighterOfSheet(sheet)
 	for i, ref := range refs {
-		pixels, w, h, err := sff.ResolveSpritePixels(r, ref[0], ref[1], nil)
+		var pixels []color.RGBA
+		var w, h int
+		var err error
+		if fighter != nil {
+			pixels, w, h, err = fighter.ResolveSprite(r, ref[0], ref[1])
+		} else {
+			pixels, w, h, err = sff.ResolveSpritePixels(r, ref[0], ref[1], nil)
+		}
 		if err != nil {
 			out[i].Err = err.Error()
 			continue
@@ -127,6 +137,21 @@ func (c *Core) ResolveSprites(sheet string, refs [][2]int) []SpritePixels {
 		out[i] = SpritePixels{Pixels: rgbaBytes(pixels), Width: w, Height: h}
 	}
 	return out
+}
+
+// fighterOfSheet is the fighter of the match shown whose sprite file is sheet,
+// nil for any other sheet (stage, effects, storyboard) and before a match.
+func (c *Core) fighterOfSheet(sheet string) *game.Fighter {
+	if c.flow == nil || c.flow.flow == nil || c.flow.flow.Match == nil {
+		return nil
+	}
+	for slot := range match.MaxPlayers {
+		fighter := c.flow.flow.Match.Member(slot)
+		if fighter != nil && fighter.SffPath == sheet {
+			return fighter
+		}
+	}
+	return nil
 }
 
 func rgbaBytes(pixels []color.RGBA) []byte {

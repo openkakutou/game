@@ -47,10 +47,13 @@ type Fighter struct {
 	// Missing lists the state files (st, stN, cmd, stcommon entries) found in
 	// the character folder or the search folders: loading went on without them.
 	Missing []string
-	// Palette is the character's first .act palette, its default one (Ikemen
-	// GO loadPalettes, char.go:4743-4800); nil without one, and the sprites
-	// keep their own palettes.
-	Palette *sff.Palette
+	// Acts are the character's .act palettes by palette number minus one
+	// (pal1 to pal12 of the .def); nil for a palette not read.
+	Acts [PaletteMax]*sff.Palette
+	// PaletteNo is the selected palette number, 1 when unset (0). No
+	// production code sets it yet: the select screen and the mirror match
+	// (backlog items 073 and 109) will. See ResolveSprite.
+	PaletteNo int
 	// Model is the character's 3D model (.def "model"), nil for a sprite
 	// character and when the model could not be loaded, which ModelErr tells.
 	Model    *model3d.Model
@@ -108,7 +111,7 @@ func loadFighterWith(load programLoader, fsys fs.FS, defName string, searchDirs 
 		}
 	}
 	f := &Fighter{Char: c, Cmd: commands, SffPath: joinResolved(fsys, []string{dir}, c.SpriteFile), Program: program, Missing: missing}
-	f.Palette = firstActPalette(fsys, dir, c.Palettes)
+	f.Acts = readActPalettes(fsys, dir, c.Palettes)
 	if c.Model != "" {
 		f.loadModel(fsys, dir, c.Model)
 		if f.ModelErr != nil {
@@ -143,23 +146,6 @@ func (f *Fighter) loadModel(fsys fs.FS, dir, name string) {
 		return
 	}
 	f.Model, f.pose = model, model.NewPose()
-}
-
-// firstActPalette is the first of the character's .act palettes that reads,
-// nil when none does (an unreadable one is skipped, as Ikemen GO does).
-func firstActPalette(fsys fs.FS, dir string, palettes []string) *sff.Palette {
-	for _, name := range palettes {
-		raw, err := fs.ReadFile(fsys, joinResolved(fsys, []string{dir}, name))
-		if err != nil {
-			continue
-		}
-		pal, err := sff.DecodeExternalPalette(raw)
-		if err != nil {
-			continue
-		}
-		return &pal
-	}
-	return nil
 }
 
 // LoadStage parses a stage .def, a name in fsys.

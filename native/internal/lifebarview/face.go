@@ -44,7 +44,7 @@ func LoadFace(f *game.Flow, portrait int) (FacePixels, error) {
 		return FacePixels{}, err
 	}
 	file := bytes.NewReader(data)
-	pixels, w, h, err := sff.ResolveCharacterSpritePixels(file, ref.Group, ref.Image, fighter.Palette)
+	pixels, w, h, err := fighter.ResolveSprite(file, ref.Group, ref.Image)
 	if err != nil {
 		return FacePixels{}, err
 	}

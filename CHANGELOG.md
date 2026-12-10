@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A character whose sprite file is in the newer SFF v2 format is now drawn with its `.act` palettes as Ikemen GO draws it: the first palette (and any palette linked to it) takes the selected `.act`, in the desktop game and in the web game alike. Before, only older SFF v1 characters used their `.act` palettes, and the web game ignored them for the fighters' bodies.
+
 ## [0.49.3] - 2026-12-10
 
 ### Fixed
