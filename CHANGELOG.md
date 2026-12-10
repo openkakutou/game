@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.49.3] - 2026-12-10
+
+### Fixed
+
+- A stage whose background controllers name several elements (`ctrlID = 7,8`, as in Comic Fighters' Shield Helicarrier) now loads for a match instead of stopping it with a parsing error. In storyboard backgrounds those controllers act on every element they name, and `sinx`/`siny` controllers now make elements sway as in Ikemen GO.
+
 ## [0.49.2] - 2026-12-09
 
 ### Fixed
@@ -417,7 +423,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.49.2...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.49.3...HEAD
+[0.49.3]: https://github.com/openkakutou/game/compare/v0.49.2...v0.49.3
 [0.49.2]: https://github.com/openkakutou/game/compare/v0.49.1...v0.49.2
 [0.49.1]: https://github.com/openkakutou/game/compare/v0.49.0...v0.49.1
 [0.49.0]: https://github.com/openkakutou/game/compare/v0.48.0...v0.49.0
