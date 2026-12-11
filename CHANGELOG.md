@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.49.6] - 2026-12-11
+
+### Fixed
+
+- Character animations play as in Ikemen GO: an animation with no frame plays the next one in the file, a loop start written after the last frame loops where Ikemen GO loops, and when two collision-box declarations precede a frame the last one wins (character v0.29.4).
+
 ## [0.49.5] - 2026-12-11
 
 ### Fixed
@@ -435,7 +441,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.49.5...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.49.6...HEAD
+[0.49.6]: https://github.com/openkakutou/game/compare/v0.49.5...v0.49.6
 [0.49.5]: https://github.com/openkakutou/game/compare/v0.49.4...v0.49.5
 [0.49.4]: https://github.com/openkakutou/game/compare/v0.49.3...v0.49.4
 [0.49.3]: https://github.com/openkakutou/game/compare/v0.49.2...v0.49.3
