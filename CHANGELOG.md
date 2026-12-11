@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.49.5] - 2026-12-11
+
 ### Fixed
 
 - A character can no longer make the game read a file outside its own folder: a file it references that is a symbolic link, has an absolute path, leaves its folder, is not a regular file or is larger than 1 GiB is refused with a clear error (character v0.29.3).
@@ -433,7 +435,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.49.4...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.49.5...HEAD
+[0.49.5]: https://github.com/openkakutou/game/compare/v0.49.4...v0.49.5
 [0.49.4]: https://github.com/openkakutou/game/compare/v0.49.3...v0.49.4
 [0.49.3]: https://github.com/openkakutou/game/compare/v0.49.2...v0.49.3
 [0.49.2]: https://github.com/openkakutou/game/compare/v0.49.1...v0.49.2
