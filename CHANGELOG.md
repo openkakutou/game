@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A character can no longer make the game read a file outside its own folder: a file it references that is a symbolic link, has an absolute path, leaves its folder, is not a regular file or is larger than 1 GiB is refused with a clear error (character v0.29.3).
+
 ## [0.49.4] - 2026-12-11
 
 ### Fixed
