@@ -1,6 +1,6 @@
 ---
 date: 2026-12-08
-status: accepted
+status: superseded by 047 (input sentence only)
 ---
 # Character storyboards are played by the core and drawn from a shared list
 **Context:** Backlog item 092: Arcade plays the player character's intro before the first fight and its ending after the final win, as Ikemen GO does (external/script/default.lua:7-25 @ 54d4148a), on native and web.

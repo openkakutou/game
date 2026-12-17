@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A character's intro or ending now reacts to the button pressed, as in Ikemen GO: each button is checked against the storyboard's own skip and cancel keys, so a storyboard can skip with one button and end with another. Every player's keyboard keys, every gamepad's buttons and the touch controls count; before, any attack button ended it, a gamepad's C, X, Y and Z and the second keyboard player's keys did nothing.
+
 ## [0.51.1] - 2026-12-17
 
 ### Fixed
