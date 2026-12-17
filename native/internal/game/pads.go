@@ -57,10 +57,6 @@ type Pads struct {
 	prevButtons [Players][PadButtons + 1]bool
 }
 
-// padButtonPresses are the names of the buttons of PadState.Buttons then its
-// Start, as a storyboard's key.skip and key.cancel call them.
-var padButtonPresses = [PadButtons + 1]string{"a", "b", "c", "x", "y", "z", "s"}
-
 // padEdges is what was pressed on the previous frame: up, down, left, right, confirm, cancel, start.
 type padEdges [7]bool
 
@@ -132,7 +128,7 @@ func (p *Pads) ButtonPresses(player int, bound PadState, dst []string) []string 
 	var cur [PadButtons + 1]bool
 	copy(cur[:], bound.Buttons[:])
 	cur[PadButtons] = bound.Start
-	for i, name := range padButtonPresses {
+	for i, name := range StoryboardButtons[:PadButtons+1] {
 		if cur[i] && !p.prevButtons[player][i] {
 			dst = append(dst, name)
 		}

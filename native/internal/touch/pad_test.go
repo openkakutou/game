@@ -393,3 +393,35 @@ func TestAFingerBeforeTheFirstResizeIsIgnored(t *testing.T) {
 		t.Errorf("a touch before the layout has a size holds a direction: %+v", h)
 	}
 }
+
+func TestButtonPressesNameEachNewlyPressedButtonOnce(t *testing.T) {
+	cases := []struct{ label, want string }{
+		{"a", "a"}, {"b", "b"}, {"c", "c"}, {"x", "x"}, {"y", "y"}, {"z", "z"}, {"Start", "s"},
+	}
+	for _, c := range cases {
+		p := newPad()
+		x, y := centre(p, c.label)
+		p.Down(1, x, y)
+		if got := p.ButtonPresses(nil); len(got) != 1 || got[0] != c.want {
+			t.Errorf("%s: %v, want [%s]", c.label, got, c.want)
+		}
+		if got := p.ButtonPresses(nil); len(got) != 0 {
+			t.Errorf("%s: a held finger repeats: %v", c.label, got)
+		}
+	}
+}
+
+func TestButtonPressesIgnoreTheDirectionalPadAndCatchAShortTap(t *testing.T) {
+	p := newPad()
+	d := dpad(p)
+	p.Down(1, d.X, d.Y-d.R*0.8)
+	if got := p.ButtonPresses(nil); len(got) != 0 {
+		t.Errorf("the directional pad gave %v", got)
+	}
+	x, y := centre(p, "c")
+	p.Down(2, x, y)
+	p.Up(2) // lifted before the frame reads it
+	if got := p.ButtonPresses(nil); len(got) != 1 || got[0] != "c" {
+		t.Errorf("a tap shorter than a frame gave %v, want [c]", got)
+	}
+}

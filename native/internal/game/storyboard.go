@@ -384,18 +384,13 @@ func (p *StoryboardPlayer) Active() bool { return p.active }
 // View is what to draw after the last Tick.
 func (p *StoryboardPlayer) View() *StoryboardView { return &p.view }
 
-// Press records a menu input of the player for the next Tick. The menu inputs
-// that reach a storyboard from a device without named buttons are Escape and
-// Backspace, NavCancel, which cancels whatever key.cancel lists (sys.esc,
-// storyboard.go:857-861), and the touch layout's confirm and start, which are
-// the buttons "a" and "s". The others are not storyboard keys.
+// Press records a menu input of the player for the next Tick. The only one
+// that is a storyboard key is NavCancel, from Escape and Backspace, which
+// cancels whatever key.cancel lists (sys.esc, storyboard.go:857-861). The
+// buttons of a device, keyboard keys, pads and the touch layout, arrive by name
+// through PressButton.
 func (p *StoryboardPlayer) Press(n Nav) {
-	switch n {
-	case NavConfirm:
-		p.PressButton("a")
-	case NavPause:
-		p.PressButton("s")
-	case NavCancel:
+	if n == NavCancel {
 		p.mark(false, true)
 	}
 }

@@ -104,31 +104,38 @@ func (g *Gamepads) state(player int, buttons *[len(game.PadActions)]sdl.GameCont
 
 // navigate feeds newly pressed controller buttons to the menus; in a match
 // the player's bound start button pauses. On a storyboard every pad's bound
-// buttons go to it by name instead (game.Pads.ButtonPresses), and no menu input
-// does: B is the button "b", not a cancel. With skip the presses are only
-// noted: they were this frame's bindings, not menu inputs.
-func (g *Gamepads) navigate(f *game.Flow, b *Bindings, skip bool) {
-	inMatch := f.Screen == game.ScreenMatch
-	onStoryboard := f.Screen == game.ScreenStoryboard
+// buttons go to it by name instead (see routePresses). With onlyRecord the
+// presses are only noted: they were this frame's bindings, not menu inputs.
+func (g *Gamepads) navigate(f *game.Flow, b *Bindings, onlyRecord bool) {
 	for p := 0; p < game.Players; p++ {
 		menu, ok := g.state(p, &menuPad)
 		if !ok {
 			continue
 		}
 		bound, _ := g.state(p, &b.pads[p])
-		g.navs = g.pads.Navs(p, menu, bound, inMatch, g.navs[:0])
+		g.navs = g.pads.Navs(p, menu, bound, f.Screen == game.ScreenMatch, g.navs[:0])
 		g.names = g.pads.ButtonPresses(p, bound, g.names[:0])
-		if skip {
+		if onlyRecord {
 			continue
 		}
-		if onStoryboard {
-			for _, name := range g.names {
-				f.PressStoryboardButton(name)
-			}
-			continue
+		// f.Screen is read here, per player: another player's nav may have left
+		// the screen this one's presses were read on.
+		navs, names := routePresses(f.Screen, g.navs, g.names)
+		for _, name := range names {
+			f.PressStoryboardButton(name)
 		}
-		for _, n := range g.navs {
+		for _, n := range navs {
 			f.NavigateBy(n, p)
 		}
 	}
+}
+
+// routePresses is what a device's presses become on screen: on a storyboard
+// the buttons by name and no menu input (B is the button "b", not a cancel),
+// anywhere else the menu inputs and no name.
+func routePresses(screen game.Screen, navs []game.Nav, names []string) ([]game.Nav, []string) {
+	if screen == game.ScreenStoryboard {
+		return nil, names
+	}
+	return navs, nil
 }

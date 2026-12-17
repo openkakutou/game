@@ -255,8 +255,8 @@ func (s *flowSession) step() {
 // {"menu":{"up","down","left","right","confirm","back","pause": true when
 // pressed since the last frame},"p1":<input>,"p2":<input>,"elapsedMs":16.6},
 // every key optional: p1 and p2 are the held match inputs, as Tick takes
-// them, and "back" pauses a match. "storyboardButtons" lists the buttons ("a"
-// to "z", "s" for start) pressed on any player's device since the last frame,
+// them, and "back" pauses a match. "storyboardButtons" lists the buttons ("a", "b", "c",
+// "x", "y", "z" or "s" for start) pressed on any player's device since the last frame,
 // which a storyboard checks against its key.skip and key.cancel. "menu3", "menu4", "p3" and "p4" are the
 // same for players 3 and 4, who have a device only on a frame whose request
 // has their "p3"/"p4" (the web sends it while their gamepad is connected). It replies with the screen's draw list

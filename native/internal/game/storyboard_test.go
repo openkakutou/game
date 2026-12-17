@@ -242,7 +242,7 @@ func TestStoryboardPlayer_SkipLeavesTheSceneAtOnceWithoutItsFadeOut(t *testing.T
 	p := longScenes(storyboard.SceneDef{})
 	p.Tick()
 	p.Tick()
-	p.Press(NavPause) // start: Ikemen GO's "s"
+	p.PressButton("s")
 	p.Tick()
 	// A user interruption cuts the fade-out (FadeStop, storyboard.go:896-901
 	// and rect.go:192-206), so scene 2 shows at once, with no fade.
@@ -262,7 +262,7 @@ func TestStoryboardPlayer_SkipIsIgnoredWithoutTheKeyOrWhileLoading(t *testing.T)
 	} {
 		p := longScenes(def)
 		p.Tick()
-		p.Press(NavPause)
+		p.PressButton("s")
 		p.Tick()
 		if g := p.View().Layers[0].Group; g != 10 {
 			t.Errorf("%s: group %d after start, want scene 1 to go on", name, g)
@@ -273,7 +273,7 @@ func TestStoryboardPlayer_SkipIsIgnoredWithoutTheKeyOrWhileLoading(t *testing.T)
 func TestStoryboardPlayer_AnAttackButtonSkipsWhenTheSkipKeysNameOne(t *testing.T) {
 	p := longScenes(storyboard.SceneDef{SkipKeys: []string{"a"}, CancelKeys: []string{"s"}})
 	p.Tick()
-	p.Press(NavConfirm)
+	p.PressButton("a")
 	p.Tick()
 	if g := p.View().Layers[0].Group; g != 11 {
 		t.Errorf("group %d after an attack button, want scene 2", g)
@@ -281,14 +281,12 @@ func TestStoryboardPlayer_AnAttackButtonSkipsWhenTheSkipKeysNameOne(t *testing.T
 }
 
 func TestStoryboardPlayer_CancelEndsTheWholeStoryboard(t *testing.T) {
-	for _, n := range []Nav{NavCancel, NavConfirm} {
-		p := longScenes(storyboard.SceneDef{})
-		p.Tick()
-		p.Press(n)
-		p.Tick()
-		if p.Active() {
-			t.Errorf("still playing after nav %d", n)
-		}
+	p := longScenes(storyboard.SceneDef{})
+	p.Tick()
+	p.Press(NavCancel)
+	p.Tick()
+	if p.Active() {
+		t.Error("still playing after the cancel nav")
 	}
 }
 
@@ -303,9 +301,10 @@ func TestStoryboardPlayer_CancelIsIgnoredWithDisableCancel(t *testing.T) {
 }
 
 func TestStoryboardPlayer_ANavThatNamesNoKeyChangesNothing(t *testing.T) {
-	p := longScenes(storyboard.SceneDef{CancelKeys: []string{"s"}})
+	p := longScenes(storyboard.SceneDef{SkipKeys: []string{"a", "s"}, CancelKeys: []string{"a", "s"}})
 	p.Tick()
-	p.Press(NavConfirm) // an attack button: not in key.cancel
+	p.Press(NavConfirm) // a menu input is no storyboard button, even when key.skip and key.cancel list "a" and "s"
+	p.Press(NavPause)
 	p.Press(NavUp)
 	p.Tick()
 	if !p.Active() || p.View().Layers[0].Group != 10 {
@@ -894,21 +893,5 @@ func TestStoryboardPlayer_PressButtonOfTwoButtonsInOneTickSkipsAndCancels(t *tes
 	p.Tick()
 	if p.Active() {
 		t.Error("a cancel and a skip in one tick left the storyboard playing")
-	}
-}
-
-func TestStoryboardPlayer_AMenuConfirmIsTheAButtonAndStartIsS(t *testing.T) {
-	def := storyboard.SceneDef{SkipKeys: []string{"a"}, CancelKeys: []string{"s"}}
-	p := longScenes(def)
-	p.Tick()
-	p.Press(NavConfirm)
-	p.Tick()
-	if g := p.View().Layers[0].Group; g != 11 {
-		t.Errorf("group %d after confirm, want scene 2 (a skips)", g)
-	}
-	p.Press(NavPause)
-	p.Tick()
-	if p.Active() {
-		t.Error("start did not cancel (key.cancel = s)")
 	}
 }

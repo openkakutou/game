@@ -367,7 +367,7 @@ func TestDialogue_LeavesOutLayersWithoutText(t *testing.T) {
 }
 
 func skipTick(p *StoryboardPlayer) {
-	p.Press(NavPause)
+	p.PressButton("s")
 	p.Tick()
 }
 

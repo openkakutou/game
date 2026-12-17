@@ -100,3 +100,22 @@ func TestNavFor_KeepsTheMenuKeys(t *testing.T) {
 		t.Errorf("F = %v, want no input", n)
 	}
 }
+
+func TestRoutePresses_OnAStoryboardOnlyTheButtonNamesGoThroughAndNoNav(t *testing.T) {
+	navs := []game.Nav{game.NavConfirm, game.NavCancel}
+	names := []string{"b"}
+	gotNavs, gotNames := routePresses(game.ScreenStoryboard, navs, names)
+	if len(gotNavs) != 0 || !slices.Equal(gotNames, names) {
+		t.Errorf("navs %v names %v, want no nav and %v", gotNavs, gotNames, names)
+	}
+}
+
+func TestRoutePresses_OffAStoryboardOnlyTheNavsGoThrough(t *testing.T) {
+	navs := []game.Nav{game.NavConfirm, game.NavCancel}
+	for _, screen := range []game.Screen{game.ScreenMainMenu, game.ScreenMatch} {
+		gotNavs, gotNames := routePresses(screen, navs, []string{"b"})
+		if !slices.Equal(gotNavs, navs) || len(gotNames) != 0 {
+			t.Errorf("screen %v: navs %v names %v, want %v and no name", screen, gotNavs, gotNames, navs)
+		}
+	}
+}

@@ -65,6 +65,10 @@ type Pad struct {
 	height  float32
 	prev    [7]bool // the last frame's up, down, left, right, confirm, cancel, start
 	downs   [7]bool // the same, pressed by a finger put down since the last Navs
+	// prevButtons and downButtons are the same for the fighter buttons and
+	// Start, read by ButtonPresses.
+	prevButtons [game.PadButtons + 1]bool
+	downButtons [game.PadButtons + 1]bool
 }
 
 // NewPad returns a hidden layout; Resize gives it a size.
@@ -246,6 +250,22 @@ func (p *Pad) Navs(dst []game.Nav) []game.Nav {
 	return dst
 }
 
+// ButtonPresses appends the names (a, b, c, x, y, z, s for Start) of the
+// buttons pressed since the previous call, as a storyboard's key.skip and
+// key.cancel call them. Like Navs, a held button gives one name and a finger
+// put down again gives another.
+func (p *Pad) ButtonPresses(dst []string) []string {
+	h := p.read()
+	for i := range p.prevButtons {
+		cur := h.controls[controlButton+i]
+		if p.downButtons[i] || cur && !p.prevButtons[i] {
+			dst = append(dst, game.StoryboardButtons[i])
+		}
+		p.prevButtons[i], p.downButtons[i] = cur, false
+	}
+	return dst
+}
+
 // navOrder is the nav of each entry of navControls.
 var navOrder = [7]game.Nav{game.NavUp, game.NavDown, game.NavLeft, game.NavRight,
 	game.NavConfirm, game.NavCancel, game.NavPause}
@@ -265,6 +285,9 @@ func (p *Pad) noteDown(control int, x, y float32) {
 	}
 	for i, pressed := range navControls(h) {
 		p.downs[i] = p.downs[i] || pressed
+	}
+	for i := range p.downButtons {
+		p.downButtons[i] = p.downButtons[i] || h.controls[controlButton+i]
 	}
 }
 

@@ -115,11 +115,17 @@ func touchFinger(fingers *touch.Pad, e *sdl.TouchFingerEvent) {
 }
 
 // navigateTouch feeds the layout's new presses to the menus as the keyboard
-// player's. While a binding is awaited they are only noted, not menu inputs.
+// player's, or to a storyboard by button name (see routePresses). While a
+// binding is awaited they are only noted, not menu inputs.
 func navigateTouch(f *game.Flow, fingers *touch.Pad, pads *Gamepads, waiting bool) {
 	navs := fingers.Navs(pads.navs[:0])
+	names := fingers.ButtonPresses(pads.names[:0])
 	if waiting {
 		return
+	}
+	navs, names = routePresses(f.Screen, navs, names)
+	for _, name := range names {
+		f.PressStoryboardButton(name)
 	}
 	for _, n := range navs {
 		f.NavigateBy(n, pads.pads.KeyboardPlayer())
