@@ -12,6 +12,7 @@ import (
 	"math"
 	"path"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/openkakutou/fnt"
 	"github.com/openkakutou/sff"
@@ -40,9 +41,23 @@ type Placed struct {
 	X, Y  float64
 }
 
+// Finder is the name in fsys of a file a font .def names, "" when there is
+// none; a nil Finder looks beside the .def only.
+type Finder func(file string) string
+
+// beside is the name of file in the folder of the .def name.
+func beside(name string) Finder {
+	return func(file string) string { return path.Join(path.Dir(name), file) }
+}
+
 // Load reads the font name in fsys: a .fnt file is a v1 font, anything else
 // a v2 .def whose File is read beside it.
 func Load(fsys fs.FS, name string) (*Font, error) {
+	return LoadFinding(fsys, name, nil)
+}
+
+// LoadFinding is Load with the file a .def names looked for by find.
+func LoadFinding(fsys fs.FS, name string, find Finder) (*Font, error) {
 	data, err := fs.ReadFile(fsys, name)
 	if err != nil {
 		return nil, err
@@ -50,7 +65,10 @@ func Load(fsys fs.FS, name string) (*Font, error) {
 	if strings.EqualFold(path.Ext(name), ".fnt") {
 		return loadV1(data)
 	}
-	return loadV2(fsys, name, data)
+	if find == nil {
+		find = beside(name)
+	}
+	return loadV2(fsys, name, data, find)
 }
 
 // loadV1 builds a glyph map per palette bank, as loadFntV1: with
@@ -99,15 +117,14 @@ func cutV1(img fnt.Image, pal [256]fnt.RGB, g fnt.Glyph) *Glyph {
 // LoadFntSff: group 0 holds the glyphs (every group with BankType sprite,
 // the bank then being the group), and with BankType palette bank i draws
 // with the sff palette 0,i.
-func loadV2(fsys fs.FS, name string, def []byte) (*Font, error) {
+func loadV2(fsys fs.FS, name string, def []byte, find Finder) (*Font, error) {
 	if head, err := fnt.ParseV2(def, nil); err == nil {
 		if head.Type == "truetype" {
-			return nil, fmt.Errorf("bmfont: %s is a TrueType font, not supported", name)
+			return nil, fmt.Errorf("%w: %s", ErrTrueType, name)
 		}
 		return nil, fmt.Errorf("bmfont: %s names no glyph file", name)
 	}
-	sffName := path.Join(path.Dir(name), v2File(def))
-	sffData, err := fs.ReadFile(fsys, sffName)
+	sffData, err := fs.ReadFile(fsys, find(v2File(def)))
 	if err != nil {
 		return nil, fmt.Errorf("bmfont: sprites of %s: %w", name, err)
 	}
@@ -228,52 +245,83 @@ func (f *Font) charWidth(glyphs map[rune]*Glyph, r rune) int {
 
 // TextWidth is Ikemen GO's Fnt.TextWidth: glyph widths plus the spacing
 // between them, unknown characters counted as spaces as DrawText does.
-func (f *Font) TextWidth(text string, b int) int {
+func (f *Font) TextWidth(text string, b int) int { return f.measure(text, b, 0, true) }
+
+// Measure is Fnt.TextWidth (font.go:529-558 @ 54d4148a) with add added to the
+// spacing between glyphs: a character the font lacks is 0 wide, and a glyph
+// that is, with the spacing and add, 0 or less wide is skipped.
+func (f *Font) Measure(text string, b, add int) int { return f.measure(text, b, add, false) }
+
+func (f *Font) measure(text string, b, add int, unknownIsSpace bool) int {
 	glyphs := f.bank(b)
-	runes := []rune(text)
-	w := 0
-	for i, r := range runes {
-		if glyphs[r] == nil {
+	last := utf8.RuneCountInString(text) - 1
+	w, i := 0, 0
+	for _, r := range text {
+		if unknownIsSpace && glyphs[r] == nil {
 			r = ' '
 		}
 		cw := f.charWidth(glyphs, r)
-		if cw+f.Spacing[0] <= 0 {
-			continue
+		if cw+f.Spacing[0]+add > 0 {
+			w += cw
+			if i < last {
+				w += f.Spacing[0] + add
+			}
 		}
-		w += cw
-		if i < len(runes)-1 {
-			w += f.Spacing[0]
-		}
+		i++
 	}
 	return w
 }
 
-// Layout appends to dst the glyphs of text printed at (x, y) in bank b,
-// align 1 left, 0 centered, -1 right, at scale, as DrawText places them:
-// the font Offset is added, y is the baseline (the glyphs' top is
-// Size.y-1 above it), unknown characters are spaces.
+// Layout is LayoutScaled at one scale, with no added spacing.
 func (f *Font) Layout(text string, b, align int, x, y, scale float64, dst []Placed) []Placed {
+	return f.LayoutScaled(text, b, align, x, y, scale, scale, 0, dst)
+}
+
+// LayoutScaled appends to dst the glyphs of text printed at (x, y) in bank b,
+// align 1 left, 0 centered, -1 right, at the scales xscl and yscl with add
+// added to the spacing between glyphs, as DrawText places them (font.go:
+// 654-762): the font Offset is added, y is the baseline (the glyphs' top is
+// Size.y-1 above it), unknown characters are spaces.
+func (f *Font) LayoutScaled(text string, b, align int, x, y, xscl, yscl float64, add int, dst []Placed) []Placed {
 	dst = dst[:0]
-	if text == "" || scale == 0 {
+	if text == "" || xscl == 0 || yscl == 0 {
 		return dst
 	}
 	glyphs := f.bank(b)
-	x += float64(f.Offset[0]) * scale
-	y += float64(f.Offset[1]-f.Size[1]+1) * scale
+	x += float64(f.Offset[0]) * xscl
+	y += float64(f.Offset[1]-f.Size[1]+1) * yscl
 	switch {
 	case align == 0:
-		x -= float64(f.TextWidth(text, b)) * scale * 0.5
+		x -= float64(f.measure(text, b, add, true)) * xscl * 0.5
 	case align < 0:
-		x -= float64(f.TextWidth(text, b)) * scale
+		x -= float64(f.measure(text, b, add, true)) * xscl
 	}
 	for _, r := range text {
 		g := glyphs[r]
 		advance := float64(f.Size[0])
 		if g != nil {
-			dst = append(dst, Placed{Glyph: g, Rune: r, X: x - float64(g.OffX)*scale, Y: y - float64(g.OffY)*scale})
+			dst = append(dst, Placed{Glyph: g, Rune: r, X: x - float64(g.OffX)*xscl, Y: y - float64(g.OffY)*yscl})
 			advance = float64(g.W)
 		}
-		x += (advance + float64(f.Spacing[0])) * scale
+		x += advance*xscl + xscl*float64(f.Spacing[0]+add)
 	}
 	return dst
+}
+
+// CompanionFile is the name of the file the .def name in fsys has its glyphs
+// in, beside it (a .sff, or a .ttf): "" for a .fnt, which has none, or a .def
+// that cannot be read or names none.
+func CompanionFile(fsys fs.FS, name string) string {
+	if strings.EqualFold(path.Ext(name), ".fnt") {
+		return ""
+	}
+	def, err := fs.ReadFile(fsys, name)
+	if err != nil {
+		return ""
+	}
+	file := v2File(def)
+	if file == "" {
+		return ""
+	}
+	return path.Join(path.Dir(name), file)
 }

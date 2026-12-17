@@ -23,6 +23,8 @@
 //	                      glyph of the lifebar font shown in the last frame
 //	storyboardSprite(group, image)  {pixels: Uint8Array|null, width, height, error}: the RGBA of a sprite of the
 //	                      sprite file of the storyboard the last frame showed
+//	storyboardGlyph(font, variant, codepoint)  {pixels: Uint8Array|null, width, height, error}: the RGBA of a
+//	                      glyph of a font of the storyboard the last frame showed (a glyph op's)
 //	storyboardSound(group, sample)  {sound} of the sound file of that storyboard (a character's sound shape)
 //	storyboardMusic(path)  {data: Uint8Array|null, error}: a music file a frame's storyboard music command names
 //	modelMesh(sheet)      {jointCount, primitives:[{vertices: Float32Array, indices: Uint32Array,
@@ -35,7 +37,7 @@
 //
 // Every function returns a JSON string, {"ok":true,...} or
 // {"ok":false,"error":{"reason"}}, and never throws, except resolveSprites,
-// packFile, packSound, portrait, lifebarFace, lifebarGlyph, storyboardSprite, storyboardMusic, modelMesh and fighterPose: their bytes are not JSON, so they return the objects
+// packFile, packSound, portrait, lifebarFace, lifebarGlyph, storyboardSprite, storyboardGlyph, storyboardMusic, modelMesh and fighterPose: their bytes are not JSON, so they return the objects
 // above (a bad call is an error string, or one entry with an error). See package core.
 package main
 
@@ -183,6 +185,13 @@ func storyboardSprite(_ js.Value, args []js.Value) any {
 	return spriteToJS(c.StoryboardSprite(args[0].Int(), args[1].Int()))
 }
 
+func storyboardGlyph(_ js.Value, args []js.Value) any {
+	if len(args) != 3 || args[0].Type() != js.TypeNumber || args[1].Type() != js.TypeNumber || args[2].Type() != js.TypeNumber {
+		return spriteToJS(core.SpritePixels{Err: "storyboardGlyph(font, variant, codepoint) takes three numbers"})
+	}
+	return spriteToJS(c.StoryboardGlyph(args[0].Int(), args[1].Int(), rune(args[2].Int())))
+}
+
 func storyboardSound(_ js.Value, args []js.Value) any {
 	if len(args) != 2 || args[0].Type() != js.TypeNumber || args[1].Type() != js.TypeNumber {
 		return core.Failure("storyboardSound(group, sample) takes two numbers")
@@ -281,6 +290,7 @@ func main() {
 		"lifebarFace":      js.FuncOf(lifebarFace),
 		"lifebarGlyph":     js.FuncOf(lifebarGlyph),
 		"storyboardSprite": js.FuncOf(storyboardSprite),
+		"storyboardGlyph":  js.FuncOf(storyboardGlyph),
 		"storyboardSound":  js.FuncOf(storyboardSound),
 		"storyboardMusic":  js.FuncOf(storyboardMusic),
 	}))

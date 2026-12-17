@@ -19,6 +19,7 @@ import {
   resetCoreBridgeForTests,
   resolveSprites,
   startFlow,
+  storyboardGlyph,
   storyboardMusic,
   storyboardSound,
   storyboardSprite,
@@ -55,6 +56,7 @@ interface FakeCore {
   loadStage: ReturnType<typeof vi.fn>;
   resolveSprites: ReturnType<typeof vi.fn>;
   storyboardSprite: ReturnType<typeof vi.fn>;
+  storyboardGlyph: ReturnType<typeof vi.fn>;
   storyboardSound: ReturnType<typeof vi.fn>;
   storyboardMusic: ReturnType<typeof vi.fn>;
 }
@@ -77,6 +79,7 @@ function installFakeCore(): FakeCore {
     loadStage: vi.fn(),
     resolveSprites: vi.fn(),
     storyboardSprite: vi.fn(),
+    storyboardGlyph: vi.fn(),
     storyboardSound: vi.fn(),
     storyboardMusic: vi.fn(),
   };
@@ -194,11 +197,11 @@ function storyboardObject(
     width: 320,
     height: 240,
     ops: [
-      [0, 0, 0, 320, 240, 1, 2, 3, 1],
+      [0, 0, 0, 320, 240, 1, 2, 3, 1, 0, 0],
       [1, 9000, 1, 10, 20, 64, 48, 0, 1, 1, 0.5],
     ],
-    music: [[1, "chars/a/story/intro.mp3", 1, 80]],
-    sounds: [[3, 1, 100]],
+    music: [[1, "chars/a/story/intro.mp3", 1, 80, 0, 0, 0, 1, -1, 0]],
+    sounds: [[3, 1, 100, 0, 0]],
     ...overrides,
   };
 }
@@ -797,17 +800,182 @@ describe("frame", () => {
     ],
     [
       "a storyboard op has an unknown code",
-      { storyboard: storyboardObject({ ops: [[2]] }) },
+      { storyboard: storyboardObject({ ops: [[3]] }) },
     ],
     [
       "a storyboard rect op is short of its alpha",
       { storyboard: storyboardObject({ ops: [[0, 0, 0, 320, 240, 1, 2, 3]] }) },
     ],
     [
+      "a storyboard rect op is short of its blend and destination",
+      {
+        storyboard: storyboardObject({
+          ops: [[0, 0, 0, 320, 240, 1, 2, 3, 1]],
+        }),
+      },
+    ],
+    [
+      "a storyboard rect op has a blend beyond subtract",
+      {
+        storyboard: storyboardObject({
+          ops: [[0, 0, 0, 320, 240, 1, 2, 3, 1, 3, 0]],
+        }),
+      },
+    ],
+    [
+      "a storyboard rect op has a non-numeric destination",
+      {
+        storyboard: storyboardObject({
+          ops: [[0, 0, 0, 320, 240, 1, 2, 3, 1, 1, "0.5"]],
+        }),
+      },
+    ],
+    [
+      "a storyboard sprite op has a length no combination of parts has",
+      {
+        storyboard: storyboardObject({
+          ops: [[1, 9000, 1, 10, 20, 64, 48, 0, 1, 1, 0.5, 1, 1, 1, 0, 1, 1]],
+        }),
+      },
+    ],
+    [
       "a storyboard sprite op has a non-numeric field",
       {
         storyboard: storyboardObject({
           ops: [[1, 9000, "1", 10, 20, 64, 48, 0, 1, 1, 0.5]],
+        }),
+      },
+    ],
+    [
+      "a storyboard sprite op has a clip short of a number",
+      {
+        storyboard: storyboardObject({
+          ops: [[1, 9000, 1, 10, 20, 64, 48, 0, 1, 1, 0.5, 1, 2, 3]],
+        }),
+      },
+    ],
+    [
+      "a storyboard sprite op has a non-numeric clip",
+      {
+        storyboard: storyboardObject({
+          ops: [[1, 9000, 1, 10, 20, 64, 48, 0, 1, 1, 0.5, 1, 2, 3, "4"]],
+        }),
+      },
+    ],
+    [
+      "a storyboard sprite op has a quad with a number missing",
+      {
+        storyboard: storyboardObject({
+          ops: [
+            [1, 9000, 1, 10, 20, 64, 48, 0, 1, 1, 0.5, 0, 0, 1, 0, 1, 1, 0],
+          ],
+        }),
+      },
+    ],
+    [
+      "a storyboard sprite op has a non-finite quad corner",
+      {
+        storyboard: storyboardObject({
+          ops: [
+            [
+              1,
+              9000,
+              1,
+              10,
+              20,
+              64,
+              48,
+              0,
+              1,
+              1,
+              0.5,
+              0,
+              0,
+              1,
+              0,
+              1,
+              1,
+              0,
+              null,
+            ],
+          ],
+        }),
+      },
+    ],
+    [
+      "a storyboard glyph op has a length no glyph op has",
+      {
+        storyboard: storyboardObject({
+          ops: [[2, 0, 20, 65, 1, 2, 3, 4, 255, 255, 255, 1]],
+        }),
+      },
+    ],
+    [
+      "a storyboard glyph op has a quad short of a number",
+      {
+        storyboard: storyboardObject({
+          ops: [
+            [
+              2, 0, 20, 65, 1, 2, 3, 4, 255, 255, 255, 1, 1, 0, 0, 1, 0, 1, 1,
+              0,
+            ],
+          ],
+        }),
+      },
+    ],
+    [
+      "a storyboard glyph op has a non-numeric quad corner",
+      {
+        storyboard: storyboardObject({
+          ops: [
+            [
+              2,
+              0,
+              20,
+              65,
+              1,
+              2,
+              3,
+              4,
+              255,
+              255,
+              255,
+              1,
+              1,
+              0,
+              0,
+              1,
+              0,
+              1,
+              1,
+              0,
+              null,
+            ],
+          ],
+        }),
+      },
+    ],
+    [
+      "a storyboard glyph op has a clip short of a number",
+      {
+        storyboard: storyboardObject({
+          ops: [[2, 0, 20, 65, 1, 2, 3, 4, 255, 255, 255, 1, 1, 5, 6, 7]],
+        }),
+      },
+    ],
+    [
+      "a storyboard glyph op has a non-numeric codepoint",
+      {
+        storyboard: storyboardObject({
+          ops: [[2, 0, 20, "A", 1, 2, 3, 4, 255, 255, 255, 1, 1]],
+        }),
+      },
+    ],
+    [
+      "a storyboard rect op has a clip",
+      {
+        storyboard: storyboardObject({
+          ops: [[0, 0, 0, 320, 240, 1, 2, 3, 1, 1, 2, 3, 4]],
         }),
       },
     ],
@@ -825,11 +993,47 @@ describe("frame", () => {
     ],
     [
       "a storyboard music command has no path",
-      { storyboard: storyboardObject({ music: [[1, 7, 1, 80]] }) },
+      {
+        storyboard: storyboardObject({
+          music: [[1, 7, 1, 80, 0, 0, 0, 1, -1, 0]],
+        }),
+      },
     ],
     [
-      "a storyboard sound is short of its volume",
-      { storyboard: storyboardObject({ sounds: [[3, 1]] }) },
+      "a storyboard music command is short of its track options",
+      { storyboard: storyboardObject({ music: [[1, "a.ogg", 1, 80]] }) },
+    ],
+    [
+      "a storyboard music command has a non-numeric loop point",
+      {
+        storyboard: storyboardObject({
+          music: [[1, "a.ogg", 1, 80, "1", 0, 0, 1, -1, 0]],
+        }),
+      },
+    ],
+    [
+      "a storyboard music command has no frequency multiplier",
+      {
+        storyboard: storyboardObject({
+          music: [[1, "a.ogg", 1, 80, 0, 0, 0, 0, -1, 0]],
+        }),
+      },
+    ],
+    [
+      "a storyboard music command has a negative sample rate",
+      {
+        storyboard: storyboardObject({
+          music: [[1, "a.ogg", 1, 80, 0, 0, 0, 1, -1, -44100]],
+        }),
+      },
+    ],
+    [
+      "a storyboard sound is short of its pan",
+      { storyboard: storyboardObject({ sounds: [[3, 1, 100]] }) },
+    ],
+    [
+      "a storyboard sound has a non-numeric pan",
+      { storyboard: storyboardObject({ sounds: [[3, 1, 100, "left", 0]] }) },
     ],
     ["the lifebar key is missing", { lifebar: undefined }],
     ["the lifebar is not an object", { lifebar: "bars" }],
@@ -1056,7 +1260,21 @@ describe("frame, storyboard", () => {
           match: null,
           defs: null,
           storyboard: storyboardObject({
-            music: [[0], [1, "chars/a/story/intro.mp3", 0, 80]],
+            music: [
+              [0],
+              [
+                1,
+                "chars/a/story/intro.mp3",
+                0,
+                80,
+                100,
+                900,
+                50,
+                1.5,
+                3,
+                22050,
+              ],
+            ],
           }),
         }),
       ),
@@ -1071,7 +1289,7 @@ describe("frame, storyboard", () => {
       width: 320,
       height: 240,
       ops: [
-        [0, 0, 0, 320, 240, 1, 2, 3, 1],
+        [0, 0, 0, 320, 240, 1, 2, 3, 1, 0, 0],
         [1, 9000, 1, 10, 20, 64, 48, 0, 1, 1, 0.5],
       ],
       music: [
@@ -1081,10 +1299,58 @@ describe("frame, storyboard", () => {
           path: "chars/a/story/intro.mp3",
           loop: false,
           volume: 80,
+          loopStart: 100,
+          loopEnd: 900,
+          startPosition: 50,
+          freqMul: 1.5,
+          loopCount: 3,
+          sampleRate: 22050,
         },
       ],
-      sounds: [{ group: 3, sample: 1, volume: 100 }],
+      sounds: [{ group: 3, sample: 1, volume: 100, pan: 0, startPosition: 0 }],
     });
+  });
+
+  it("parses sprite ops with a clip, a quad, or both", async () => {
+    const clipped = [1, 9000, 1, 10, 20, 64, 48, 0, 0, 0, 1, 1, 2, 3, 4];
+    const quaded = [
+      1, 9000, 1, 10, 20, 64, 48, 0, 0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1,
+    ];
+    const both = [...clipped, 0, 0, 1, 0, 1, 1, 0, 1];
+    core.frame.mockReturnValue(
+      JSON.stringify(
+        frameObject({
+          screen: "storyboard",
+          match: null,
+          defs: null,
+          storyboard: storyboardObject({ ops: [clipped, quaded, both] }),
+        }),
+      ),
+    );
+
+    const result = await frame(frameRequest, loadOptions);
+
+    expect(result.ok && result.data.storyboard?.ops).toEqual([
+      clipped,
+      quaded,
+      both,
+    ]);
+  });
+
+  it("keeps the glyph ops of a text, with and without a clip", async () => {
+    const plain = [2, 0, 20, 65, 10, 20, 12, 18, 255, 128, 0, 1, 1];
+    const clipped = [...plain, 5, 6, 55, 84];
+    core.frame.mockReturnValue(
+      JSON.stringify(
+        frameObject({
+          storyboard: storyboardObject({ ops: [plain, clipped] }),
+        }),
+      ),
+    );
+
+    const result = await frame(frameRequest, loadOptions);
+
+    expect(result.ok && result.data.storyboard?.ops).toEqual([plain, clipped]);
   });
 
   it("parses a frame with no storyboard as null", async () => {
@@ -1093,6 +1359,48 @@ describe("frame, storyboard", () => {
     const result = await frame(frameRequest, loadOptions);
 
     expect(result.ok && result.data.storyboard).toBeNull();
+  });
+});
+
+describe("storyboardGlyph", () => {
+  it("returns the RGBA pixels of a glyph of a font of the storyboard", async () => {
+    const pixels = new Uint8Array(16);
+    core.storyboardGlyph.mockReturnValue({
+      pixels,
+      width: 2,
+      height: 2,
+      error: null,
+    });
+
+    const result = await storyboardGlyph(0, 20, 65, loadOptions);
+
+    expect(core.storyboardGlyph).toHaveBeenCalledWith(0, 20, 65);
+    expect(result).toEqual({ ok: true, pixels, width: 2, height: 2 });
+  });
+
+  it("returns the core's error for a glyph the font lacks", async () => {
+    core.storyboardGlyph.mockReturnValue({
+      pixels: null,
+      width: 0,
+      height: 0,
+      error: "no glyph",
+    });
+
+    expect(await storyboardGlyph(0, 20, 65, loadOptions)).toEqual({
+      ok: false,
+      error: "no glyph",
+    });
+  });
+
+  it("returns an error instead of throwing when the core call throws", async () => {
+    core.storyboardGlyph.mockImplementation(() => {
+      throw new Error("runtime exited");
+    });
+
+    expect(await storyboardGlyph(0, 20, 65, loadOptions)).toEqual({
+      ok: false,
+      error: "game core storyboardGlyph failed: runtime exited",
+    });
   });
 });
 

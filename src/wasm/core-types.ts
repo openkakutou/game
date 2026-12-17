@@ -287,28 +287,118 @@ export interface LifebarFrame {
 /**
  * One op of a storyboard's draw list, `[code, ...numbers]`, in pixels of the
  * storyboard's view (see `native/internal/core/storyboard.go`):
- * `[0,x,y,w,h,r,g,b,alpha]` a rectangle of a color, `[1,group,image,x,y,w,h,flipX,flipY,blend,alpha]`
+ * `[0,x,y,w,h,r,g,b,alpha,blend,dst]` a rectangle of a color, `[1,group,image,x,y,w,h,flipX,flipY,blend,alpha]`
  * a sprite of the storyboard's sheet (`storyboardSprite(group, image)`).
  * A flip is 0 or 1, a blend 0 (normal), 1 (add) or 2 (subtract), an alpha 0 to 1.
+ * A normal rectangle covers what is behind it at its alpha; an adding or
+ * subtracting one gives `back*dst + color*alpha` or `back*dst - color*alpha`
+ * (`dst`, 0 to 1, weighs what is behind it).
+ * A sprite op may end with `x,y,w,h`, the clip it is cut to (a width of 0
+ * cuts everything), then with `x0,y0,x1,y1,x2,y2,x3,y3`, the quad its image
+ * goes on (the top left, top right, bottom right and bottom left corners of the
+ * image as stored, flips included): 11, 15, 19 or 23 numbers.
+ * A glyph op, `[2,font,variant,codepoint,x,y,w,h,r,g,b,alpha,smooth]`, draws a glyph
+ * of the storyboard's text (`storyboardGlyph(font, variant, codepoint)`) in the
+ * box x,y,w,h, its pixels multiplied by the color r,g,b (0 to 255) at the
+ * opacity alpha, its texture filtered linearly when smooth is 1 (a TrueType
+ * glyph) and nearest when 0 (a bitmap font's); it may end with the clip x,y,w,h
+ * it is cut to, then with the eight numbers of its quad as a sprite's does
+ * when its text is turned or sheared: 13, 17, 21 or 25 numbers.
  */
 export type StoryboardOp = readonly number[];
 
 /** The codes of a storyboard op, the first number of each (the Go side's `storyboardview.Kind`). */
-export const STORYBOARD_OP = { RECT: 0, SPRITE: 1 } as const;
+export const STORYBOARD_OP = { RECT: 0, SPRITE: 1, GLYPH: 2 } as const;
+
+/** The numbers of a rectangle op. */
+export const STORYBOARD_RECT_LENGTH = 11;
+
+/** The fields a sprite op has before its optional clip and quad, and the numbers of each. */
+export const STORYBOARD_SPRITE = {
+  BASE: 11,
+  CLIP: 4,
+  QUAD: 8,
+} as const;
+
+/** The fields a glyph op has before its optional clip and quad (those of a sprite op). */
+export const STORYBOARD_GLYPH = { BASE: 13 } as const;
+
+/** Which optional parts a sprite or glyph op has. */
+export interface StoryboardSpriteParts {
+  clip: boolean;
+  quad: boolean;
+}
+
+/** The parts of an op that has `base` numbers before its optional clip and quad, and `length` in all; null when no combination of parts has that length. */
+function storyboardOpParts(
+  base: number,
+  length: number,
+): StoryboardSpriteParts | null {
+  const { CLIP, QUAD } = STORYBOARD_SPRITE;
+  for (const clip of [false, true]) {
+    for (const quad of [false, true]) {
+      const size = base + (clip ? CLIP : 0) + (quad ? QUAD : 0);
+      if (size === length) return { clip, quad };
+    }
+  }
+  return null;
+}
+
+/**
+ * The parts of a sprite op of this many numbers, or null when no combination
+ * of parts has that length (each combination has its own).
+ */
+export function storyboardSpriteParts(
+  length: number,
+): StoryboardSpriteParts | null {
+  return storyboardOpParts(STORYBOARD_SPRITE.BASE, length);
+}
+
+/** The parts of a glyph op of this many numbers, as `storyboardSpriteParts` is for a sprite's. */
+export function storyboardGlyphParts(
+  length: number,
+): StoryboardSpriteParts | null {
+  return storyboardOpParts(STORYBOARD_GLYPH.BASE, length);
+}
 
 /** The blends of a storyboard sprite op, the Go side's `game.Blend`. */
 export const STORYBOARD_BLEND = { NORMAL: 0, ADD: 1, SUBTRACT: 2 } as const;
 
-/** A music command of a storyboard: stop the music, or play a mounted file (`storyboardMusic(path)`) at a percent of the settings' volume. */
+/**
+ * A music command of a storyboard: stop the music, or play a mounted file
+ * (`storyboardMusic(path)`) at a percent of the settings' volume. The play
+ * command carries the track's own options as Ikemen GO reads them
+ * (sound.go:236-290): `loopStart`, `loopEnd` and `startPosition` in samples of
+ * the file's own `sampleRate` (0: none of them is used, the file plays from
+ * its start to its end), `freqMul` the speed, `loopCount` the plays when it
+ * loops (-1 for ever).
+ */
 export type StoryboardMusicCommand =
   | { kind: "stop" }
-  | { kind: "play"; path: string; loop: boolean; volume: number };
+  | {
+      kind: "play";
+      path: string;
+      loop: boolean;
+      volume: number;
+      loopStart: number;
+      loopEnd: number;
+      startPosition: number;
+      freqMul: number;
+      loopCount: number;
+      sampleRate: number;
+    };
 
-/** A sound a storyboard starts: the sample of its own sound file (`storyboardSound(group, sample)`) at a percent volume. */
+/**
+ * A sound a storyboard starts: the sample of its own sound file
+ * (`storyboardSound(group, sample)`) at a percent volume, `pan` game pixels
+ * from the screen's center and `startPosition` samples in.
+ */
 export interface StoryboardSoundCue {
   group: number;
   sample: number;
   volume: number;
+  pan: number;
+  startPosition: number;
 }
 
 /**

@@ -1,6 +1,7 @@
 package storyboardview
 
 import (
+	"math"
 	"testing"
 	"testing/fstest"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/openkakutou/character/storyboard"
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/sff"
+	"golang.org/x/image/font/gofont/goregular"
 )
 
 // The expected ops below are worked out by hand from the sprite sizes and
@@ -32,6 +34,7 @@ func still(group int, x, y float32, layerNo int) storyboard.Layer {
 func scene(endTime int, layers ...storyboard.Layer) storyboard.Scene {
 	return storyboard.Scene{
 		EndTime: endTime, Layers: layers, ClearColor: [3]int{-1, 0, 0},
+		ClearTrans: "default", ClearAlpha: [2]int{255, 0},
 		FadeIn: storyboard.Fade{Anim: -1}, FadeOut: storyboard.Fade{Anim: -1},
 	}
 }
@@ -112,6 +115,34 @@ func TestDraw_FadeIsTheLastRectangleOverTheWholeView(t *testing.T) {
 	assertOps(t, ops, want)
 }
 
+func TestDraw_AFadeAnimationDrawsOverTheLayersWithoutARectangle(t *testing.T) {
+	out := scene(30, still(1, 100, 200, 2))
+	out.FadeIn = storyboard.Fade{Time: 4, Color: [3]int{9, 8, 7}, Anim: 6}
+	anims := []air.Animation{{Number: 6, Frames: []air.Frame{{Group: 2, Image: 0, X: 15, Y: 25, Time: 10}}}}
+	ops := draw(play(storyboard.Storyboard{Scenes: []storyboard.Scene{out}, Animations: anims}, nil))
+	// The animation replaces the color fade; it is drawn at the frame's
+	// offset 15,25 from the origin, its axis 10,30 inside the 30x30 sprite.
+	want := []Op{
+		{Kind: OpSprite, X: 80, Y: 150, W: 40, H: 60, Group: 1, Alpha: 1},
+		{Kind: OpSprite, X: 5, Y: -5, W: 30, H: 30, Group: 2, Alpha: 1},
+	}
+	assertOps(t, ops, want)
+}
+
+func TestDraw_AFadeAnimationAllocatesNothing(t *testing.T) {
+	out := scene(5000, still(1, 100, 200, 2))
+	out.FadeIn = storyboard.Fade{Anim: 6}
+	anims := []air.Animation{{Number: 6, Frames: []air.Frame{{Group: 2, Image: 0, Time: 4000}}}}
+	p := play(storyboard.Storyboard{Scenes: []storyboard.Scene{out}, Animations: anims}, nil)
+	v := New(p)
+	var l List
+	p.Tick()
+	v.Draw(&l)
+	if n := testing.AllocsPerRun(100, func() { p.Tick(); v.Draw(&l) }); n != 0 {
+		t.Errorf("allocations per tick and draw = %v, want 0", n)
+	}
+}
+
 func TestDraw_ViewSizeIsTheStoryboardsLocalcoord(t *testing.T) {
 	sb := storyboard.Storyboard{Info: storyboard.Info{Localcoord: [2]int{640, 480}}, Scenes: []storyboard.Scene{scene(5)}}
 	sb.Scenes[0].ClearColor = [3]int{1, 2, 3}
@@ -185,5 +216,366 @@ func assertOps(t *testing.T, got, want []Op) {
 		if got[i] != want[i] {
 			t.Errorf("op %d = %+v, want %+v", i, got[i], want[i])
 		}
+	}
+}
+
+// near is whether two quads (four corners, x then y) agree to a thousandth of a pixel.
+func near(got, want [8]float32) bool {
+	for i := range want {
+		if math.Abs(float64(got[i]-want[i])) > 1e-3 {
+			return false
+		}
+	}
+	return true
+}
+
+// transformed is the one sprite op a layer of sprite (group, 0) at 100,100
+// gives after one tick, the layer being changed by edit.
+func transformed(t *testing.T, group int, edit func(*storyboard.Layer)) Op {
+	t.Helper()
+	layer := still(group, 100, 100, 2)
+	edit(&layer)
+	ops := draw(play(storyboard.Storyboard{Scenes: []storyboard.Scene{scene(5, layer)}}, nil))
+	if len(ops) != 1 {
+		t.Fatalf("ops = %+v, want one sprite", ops)
+	}
+	return ops[0]
+}
+
+// A layer's window is the clip x, y, width, height of its op: Anim.SetWindow
+// and drawWindow (anim.go:2478-2507 @ 54d4148a), (x2-x1) wide.
+func TestDraw_ALayerWindowIsTheClipOfItsSprite(t *testing.T) {
+	op := transformed(t, 1, func(l *storyboard.Layer) { l.Window = [4]int{10, 20, 60, 50} })
+	if !op.HasClip || op.Clip != [4]float32{10, 20, 50, 30} {
+		t.Errorf("clip = %v %v, want 10,20 50x30", op.HasClip, op.Clip)
+	}
+}
+
+func TestDraw_AnInvertedWindowIsClippedLikeTheOneInOrder(t *testing.T) {
+	op := transformed(t, 1, func(l *storyboard.Layer) { l.Window = [4]int{60, 50, 10, 20} })
+	if !op.HasClip || op.Clip != [4]float32{10, 20, 50, 30} {
+		t.Errorf("clip = %v %v, want 10,20 50x30", op.HasClip, op.Clip)
+	}
+}
+
+// A window of no width cuts everything: a clip of width 0, not no clip.
+func TestDraw_AnEmptyWindowClipsEverything(t *testing.T) {
+	op := transformed(t, 1, func(l *storyboard.Layer) { l.Window = [4]int{10, 20, 10, 50} })
+	if !op.HasClip || op.Clip != [4]float32{10, 20, 0, 30} {
+		t.Errorf("clip = %v %v, want 10,20 0x30", op.HasClip, op.Clip)
+	}
+}
+
+func TestDraw_ALayerWithoutAWindowHasNoClipAndNoQuad(t *testing.T) {
+	op := transformed(t, 1, func(*storyboard.Layer) {})
+	if op.HasClip || op.HasQuad {
+		t.Errorf("op = %+v, want neither clip nor quad", op)
+	}
+}
+
+// Rotated by 90 degrees counter-clockwise around its axis (100,100), the 30x30
+// sprite (2,0) with axis 10,30 has its corners, from the texture's top left:
+// the Rotation of rot.angle (render.go:404-434 @ 54d4148a) turns a point
+// (x, y up) from the axis to (-y, x).
+func TestDraw_AnAngleTurnsTheSpriteAroundItsAxis(t *testing.T) {
+	op := transformed(t, 2, func(l *storyboard.Layer) { l.Angle = 90 })
+	want := [8]float32{70, 110, 70, 80, 100, 80, 100, 110}
+	if !op.HasQuad || !near(op.Quad, want) {
+		t.Errorf("quad = %v %v, want %v", op.HasQuad, op.Quad, want)
+	}
+}
+
+// A sprite flipped by facing -1 is turned around the same axis, its texture
+// corners in the order top left, top right, bottom right, bottom left: the
+// mirrored sprite has its top left at the right (xs < 0, render.go:896).
+func TestDraw_AMirroredSpriteKeepsItsTextureCornersWhenTurned(t *testing.T) {
+	op := transformed(t, 2, func(l *storyboard.Layer) { l.Angle = 90; l.Facing = -1 })
+	// Mirrored, x = -(u-10) for u in 0, 30: 10, -20; y up = 30, 0. Turned 90:
+	// (-y, x) = (-30,10), (-30,-20), (0,-20), (0,10).
+	want := [8]float32{70, 90, 70, 120, 100, 120, 100, 90}
+	if !op.HasQuad || !near(op.Quad, want) {
+		t.Errorf("quad = %v %v, want %v", op.HasQuad, op.Quad, want)
+	}
+}
+
+// Without rotation a shear moves the bottom edge by rxadd*ys*height with
+// rxadd = -xshear (render.go:856-859, anim.go:2596-2612), the axis row staying
+// where it is: the pivot moves by -xshear*axisY*yscale.
+func TestDraw_AShearMovesTheBottomEdgeAndKeepsTheAxisRow(t *testing.T) {
+	op := transformed(t, 2, func(l *storyboard.Layer) { l.XShear = 0.5 })
+	want := [8]float32{105, 70, 135, 70, 120, 100, 90, 100}
+	if !op.HasQuad || !near(op.Quad, want) {
+		t.Errorf("quad = %v %v, want %v", op.HasQuad, op.Quad, want)
+	}
+}
+
+// A Y angle of 60 degrees in perspective with focal length 100 and the axis
+// at the view's center (160,120): the sprite (15,0), 100x50 with its axis at
+// the top left, has its right edge at depth +86.6, so x = 160 + 100*50/(100
+// +86.6) = 186.79, y = 120 (top) and 146.79 (bottom); the left edge stays
+// (applyProjection mode 1, render.go:437-460, with a rotation about Y).
+func TestDraw_APerspectiveYAngleShrinksTheFarEdge(t *testing.T) {
+	layer := still(15, 160, 120, 2)
+	layer.YAngle, layer.Projection, layer.FocalLength = 60, "perspective", 100
+	ops := draw(play(storyboard.Storyboard{Scenes: []storyboard.Scene{scene(5, layer)}}, nil))
+	want := [8]float32{160, 120, 186.7949, 120, 186.7949, 146.7949, 160, 170}
+	if len(ops) != 1 || !ops[0].HasQuad || !near(ops[0].Quad, want) {
+		t.Errorf("ops = %+v, want one quad %v", ops, want)
+	}
+}
+
+// A corner behind the eye cannot be projected: the sprite is not drawn.
+func TestDraw_ASpriteWithACornerBehindTheEyeIsNotDrawn(t *testing.T) {
+	layer := still(15, 160, 120, 2)
+	layer.YAngle, layer.Projection, layer.FocalLength = -90, "perspective", 10
+	ops := draw(play(storyboard.Storyboard{Scenes: []storyboard.Scene{scene(5, layer)}}, nil))
+	if len(ops) != 0 {
+		t.Errorf("ops = %+v, want none", ops)
+	}
+}
+
+// The angles apply in the order Z, then Y, then X (rotMatrix, render.go:408-411):
+// turned 90 degrees first, the sprite's right edge points up and the Y angle
+// of 60 does not reach it; the other way round it would shrink to half.
+func TestDraw_TheAngleTurnsBeforeTheYAngleDoes(t *testing.T) {
+	layer := still(15, 160, 120, 2)
+	layer.Angle, layer.YAngle = 90, 60
+	ops := draw(play(storyboard.Storyboard{Scenes: []storyboard.Scene{scene(5, layer)}}, nil))
+	want := [8]float32{160, 120, 160, 20, 185, 20, 185, 120}
+	if len(ops) != 1 || !ops[0].HasQuad || !near(ops[0].Quad, want) {
+		t.Errorf("ops = %+v, want one quad %v", ops, want)
+	}
+}
+
+// A moving layer's draw list keeps its allocation-free loop: a scene of
+// moving, rotated, sheared, and windowed layers, ticked and drawn.
+func TestDraw_MovingTurnedWindowedLayersAllocateNothing(t *testing.T) {
+	moving := still(2, 100, 100, 2)
+	moving.Velocity, moving.Friction = [2]float32{1, 1}, [2]float32{1, 1}
+	moving.Angle, moving.XShear, moving.Window = 30, 0.2, [4]int{0, 0, 200, 200}
+	deep := still(15, 160, 120, 1)
+	deep.YAngle, deep.Projection, deep.FocalLength, deep.Friction = 40, "perspective2", 500, [2]float32{1, 1}
+	p := play(storyboard.Storyboard{Scenes: []storyboard.Scene{scene(5000, moving, deep)}}, nil)
+	v := New(p)
+	var l List
+	p.Tick()
+	v.Draw(&l)
+	if n := testing.AllocsPerRun(100, func() { p.Tick(); v.Draw(&l) }); n != 0 {
+		t.Errorf("allocations per tick and draw = %v, want 0", n)
+	}
+}
+
+// How the scene's clear color mixes: cleartrans picks the equation and
+// clearalpha its source and destination weights (SetRect, iniutils.go:
+// 2526-2556 and Rect.Draw, rect.go:289-298; FillRectTrans and
+// renderWithBlending, render.go:1174-1230, 1080-1110, 1040-1066 @ 54d4148a).
+func clearOps(t *testing.T, trans string, alpha [2]int) []Op {
+	t.Helper()
+	s := scene(5)
+	s.ClearColor, s.ClearTrans, s.ClearAlpha = [3]int{10, 20, 60}, trans, alpha
+	return draw(play(storyboard.Storyboard{Scenes: []storyboard.Scene{s}}, nil))
+}
+
+func clearRect(blend game.Blend, alpha, dst float32, color [3]uint8) Op {
+	return Op{Kind: OpRect, W: 320, H: 240, R: color[0], G: color[1], B: color[2], Blend: blend, Alpha: alpha, Dst: dst}
+}
+
+func TestDraw_TheDefaultClearIsOpaque(t *testing.T) {
+	for _, trans := range []string{"default", "", "add", "none", "addalpha", "ADD1"} {
+		assertOps(t, clearOps(t, trans, [2]int{255, 0}), []Op{clearRect(game.BlendNormal, 1, 0, [3]uint8{10, 20, 60})})
+	}
+	// None is opaque whatever clearalpha says (Rect.Draw, rect.go:292-295).
+	assertOps(t, clearOps(t, "none", [2]int{10, 200}), []Op{clearRect(game.BlendNormal, 1, 0, [3]uint8{10, 20, 60})})
+}
+
+// An adding clear is color*src + back*dst; the alpha is clamped to 0..255.
+func TestDraw_AnAddingClearWeighsItsColorAndWhatIsBehind(t *testing.T) {
+	assertOps(t, clearOps(t, "add", [2]int{255, 255}), []Op{clearRect(game.BlendAdd, 1, 1, [3]uint8{10, 20, 60})})
+	assertOps(t, clearOps(t, "default", [2]int{51, 153}), []Op{clearRect(game.BlendAdd, 0.2, 0.6, [3]uint8{10, 20, 60})})
+	assertOps(t, clearOps(t, "add", [2]int{300, -5}), []Op{clearRect(game.BlendNormal, 1, 0, [3]uint8{10, 20, 60})})
+	// src 0 and dst 255 draws nothing new: back*1 + color*0.
+	assertOps(t, clearOps(t, "add", [2]int{0, 255}), []Op{clearRect(game.BlendAdd, 0, 1, [3]uint8{10, 20, 60})})
+}
+
+// A subtracting clear is back*dst - color*src.
+func TestDraw_ASubtractingClearTakesItsColorOffWhatIsBehind(t *testing.T) {
+	assertOps(t, clearOps(t, "sub", [2]int{255, 255}), []Op{clearRect(game.BlendSub, 1, 1, [3]uint8{10, 20, 60})})
+	assertOps(t, clearOps(t, "sub", [2]int{255, 0}), []Op{clearRect(game.BlendSub, 1, 0, [3]uint8{10, 20, 60})})
+}
+
+// subadd subtracts the color's mean with the destination weight, then adds
+// the color with the source weight (render.go:1068-1105 @ 54d4148a).
+func TestDraw_ASubAddClearSubtractsItsMeanThenAddsItsColor(t *testing.T) {
+	assertOps(t, clearOps(t, "subadd", [2]int{255, 51}), []Op{
+		clearRect(game.BlendSub, 0.2, 1, [3]uint8{30, 30, 30}),
+		clearRect(game.BlendAdd, 1, 1, [3]uint8{10, 20, 60}),
+	})
+	assertOps(t, clearOps(t, "subadd", [2]int{0, 51}), []Op{clearRect(game.BlendSub, 0.2, 1, [3]uint8{30, 30, 30})})
+	assertOps(t, clearOps(t, "subadd", [2]int{255, 0}), []Op{clearRect(game.BlendAdd, 1, 1, [3]uint8{10, 20, 60})})
+}
+
+// A trans name Ikemen GO does not know is the default (transBlend,
+// anim.go:2415-2439: logged, then TT_default).
+func TestDraw_AnUnknownClearTransIsTheDefault(t *testing.T) {
+	assertOps(t, clearOps(t, "bogus", [2]int{51, 153}), []Op{clearRect(game.BlendAdd, 0.2, 0.6, [3]uint8{10, 20, 60})})
+}
+
+const viewFontDef = "[Def]\nType = truetype\nSize = 20,20\nFile = Font.ttf\n"
+
+func textScene(fsys fstest.MapFS, layers ...storyboard.Layer) []Op {
+	sb := storyboard.Storyboard{
+		SceneDef: storyboard.SceneDef{Fonts: []storyboard.Font{{Number: 0, File: "Font.def", Height: -1}}},
+		Scenes:   []storyboard.Scene{scene(100, layers...)},
+	}
+	return draw(play(sb, fsys))
+}
+
+func textLayer(text string, layerNo int) storyboard.Layer {
+	l := still(-1, 10, 20, layerNo)
+	l.Key, l.Text, l.TextWrap = "layer0", text, "w"
+	l.Font = [8]int{0, 0, 1, 200, 100, 50, 255, -1}
+	return l
+}
+
+// A text layer is one glyph op for each glyph, in the font's colors, over the
+// sprite of its own layer and under the layer of a higher number
+// (LayerProperties.draw, storyboard.go:1112-1195, in the pass of its layerno).
+func TestDraw_ATextIsGlyphOpsAfterItsLayersSpriteAndBeforeALaterLayerOfItsPass(t *testing.T) {
+	fsys := fstest.MapFS{"Font.def": {Data: []byte(viewFontDef)}, "Font.ttf": {Data: goregular.TTF}}
+	low, high := still(1, 0, 0, 1), still(2, 0, 0, 2)
+	text := textLayer("AB", 2)
+	ops := textScene(fsys, low, text, high)
+	var kinds []Kind
+	for _, op := range ops {
+		kinds = append(kinds, op.Kind)
+	}
+	want := []Kind{OpSprite, OpGlyph, OpGlyph, OpSprite}
+	if len(kinds) != len(want) || kinds[0] != want[0] || kinds[1] != want[1] || kinds[3] != want[3] {
+		t.Fatalf("kinds = %v, want %v", kinds, want)
+	}
+	g := ops[1]
+	if g.Rune != 'A' || g.Font != 0 || g.Variant != 20 || g.R != 200 || g.G != 100 || g.B != 50 || g.Alpha != 1 || g.W <= 0 || g.HasClip || !g.Smooth {
+		t.Errorf("glyph op = %+v", g)
+	}
+	if ops[2].Rune != 'B' || ops[2].X <= g.X {
+		t.Errorf("second glyph %+v is not B to the right of %+v", ops[2], g)
+	}
+}
+
+func TestDraw_ATextWindowClipsItsGlyphs(t *testing.T) {
+	fsys := fstest.MapFS{"Font.def": {Data: []byte(viewFontDef)}, "Font.ttf": {Data: goregular.TTF}}
+	l := textLayer("A", 2)
+	l.TextWindow = [4]int{5, 6, 50, 80}
+	ops := textScene(fsys, l)
+	if len(ops) != 1 || !ops[0].HasClip || ops[0].Clip != [4]float32{5, 6, 45, 74} {
+		t.Errorf("ops = %+v, want one glyph clipped to 5,6,45,74", ops)
+	}
+}
+
+func TestDraw_ATextWhoseFontIsMissingDrawsNothing(t *testing.T) {
+	if ops := textScene(fstest.MapFS{}, textLayer("A", 2)); len(ops) != 0 {
+		t.Errorf("ops = %+v, want none", ops)
+	}
+}
+
+func glyphOpOf(t *testing.T, l storyboard.Layer) Op {
+	t.Helper()
+	fsys := fstest.MapFS{"Font.def": {Data: []byte(viewFontDef)}, "Font.ttf": {Data: goregular.TTF}}
+	ops := textScene(fsys, l)
+	if len(ops) != 1 {
+		t.Fatalf("ops = %+v, want the one glyph", ops)
+	}
+	return ops[0]
+}
+
+// Without a shear and an angle a text has no quad.
+func TestDraw_AnUntransformedTextHasNoQuad(t *testing.T) {
+	l := textLayer("A", 2)
+	l.TextDelay = 0
+	if op := glyphOpOf(t, l); op.HasQuad {
+		t.Errorf("op = %+v", op)
+	}
+}
+
+// Without an angle, transformTextQuad shifts the bottom edge by rxadd times the
+// quad's height, rxadd being the opposite of xshear (render.go:566-570 and
+// font.go:1549): xshear 0.5 moves the bottom corners left by half the height.
+func TestDraw_AShearMovesTheBottomOfAGlyphAndKeepsItsTop(t *testing.T) {
+	l := textLayer("A", 2)
+	l.TextDelay, l.XShear = 0, 0.5
+	op := glyphOpOf(t, l)
+	x, y, w, h := op.X, op.Y, op.W, op.H
+	want := [8]float32{x, y, x + w, y, x + w - 0.5*h, y + h, x - 0.5*h, y + h}
+	if !op.HasQuad || op.Quad != want {
+		t.Errorf("quad = %v (%v), want %v", op.Quad, op.HasQuad, want)
+	}
+}
+
+// A turned text turns about the start of its line: the glyph corner dx to the
+// right and dy below it goes to (dy, -dx) from it for 90 degrees, a
+// counter-clockwise turn on screen (applyRotation and transformTextQuad,
+// render.go:408-411 and 542-551).
+func TestDraw_AnAngleTurnsAGlyphAboutTheStartOfItsLine(t *testing.T) {
+	l := textLayer("A", 2)
+	l.TextDelay, l.Angle = 0, 90
+	op := glyphOpOf(t, l)
+	// The line starts at the layer's offset, 10,20.
+	corners := [4][2]float32{{op.X, op.Y}, {op.X + op.W, op.Y}, {op.X + op.W, op.Y + op.H}, {op.X, op.Y + op.H}}
+	var want [8]float32
+	for i, c := range corners {
+		dx, dy := c[0]-10, c[1]-20
+		want[2*i], want[2*i+1] = 10+dy, 20-dx
+	}
+	if !op.HasQuad {
+		t.Fatal("no quad")
+	}
+	for i := range want {
+		if d := op.Quad[i] - want[i]; d > 0.001 || d < -0.001 {
+			t.Fatalf("quad = %v, want %v", op.Quad, want)
+		}
+	}
+}
+
+// A shear after the turn: with 90 degrees, a point dx right of and dy below the
+// pivot is at (dy, -dx) from it, and the shear adds rxadd*(height + that y)
+// to its x (applyShear, render.go:474-486).
+func TestDraw_ASheared90DegreeTextShearsAfterItTurns(t *testing.T) {
+	l := textLayer("A", 2)
+	l.TextDelay, l.Angle, l.XShear = 0, 90, 0.5
+	op := glyphOpOf(t, l)
+	corners := [4][2]float32{{op.X, op.Y}, {op.X + op.W, op.Y}, {op.X + op.W, op.Y + op.H}, {op.X, op.Y + op.H}}
+	var want [8]float32
+	for i, c := range corners {
+		dx, dy := c[0]-10, c[1]-20
+		rx, ry := dy, dx // x to the right and y up after the turn
+		want[2*i], want[2*i+1] = 10+rx-0.5*(op.H+ry), 20-ry
+	}
+	for i := range want {
+		if d := op.Quad[i] - want[i]; d > 0.001 || d < -0.001 {
+			t.Fatalf("quad = %v, want %v", op.Quad, want)
+		}
+	}
+}
+
+// A moving, turned, sheared, windowed text, ticked and drawn, allocates
+// nothing once its glyphs were rasterized and its buffers have grown.
+func TestDraw_AMovingTurnedTextAllocatesNothing(t *testing.T) {
+	l := textLayer("Some turned text", 2)
+	l.TextDelay, l.Angle, l.XShear, l.YAngle, l.Projection = 1, 20, 0.2, 10, "perspective"
+	l.Velocity, l.Friction, l.TextWindow = [2]float32{1, 0}, [2]float32{1, 1}, [4]int{0, 0, 300, 200}
+	fsys := fstest.MapFS{"Font.def": {Data: []byte(viewFontDef)}, "Font.ttf": {Data: goregular.TTF}}
+	sb := storyboard.Storyboard{
+		SceneDef: storyboard.SceneDef{Fonts: []storyboard.Font{{Number: 0, File: "Font.def", Height: -1}}},
+		Scenes:   []storyboard.Scene{scene(5000, l)},
+	}
+	p := play(sb, fsys)
+	v := New(p)
+	var list List
+	for range 100 {
+		p.Tick()
+		v.Draw(&list)
+	}
+	if n := testing.AllocsPerRun(100, func() { p.Tick(); v.Draw(&list) }); n != 0 {
+		t.Errorf("allocations per tick and draw = %v, want 0", n)
 	}
 }

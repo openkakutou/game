@@ -183,7 +183,8 @@ func TestStoryboardPlayer_LayerPositionAddsLayerallPosAndTheFrameOffset(t *testi
 	p := newSB(sbFile(storyboard.SceneDef{}, twoFrames, scene))
 	p.Tick()
 	got := p.View().Layers[0]
-	want := StoryboardLayer{Group: 5, Image: 0, X: 113, Y: 224, Flip: air.FlipH, Blend: "A", Facing: 1, Scale: [2]float32{2, 3}}
+	// The frame offset 3,4 is multiplied by the layer scale 2,3 (anim.go:1092 @ 54d4148a).
+	want := StoryboardLayer{Group: 5, Image: 0, X: 116, Y: 232, Flip: air.FlipH, Blend: "A", Facing: 1, Scale: [2]float32{2, 3}, Frame: [2]float32{6, 12}}
 	if got != want {
 		t.Errorf("layer = %+v, want %+v", got, want)
 	}
@@ -191,7 +192,7 @@ func TestStoryboardPlayer_LayerPositionAddsLayerallPosAndTheFrameOffset(t *testi
 
 // A layer facing left draws its animation frame's x offset negated: the
 // animation's x scale is negated by the facing (anim.go:2606-2609 @ 54d4148a)
-// and the offset is multiplied by it (anim.go:1092); y is not.
+// and the offset is multiplied by it (anim.go:1092); y is not negated.
 func TestStoryboardPlayer_ALayerFacingLeftNegatesTheFrameXOffset(t *testing.T) {
 	layer := storyboard.Layer{Anim: 5, Spr: [2]int{-1, 0}, Offset: [2]float32{10, 20}, Facing: -1, Scale: [2]float32{2, 3}}
 	scene := sbScene(20, layer)
@@ -199,8 +200,8 @@ func TestStoryboardPlayer_ALayerFacingLeftNegatesTheFrameXOffset(t *testing.T) {
 	p := newSB(sbFile(storyboard.SceneDef{}, twoFrames, scene))
 	p.Tick()
 	got := p.View().Layers[0]
-	if got.X != 107 || got.Y != 224 {
-		t.Errorf("layer at %v,%v, want 107,224 (frame offset 3,4 with x negated)", got.X, got.Y)
+	if got.X != 104 || got.Y != 232 {
+		t.Errorf("layer at %v,%v, want 104,232 (frame offset 3,4 scaled by 2,3, x negated)", got.X, got.Y)
 	}
 }
 
@@ -382,7 +383,7 @@ func TestStoryboardPlayer_SceneMusicPicksOneCandidateAndSkipsAFileNobodyHas(t *t
 func TestStoryboardPlayer_SoundPlaysOnTheTickItsStartTimeComes(t *testing.T) {
 	file := sbFile(storyboard.SceneDef{}, nil, sbScene(20, sbSprite(1)))
 	file.Storyboard.Scenes[0].Sounds = []storyboard.Sound{
-		{Value: [2]int{1, 2}, StartTime: 3, VolumeScale: 70, Pan: -1},
+		{Value: [2]int{1, 2}, StartTime: 3, VolumeScale: 70, Pan: -160, StartPosition: 9},
 		{Value: [2]int{9, 9}, StartTime: 3, VolumeScale: 100}, // not in the sound file
 	}
 	files := character.StoryboardFiles{Sounds: []character.SoundGroup{{Index: 1, Sounds: []character.Sound{{Group: 1, Sample: 2, SampleRate: 22050, Channels: 1, PCM: []int16{1, 2}}}}}}
@@ -408,8 +409,9 @@ func TestStoryboardPlayer_SoundPlaysOnTheTickItsStartTimeComes(t *testing.T) {
 		p.Tick()
 	}
 	cues = p.DrainSounds(cues)
-	if cues[0].Group != 1 || cues[0].Sample != 2 || cues[0].VolumeScale != 70 || cues[0].Pan != -1 {
-		t.Errorf("cue = %+v, want sound 1,2 at volume 70, pan -1", cues[0])
+	// The pan is 2*-160/320 = -1 of the view, at 30% of the full pan at the edge.
+	if cues[0].Group != 1 || cues[0].Sample != 2 || cues[0].VolumeScale != 70 || cues[0].Pan != -0.3 || cues[0].StartPosition != 9 {
+		t.Errorf("cue = %+v, want sound 1,2 at volume 70, pan -0.3 from sample 9", cues[0])
 	}
 	if s, ok := p.FindSound(1, 2); !ok || len(s.PCM) != 2 {
 		t.Errorf("FindSound(1, 2) = %+v, %v; want the file's sound", s, ok)
@@ -472,5 +474,331 @@ func TestStoryboardPlayer_LayersOfTheSameAnimationShareItAndItRunsOncePerTick(t 
 	layers := p.View().Layers
 	if len(layers) != 2 || layers[0].Image != 1 || layers[1].Image != 1 {
 		t.Errorf("layers %+v on tick 3, want both on image 1, animation time 2", layers)
+	}
+}
+
+// movingLayer is a still sprite layer with the motion of layerN.velocity,
+// accel and friction (LayerProperties, storyboard.go:25-45 @ 54d4148a).
+func movingLayer(velocity, accel, friction [2]float32) storyboard.Layer {
+	layer := sbSprite(1)
+	layer.Velocity, layer.Accel, layer.Friction = velocity, accel, friction
+	return layer
+}
+
+// shifts ticks the player n times and returns the layer's X after each tick.
+func shifts(p *StoryboardPlayer, n int) []float32 {
+	var xs []float32
+	for range n {
+		p.Tick()
+		xs = append(xs, p.View().Layers[0].X)
+	}
+	return xs
+}
+
+// A layer's Anim moves by its velocity each update (SetVelocity iniutils.go:
+// 2189, Anim.updateVel anim.go:2527-2573, drawn at a.x+a.vel[0] anim.go:2612).
+// The storyboard reset updates it once (storyboard.go:689-703) and the first
+// step's update is the same frame's, so tick 1 shows one velocity.
+func TestStoryboardPlayer_ALayerMovesByItsVelocityEachTick(t *testing.T) {
+	layer := movingLayer([2]float32{3, 0}, [2]float32{}, [2]float32{1, 1})
+	got := shifts(newSB(sbFile(storyboard.SceneDef{}, nil, sbScene(20, layer))), 3)
+	if want := []float32{3, 6, 9}; !slices.Equal(got, want) {
+		t.Errorf("X after ticks 1..3 = %v, want %v", got, want)
+	}
+}
+
+// Friction multiplies the speed after each move (anim.go:2556-2562); a speed
+// under 0.1 with a friction under 1 stops the layer.
+func TestStoryboardPlayer_FrictionSlowsALayerUntilItStops(t *testing.T) {
+	layer := movingLayer([2]float32{4, 0}, [2]float32{}, [2]float32{0.5, 1})
+	got := shifts(newSB(sbFile(storyboard.SceneDef{}, nil, sbScene(20, layer))), 7)
+	if want := []float32{4, 6, 7, 7.5, 7.75, 7.875, 7.875}; !slices.Equal(got, want) {
+		t.Errorf("X after ticks 1..7 = %v, want %v", got, want)
+	}
+}
+
+// With friction 1 a slow speed is kept: the stop needs |friction| < 1.
+func TestStoryboardPlayer_FrictionOneKeepsASlowVelocity(t *testing.T) {
+	layer := movingLayer([2]float32{0.0625, 0}, [2]float32{}, [2]float32{1, 1})
+	got := shifts(newSB(sbFile(storyboard.SceneDef{}, nil, sbScene(40, layer))), 33)
+	if want := float32(0.0625 * 33); got[32] != want {
+		t.Errorf("X after tick 33 = %v, want %v", got[32], want)
+	}
+}
+
+// Accel is added to the speed after each move (anim.go:2557).
+func TestStoryboardPlayer_AccelSpeedsALayerUp(t *testing.T) {
+	layer := movingLayer([2]float32{}, [2]float32{1, 0}, [2]float32{1, 1})
+	got := shifts(newSB(sbFile(storyboard.SceneDef{}, nil, sbScene(20, layer))), 4)
+	if want := []float32{0, 1, 3, 6}; !slices.Equal(got, want) {
+		t.Errorf("X after ticks 1..4 = %v, want %v", got, want)
+	}
+}
+
+// A layer is updated only while it shows (storyboard.go:1003-1008), so a
+// layer starting at tick 3 has moved by the start's update and the ticks since.
+func TestStoryboardPlayer_ALayerMovesOnlyWhileItShows(t *testing.T) {
+	layer := movingLayer([2]float32{1, 0}, [2]float32{}, [2]float32{1, 1})
+	layer.StartTime = 3
+	p := newSB(sbFile(storyboard.SceneDef{}, nil, sbScene(20, layer)))
+	var got []float32
+	for tick := 1; tick <= 5; tick++ {
+		p.Tick()
+		if layers := p.View().Layers; len(layers) > 0 {
+			got = append(got, layers[0].X)
+		}
+	}
+	if want := []float32{1, 2, 3}; !slices.Equal(got, want) {
+		t.Errorf("X while showing = %v, want %v", got, want)
+	}
+}
+
+// The speed is kept in Ikemen's 320-wide units: the stop threshold 0.1 is
+// compared to speed/localScale (SetVelocity anim.go:2509-2515, SetLocalcoord
+// anim.go:2447-2457). At localcoord 640x480 a speed of 0.15 is 0.075 there.
+func TestStoryboardPlayer_TheStopThresholdFollowsTheLocalcoordScale(t *testing.T) {
+	layer := movingLayer([2]float32{0.15, 0}, [2]float32{}, [2]float32{0.9, 1})
+	file := sbFile(storyboard.SceneDef{}, nil, sbScene(20, layer))
+	file.Storyboard.Info.Localcoord = [2]int{640, 480}
+	got := shifts(newSB(file), 3)
+	// Start update: shift 0.15, speed 0.15*0.9 = 0.135 -> 0.0675 there: stopped.
+	if want := []float32{0.15, 0.15, 0.15}; !slices.Equal(got, want) {
+		t.Errorf("X after ticks 1..3 = %v, want %v", got, want)
+	}
+}
+
+func TestStoryboardPlayer_TheLayerCarriesItsTransformAndWindow(t *testing.T) {
+	layer := sbSprite(1)
+	layer.Angle, layer.XAngle, layer.YAngle, layer.XShear = 10, 20, 30, 0.5
+	layer.FocalLength, layer.Projection = 500, "Perspective2"
+	layer.Window = [4]int{50, 60, 10, 20}
+	p := newSB(sbFile(storyboard.SceneDef{}, nil, sbScene(20, layer)))
+	p.Tick()
+	got := p.View().Layers[0]
+	// An inverted window is put in order (SetWindow, anim.go:2478-2494).
+	if got.Angle != 10 || got.XAngle != 20 || got.YAngle != 30 || got.XShear != 0.5 || got.FocalLength != 500 ||
+		got.Projection != 2 || got.Window != [4]float32{10, 20, 50, 60} {
+		t.Errorf("layer = %+v, want angle 10 20 30, shear 0.5, focal length 500, projection 2, window 10,20,50,60", got)
+	}
+}
+
+func TestStoryboardPlayer_NoWindowAndNoProjectionMeanNone(t *testing.T) {
+	p := newSB(sbFile(storyboard.SceneDef{}, nil, sbScene(20, sbSprite(1))))
+	p.Tick()
+	got := p.View().Layers[0]
+	if got.Window != [4]float32{} || got.Projection != 0 {
+		t.Errorf("window %v projection %d, want none and 0", got.Window, got.Projection)
+	}
+}
+
+// A layer's palfx is never shown: storyboard.reset copies it into the Anim's
+// PalFX and calls clear(), which overwrites time, add, mul... with the
+// defaults (storyboard.go:693-702, image.go:81-88), and refresh disables a
+// PalFX of time 0 (image.go:287-291 @ 54d4148a). A layer with a palfx plays
+// exactly as one without.
+func TestStoryboardPlayer_ALayerPalFxIsClearedAtResetAndChangesNothing(t *testing.T) {
+	plain := sbSprite(1)
+	fx := sbSprite(1)
+	fx.PalFx = storyboard.PalFx{Time: -1, Color: 0, Hue: 128, Add: [3]int{255, 0, 0}, Mul: [3]int{0, 256, 256}, InvertAll: true}
+	a := newSB(sbFile(storyboard.SceneDef{}, nil, sbScene(20, plain)))
+	b := newSB(sbFile(storyboard.SceneDef{}, nil, sbScene(20, fx)))
+	for tick := 1; tick <= 5; tick++ {
+		a.Tick()
+		b.Tick()
+		if got, want := b.View().Layers[0], a.View().Layers[0]; got != want {
+			t.Fatalf("tick %d: layer with palfx %+v, want %+v", tick, got, want)
+		}
+	}
+}
+
+// fadeAnims are animation 7, of length 5 (3 and 2 ticks) with a frame offset,
+// and animation 8, of length 3.
+var fadeAnims = []air.Animation{
+	{Number: 7, Frames: []air.Frame{{Group: 30, Image: 0, X: 5, Y: 6, Time: 3}, {Group: 31, Image: 1, Time: 2}}},
+	{Number: 8, Frames: []air.Frame{{Group: 40, Image: 0, Time: 3}}},
+}
+
+// fadeAnimGroups ticks the player n times and returns the group of the fade's
+// animation after each tick, -1 when none shows.
+func fadeAnimGroups(p *StoryboardPlayer, n int) []int {
+	var shown []int
+	for range n {
+		p.Tick()
+		if !p.Active() {
+			break
+		}
+		group := -1
+		if p.View().HasFadeAnim {
+			group = p.View().FadeAnim.Group
+		}
+		shown = append(shown, group)
+	}
+	return shown
+}
+
+func TestStoryboardPlayer_AFadeOutAnimationLongerThanItsTimeSetsTheFadeLengthAndDrawsNoRectangle(t *testing.T) {
+	scene := sbScene(10, sbSprite(10))
+	scene.FadeOut = storyboard.Fade{Time: 2, Color: [3]int{1, 2, 3}, Anim: 7}
+	p := newSB(sbFile(storyboard.SceneDef{}, fadeAnims, scene))
+	// The fade lasts the animation's 5 ticks (rect.go:34-69 @ 54d4148a), so
+	// it starts at end.time - 5 = 5, on tick 6, and the scene ends on tick 11.
+	// The animation shows time 0 on its first two ticks (the first step's
+	// update is dropped, anim.go:2579-2582), then 1, 2 and 3: the second
+	// frame, which starts at time 3, shows on the last tick.
+	got := fadeAnimGroups(p, 10)
+	want := []int{-1, -1, -1, -1, -1, 30, 30, 30, 30, 31}
+	if !slices.Equal(got, want) {
+		t.Errorf("fade animation groups %v, want %v", got, want)
+	}
+	if p.View().FadeAlpha != 0 {
+		t.Errorf("fade alpha %v, want no rectangle with an animation", p.View().FadeAlpha)
+	}
+	if p.Tick(); p.Active() {
+		t.Error("still playing on tick 11")
+	}
+}
+
+func TestStoryboardPlayer_AFadeAnimationShorterThanItsTimeReplacesTheColorFade(t *testing.T) {
+	scene := sbScene(30, sbSprite(10))
+	scene.FadeIn = storyboard.Fade{Time: 8, Color: [3]int{9, 8, 7}, Anim: 8}
+	p := newSB(sbFile(storyboard.SceneDef{}, fadeAnims, scene))
+	// The animation lasts 3 ticks: the fade has 3 steps and is drawn once
+	// more, as every fade is (remaining 3, 2, 1, 0), with no color.
+	got := fadeAnimGroups(p, 5)
+	if want := []int{40, 40, 40, 40, -1}; !slices.Equal(got, want) {
+		t.Errorf("fade animation groups %v, want %v", got, want)
+	}
+	if p.View().FadeAlpha != 0 {
+		t.Errorf("fade alpha %v, want 0", p.View().FadeAlpha)
+	}
+}
+
+func TestStoryboardPlayer_AFadeAnimationDrawsAtTheFramesOffset(t *testing.T) {
+	scene := sbScene(30, sbSprite(10))
+	scene.FadeIn = storyboard.Fade{Anim: 7}
+	p := newSB(sbFile(storyboard.SceneDef{}, fadeAnims, scene))
+	p.Tick()
+	if a := p.View().FadeAnim; a.X != 5 || a.Y != 6 || a.Scale != [2]float32{1, 1} || a.Facing != 1 {
+		t.Errorf("fade animation %+v, want the frame's offset 5,6 at scale 1 facing right", a)
+	}
+}
+
+func TestStoryboardPlayer_AFadeWithoutAnimationOrWithAnUnknownOneIsAColorFadeOnly(t *testing.T) {
+	for _, anim := range []int{-1, 99} {
+		scene := sbScene(30, sbSprite(10))
+		scene.FadeIn = storyboard.Fade{Time: 4, Color: [3]int{9, 8, 7}, Anim: anim}
+		p := newSB(sbFile(storyboard.SceneDef{}, fadeAnims, scene))
+		p.Tick()
+		if p.View().HasFadeAnim || p.View().FadeAlpha != 1 {
+			t.Errorf("anim %d: has animation %v, alpha %v; want a color fade at 1", anim, p.View().HasFadeAnim, p.View().FadeAlpha)
+		}
+	}
+}
+
+func TestStoryboardPlayer_AFadeStartsItsSoundOnItsFirstTickWhenTheFileHasIt(t *testing.T) {
+	files := character.StoryboardFiles{Sounds: []character.SoundGroup{{Index: 1, Sounds: []character.Sound{{Group: 1, Sample: 2, SampleRate: 22050, Channels: 1, PCM: []int16{1, 2}}}}}}
+	cases := []struct {
+		name  string
+		sound [2]int
+		want  int
+	}{
+		{"known sample", [2]int{1, 2}, 1},
+		{"sample the file lacks", [2]int{1, 3}, 0},
+		{"group -1 means none", [2]int{-1, 2}, 0},
+		{"sample -1 means none", [2]int{1, -1}, 0},
+	}
+	for _, c := range cases {
+		scene := sbScene(30, sbSprite(10))
+		scene.FadeIn = storyboard.Fade{Time: 4, Anim: -1, Sound: c.sound}
+		p := NewStoryboardPlayer(sbFile(storyboard.SceneDef{}, nil, scene), files, fstest.MapFS{}, func(n int) int { return 0 })
+		var cues []StoryboardSound
+		total := 0
+		for range 8 {
+			p.Tick()
+			cues = p.DrainSounds(cues)
+			total += len(cues)
+			if len(cues) > 0 && (cues[0].Group != 1 || cues[0].Sample != 2 || cues[0].VolumeScale != 100 || cues[0].Pan != 0) {
+				t.Errorf("%s: cue %+v, want 1,2 at volume 100 and pan 0", c.name, cues[0])
+			}
+		}
+		if total != c.want {
+			t.Errorf("%s: %d sound cues, want %d", c.name, total, c.want)
+		}
+	}
+}
+
+func TestStoryboardPlayer_AFadeSoundPlaysOnTheTickTheFadeStarts(t *testing.T) {
+	files := character.StoryboardFiles{Sounds: []character.SoundGroup{{Index: 1, Sounds: []character.Sound{{Group: 1, Sample: 2, SampleRate: 22050, Channels: 1, PCM: []int16{1, 2}}}}}}
+	scene := sbScene(10, sbSprite(10))
+	scene.FadeOut = storyboard.Fade{Time: 4, Anim: -1, Sound: [2]int{1, 2}}
+	p := NewStoryboardPlayer(sbFile(storyboard.SceneDef{}, nil, scene), files, fstest.MapFS{}, func(n int) int { return 0 })
+	var cues []StoryboardSound
+	for tick := 1; tick <= 10; tick++ {
+		p.Tick()
+		cues = p.DrainSounds(cues)
+		// The fade-out starts at end.time - 4 = 6, on tick 7.
+		if want := tick == 7; (len(cues) == 1) != want || len(cues) > 1 {
+			t.Errorf("tick %d: %d sound cues, want one only on tick 7", tick, len(cues))
+		}
+	}
+}
+
+func TestStoryboardPlayer_MusicCommandCarriesTheFileRateOnlyWhenTheTrackCountsSamples(t *testing.T) {
+	rate := func(track storyboard.Track, data []byte) int {
+		scene := sbScene(5, sbSprite(1))
+		scene.Music = []storyboard.Track{track}
+		p := NewStoryboardPlayer(sbFile(storyboard.SceneDef{}, nil, scene), character.StoryboardFiles{}, fstest.MapFS{"t.ogg": {Data: data}}, func(n int) int { return 0 })
+		p.Tick()
+		cues := p.DrainMusic(nil)
+		if len(cues) != 1 {
+			t.Fatalf("music cues %+v, want one", cues)
+		}
+		return cues[0].SampleRate
+	}
+	ogg := oggHeader(48000)
+	track := storyboard.Track{File: "t.ogg", Loop: 1, Volume: 100, FreqMul: 1, LoopCount: -1}
+	if got := rate(track, ogg); got != 0 {
+		t.Errorf("a track with no sample count carries rate %d, want 0", got)
+	}
+	track.LoopStart = 1000
+	if got := rate(track, ogg); got != 48000 {
+		t.Errorf("a track with loopstart carries rate %d, want the file's 48000", got)
+	}
+	track.LoopStart, track.StartPosition = 0, 5
+	if got := rate(track, ogg); got != 48000 {
+		t.Errorf("a track with startposition carries rate %d, want 48000", got)
+	}
+	if got := rate(track, []byte("not a known format")); got != 0 {
+		t.Errorf("a file of an unknown format carries rate %d, want 0 (plays whole)", got)
+	}
+}
+
+func TestStoryboardPlayer_SoundPanFollowsTheViewWidthAndIsHeldToTheFullPan(t *testing.T) {
+	// Pan in game pixels from the center, balance 2*x/width at 30% (sound.go:
+	// 1013-1026, 944-946, 956 @ 54d4148a).
+	cases := []struct {
+		name  string
+		pan   float32
+		width int
+		want  float32
+	}{
+		{"centered", 0, 320, 0},
+		{"edge of a 320 view", 160, 320, 0.3},
+		{"edge of a 640 view", 320, 640, 0.3},
+		{"quarter of a 640 view", -160, 640, -0.15},
+		{"far past the edge to the right", 100000, 320, 1},
+		{"far past the edge to the left", -100000, 320, -1},
+	}
+	files := character.StoryboardFiles{Sounds: []character.SoundGroup{{Index: 1, Sounds: []character.Sound{{Group: 1, Sample: 2, SampleRate: 22050, Channels: 1, PCM: []int16{1, 2}}}}}}
+	for _, c := range cases {
+		file := sbFile(storyboard.SceneDef{}, nil, sbScene(5, sbSprite(1)))
+		file.Storyboard.Info.Localcoord = [2]int{c.width, c.width * 3 / 4}
+		file.Storyboard.Scenes[0].Sounds = []storyboard.Sound{{Value: [2]int{1, 2}, Pan: c.pan, VolumeScale: 100}}
+		p := NewStoryboardPlayer(file, files, fstest.MapFS{}, func(n int) int { return 0 })
+		p.Tick()
+		cues := p.DrainSounds(nil)
+		if len(cues) != 1 || cues[0].Pan != c.want {
+			t.Errorf("%s: cues %+v, want one panned %v", c.name, cues, c.want)
+		}
 	}
 }

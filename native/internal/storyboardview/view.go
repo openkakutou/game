@@ -6,6 +6,8 @@
 package storyboardview
 
 import (
+	"strings"
+
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/stage"
@@ -16,12 +18,21 @@ import (
 type Kind uint8
 
 const (
-	// OpRect fills X, Y, W, H with the color R, G, B at the opacity Alpha (0 to 1).
+	// OpRect fills X, Y, W, H with the color R, G, B as Blend says: normal,
+	// over what is behind it at the opacity Alpha (0 to 1), or add and
+	// subtract, which weigh the color by Alpha and what is behind by Dst:
+	// back*Dst + color*Alpha, back*Dst - color*Alpha.
 	OpRect Kind = iota
 	// OpSprite draws sprite Group, Image of the storyboard's sheet into X, Y,
 	// W, H, mirrored by FlipX and FlipY, mixed with what is behind it as Blend
-	// says (game.Blend) at the opacity Alpha.
+	// says (game.Blend) at the opacity Alpha. A sprite with HasQuad is drawn
+	// on Quad instead of X, Y, W, H; one with HasClip is cut to Clip.
 	OpSprite
+	// OpGlyph draws the glyph Rune of font number Font of the storyboard at
+	// Variant (see game.StoryboardText) into X, Y, W, H, its colors multiplied
+	// by R, G, B and its opacity Alpha; one with HasClip is cut to Clip, and one
+	// with HasQuad is drawn on Quad instead of X, Y, W, H.
+	OpGlyph
 )
 
 // Op is one thing to draw, in pixels of the view (Size).
@@ -30,9 +41,26 @@ type Op struct {
 	X, Y, W, H   float32
 	FlipX, FlipY bool
 	Group, Image int
-	Blend        game.Blend
-	R, G, B      uint8
-	Alpha        float32
+	// Font, Variant and Rune name an OpGlyph's glyph.
+	Font, Variant int
+	Rune          rune
+	// Smooth says an OpGlyph's texture is filtered linearly, as Ikemen GO's
+	// TrueType atlases are (font_gl33.go:457-470, newTexture filter true); a
+	// bitmap font's 8-bit sprites are filtered nearest (image.go:939).
+	Smooth  bool
+	Blend   game.Blend
+	R, G, B uint8
+	Alpha   float32
+	// Dst is the weight of what is behind a rectangle that adds or subtracts.
+	Dst float32
+	// Clip is the rectangle x, y, width, height the op is cut to when HasClip.
+	Clip    [4]float32
+	HasClip bool
+	// Quad is where the corners of the sprite's image go when HasQuad, the
+	// x and y of each in turn: top left, top right, bottom right and bottom
+	// left of the image as stored, the flips already in the corners.
+	Quad    [8]float32
+	HasQuad bool
 }
 
 // List is a frame's ops in paint order, later on top. Drawing into a List
@@ -91,7 +119,8 @@ func (v *View) Size() (width, height int) { return v.width, v.height }
 // Draw fills l with what the player shows after its last Tick, in Ikemen GO's
 // order (storyboard.go:1080-1110 @ 54d4148a): for each layer number 0 to 2, the
 // clear color when it is the scene's, the background elements of that number,
-// and the layers of that number; then the fade.
+// and the layers of that number, each followed by its text; then the fade's animation and its rectangle
+// (Fade.draw, rect.go:152-175).
 func (v *View) Draw(l *List) {
 	l.Ops = l.Ops[:0]
 	if !v.player.Active() {
@@ -100,22 +129,106 @@ func (v *View) Draw(l *List) {
 	sv := v.player.View()
 	for pass := range layerPasses {
 		if sv.Clear && sv.ClearLayerNo == pass {
-			v.addRect(l, sv.ClearColor, 1)
+			v.addClear(l, sv)
 		}
 		v.addBackground(l, sv, pass)
+		v.addTexts(l, sv, pass, 0)
 		for i := range sv.Layers {
 			if sv.Layers[i].LayerNo == pass {
 				v.addLayer(l, &sv.Layers[i])
 			}
+			v.addTexts(l, sv, pass, i+1)
 		}
+	}
+	if sv.HasFadeAnim {
+		v.addLayer(l, &sv.FadeAnim)
 	}
 	if sv.FadeAlpha > 0 {
 		v.addRect(l, sv.FadeColor, float32(sv.FadeAlpha))
 	}
 }
 
+// addTexts adds the glyphs of the texts of the layer number pass that draw
+// after the first after layers of the view (StoryboardText.After).
+func (v *View) addTexts(l *List, sv *game.StoryboardView, pass, after int) {
+	for i := range sv.Texts {
+		text := &sv.Texts[i]
+		if text.LayerNo != pass || text.After != after {
+			continue
+		}
+		sheared := text.Angle != 0 || text.XAngle != 0 || text.YAngle != 0 || text.XShear != 0
+		for _, g := range text.Glyphs {
+			op := Op{
+				Kind: OpGlyph, Font: text.Font, Variant: text.Variant, Rune: g.Rune,
+				X: g.X, Y: g.Y, W: g.W, H: g.H, R: text.Color[0], G: text.Color[1], B: text.Color[2], Alpha: text.Alpha, Smooth: text.Smooth,
+				HasClip: text.HasWindow, Clip: text.Window,
+			}
+			if sheared {
+				quad, ok := v.glyphQuad(text, g)
+				if !ok {
+					continue
+				}
+				op.Quad, op.HasQuad = quad, true
+			}
+			l.Ops = append(l.Ops, op)
+		}
+	}
+}
+
 func (v *View) addRect(l *List, color [3]int, alpha float32) {
 	l.Ops = append(l.Ops, Op{Kind: OpRect, W: float32(v.width), H: float32(v.height), R: channel(color[0]), G: channel(color[1]), B: channel(color[2]), Alpha: alpha})
+}
+
+// addClear adds the scene's clear color as its cleartrans and clearalpha say.
+// The alpha is the key's own, clamped to 0..255, and the trans only picks the
+// equation (SetRect, iniutils.go:2526-2556 @ 54d4148a); none is opaque
+// whatever the alpha (Rect.Draw, rect.go:289-298), and the default is add
+// (FillRectTrans, render.go:1174-1180). An add of source 1 and destination 0
+// is the opaque fast path (renderWithBlending, render.go:1136-1138). A sub
+// weighs what is behind by the destination and takes the color off by the
+// source (render.go:1040-1066); a subadd takes the color's mean off by the
+// destination, then adds the color by the source (render.go:1068-1105), each
+// pass drawn only when its weight is not 0. Every other add weighs what is
+// behind by the destination, then adds the color by the source
+// (render.go:1139-1162).
+// shortcut: a trans name Ikemen GO does not know is the default without
+// being logged, as transBlend logs it (anim.go:2434); upgrade by logging it
+// once when the storyboard loads.
+func (v *View) addClear(l *List, sv *game.StoryboardView) {
+	c := sv.ClearColor
+	src, dst := clearWeight(sv.ClearAlpha[0]), clearWeight(sv.ClearAlpha[1])
+	switch strings.ToLower(strings.TrimSpace(sv.ClearTrans)) {
+	case "none":
+		v.addRect(l, c, 1)
+	case "sub":
+		v.addMixed(l, c, game.BlendSub, src, dst)
+	case "subadd":
+		mean := (int(channel(c[0])) + int(channel(c[1])) + int(channel(c[2]))) / 3
+		if dst > 0 {
+			v.addMixed(l, [3]int{mean, mean, mean}, game.BlendSub, dst, 1)
+		}
+		if src > 0 {
+			v.addMixed(l, c, game.BlendAdd, src, 1)
+		}
+	default:
+		if src == 1 && dst == 0 {
+			v.addRect(l, c, 1)
+			return
+		}
+		v.addMixed(l, c, game.BlendAdd, src, dst)
+	}
+}
+
+// clearWeight is a clearalpha value, 0 to 255 held, as a weight from 0 to 1.
+func clearWeight(alpha int) float32 { return float32(min(max(alpha, 0), 255)) / 255 }
+
+// addMixed adds a full-view rectangle weighing its color by alpha and what is
+// behind it by dst.
+func (v *View) addMixed(l *List, color [3]int, blend game.Blend, alpha, dst float32) {
+	l.Ops = append(l.Ops, Op{
+		Kind: OpRect, W: float32(v.width), H: float32(v.height), Blend: blend, Alpha: alpha, Dst: dst,
+		R: channel(color[0]), G: channel(color[1]), B: channel(color[2]),
+	})
 }
 
 // channel is a color component, held to 0..255.
@@ -137,11 +250,23 @@ func (v *View) addLayer(l *List, layer *game.StoryboardLayer) {
 	ox := game.SpriteOffsetX(0, box.width, box.axisX, match.FacingRight, mirror)
 	oy := game.SpriteOffsetY(0, box.height, box.axisY, mirror)
 	blend, alpha := game.SpriteBlend("", [2]int{}, string(layer.Blend))
-	l.Ops = append(l.Ops, Op{
+	op := Op{
 		Kind: OpSprite, Group: layer.Group, Image: layer.Image,
 		X: layer.X + ox*sx, Y: layer.Y + oy*sy, W: float32(box.width) * sx, H: float32(box.height) * sy,
 		FlipX: mirror.H, FlipY: mirror.V, Blend: blend, Alpha: alpha,
-	})
+	}
+	if layer.Window != [4]float32{} {
+		w := layer.Window
+		op.Clip, op.HasClip = [4]float32{w[0], w[1], w[2] - w[0], w[3] - w[1]}, true
+	}
+	if layer.Angle != 0 || layer.XAngle != 0 || layer.YAngle != 0 || layer.XShear != 0 {
+		quad, ok := v.spriteQuad(layer, box, mirror)
+		if !ok {
+			return
+		}
+		op.Quad, op.HasQuad = quad, true
+	}
+	l.Ops = append(l.Ops, op)
 }
 
 // addBackground adds the scene's background elements of the layer number pass,

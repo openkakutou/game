@@ -5,6 +5,8 @@ import (
 	"math"
 	"path"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/openkakutou/character"
 	"github.com/openkakutou/character/air"
@@ -20,34 +22,51 @@ import (
 // step and the draw of runStoryboard (script.go:6179-6200), then the motif's
 // fade draw and step (script.go:5908-5928).
 //
-// shortcut: text layers (and so the dialogue skip), palfx, layer windows,
-// angle, shear, focal length, velocity, accel, friction, fade animations and
-// sounds, clearalpha and cleartrans, videos, 3D models and the
-// waitforloading end are not played; upgrade with the follow-up item.
+// A layer's palfx is read but never shown: storyboard.reset copies it into
+// the layer's PalFX and clear() writes the defaults over it, time 0 included
+// (storyboard.go:693-702, image.go:81-88 and 287-291 @ 54d4148a).
+// Text layers type their dialogue and a skip walks it (storyboard_text.go,
+// storyboard_dialogue.go).
+//
+// shortcut: videos, 3D models and the waitforloading end are not played;
+// upgrade with the follow-up item.
 
 // StoryboardMusic is a music command of a storyboard: stop the music, or play
 // the file at Path (a name in the content file system) with the Track's loop,
-// volume and position.
+// volume and position. SampleRate is the file's own, the unit of the Track's
+// LoopStart, LoopEnd and StartPosition (sound.go:236-262 @ 54d4148a); 0 when
+// the Track names none of them or the file's rate cannot be read, which plays
+// the music from its start to its end.
 type StoryboardMusic struct {
-	Stop  bool
-	Path  string
-	Track storyboard.Track
+	Stop       bool
+	Path       string
+	Track      storyboard.Track
+	SampleRate int
 }
 
 // StoryboardSound is a sound the storyboard starts: the sample (Group,
-// Sample) of its own sound file, found with FindSound.
+// Sample) of its own sound file, found with FindSound, at VolumeScale percent,
+// balanced by Pan (-1 all left, 1 all right: see panning) and started
+// StartPosition samples in. A storyboard sound never loops, so its loopstart
+// and loopend change nothing (Snd.play asks for no loop, sound.go:903-909 and
+// 1076-1088, 1365-1373 @ 54d4148a).
 type StoryboardSound struct {
-	Group, Sample                     int
-	VolumeScale                       int
-	Pan                               float32
-	LoopStart, LoopEnd, StartPosition int
+	Group, Sample, VolumeScale int
+	Pan                        float32
+	StartPosition              int
 }
 
+// panningRange is the pan at the screen's edge, in percent of the full pan:
+// Ikemen GO's default PanningRange (resources/defaultConfig.ini:306 @ 54d4148a).
+const panningRange = 30
+
 // StoryboardLayer is a layer to draw: the sprite (Group, Image) of the
-// storyboard's sprite file, at X, Y from the screen origin (the layer's offset,
-// layerall.pos and the frame's own offset, its x negated by a layer facing
-// left: anim.go:1092 and 2606-2609 @ 54d4148a), mirrored by Flip, blended by
-// Blend, and scaled by Facing and Scale as the layer says.
+// storyboard's sprite file, with its axis at X, Y from the screen origin (the
+// layer's offset, layerall.pos, the layer's motion and the frame's own offset
+// multiplied by the layer's scale, its x negated by a layer facing left:
+// anim.go:1092, 2606-2609 and 2612 @ 54d4148a), mirrored by Flip, blended by
+// Blend, and scaled by Facing and Scale as the layer says. Frame is the
+// frame's offset as it is in X, Y.
 type StoryboardLayer struct {
 	// LayerNo is the pass the layer draws in, 0 to 2 (layerN.layerno,
 	// storyboard.go:30 and 1080-1110 @ 54d4148a).
@@ -58,27 +77,48 @@ type StoryboardLayer struct {
 	Blend        air.BlendMode
 	Facing       int
 	Scale        [2]float32
+	Frame        [2]float32
+	// Angle, XAngle, YAngle (degrees), XShear and FocalLength (in view
+	// pixels, the layer's times the localcoord scale) turn and shear the
+	// sprite; Projection is 0 (orthographic), 1 (perspective) or 2
+	// (perspective2), the modes of Ikemen GO's Projection (char.go:162-166).
+	Angle, XAngle, YAngle, XShear, FocalLength float32
+	Projection                                 int
+	// Window is the rectangle x1, y1, x2, y2 the layer is cut to, in order
+	// (x1 <= x2, y1 <= y2); all zero for none (Anim.SetWindow, anim.go:2478).
+	Window [4]float32
 }
 
 // StoryboardView is what to draw after a Tick. Ikemen GO draws the whole
 // storyboard three times, for layer numbers 0, 1 and 2 (script.go:6195-6197),
 // each time the clear color when its ClearLayerNo is that number, the scene's
 // background elements of that number, and the layers of that number. The view
-// holds, in that order: the clear color when Clear, the scene's background
+// holds, in that order: the clear color when Clear (mixed as ClearTrans and
+// ClearAlpha, the scene's cleartrans and clearalpha, say), the scene's background
 // Background (a stage-format section of the storyboard file, "" for none) that
 // has run BackgroundTicks ticks, and the Layers by layer number (Layers hold
 // their LayerNo). The fade follows: a rectangle of FadeColor with the opacity
-// FadeAlpha (0 to 1; 0 draws nothing). Its slices are reused: they are valid
+// FadeAlpha (0 to 1; 0 draws nothing); a fade with an animation has no
+// rectangle (Fade.colorFadeTime, rect.go:44-53 @ 54d4148a). Its slices are reused: they are valid
 // until the next Tick.
 type StoryboardView struct {
 	Clear           bool
 	ClearColor      [3]int
 	ClearLayerNo    int
+	ClearTrans      string
+	ClearAlpha      [2]int
 	Background      string
 	BackgroundTicks int
 	Layers          []StoryboardLayer
-	FadeColor       [3]int
-	FadeAlpha       float64
+	// Texts are the text layers showing, each drawn after the Layers its After
+	// says.
+	Texts []StoryboardText
+	// FadeAnim is the sprite of the fade's animation, drawn before the fade's
+	// rectangle, when HasFadeAnim.
+	FadeAnim    StoryboardLayer
+	HasFadeAnim bool
+	FadeColor   [3]int
+	FadeAlpha   float64
 }
 
 // attackButtons are the buttons of key.skip and key.cancel an attack button of
@@ -128,17 +168,55 @@ type StoryboardPlayer struct {
 	// of its last one. Layers of the same animation number share one
 	// animation, updated once per tick (iniutils.go:2146-2149, anim.go:2587).
 	animUpdates, animTick []int
+	// motion is the motion of each layer of each scene, one Anim each.
+	motion [][]layerMotion
+	// width and viewHeight are the storyboard's view, in its own pixels;
+	// heightScale is how many pixels a game pixel (of the 320x240 space text
+	// is placed in) has on the view's own grid: the screen of text's raster
+	// size (Ikemen GO's sys.heightScale) is the view, drawn at one pixel per
+	// pixel.
+	width, viewHeight float32
+	heightScale       float64
+	// fonts and texts are the storyboard's fonts and, for each layer of each
+	// scene, its text (nil for a layer with none).
+	fonts textFonts
+	texts [][]*textLayer
+	// dialogue is the current scene's text layers in the order a skip walks
+	// them, dialoguePos the one it is at.
+	dialogue    []int
+	dialoguePos int
+	// localScale is Anim.localScale of the storyboard's localcoord
+	// (Anim.SetLocalcoord, anim.go:2447-2457).
+	localScale float32
 }
 
-// storyboardFade is one of the motif's two fades (Ikemen GO's Fade without
-// animation, rect.go:11-190).
+// layerMotion is what an Anim keeps of velocity, accel and friction (anim.go:
+// 2509-2573), in the 320-wide units Ikemen GO divides every length into by
+// localScale: speed is xvel, yvel; shift is vel, how far the layer has moved;
+// accel is the layer's accel, friction its friction.
+type layerMotion struct {
+	speed, shift, accel, friction [2]float32
+	// projection is the layer's projection mode.
+	projection int
+	// moves is whether the layer has a sprite to move: an Anim with none
+	// is never updated (anim.go:2576-2578).
+	moves bool
+}
+
+// storyboardFade is one of the motif's two fades (Ikemen GO's Fade,
+// rect.go:11-190 @ 54d4148a).
 type storyboardFade struct {
 	active bool
-	// time is the length of the color fade, total of the whole fade and
-	// remaining what is left of it.
+	// time is the length of the color fade (0 with an animation), total of
+	// the whole fade and remaining what is left of it.
 	time, total, remaining int
 	color                  [3]int
 	in                     bool
+	// anim is the index in the storyboard's Animations of the fade's
+	// animation, -1 for none, which has run updates-1 ticks.
+	anim, updates int
+	// sound is the (group, sample) played when the fade starts, -1 for none.
+	sound [2]int
 }
 
 // NewStoryboardPlayer plays file, found in fsys, with the sprite and sound
@@ -153,12 +231,19 @@ func NewStoryboardPlayer(file *character.StoryboardFile, files character.Storybo
 		layerAnim:   make([][]int, len(sb.Scenes)),
 		animUpdates: make([]int, len(sb.Animations)),
 		animTick:    make([]int, len(sb.Animations)),
+		motion:      make([][]layerMotion, len(sb.Scenes)),
+		localScale:  localScale(sb.Info.Localcoord),
+		width:       viewWidth(sb.Info.Localcoord),
+		viewHeight:  viewHeight(sb.Info.Localcoord),
 	}
+	p.heightScale = float64(p.viewHeight) / 240
 	maxLayers := 0
 	for i, scene := range sb.Scenes {
 		p.layerAnim[i] = make([]int, len(scene.Layers))
+		p.motion[i] = make([]layerMotion, len(scene.Layers))
 		for j, layer := range scene.Layers {
 			p.layerAnim[i][j] = animationIndex(sb.Animations, layer.Anim)
+			p.motion[i][j] = newLayerMotion(&layer, p.layerAnim[i][j] >= 0, p.localScale)
 		}
 		maxLayers = max(maxLayers, len(scene.Layers))
 	}
@@ -167,9 +252,105 @@ func NewStoryboardPlayer(file *character.StoryboardFile, files character.Storybo
 	for i := range p.animUpdates {
 		p.animUpdates[i] = 1
 	}
+	for _, motions := range p.motion {
+		for i := range motions {
+			motions[i].update()
+		}
+	}
 	p.view.Layers = make([]StoryboardLayer, 0, maxLayers)
+	p.view.Texts = make([]StoryboardText, 0, maxLayers)
+	p.dialogue = make([]int, 0, maxLayers)
 	p.loadBackgrounds()
+	p.loadFonts()
+	p.newTextLayers()
 	return p
+}
+
+// localScale is Anim.localScale of a storyboard of this localcoord: 1 without
+// a usable one, else a 4:3 view's width over 320 (anim.go:2447-2457).
+func localScale(localcoord [2]int) float32 {
+	lx, ly := float32(localcoord[0]), float32(localcoord[1])
+	if lx <= 0 || ly <= 0 {
+		return 1
+	}
+	width := lx
+	if lx*3 > ly*4 {
+		width = ly * 4 / 3
+	}
+	return width / 320
+}
+
+// viewWidth is the width of the view of a storyboard of this localcoord,
+// 320 without a usable one.
+func viewWidth(localcoord [2]int) float32 {
+	if localcoord[0] <= 0 || localcoord[1] <= 0 {
+		return 320
+	}
+	return float32(localcoord[0])
+}
+
+// viewHeight is the height of the view of a storyboard of this localcoord,
+// 240 without a usable one.
+func viewHeight(localcoord [2]int) float32 {
+	if localcoord[0] <= 0 || localcoord[1] <= 0 {
+		return 240
+	}
+	return float32(localcoord[1])
+}
+
+// panning is the balance of a sound panned by x game pixels from the center
+// of the view: 2*x/width at the pan range at the edge, held to -1..1
+// (SoundEffect.updatePan, sound.go:1013-1026, soundPanPosition, 944-946 and
+// soundPanner.set, 956 @ 54d4148a). StereoEffects is on by default
+// (defaultConfig.ini:302), so the pan applies.
+func (p *StoryboardPlayer) panning(x float32) float32 {
+	return min(max(2*x/p.width*panningRange/100, -1), 1)
+}
+
+// newLayerMotion is the motion a layer starts with (Anim.SetVelocity,
+// SetAccel and the friction, iniutils.go:2189-2196, anim.go:2509-2525);
+// animated says the layer has an animation.
+func newLayerMotion(layer *storyboard.Layer, animated bool, scale float32) layerMotion {
+	return layerMotion{
+		speed:      [2]float32{layer.Velocity[0] / scale, layer.Velocity[1] / scale},
+		accel:      [2]float32{layer.Accel[0] / scale, layer.Accel[1] / scale},
+		friction:   layer.Friction,
+		projection: projectionMode(layer.Projection),
+		moves:      animated || layer.Spr[0] >= 0,
+	}
+}
+
+// projectionMode is the Projection value of a layer's projection key: a name
+// or a number, 0 for anything else (iniutils.go:2053-2073).
+func projectionMode(name string) int {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "perspective":
+		return 1
+	case "perspective2":
+		return 2
+	}
+	mode, err := strconv.Atoi(name)
+	if err != nil {
+		return 0
+	}
+	return mode
+}
+
+// update is Anim.updateVel without a maxdist, which no storyboard key sets
+// (anim.go:2527-2573): the layer moves by its speed, which friction then
+// scales and accel adds to; a speed under 0.1 stops when the friction is
+// under 1.
+func (m *layerMotion) update() {
+	if !m.moves {
+		return
+	}
+	for axis := range m.speed {
+		m.shift[axis] += m.speed[axis]
+		m.speed[axis] = m.speed[axis]*m.friction[axis] + m.accel[axis]
+		if math.Abs(float64(m.speed[axis])) < 0.1 && math.Abs(float64(m.friction[axis])) < 1 {
+			m.speed[axis] = 0
+		}
+	}
 }
 
 // animationIndex is the index of the animation number no in anims, -1 when
@@ -291,16 +472,21 @@ func (p *StoryboardPlayer) step() {
 	if !def.DisableCancel && p.cancel {
 		p.canceled = true
 	}
-	// With no text layer, skip always advances the scene (storyboard.go:
-	// 905-909); waitforloading disables it (storyboard.go:876-879).
-	skipAdvances := p.skip && !def.WaitForLoading
+	// Skip walks the dialogue, and advances the scene once it is done or has
+	// none (storyboard.go:882-910); waitforloading disables it (storyboard.go:
+	// 876-879).
+	if justStarted {
+		p.buildDialogue(scene)
+	}
+	p.syncDialogue(scene)
+	skipAdvances := p.skip && !def.WaitForLoading && p.skipDialogue(scene)
 
 	// The fade-out starts fadeOut ticks before end.time, or on its last tick
 	// without one; end.time 0 ends the scene at once (storyboard.go:
 	// 912-947).
 	reachedEnd := scene.EndTime <= 0
 	if scene.EndTime > 0 {
-		fadeLen := max(scene.FadeOut.Time, 0)
+		_, fadeLen, _ := p.fadeLengths(scene.FadeOut)
 		startFadeAt := scene.EndTime - 1
 		if fadeLen > 0 {
 			startFadeAt = scene.EndTime - fadeLen
@@ -315,19 +501,16 @@ func (p *StoryboardPlayer) step() {
 
 	if justStarted {
 		p.playSceneMusic(scene)
-		p.fadeIn.start(scene.FadeIn, true)
+		p.startFade(&p.fadeIn, scene.FadeIn, true)
 	}
 	for i := range scene.Sounds {
 		sound := &scene.Sounds[i]
 		if p.counter != sound.StartTime {
 			continue
 		}
-		if _, ok := p.FindSound(sound.Value[0], sound.Value[1]); !ok {
-			continue
-		}
-		p.soundCues = append(p.soundCues, StoryboardSound{
-			Group: sound.Value[0], Sample: sound.Value[1], VolumeScale: sound.VolumeScale, Pan: sound.Pan,
-			LoopStart: sound.LoopStart, LoopEnd: sound.LoopEnd, StartPosition: sound.StartPosition,
+		p.cueSound(StoryboardSound{
+			Group: sound.Value[0], Sample: sound.Value[1], VolumeScale: sound.VolumeScale, Pan: p.panning(sound.Pan),
+			StartPosition: sound.StartPosition,
 		})
 	}
 	// The update of the first step is the one the start made (see
@@ -335,6 +518,7 @@ func (p *StoryboardPlayer) step() {
 	if p.ticks > 1 {
 		p.updateAnimations(scene)
 	}
+	p.stepTexts(scene)
 
 	if p.endTimer != -1 && p.counter >= p.endTimer {
 		p.endScene(scene)
@@ -343,12 +527,17 @@ func (p *StoryboardPlayer) step() {
 	p.counter++
 }
 
-// updateAnimations advances the animation of each layer showing, once per tick
-// for each animation (storyboard.go:1004-1010).
+// updateAnimations advances the animation and the motion of each layer
+// showing, the animation once per tick for each animation (storyboard.go:
+// 1004-1010).
 func (p *StoryboardPlayer) updateAnimations(scene *storyboard.Scene) {
 	for i := range scene.Layers {
+		if !layerShows(&scene.Layers[i], p.counter) {
+			continue
+		}
+		p.motion[p.scene][i].update()
 		index := p.layerAnim[p.scene][i]
-		if index < 0 || !layerShows(&scene.Layers[i], p.counter) || p.animTick[index] == p.ticks {
+		if index < 0 || p.animTick[index] == p.ticks {
 			continue
 		}
 		p.animTick[index] = p.ticks
@@ -385,7 +574,7 @@ func (p *StoryboardPlayer) endScene(scene *storyboard.Scene) {
 	}
 	// The next scene's fade-in starts in this very step, so no tick shows
 	// without it (storyboard.go:1065-1068).
-	p.fadeIn.start(sb.Scenes[p.scene].FadeIn, true)
+	p.startFade(&p.fadeIn, sb.Scenes[p.scene].FadeIn, true)
 }
 
 // startFadeOut is startFadeOutFrom with the storyboard's FadeStop policy
@@ -397,7 +586,7 @@ func (p *StoryboardPlayer) startFadeOut(template storyboard.Fade, userInterrupt 
 		p.fadeOut.reset()
 		return
 	}
-	p.fadeOut.start(template, false)
+	p.startFade(&p.fadeOut, template, false)
 }
 
 // playSceneMusic starts one of the scene's music candidates, unless it has
@@ -416,9 +605,23 @@ func (p *StoryboardPlayer) playSceneMusic(scene *storyboard.Scene) {
 	if file == "" || file == p.musicFile {
 		return
 	}
-	p.music = append(p.music, StoryboardMusic{Path: file, Track: track})
+	p.music = append(p.music, StoryboardMusic{Path: file, Track: track, SampleRate: p.musicRate(file, track)})
 	p.musicFile = file
 	p.musicPlaying = true
+}
+
+// musicRate is the sample rate of the music file when the track counts
+// samples (a loop point or a start position), else 0.
+func (p *StoryboardPlayer) musicRate(file string, track storyboard.Track) int {
+	if track.LoopStart == 0 && track.LoopEnd == 0 && track.StartPosition == 0 {
+		return 0
+	}
+	data, err := fs.ReadFile(p.fsys, file)
+	if err != nil {
+		return 0
+	}
+	rate, _ := MusicSampleRate(data)
+	return rate
 }
 
 // findMusic is the name in fsys of a music file, "" when there is none: beside
@@ -432,10 +635,16 @@ func (p *StoryboardPlayer) findMusic(file string) string {
 // the storyboard, then the content root, then data/, each looked in at the
 // subfolders in order ("" for the folder itself).
 func (p *StoryboardPlayer) find(file string, subfolders ...string) string {
+	return p.findFrom(storyboardRoots(p.File), file, subfolders...)
+}
+
+// findFrom is find with the folders to look in given: each is searched at the
+// subfolders in order.
+func (p *StoryboardPlayer) findFrom(roots []string, file string, subfolders ...string) string {
 	if file == "" {
 		return ""
 	}
-	for _, root := range storyboardRoots(p.File) {
+	for _, root := range roots {
 		base, err := ResolvePath(p.fsys, ".", root)
 		if err != nil {
 			continue
@@ -464,36 +673,85 @@ func (p *StoryboardPlayer) fillView() {
 	v.Clear = scene.ClearColor[0] >= 0
 	v.ClearColor = scene.ClearColor
 	v.ClearLayerNo = scene.ClearLayerNo
+	v.ClearTrans, v.ClearAlpha = scene.ClearTrans, scene.ClearAlpha
 	v.Background = scene.BackgroundName
 	v.BackgroundTicks = p.bgTicks[p.scene]
-	v.Layers = v.Layers[:0]
+	v.Layers, v.Texts = v.Layers[:0], v.Texts[:0]
 	for i := range scene.Layers {
 		layer := &scene.Layers[i]
 		if !layerShows(layer, p.counter) {
 			continue
 		}
-		frame, ok := p.layerFrame(layer, p.layerAnim[p.scene][i])
-		if !ok || frame.IsBlank() {
-			continue
-		}
-		frameX := float32(frame.X)
-		if layer.Facing < 0 {
-			frameX = -frameX
-		}
-		v.Layers = append(v.Layers, StoryboardLayer{
-			LayerNo: layer.LayerNo, Group: frame.Group, Image: frame.Image,
-			X:    layer.Offset[0] + scene.LayerAllPos[0] + frameX,
-			Y:    layer.Offset[1] + scene.LayerAllPos[1] + float32(frame.Y),
-			Flip: frame.Flip, Blend: frame.Blend, Facing: layer.Facing, Scale: layer.Scale,
-		})
+		p.addLayerSprite(scene, layer, i)
+		p.addText(scene, i)
 	}
-	v.FadeColor, v.FadeAlpha = [3]int{}, 0
+	v.FadeColor, v.FadeAlpha, v.HasFadeAnim = [3]int{}, 0, false
 	switch {
 	case p.fadeOut.isActive():
-		v.FadeColor, v.FadeAlpha = p.fadeOut.color, p.fadeOut.alpha()
+		p.fillFade(&p.fadeOut)
 	case p.fadeIn.isActive():
-		v.FadeColor, v.FadeAlpha = p.fadeIn.color, p.fadeIn.alpha()
+		p.fillFade(&p.fadeIn)
 	}
+}
+
+// addLayerSprite adds the sprite layer i of the scene shows, when it has one.
+func (p *StoryboardPlayer) addLayerSprite(scene *storyboard.Scene, layer *storyboard.Layer, i int) {
+	v := &p.view
+	frame, ok := p.layerFrame(layer, p.layerAnim[p.scene][i])
+	if !ok || frame.IsBlank() {
+		return
+	}
+	motion := &p.motion[p.scene][i]
+	frameX := float32(frame.X) * float32(math.Abs(float64(layer.Scale[0])))
+	if layer.Facing < 0 {
+		frameX = -frameX
+	}
+	frameY := float32(frame.Y) * layer.Scale[1]
+	v.Layers = append(v.Layers, StoryboardLayer{
+		LayerNo: layer.LayerNo, Group: frame.Group, Image: frame.Image,
+		X:    layer.Offset[0] + scene.LayerAllPos[0] + motion.shift[0]*p.localScale + frameX,
+		Y:    layer.Offset[1] + scene.LayerAllPos[1] + motion.shift[1]*p.localScale + frameY,
+		Flip: frame.Flip, Blend: frame.Blend, Facing: layer.Facing, Scale: layer.Scale,
+		Frame: [2]float32{frameX, frameY},
+		Angle: layer.Angle, XAngle: layer.XAngle, YAngle: layer.YAngle, XShear: layer.XShear,
+		FocalLength: layer.FocalLength * p.localScale, Projection: motion.projection, Window: layerWindow(layer.Window),
+	})
+}
+
+// fillFade sets the view to the fade f shows: its animation's frame, then the
+// color rectangle (Fade.draw, rect.go:152-175 @ 54d4148a). The animation sits
+// at the frame's own offset, unscaled, at the screen's origin.
+// shortcut: the fade's localcoord and the offset, scale and layerno a scene
+// gives its fade animation are not applied, as for the layers; upgrade with
+// the follow-up item.
+func (p *StoryboardPlayer) fillFade(f *storyboardFade) {
+	v := &p.view
+	v.FadeColor, v.FadeAlpha = f.color, f.alpha()
+	if f.anim < 0 {
+		return
+	}
+	frame, ok := CurrentFrame(p.File.Storyboard.Animations, p.File.Storyboard.Animations[f.anim].Number, f.updates-1)
+	if !ok || frame.IsBlank() {
+		return
+	}
+	v.HasFadeAnim = true
+	v.FadeAnim = StoryboardLayer{
+		Group: frame.Group, Image: frame.Image, X: float32(frame.X), Y: float32(frame.Y),
+		Flip: frame.Flip, Blend: frame.Blend, Facing: 1, Scale: [2]float32{1, 1}, Frame: [2]float32{float32(frame.X), float32(frame.Y)},
+	}
+}
+
+// layerWindow is a layer's window put in order: Anim.SetWindow swaps inverted
+// corners and takes four zeros for no window (anim.go:2478-2494).
+func layerWindow(window [4]int) [4]float32 {
+	x1, y1, x2, y2 := float32(window[0]), float32(window[1]), float32(window[2]), float32(window[3])
+	if x1 > x2 {
+		x1, x2 = x2, x1
+	}
+	if y1 > y2 {
+		y1, y2 = y2, y1
+	}
+	return [4]float32{x1, y1, x2, y2}
 }
 
 // layerFrame is the frame a layer shows: its animation's, which has run
@@ -509,23 +767,61 @@ func (p *StoryboardPlayer) layerFrame(layer *storyboard.Layer, index int) (air.F
 func (p *StoryboardPlayer) stepFade() {
 	switch {
 	case p.fadeOut.isActive():
-		p.fadeOut.step()
+		p.advanceFade(&p.fadeOut)
 	case p.fadeIn.isActive():
-		p.fadeIn.step()
+		p.advanceFade(&p.fadeIn)
 	}
 }
 
 func (f *storyboardFade) reset() { *f = storyboardFade{} }
 
-// start begins the fade the template describes, or clears it when it has no
-// length (Fade.init, rect.go:71-98).
-func (f *storyboardFade) start(template storyboard.Fade, in bool) {
-	total := max(template.Time, 0)
-	if total == 0 {
+// fadeLengths are the index of a fade's animation (-1 for none), the length
+// of the fade and the length of its color fade. An animation with a length
+// replaces the color fade: the fade lasts as long as it does and draws no
+// rectangle (Fade.animLength, colorFadeTime and duration, rect.go:34-69).
+func (p *StoryboardPlayer) fadeLengths(template storyboard.Fade) (anim, total, colorTime int) {
+	anims := p.File.Storyboard.Animations
+	anim = animationIndex(anims, template.Anim)
+	animLen := 0
+	if anim >= 0 {
+		animLen = fadeAnimLength(anims[anim])
+	}
+	if animLen > 0 {
+		return anim, animLen, 0
+	}
+	colorTime = max(template.Time, 0)
+	return anim, colorTime, colorTime
+}
+
+// fadeAnimLength is the ticks an animation lasts once: its frames' times, an
+// infinite frame (-1) counting one and a time of 0 or less none (Animation.
+// GetLength, anim.go:681-699 @ 54d4148a).
+func fadeAnimLength(a air.Animation) int {
+	length := 0
+	for _, frame := range a.Frames {
+		switch {
+		case frame.Time == -1:
+			length++
+		case frame.Time > 0:
+			length += frame.Time
+		}
+	}
+	return length
+}
+
+// startFade begins the fade the template describes in f, or clears it when it
+// has no length (Fade.init, rect.go:71-110). The animation is reset and
+// updated once.
+func (p *StoryboardPlayer) startFade(f *storyboardFade, template storyboard.Fade, in bool) {
+	anim, total, colorTime := p.fadeLengths(template)
+	if total <= 0 {
 		f.reset()
 		return
 	}
-	*f = storyboardFade{active: true, time: total, total: total, remaining: total, color: template.Color, in: in}
+	*f = storyboardFade{
+		active: true, time: colorTime, total: total, remaining: total, color: template.Color, in: in,
+		anim: anim, updates: 1, sound: template.Sound,
+	}
 }
 
 func (f *storyboardFade) isActive() bool { return f.active && f.remaining >= 0 && f.total > 0 }
@@ -533,16 +829,42 @@ func (f *storyboardFade) isActive() bool { return f.active && f.remaining >= 0 &
 // fading is whether the fade has ticks left (rect.go:177-179).
 func (f *storyboardFade) fading() bool { return f.isActive() && f.remaining > 0 }
 
-func (f *storyboardFade) step() {
+// advanceFade is Fade.step (rect.go:112-134 @ 54d4148a): on the fade's first
+// step its sound starts, then its animation advances and a tick runs out. The
+// animation's update of the first step falls in the frame that started the
+// fade, and an Anim updates once per frame (anim.go:2579-2582), so only the
+// later steps advance it.
+// shortcut: the sound is the storyboard's own sound file's; Ikemen GO plays
+// a storyboard fade's from the motif's system sound (rect.go:118-125), which
+// this game does not have here; upgrade with the follow-up item.
+func (p *StoryboardPlayer) advanceFade(f *storyboardFade) {
+	first := f.remaining == f.total
+	if first && f.sound[0] != -1 && f.sound[1] != -1 {
+		p.cueSound(StoryboardSound{Group: f.sound[0], Sample: f.sound[1], VolumeScale: 100})
+	}
+	if f.anim >= 0 && !first {
+		f.updates++
+	}
 	f.remaining--
 	if f.remaining < 0 {
 		f.reset()
 	}
 }
 
-// alpha is the opacity of the fade's rectangle, 0 to 1 (Fade.draw,
-// rect.go:152-175).
+// cueSound queues the sound to play if the storyboard's sound file has it.
+func (p *StoryboardPlayer) cueSound(s StoryboardSound) {
+	if _, ok := p.FindSound(s.Group, s.Sample); !ok {
+		return
+	}
+	p.soundCues = append(p.soundCues, s)
+}
+
+// alpha is the opacity of the fade's rectangle, 0 to 1; a fade with no color
+// time has none (Fade.draw, rect.go:152-175).
 func (f *storyboardFade) alpha() float64 {
+	if f.time <= 0 {
+		return 0
+	}
 	elapsed := f.total - f.remaining
 	if elapsed < 0 || elapsed > f.time {
 		return 0

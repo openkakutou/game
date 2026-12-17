@@ -345,6 +345,30 @@ func (w *Window) SpriteRotated(t *Texture, x, y, wd, ht float32, mirror game.Mir
 	w.sprite(t, corners, mirror, shadeTexture, blend, Color{1, 1, 1, alpha})
 }
 
+// SpriteQuad is SpriteBlended over any four corners: the texture's top left,
+// top right, bottom right and bottom left, in virtual coordinates. The
+// texture is interpolated affinely between them.
+func (w *Window) SpriteQuad(t *Texture, corners [4][2]float32, blend Blend, alpha float32) {
+	w.sprite(t, corners, game.Mirror{}, shadeTexture, blend, Color{1, 1, 1, alpha})
+}
+
+// SpriteColored draws t stretched to wd x ht at x, y, its colors multiplied by
+// c and its opacity c.A.
+func (w *Window) SpriteColored(t *Texture, x, y, wd, ht float32, c Color) {
+	w.SpriteColoredQuad(t, box(x, y, x+wd, y+ht), c)
+}
+
+// SpriteColoredQuad is SpriteColored over any four corners, as SpriteQuad's.
+func (w *Window) SpriteColoredQuad(t *Texture, corners [4][2]float32, c Color) {
+	w.sprite(t, corners, game.Mirror{}, shadeTexture, BlendNormal, c)
+}
+
+// RectBlended is Rect mixed with what is behind it as blend says.
+func (w *Window) RectBlended(x, y, wd, ht float32, c Color, blend Blend) {
+	w.use(batchState{shade: shadeColor, blend: blend})
+	w.quad(box(x, y, x+wd, y+ht), 0, 0, 0, 0, c)
+}
+
 // SpriteAdd is Sprite drawn additively: the sprite's colours are added to
 // what is behind it, as an .air frame's A blend asks.
 func (w *Window) SpriteAdd(t *Texture, x, y float32, mirror game.Mirror) {

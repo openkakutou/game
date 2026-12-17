@@ -31,6 +31,9 @@ const (
 	// fighters' channels: no match has either.
 	storyboardSheet = -1
 	storyboardSlot  = -1
+	// musicChannel is the channel after the others, which plays the music a
+	// looper feeds (see playLooped).
+	musicChannel = mixChannels + menuChannels
 )
 
 // chunkKey identifies one character sample, or one common sample when
@@ -40,6 +43,8 @@ type chunkKey struct {
 	sheet           int
 	group, sample   int
 	common, lifebar bool
+	// start is the first sample of a storyboard sound that starts later.
+	start int
 }
 
 // Player owns the mixer. The zero value and a nil *Player are silent no-ops,
@@ -77,6 +82,11 @@ type Player struct {
 	// demo is the title's demo match whose effects play, owner of no music.
 	demo  *game.Match
 	music *mix.Music
+	// looped is whether the music playing is a looper's, on musicChannel,
+	// which plays silence under feed's looper; silence is that chunk.
+	looped  bool
+	feed    musicFeed
+	silence *mix.Chunk
 	// musicData is the music file's bytes, which the mixer streams from.
 	musicData []byte
 	chunks    map[chunkKey]*mix.Chunk // a nil chunk records a failed load (warned once)
@@ -108,7 +118,7 @@ func New() *Player {
 		mix.Quit()
 		return p
 	}
-	mix.AllocateChannels(mixChannels + menuChannels)
+	mix.AllocateChannels(musicChannel + 1)
 	mix.GroupChannels(0, mixChannels-1, fighterGroup)
 	mix.GroupChannels(mixChannels, mixChannels+menuChannels-1, menuGroup)
 	p.open = true
@@ -162,6 +172,9 @@ func (p *Player) applyMusicVolume() {
 		v = int(float32(v) * p.storyboardVolume)
 	}
 	mix.VolumeMusic(v)
+	if p.looped {
+		mix.Volume(musicChannel, v)
+	}
 }
 
 // mixerVolume is the mixer's 0 to 128 volume of two percentages multiplied.
@@ -257,8 +270,11 @@ func (p *Player) stopAll() {
 func (p *Player) stopMusic() {
 	p.menuPlaying = false
 	p.storyboardMusic = false
+	p.looped = false
+	p.feed.looper.Store(nil)
 	p.applyMusicVolume()
 	mix.HaltMusic()
+	mix.HaltChannel(musicChannel)
 	if p.music != nil {
 		p.music.Free()
 		p.music = nil
@@ -430,7 +446,7 @@ func (p *Player) loadMenuChunk(asset ui.Asset) *mix.Chunk {
 }
 
 func (p *Player) playCue(f *game.Flow, c game.Cue) {
-	key := chunkKey{f.CueSheet(c), c.Group, c.Sample, c.Common, c.Lifebar}
+	key := chunkKey{sheet: f.CueSheet(c), group: c.Group, sample: c.Sample, common: c.Common, lifebar: c.Lifebar}
 	if c.Common {
 		key.sheet = 0
 	}
@@ -503,6 +519,11 @@ func chunkOf(snd character.Sound) (*mix.Chunk, error) {
 	if wav == nil {
 		return nil, fmt.Errorf("sample has no playable PCM")
 	}
+	return chunkFromWAV(wav)
+}
+
+// chunkFromWAV is the mixer chunk of a WAV file's bytes.
+func chunkFromWAV(wav []byte) (*mix.Chunk, error) {
 	rw, err := sdl.RWFromMem(wav)
 	if err != nil {
 		return nil, err
@@ -520,6 +541,10 @@ func (p *Player) Close() {
 	p.stopAll()
 	p.freeMenuChunks()
 	mix.HaltChannel(-1)
+	if p.silence != nil {
+		p.silence.Free()
+		p.silence = nil
+	}
 	p.owner = nil
 	p.open = false
 	mix.CloseAudio()

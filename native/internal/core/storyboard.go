@@ -99,6 +99,25 @@ func (c *Core) StoryboardSprite(group, image int) SpritePixels {
 	return SpritePixels{Pixels: rgbaBytes(pixels), Width: w, Height: h}
 }
 
+// StoryboardGlyph is the straight-alpha RGBA pixels of the glyph of r in font
+// number font of the storyboard the last frame showed, at variant (the bank of
+// a bitmap font, the raster size of a TrueType one: see game.StoryboardText).
+func (c *Core) StoryboardGlyph(font, variant int, r rune) SpritePixels {
+	s := c.flow
+	if s == nil {
+		return SpritePixels{Err: "no flow started"}
+	}
+	b := &s.storyboard
+	if !b.shown {
+		return SpritePixels{Err: "no storyboard shown"}
+	}
+	pixels, w, h, ok := b.player.Glyph(font, variant, r)
+	if !ok {
+		return SpritePixels{Err: fmt.Sprintf("the storyboard's font %d has no glyph %q at %d", font, r, variant)}
+	}
+	return SpritePixels{Pixels: rgbaBytes(pixels), Width: w, Height: h}
+}
+
 // StoryboardSound replies {"ok":true,"sound":{group,sample,sampleRate,
 // channels,bitsPerSample,pcm}}: the sample (group, sample) of the sound file
 // of the storyboard the last frame showed, as a character's sounds are drawn.
@@ -130,15 +149,19 @@ func (c *Core) StoryboardMusic(path string) ([]byte, error) {
 
 // appendStoryboard writes the frame's "storyboard" value: null, or
 //
-//	{"id":1,"width":320,"height":240,"ops":[[0,...],...],"music":[[0],...],"sounds":[[5,0,100],...]}
+//	{"id":1,"width":320,"height":240,"ops":[[0,...],...],"music":[[0],...],"sounds":[[5,0,100,0,0],...]}
 //
 // id counts the storyboards played, to tell one from the next; width and
 // height are the storyboard's view in pixels; ops are in paint order (see
 // appendStoryboardOp); music are the commands of the frame in order, [0] to
-// stop the music or [1,"path",loop,volume] to play the mounted file path, in a
-// loop (0 or 1) at volume percent of the settings' (see StoryboardMusic);
-// sounds are [group,sample,volume] of the storyboard's own sound file, at
-// volume percent (see StoryboardSound). The frame in which a storyboard ended
+// stop the music or [1,"path",loop,volume,loopStart,loopEnd,startPosition,
+// freqMul,loopCount,sampleRate] to play the mounted file path, in a loop (0 or
+// 1) at volume percent of the settings', with the track's own loop points and
+// start position in samples of sampleRate (0: play the whole file), its
+// frequency multiplier and its loop count (see StoryboardMusic); sounds are
+// [group,sample,volume,pan,startPosition] of the storyboard's own sound file,
+// at volume percent, panned by pan game pixels and started startPosition
+// samples in (see StoryboardSound). The frame in which a storyboard ended
 // still carries it when it has music commands left (the stop of a storyboard
 // with stopmusic), with no ops and no sounds, on the screen that follows it.
 func (s *flowSession) appendStoryboard(b []byte) []byte {
@@ -174,6 +197,8 @@ func (s *flowSession) appendStoryboard(b []byte) []byte {
 		b = strconv.AppendInt(b, int64(sound.Group), 10)
 		b = appendCount(b, sound.Sample)
 		b = appendCount(b, sound.VolumeScale)
+		b = appendNum(b, sound.Pan)
+		b = appendCount(b, sound.StartPosition)
 		b = append(b, ']')
 	}
 	return append(b, `]}`...)
@@ -184,33 +209,103 @@ func (s *flowSession) appendStoryboard(b []byte) []byte {
 // or 1, blend is game.Blend's value (0 normal, 1 add, 2 subtract) and alpha
 // the opacity from 0 to 1:
 //
-//	[0,x,y,w,h,r,g,b,alpha]                       a rectangle of a color
+//	[0,x,y,w,h,r,g,b,alpha,blend,dst]             a rectangle of a color
 //	[1,group,image,x,y,w,h,flipX,flipY,blend,alpha]  a sprite of the storyboard's sheet
+//	[2,font,variant,rune,x,y,w,h,r,g,b,alpha,smooth]  a glyph of a text (see StoryboardGlyph)
+//
+// A rectangle of blend 0 covers what is behind it at the opacity alpha; of
+// blend 1 or 2 it gives back*dst + color*alpha or back*dst - color*alpha,
+// dst being the weight of what is behind. A sprite op ends with the clip
+// x,y,w,h when it is cut to a window, then with the eight numbers of its quad
+// (the x and y of the image's top left, top right, bottom right and bottom
+// left corner, flips included) when it is turned or sheared, so it has 11, 15,
+// 19 or 23 numbers. A glyph op is drawn in the color r,g,b (0 to 255) that
+// multiplies its pixels, at the opacity alpha, and ends with the clip x,y,w,h
+// when it is cut to a window, then with the eight numbers of its quad as a
+// sprite's does when its text is turned or sheared: 13, 17, 21 or 25 numbers. smooth is 1 for a TrueType
+// glyph, which Ikemen GO filters linearly, and 0 for a bitmap font's, filtered
+// nearest.
 func appendStoryboardOp(b []byte, op *storyboardview.Op) []byte {
 	b = append(b, '[')
 	b = strconv.AppendInt(b, int64(op.Kind), 10)
-	if op.Kind == storyboardview.OpSprite {
-		b = appendCount(b, op.Group)
-		b = appendCount(b, op.Image)
+	switch op.Kind {
+	case storyboardview.OpRect:
+		return appendRectFields(b, op)
+	case storyboardview.OpGlyph:
+		return appendGlyphFields(b, op)
 	}
+	return appendSpriteFields(b, op)
+}
+
+// appendGlyphFields writes the fields of a glyph after its code, and closes it.
+func appendGlyphFields(b []byte, op *storyboardview.Op) []byte {
+	b = appendCount(b, op.Font)
+	b = appendCount(b, op.Variant)
+	b = appendCount(b, int(op.Rune))
 	b = appendNum(b, op.X)
 	b = appendNum(b, op.Y)
 	b = appendNum(b, op.W)
 	b = appendNum(b, op.H)
-	if op.Kind == storyboardview.OpRect {
-		b = appendCount(b, int(op.R))
-		b = appendCount(b, int(op.G))
-		b = appendCount(b, int(op.B))
-	} else {
-		b = appendCount(b, flag(op.FlipX))
-		b = appendCount(b, flag(op.FlipY))
-		b = appendCount(b, int(op.Blend))
-	}
+	b = appendCount(b, int(op.R))
+	b = appendCount(b, int(op.G))
+	b = appendCount(b, int(op.B))
 	b = appendNum(b, op.Alpha)
+	b = appendCount(b, flag(op.Smooth))
+	if op.HasClip {
+		for _, n := range op.Clip {
+			b = appendNum(b, n)
+		}
+	}
+	if op.HasQuad {
+		for _, n := range op.Quad {
+			b = appendNum(b, n)
+		}
+	}
 	return append(b, ']')
 }
 
-// appendStoryboardMusic writes `[0]` for a stop, else `[1,"path",loop,volume]`.
+// appendRectFields writes the fields of a rectangle after its code, and closes it.
+func appendRectFields(b []byte, op *storyboardview.Op) []byte {
+	b = appendNum(b, op.X)
+	b = appendNum(b, op.Y)
+	b = appendNum(b, op.W)
+	b = appendNum(b, op.H)
+	b = appendCount(b, int(op.R))
+	b = appendCount(b, int(op.G))
+	b = appendCount(b, int(op.B))
+	b = appendNum(b, op.Alpha)
+	b = appendCount(b, int(op.Blend))
+	b = appendNum(b, op.Dst)
+	return append(b, ']')
+}
+
+// appendSpriteFields writes the fields of a sprite after its code, and closes it.
+func appendSpriteFields(b []byte, op *storyboardview.Op) []byte {
+	b = appendCount(b, op.Group)
+	b = appendCount(b, op.Image)
+	b = appendNum(b, op.X)
+	b = appendNum(b, op.Y)
+	b = appendNum(b, op.W)
+	b = appendNum(b, op.H)
+	b = appendCount(b, flag(op.FlipX))
+	b = appendCount(b, flag(op.FlipY))
+	b = appendCount(b, int(op.Blend))
+	b = appendNum(b, op.Alpha)
+	if op.HasClip {
+		for _, n := range op.Clip {
+			b = appendNum(b, n)
+		}
+	}
+	if op.HasQuad {
+		for _, n := range op.Quad {
+			b = appendNum(b, n)
+		}
+	}
+	return append(b, ']')
+}
+
+// appendStoryboardMusic writes `[0]` for a stop, else the play command of the
+// frame's format (see appendStoryboard).
 func appendStoryboardMusic(b []byte, m *game.StoryboardMusic) []byte {
 	if m.Stop {
 		return append(b, "[0]"...)
@@ -219,7 +314,22 @@ func appendStoryboardMusic(b []byte, m *game.StoryboardMusic) []byte {
 	b = appendString(b, m.Path)
 	b = appendCount(b, flag(m.Track.Loop != 0))
 	b = appendCount(b, m.Track.Volume)
+	b = appendCount(b, m.Track.LoopStart)
+	b = appendCount(b, m.Track.LoopEnd)
+	b = appendCount(b, m.Track.StartPosition)
+	b = appendNum(b, freqMul(m.Track.FreqMul))
+	b = appendCount(b, m.Track.LoopCount)
+	b = appendCount(b, m.SampleRate)
 	return append(b, ']')
+}
+
+// freqMul is a track's frequency multiplier, 1 when it has none (a track the
+// library read says 1 by default): the host plays at that speed.
+func freqMul(m float32) float32 {
+	if m <= 0 {
+		return 1
+	}
+	return m
 }
 
 // flag is 1 for true, 0 for false.

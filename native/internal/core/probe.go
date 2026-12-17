@@ -94,7 +94,7 @@ func (c *Core) MissingFiles(def string) string {
 	return string(b)
 }
 
-// probeStoryboards makes the probe ask for the sprite, sound and music files of
+// probeStoryboards makes the probe ask for the sprite, sound, music and font files of
 // the character's intro and ending storyboards, which the loader leaves to the
 // game to read when the storyboard plays (game.LoadStoryboardAssets). A
 // storyboard whose own file is not mounted yet has none to name: its next
@@ -110,6 +110,10 @@ func probeStoryboards(probe fs.FS, fighter *game.Fighter) {
 		// The misses are what the probe records; what loaded is not used.
 		_, _ = game.LoadStoryboardAssets(probe, file)
 		for _, name := range game.StoryboardMusicNames(file) {
+			_, _ = fs.Stat(probe, name)
+		}
+		// The font files are named by the .def of each font, once it is mounted.
+		for _, name := range game.StoryboardFontFiles(probe, file) {
 			_, _ = fs.Stat(probe, name)
 		}
 	}

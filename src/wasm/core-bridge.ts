@@ -2,7 +2,7 @@
 // `core-wasm_exec.js`, instantiates `core.wasm` and wraps the global
 // `OpenKakutouCore` calls in typed, never-throwing functions. Injectable
 // fetch, `Function`-executed glue, unawaited `go.run`.
-// Every core call but `resolveSprites`, `packFile`, `packSound`, `portrait`, `lifebarFace`, `lifebarGlyph`, `storyboardSprite`, `storyboardMusic`, `modelMesh` and `fighterPose` returns a
+// Every core call but `resolveSprites`, `packFile`, `packSound`, `portrait`, `lifebarFace`, `lifebarGlyph`, `storyboardSprite`, `storyboardGlyph`, `storyboardMusic`, `modelMesh` and `fighterPose` returns a
 // JSON string, either `{"ok":true,...}` or `{"ok":false,"error":{"reason"}}`;
 // this bridge parses it and validates the frame, so what reaches the UI is
 // always well formed.
@@ -36,6 +36,9 @@ import {
   POSE_PLACEMENT_FLOATS,
   STORYBOARD_BLEND,
   STORYBOARD_OP,
+  STORYBOARD_RECT_LENGTH,
+  storyboardGlyphParts,
+  storyboardSpriteParts,
 } from "./core-types.ts";
 import type { StageResult, StageSummary } from "./stage-types.ts";
 import type {
@@ -83,6 +86,11 @@ interface OpenKakutouCoreGlobal {
     codepoint: number,
   ): RawSpritePixelResult;
   storyboardSprite(group: number, image: number): RawSpritePixelResult;
+  storyboardGlyph(
+    font: number,
+    variant: number,
+    codepoint: number,
+  ): RawSpritePixelResult;
   storyboardSound(group: number, sample: number): string;
   storyboardMusic(path: string): {
     data: Uint8Array | null;
@@ -652,46 +660,89 @@ function parseLifebar(raw: unknown): CoreResult<LifebarFrame | null> {
   };
 }
 
-/** The number of fields of each storyboard op, by code (see `native/internal/core/storyboard.go`). */
-const STORYBOARD_OP_LENGTHS: Readonly<Record<number, number>> = {
-  [STORYBOARD_OP.RECT]: 9,
-  [STORYBOARD_OP.SPRITE]: 11,
-};
-
-/** What is wrong with one storyboard op, or null when it is well formed. */
+/** What is wrong with one storyboard op, or null when it is well formed (see `native/internal/core/storyboard.go`). */
 function storyboardOpFault(raw: unknown, index: number): string | null {
   if (!Array.isArray(raw)) return `storyboard op ${index} is not a list`;
-  const length = STORYBOARD_OP_LENGTHS[raw[0]];
-  if (length === undefined) {
-    return `storyboard op ${index} has an unknown code`;
+  if (raw[0] === STORYBOARD_OP.RECT) return storyboardRectFault(raw, index);
+  if (raw[0] === STORYBOARD_OP.SPRITE) return storyboardSpriteFault(raw, index);
+  if (raw[0] === STORYBOARD_OP.GLYPH) return storyboardGlyphFault(raw, index);
+  return `storyboard op ${index} has an unknown code`;
+}
+
+function storyboardRectFault(raw: unknown[], index: number): string | null {
+  if (raw.length !== STORYBOARD_RECT_LENGTH) {
+    return `storyboard op ${index} does not have ${STORYBOARD_RECT_LENGTH} fields`;
   }
-  if (raw.length !== length) {
-    return `storyboard op ${index} does not have ${length} fields`;
-  }
-  if (!numbersAt(raw, 0, length - 1)) {
+  if (!numbersAt(raw, 0, raw.length - 1)) {
     return `storyboard op ${index} has a non-numeric field`;
   }
-  if (raw[0] === STORYBOARD_OP.SPRITE && raw[9] > STORYBOARD_BLEND.SUBTRACT) {
+  if (Number(raw[9]) > STORYBOARD_BLEND.SUBTRACT) {
     return `storyboard op ${index} has an unknown blend`;
   }
   return null;
 }
 
-/** Reads one music command, `[0]` or `[1, path, loop, volume]`, or null when malformed. */
+function storyboardSpriteFault(raw: unknown[], index: number): string | null {
+  const parts = storyboardSpriteParts(raw.length);
+  if (parts === null) {
+    return `storyboard op ${index} does not have a length a sprite op has`;
+  }
+  if (!numbersAt(raw, 0, raw.length - 1)) {
+    return `storyboard op ${index} has a non-numeric field`;
+  }
+  if (Number(raw[9]) > STORYBOARD_BLEND.SUBTRACT) {
+    return `storyboard op ${index} has an unknown blend`;
+  }
+  return null;
+}
+
+function storyboardGlyphFault(raw: unknown[], index: number): string | null {
+  if (storyboardGlyphParts(raw.length) === null) {
+    return `storyboard op ${index} does not have a length a glyph op has`;
+  }
+  if (!numbersAt(raw, 0, raw.length - 1)) {
+    return `storyboard op ${index} has a non-numeric field`;
+  }
+  return null;
+}
+
+/**
+ * Reads one music command, `[0]` or `[1, path, loop, volume, loopStart,
+ * loopEnd, startPosition, freqMul, loopCount, sampleRate]`, or null when
+ * malformed.
+ */
 function parseStoryboardMusic(raw: unknown): StoryboardMusicCommand | null {
   if (!Array.isArray(raw)) return null;
   if (raw.length === 1 && raw[0] === 0) return { kind: "stop" };
-  if (raw.length !== 4 || raw[0] !== 1) return null;
-  if (typeof raw[1] !== "string" || !isFiniteNumber(raw[3])) return null;
-  return { kind: "play", path: raw[1], loop: raw[2] === 1, volume: raw[3] };
+  if (raw.length !== 10 || raw[0] !== 1) return null;
+  if (typeof raw[1] !== "string" || !numbersAt(raw, 3, 9)) return null;
+  if (raw[7] <= 0 || raw[9] < 0) return null;
+  return {
+    kind: "play",
+    path: raw[1],
+    loop: raw[2] === 1,
+    volume: raw[3],
+    loopStart: raw[4],
+    loopEnd: raw[5],
+    startPosition: raw[6],
+    freqMul: raw[7],
+    loopCount: raw[8],
+    sampleRate: raw[9],
+  };
 }
 
-/** Reads one sound, `[group, sample, volume]`, or null when malformed. */
+/** Reads one sound, `[group, sample, volume, pan, startPosition]`, or null when malformed. */
 function parseStoryboardSound(raw: unknown): StoryboardSoundCue | null {
-  if (!Array.isArray(raw) || raw.length !== 3 || !numbersAt(raw, 0, 2)) {
+  if (!Array.isArray(raw) || raw.length !== 5 || !numbersAt(raw, 0, 4)) {
     return null;
   }
-  return { group: raw[0], sample: raw[1], volume: raw[2] };
+  return {
+    group: raw[0],
+    sample: raw[1],
+    volume: raw[2],
+    pan: raw[3],
+    startPosition: raw[4],
+  };
 }
 
 function parseStoryboard(raw: unknown): CoreResult<StoryboardFrame | null> {
@@ -735,7 +786,8 @@ function parseStoryboard(raw: unknown): CoreResult<StoryboardFrame | null> {
     if (parsed === null) {
       return {
         ok: false,
-        error: "a storyboard sound is not [group, sample, volume]",
+        error:
+          "a storyboard sound is not [group, sample, volume, pan, startPosition]",
       };
     }
     cues.push(parsed);
@@ -1249,6 +1301,29 @@ export async function storyboardSprite(
     return {
       ok: false,
       error: `game core storyboardSprite failed: ${message}`,
+    };
+  }
+}
+
+/** The RGBA pixels of a glyph of a font of the storyboard the last frame showed (the fields of a glyph op), a TrueType glyph white. */
+export async function storyboardGlyph(
+  font: number,
+  variant: number,
+  codepoint: number,
+  options: CoreWasmBridgeOptions = {},
+): Promise<SpritePixelResult> {
+  const ready = await ensureGoRuntimeReadyOrError(options);
+  if (!ready.ok) return ready;
+  try {
+    return spritePixelResult(
+      getCore().storyboardGlyph(font, variant, codepoint),
+      "storyboardGlyph",
+    );
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    return {
+      ok: false,
+      error: `game core storyboardGlyph failed: ${message}`,
     };
   }
 }

@@ -106,8 +106,8 @@ func TestNew_OpensMixerWithStereo44kAnd32FighterChannels(t *testing.T) {
 	if err != nil || freq != 44100 || ch != 2 {
 		t.Errorf("spec = %d Hz, %d ch, err %v; want 44100 Hz, 2 ch", freq, ch, err)
 	}
-	if n := mix.AllocateChannels(-1); n != 36 { // 32 for the fighters (Ikemen GO WavChannels), 4 for the menu sounds
-		t.Errorf("channels = %d, want 36", n)
+	if n := mix.AllocateChannels(-1); n != 37 { // 32 for the fighters (Ikemen GO WavChannels), 4 for the menu sounds, 1 for the looped music
+		t.Errorf("channels = %d, want 37", n)
 	}
 	if len(*warns) != 0 {
 		t.Errorf("warnings on a healthy open: %v", *warns)
@@ -279,7 +279,7 @@ func TestUpdate_CueWithKnownSamplePlaysOnAChannel(t *testing.T) {
 	if n := mix.Playing(-1); n != 1 {
 		t.Errorf("playing channels = %d, want 1; warnings %v", n, *warns)
 	}
-	if c := p.chunks[chunkKey{0, 5, 0, false, false}]; c == nil {
+	if c := p.chunks[chunkKey{0, 5, 0, false, false, 0}]; c == nil {
 		t.Error("the decoded sample must be cached")
 	}
 }
@@ -287,10 +287,10 @@ func TestUpdate_CueWithKnownSamplePlaysOnAChannel(t *testing.T) {
 // playUntilCached drives attacks until a sample is audible and cached.
 func playUntilCached(t *testing.T, p *Player, f *game.Flow) {
 	t.Helper()
-	for i := 0; i < 60 && (mix.Playing(-1) == 0 || p.chunks[chunkKey{0, 5, 0, false, false}] == nil); i++ {
+	for i := 0; i < 60 && (mix.Playing(-1) == 0 || p.chunks[chunkKey{0, 5, 0, false, false, 0}] == nil); i++ {
 		attackFrames(p, f, 1)
 	}
-	if mix.Playing(-1) == 0 || p.chunks[chunkKey{0, 5, 0, false, false}] == nil {
+	if mix.Playing(-1) == 0 || p.chunks[chunkKey{0, 5, 0, false, false, 0}] == nil {
 		t.Fatal("test setup: a sample should be playing and cached")
 	}
 }
@@ -321,7 +321,7 @@ func TestUpdate_RematchWithAnotherSampleBankPlaysTheNewSampleNotTheCachedOne(t *
 	f := matchFlow(t)
 	withSample(f, 0) // 1 s sample
 	playUntilCached(t, p, f)
-	if ms := p.chunks[chunkKey{0, 5, 0, false, false}].LengthInMs(); ms < 990 || ms > 1010 {
+	if ms := p.chunks[chunkKey{0, 5, 0, false, false, 0}].LengthInMs(); ms < 990 || ms > 1010 {
 		t.Fatalf("test setup: first chunk = %d ms, want about 1000", ms)
 	}
 	oldOwner := p.owner
@@ -345,7 +345,7 @@ func TestUpdate_RematchWithAnotherSampleBankPlaysTheNewSampleNotTheCachedOne(t *
 		t.Fatalf("playing channels = %d right after the rematch, want 0", n)
 	}
 	playUntilCached(t, p, f)
-	if ms := p.chunks[chunkKey{0, 5, 0, false, false}].LengthInMs(); ms < 490 || ms > 510 {
+	if ms := p.chunks[chunkKey{0, 5, 0, false, false, 0}].LengthInMs(); ms < 490 || ms > 510 {
 		t.Errorf("cached chunk = %d ms, want about 500 (the new bank), not the previous match's 1000", ms)
 	}
 	if n := mix.Playing(-1); n != 1 {
@@ -416,7 +416,7 @@ func TestUpdate_UndecodableSampleIsSkippedAndCachedAsFailure(t *testing.T) {
 	if mix.Playing(-1) != 0 || len(*warns) != 1 {
 		t.Errorf("playing=%d warnings=%v, want silence and one warning", mix.Playing(-1), *warns)
 	}
-	if c, ok := p.chunks[chunkKey{0, 5, 0, false, false}]; !ok || c != nil {
+	if c, ok := p.chunks[chunkKey{0, 5, 0, false, false, 0}]; !ok || c != nil {
 		t.Errorf("failure must be cached as a nil chunk, got %v ok=%v", c, ok)
 	}
 }
@@ -541,7 +541,7 @@ func TestUpdate_DemoPlaysTheMatchCuesWithoutTheStageMusic(t *testing.T) {
 	if mix.PlayingMusic() {
 		t.Error("the stage music plays in a demo")
 	}
-	if _, tried := p.chunks[chunkKey{0, 5, 7, false, true}]; !tried {
+	if _, tried := p.chunks[chunkKey{0, 5, 7, false, true, 0}]; !tried {
 		t.Error("the demo match's cue was not played (its sample was never looked up)")
 	}
 	if left := f.Match.DrainCues(nil); len(left) != 0 {
@@ -555,7 +555,7 @@ func TestUpdate_DemoPlaysTheMatchCuesWithoutTheStageMusic(t *testing.T) {
 func TestUpdate_ADemoEndingForgetsTheSoundsItCached(t *testing.T) {
 	p, _ := newPlayer(t)
 	f := demoFlow(t)
-	key := chunkKey{0, 5, 7, false, true}
+	key := chunkKey{0, 5, 7, false, true, 0}
 	f.Match.QueueLifebarSound(sharedlifebar.SoundRef{Group: 5, Number: 7})
 	p.Update(f)
 	if _, cached := p.chunks[key]; !cached {

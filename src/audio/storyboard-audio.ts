@@ -1,9 +1,11 @@
 // The music and sounds of the storyboard the core plays (the frame's
 // `storyboard` commands, see `native/internal/core/storyboard.go`), as the
-// native player plays them: a music file looped or played once at the track's
-// percent of the settings' music volume until another command or a match
-// replaces it, and the sounds of the storyboard's own sound file at their
-// percent of the effects volume. The core names a file or a sample; its bytes
+// native player plays them: a music file at the track's percent of the
+// settings' music volume, from its start position, looped between its loop
+// points as many times as it says and at its speed (see `musicPlan`), until
+// another command or a match replaces it, and the sounds of the storyboard's
+// own sound file at their percent of the effects volume, panned and started
+// at their sample. The core names a file or a sample; its bytes
 // come from the core (`storyboardMusic`, `storyboardSound`), decoded once and
 // cached (a sound for the storyboard it belongs to); one that fails is
 // reported once and stays silent. Never throws: an unsupported environment, a
@@ -12,13 +14,19 @@ import {
   storyboardMusic as defaultStoryboardMusic,
   storyboardSound as defaultStoryboardSound,
 } from "../wasm/core-bridge.ts";
-import type { AudioVolumes, StoryboardFrame } from "../wasm/core-types.ts";
+import type {
+  AudioVolumes,
+  StoryboardFrame,
+  StoryboardMusicCommand,
+  StoryboardSoundCue,
+} from "../wasm/core-types.ts";
 import {
   buildAudioBuffer,
   defaultCreateAudioContext,
   defaultDecodeAudioData,
   gainOf,
 } from "./match-audio.ts";
+import { type MusicSegment, musicPlan } from "./storyboard-music-plan.ts";
 
 export interface StoryboardAudioOptions {
   storyboardMusic?: typeof defaultStoryboardMusic;
@@ -43,6 +51,30 @@ export interface StoryboardAudio {
   setVolumes(volumes: AudioVolumes): void;
   /** Stops everything and releases the audio context. Idempotent. */
   stop(): void;
+}
+
+/**
+ * Connects a sound to its level through the pan the core worked out (-1 all
+ * left to 1 all right, Ikemen GO's `SoundEffect.updatePan`, sound.go:1013-1026
+ * @ 54d4148a); a centered sound goes through no panner.
+ * shortcut: a StereoPannerNode weighs the sides by the equal-power law, Ikemen
+ * GO's mixer by 1-pan and 1+pan (sound.go:964-975); the two differ by at most
+ * a few dB at a pan of 0.3; upgrade by splitting the channels and weighing them.
+ */
+function connectPanned(
+  audio: AudioContext,
+  source: AudioBufferSourceNode,
+  level: GainNode,
+  pan: number,
+): void {
+  if (pan === 0) {
+    source.connect(level);
+    return;
+  }
+  const panner = audio.createStereoPanner();
+  panner.pan.value = Math.min(Math.max(pan, -1), 1);
+  source.connect(panner);
+  panner.connect(level);
 }
 
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
@@ -71,7 +103,7 @@ export function createStoryboardAudio(
   let trackVolume = 100;
   let unavailable = false;
   let stopped = false;
-  let musicSource: AudioBufferSourceNode | null = null;
+  let musicSources: AudioBufferSourceNode[] = [];
   // Counts the music commands: a track that finished loading after another
   // command is not started.
   let musicSeq = 0;
@@ -102,14 +134,15 @@ export function createStoryboardAudio(
     if (effectsGain !== null) effectsGain.gain.value = effectsLevel;
   }
 
-  function stopSource(): void {
-    if (musicSource === null) return;
-    try {
-      musicSource.stop();
-    } catch {
-      // Already stopped/ended -- nothing left to do.
+  function stopSources(): void {
+    for (const source of musicSources) {
+      try {
+        source.stop();
+      } catch {
+        // Already stopped/ended -- nothing left to do.
+      }
     }
-    musicSource = null;
+    musicSources = [];
   }
 
   async function loadTrack(
@@ -130,29 +163,54 @@ export function createStoryboardAudio(
     }
   }
 
+  /**
+   * Starts one source of the music plan `begin` seconds on the audio clock, at
+   * the track's speed. The duration of a source is in seconds of the track,
+   * which the speed does not scale, so it lasts duration / speed on the clock.
+   */
+  function startSegment(
+    audio: AudioContext,
+    buffer: AudioBuffer,
+    segment: MusicSegment,
+    freqMul: number,
+    begin: number,
+  ): AudioBufferSourceNode {
+    const source = audio.createBufferSource();
+    source.buffer = buffer;
+    source.loop = segment.loop;
+    source.loopStart = segment.loopStart;
+    source.loopEnd = segment.loopEnd;
+    source.playbackRate.value = freqMul;
+    source.connect(musicGain ?? audio.destination);
+    const when = begin + segment.delay / freqMul;
+    if (segment.duration === undefined) {
+      source.start(when, segment.offset);
+    } else {
+      source.start(when, segment.offset, segment.duration);
+    }
+    return source;
+  }
+
   async function playTrack(
     audio: AudioContext,
-    path: string,
-    loop: boolean,
+    command: Extract<StoryboardMusicCommand, { kind: "play" }>,
     seq: number,
   ): Promise<void> {
-    let pending = tracks.get(path);
+    let pending = tracks.get(command.path);
     if (pending === undefined) {
-      pending = loadTrack(audio, path);
-      tracks.set(path, pending);
+      pending = loadTrack(audio, command.path);
+      tracks.set(command.path, pending);
     }
     const buffer = await pending;
     if (buffer === null || stopped || seq !== musicSeq) return;
     try {
-      const source = audio.createBufferSource();
-      source.buffer = buffer;
-      source.loop = loop;
-      source.connect(musicGain ?? audio.destination);
-      source.start(0);
-      musicSource = source;
+      const begin = audio.currentTime;
+      musicSources = musicPlan(command, buffer.duration).map((segment) =>
+        startSegment(audio, buffer, segment, command.freqMul, begin),
+      );
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
-      onError(`storyboard music ${path}: ${message}`);
+      onError(`storyboard music ${command.path}: ${message}`);
     }
   }
 
@@ -175,14 +233,12 @@ export function createStoryboardAudio(
 
   async function playSound(
     audio: AudioContext,
-    group: number,
-    sample: number,
-    volume: number,
+    cue: StoryboardSoundCue,
   ): Promise<void> {
-    const key = `${group},${sample}`;
+    const key = `${cue.group},${cue.sample}`;
     let pending = sounds.get(key);
     if (pending === undefined) {
-      pending = loadSound(audio, group, sample);
+      pending = loadSound(audio, cue.group, cue.sample);
       sounds.set(key, pending);
     }
     const buffer = await pending;
@@ -191,13 +247,13 @@ export function createStoryboardAudio(
       const source = audio.createBufferSource();
       source.buffer = buffer;
       const level = audio.createGain();
-      level.gain.value = volume / 100;
-      source.connect(level);
+      level.gain.value = cue.volume / 100;
+      connectPanned(audio, source, level, cue.pan);
       level.connect(effectsGain ?? audio.destination);
-      source.start(0);
+      source.start(0, Math.max(cue.startPosition, 0) / buffer.sampleRate);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
-      onError(`storyboard sound ${group},${sample}: ${message}`);
+      onError(`storyboard sound ${cue.group},${cue.sample}: ${message}`);
     }
   }
 
@@ -206,7 +262,7 @@ export function createStoryboardAudio(
       if (stopped) return;
       if (matchShown) {
         musicSeq++;
-        stopSource();
+        stopSources();
         return;
       }
       if (storyboard === null) return;
@@ -222,14 +278,14 @@ export function createStoryboardAudio(
       if (audio.state === "suspended") audio.resume().catch(() => {});
       for (const command of storyboard.music) {
         musicSeq++;
-        stopSource();
+        stopSources();
         if (command.kind === "stop") continue;
         trackVolume = command.volume;
         applyVolumes();
-        void playTrack(audio, command.path, command.loop, musicSeq);
+        void playTrack(audio, command, musicSeq);
       }
       for (const cue of storyboard.sounds) {
-        void playSound(audio, cue.group, cue.sample, cue.volume);
+        void playSound(audio, cue);
       }
     },
     setVolumes(volumes) {
@@ -240,7 +296,7 @@ export function createStoryboardAudio(
     stop() {
       if (stopped) return;
       stopped = true;
-      stopSource();
+      stopSources();
       if (ctx !== null) ctx.close().catch(() => {});
     },
   };

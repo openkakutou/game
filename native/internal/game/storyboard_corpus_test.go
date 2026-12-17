@@ -122,3 +122,47 @@ func playToEnd(file *character.StoryboardFile, fsys fs.FS) (visited []int, ended
 	}
 	return visited, 0, musicStarts
 }
+
+// The ending of Scarlet Witch has a text layer in a TrueType font: once the
+// scene starts, its first character shows after the scene's fade-in, and the
+// dialogue types on at one character every textdelay ticks.
+func TestCorpus_Storyboards_ScarletWitchEndingTypesItsDialogueInItsTrueTypeFont(t *testing.T) {
+	root := filepath.Join(os.Getenv("HOME"), "workspace", "ikemen-quick-versus", "chars")
+	if _, err := os.Stat(root); err != nil {
+		t.Skip("ikemen-quick-versus corpus not found")
+	}
+	fsys := os.DirFS(root)
+	c, err := character.LoadFS(fsys, "Marvel/Scarlet Witch/Scarlet Witch.def")
+	if err != nil || c.Ending == nil {
+		t.Skipf("the character or its ending is not readable: %v", err)
+	}
+	files, _ := character.LoadStoryboardFiles(fsys, c.Ending, storyboardSearchDirs...)
+	p := NewStoryboardPlayer(c.Ending, files, fsys, func(int) int { return 0 })
+	if len(p.fonts.fonts) != 1 || p.fonts.fonts[0].ttf == nil {
+		t.Fatalf("fonts = %+v, want the one TrueType font", p.fonts.fonts)
+	}
+	counts := map[int]int{}
+	for tick := 1; tick <= 400 && p.Active(); tick++ {
+		p.Tick()
+		if texts := p.View().Texts; len(texts) > 0 {
+			counts[tick] = len(texts[0].Glyphs)
+		}
+	}
+	first, last := 0, 0
+	for tick, n := range counts {
+		if first == 0 || tick < first {
+			first = tick
+		}
+		last = max(last, n)
+	}
+	if first == 0 || counts[first] != 1 {
+		t.Fatalf("text first shown at tick %d with %d glyphs, want 1", first, counts[first])
+	}
+	// textdelay 5: the second glyph comes five ticks after the first.
+	if counts[first+4] != 1 || counts[first+5] != 2 {
+		t.Errorf("glyphs %d, %d, %d at ticks %d+4, +5; want 1 then 2", counts[first+4], counts[first+5], counts[first+6], first)
+	}
+	if last < 20 {
+		t.Errorf("at most %d glyphs typed in 400 ticks, want a sentence", last)
+	}
+}

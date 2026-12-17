@@ -248,3 +248,22 @@ func TestMissingFiles_StopsListingAStoryboardFileOnceMountedAndKeepsTheOthers(t 
 		t.Errorf("files = %v, want the sound file still listed", got)
 	}
 }
+
+// A font the storyboard declares is asked for as its .def, then, once that is
+// mounted, for the file the .def names (decision 037).
+func TestMissingFiles_ListsTheFontOfAStoryboardAndTheFileItsDefNames(t *testing.T) {
+	c := New()
+	probeChar(t, c, "\n[Arcade]\nintro.storyboard = story/intro.def\n")
+	c.Mount("chars/x/story/intro.def", []byte("[SceneDef]\nfont0 = Font.def\n\n[Scene 1]\nend.time = 30\n"))
+	got := missingOf(t, c, "chars/x/x.def")
+	for _, want := range []string{"chars/x/story/Font.def", "chars/x/story/font/Font.def", "font/Font.def", "data/font/Font.def"} {
+		if !slices.Contains(got, want) {
+			t.Errorf("files = %v, want %q listed", got, want)
+		}
+	}
+	c.Mount("chars/x/story/Font.def", []byte("[Def]\nType = truetype\nSize = 20,20\nFile = Font.ttf\n"))
+	got = missingOf(t, c, "chars/x/x.def")
+	if !slices.Contains(got, "chars/x/story/Font.ttf") || slices.Contains(got, "chars/x/story/Font.def") {
+		t.Errorf("files = %v, want the .ttf listed and the mounted .def not", got)
+	}
+}

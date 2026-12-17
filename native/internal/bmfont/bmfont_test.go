@@ -137,3 +137,76 @@ func TestLoad_MissingOrBrokenFontIsAnError(t *testing.T) {
 		t.Error("v2 font whose sff is missing: want an error")
 	}
 }
+
+// synthetic is a font with a size, spacing and offset of its own and one glyph
+// a, 6x7 with its axis at 1,2.
+func synthetic() *Font {
+	return &Font{
+		Size: [2]int{8, 10}, Spacing: [2]int{2, 3}, Offset: [2]int{4, 5},
+		banks: []map[rune]*Glyph{{'a': {W: 6, H: 7, OffX: 1, OffY: 2}}},
+	}
+}
+
+// TextWidth with a spacing added: a glyph counts its width, and what follows
+// the spacing plus the added one, unless the glyph, spacing and added spacing
+// sum to 0 or less (Fnt.TextWidth, font.go:529-558 @ 54d4148a). A character
+// the font lacks is 0 wide there.
+func TestMeasure_AddsTheSpacingBetweenGlyphsAndSkipsWhatSumsToNothing(t *testing.T) {
+	f := synthetic()
+	if got := f.Measure("aa", 0, 1); got != 6+6+2+1 {
+		t.Errorf("width = %d, want 15", got)
+	}
+	if got := f.Measure("aa", 0, -8); got != 0 {
+		t.Errorf("width with 6+2-8 = 0 per glyph = %d, want 0", got)
+	}
+	if got := f.Measure("az", 0, 0); got != 6+2 {
+		t.Errorf("width of a glyph and an unknown one = %d, want 8 (the unknown one is 0 wide)", got)
+	}
+	if got := f.Measure("a a", 0, 0); got != 6+2+8+2+6 {
+		t.Errorf("width with a space = %d, want 24 (a space is Size[0] wide)", got)
+	}
+}
+
+// DrawText (font.go:654-762): x += offset.x*xscl, y += (offset.y-size.y+1)*yscl,
+// a glyph's image at the position minus its axis scaled, then x advances by
+// the glyph's width times xscl plus xscl*(spacing+added spacing).
+func TestLayoutScaled_ScalesEachAxisAndAddsSpacing(t *testing.T) {
+	got := synthetic().LayoutScaled("aa", 0, 1, 100, 50, 2, 3, 1, nil)
+	// x0 = 100+4*2 = 108, y0 = 50+(5-10+1)*3 = 38; first at 108-1*2, 38-2*3;
+	// then x = 108 + 6*2 + 2*(2+1) = 126.
+	want := [][2]float64{{106, 32}, {124, 32}}
+	if len(got) != 2 {
+		t.Fatalf("placed %d glyphs", len(got))
+	}
+	for i, w := range want {
+		if got[i].X != w[0] || got[i].Y != w[1] {
+			t.Errorf("glyph %d at %v,%v, want %v", i, got[i].X, got[i].Y, w)
+		}
+	}
+}
+
+func TestLayoutScaled_CentersByTheMeasuredWidthTimesTheXScale(t *testing.T) {
+	got := synthetic().LayoutScaled("aa", 0, 0, 100, 50, 2, 3, 1, nil)
+	// The width 15 at scale 2, halved: 15 to the left of 108.
+	if got[0].X != 108-15-2 {
+		t.Errorf("x = %v, want 91", got[0].X)
+	}
+}
+
+// An unknown character is a space: it advances by Size[0] and draws nothing.
+func TestLayoutScaled_AnUnknownCharacterAdvancesLikeASpace(t *testing.T) {
+	got := synthetic().LayoutScaled("za", 0, 1, 0, 0, 1, 1, 0, nil)
+	if len(got) != 1 || got[0].X != 4+8+2-1 {
+		t.Errorf("placed %+v, want one glyph at x 13", got)
+	}
+}
+
+// The lifebar's Layout is LayoutScaled with one scale and no added spacing.
+func TestLayout_IsLayoutScaledWithOneScale(t *testing.T) {
+	f := synthetic()
+	a := f.Layout("aa", 0, 0, 10, 20, 2, nil)
+	b := f.LayoutScaled("aa", 0, 0, 10, 20, 2, 2, 0, nil)
+	if len(a) != 2 || a[0].X != b[0].X || a[1].X != b[1].X || a[0].Y != b[0].Y {
+		t.Errorf("Layout %+v != LayoutScaled %+v", a, b)
+	}
+}

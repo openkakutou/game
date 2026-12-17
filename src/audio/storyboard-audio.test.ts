@@ -5,6 +5,9 @@ import { createStoryboardAudio } from "./storyboard-audio.ts";
 interface FakeSource {
   buffer: unknown;
   loop: boolean;
+  loopStart: number;
+  loopEnd: number;
+  playbackRate: { value: number };
   connect: ReturnType<typeof vi.fn>;
   start: ReturnType<typeof vi.fn>;
   stop: ReturnType<typeof vi.fn>;
@@ -18,8 +21,18 @@ interface FakeGain {
 function fakeContext() {
   const sources: FakeSource[] = [];
   const gains: FakeGain[] = [];
+  const panners: {
+    pan: { value: number };
+    connect: ReturnType<typeof vi.fn>;
+  }[] = [];
   const ctx = {
     state: "running",
+    currentTime: 2,
+    createStereoPanner: vi.fn(() => {
+      const node = { pan: { value: 0 }, connect: vi.fn() };
+      panners.push(node);
+      return node;
+    }),
     destination: { id: "destination" },
     createGain: vi.fn(() => {
       const node: FakeGain = { gain: { value: 1 }, connect: vi.fn() };
@@ -29,13 +42,16 @@ function fakeContext() {
     createBuffer: vi.fn((channels: number, length: number, rate: number) => ({
       channels,
       length,
-      rate,
+      sampleRate: rate,
       copyToChannel: vi.fn(),
     })),
     createBufferSource: vi.fn(() => {
       const source: FakeSource = {
         buffer: null,
         loop: false,
+        loopStart: 0,
+        loopEnd: 0,
+        playbackRate: { value: 1 },
         connect: vi.fn(),
         start: vi.fn(),
         stop: vi.fn(),
@@ -46,7 +62,7 @@ function fakeContext() {
     resume: vi.fn(async () => {}),
     close: vi.fn(async () => {}),
   };
-  return { ctx, sources, gains };
+  return { ctx, sources, gains, panners };
 }
 
 async function settle(): Promise<void> {
@@ -54,7 +70,7 @@ async function settle(): Promise<void> {
 }
 
 function setup(overrides: Record<string, unknown> = {}) {
-  const { ctx, sources, gains } = fakeContext();
+  const { ctx, sources, gains, panners } = fakeContext();
   const storyboardMusic = vi.fn(async (path: string) => ({
     ok: true as const,
     data: new TextEncoder().encode(path),
@@ -72,6 +88,7 @@ function setup(overrides: Record<string, unknown> = {}) {
   }));
   const decodeAudioData = vi.fn(async (_ctx: unknown, data: ArrayBuffer) => ({
     decoded: new TextDecoder().decode(data),
+    duration: 10,
   }));
   const onError = vi.fn();
   const audio = createStoryboardAudio({
@@ -87,6 +104,7 @@ function setup(overrides: Record<string, unknown> = {}) {
     ctx,
     sources,
     gains,
+    panners,
     storyboardMusic,
     storyboardSound,
     decodeAudioData,
@@ -111,7 +129,15 @@ const playIntro = {
   path: "chars/a/intro.mp3",
   loop: true,
   volume: 50,
+  loopStart: 0,
+  loopEnd: 0,
+  startPosition: 0,
+  freqMul: 1,
+  loopCount: -1,
+  sampleRate: 0,
 };
+
+const noOptions = { pan: 0, startPosition: 0 };
 
 describe("storyboard audio", () => {
   it("fetches and decodes a music file, then plays it looped through the music volume", async () => {
@@ -123,10 +149,13 @@ describe("storyboard audio", () => {
 
     expect(t.storyboardMusic).toHaveBeenCalledWith("chars/a/intro.mp3");
     expect(t.sources).toHaveLength(1);
-    expect(t.sources[0].buffer).toEqual({ decoded: "chars/a/intro.mp3" });
+    expect(t.sources[0].buffer).toEqual({
+      decoded: "chars/a/intro.mp3",
+      duration: 10,
+    });
     expect(t.sources[0].loop).toBe(true);
     expect(t.sources[0].connect).toHaveBeenCalledWith(t.gains[0]);
-    expect(t.sources[0].start).toHaveBeenCalledWith(0);
+    expect(t.sources[0].start).toHaveBeenCalledWith(2, 0);
   });
 
   it("plays a track that does not loop once", async () => {
@@ -196,7 +225,10 @@ describe("storyboard audio", () => {
 
     expect(t.sources[0].stop).toHaveBeenCalledTimes(1);
     expect(t.sources).toHaveLength(2);
-    expect(t.sources[1].buffer).toEqual({ decoded: "chars/a/next.mp3" });
+    expect(t.sources[1].buffer).toEqual({
+      decoded: "chars/a/next.mp3",
+      duration: 10,
+    });
   });
 
   it("does not start a track whose stop came while it was loading", async () => {
@@ -235,7 +267,7 @@ describe("storyboard audio", () => {
     t.audio.setVolumes({ master: 100, music: 100, effects: 40 });
 
     t.audio.play(
-      frame({ sounds: [{ group: 3, sample: 1, volume: 25 }] }),
+      frame({ sounds: [{ group: 3, sample: 1, volume: 25, ...noOptions }] }),
       false,
     );
     await settle();
@@ -243,7 +275,7 @@ describe("storyboard audio", () => {
     expect(t.storyboardSound).toHaveBeenCalledWith(3, 1);
     expect(t.ctx.createBuffer).toHaveBeenCalledWith(1, 3, 11025);
     expect(t.sources).toHaveLength(1);
-    expect(t.sources[0].start).toHaveBeenCalledWith(0);
+    expect(t.sources[0].start).toHaveBeenCalledWith(0, 0);
     // effects gain 0.4 leads to the destination; the sound's own gain 0.25 to it.
     const own = t.gains[2];
     expect(own.gain.value).toBeCloseTo(0.25);
@@ -254,7 +286,7 @@ describe("storyboard audio", () => {
 
   it("builds a sound once and plays it at every cue", async () => {
     const t = setup();
-    const cue = { group: 3, sample: 1, volume: 100 };
+    const cue = { group: 3, sample: 1, volume: 100, ...noOptions };
 
     t.audio.play(frame({ sounds: [cue] }), false);
     await settle();
@@ -267,7 +299,7 @@ describe("storyboard audio", () => {
 
   it("asks again for the sounds of the next storyboard", async () => {
     const t = setup();
-    const cue = { group: 3, sample: 1, volume: 100 };
+    const cue = { group: 3, sample: 1, volume: 100, ...noOptions };
 
     t.audio.play(frame({ id: 1, sounds: [cue] }), false);
     await settle();
@@ -283,7 +315,7 @@ describe("storyboard audio", () => {
       error: "no sound 3,1",
     }));
     const t = setup({ storyboardSound });
-    const cue = { group: 3, sample: 1, volume: 100 };
+    const cue = { group: 3, sample: 1, volume: 100, ...noOptions };
 
     t.audio.play(frame({ sounds: [cue] }), false);
     await settle();
@@ -365,5 +397,117 @@ describe("storyboard audio", () => {
     expect(t.sources[0].stop).toHaveBeenCalledTimes(1);
     expect(t.ctx.close).toHaveBeenCalledTimes(1);
     expect(t.sources).toHaveLength(1);
+  });
+
+  it("starts the music at its start position, between its loop points, at its speed", async () => {
+    const t = setup();
+    const track = {
+      ...playIntro,
+      loopStart: 2000,
+      loopEnd: 6000,
+      startPosition: 4000,
+      freqMul: 1.5,
+      sampleRate: 1000,
+    };
+
+    t.audio.play(frame({ music: [track] }), false);
+    await settle();
+
+    expect(t.sources).toHaveLength(1);
+    expect(t.sources[0].loop).toBe(true);
+    expect(t.sources[0].loopStart).toBe(2);
+    expect(t.sources[0].loopEnd).toBe(6);
+    expect(t.sources[0].playbackRate.value).toBe(1.5);
+    expect(t.sources[0].start).toHaveBeenCalledWith(2, 4);
+  });
+
+  it("starts the source that plays on after the loops, when they have run at the track's speed", async () => {
+    const t = setup();
+    const track = {
+      ...playIntro,
+      loopCount: 3,
+      loopStart: 2000,
+      loopEnd: 6000,
+      freqMul: 2,
+      sampleRate: 1000,
+    };
+
+    t.audio.play(frame({ music: [track] }), false);
+    await settle();
+
+    // The loops are 10 seconds of the track: 5 seconds of the clock at speed 2.
+    expect(t.sources).toHaveLength(2);
+    expect(t.sources[0].start).toHaveBeenCalledWith(2, 0, 10);
+    expect(t.sources[1].loop).toBe(false);
+    expect(t.sources[1].start).toHaveBeenCalledWith(7, 2);
+    expect(t.sources[1].playbackRate.value).toBe(2);
+  });
+
+  it("stops every source of a track, the one that plays on included", async () => {
+    const t = setup();
+    const track = { ...playIntro, loopCount: 3, sampleRate: 1000 };
+    t.audio.play(frame({ music: [track] }), false);
+    await settle();
+
+    t.audio.play(frame({ music: [{ kind: "stop" }] }), false);
+
+    expect(t.sources).toHaveLength(2);
+    expect(t.sources[0].stop).toHaveBeenCalledTimes(1);
+    expect(t.sources[1].stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("pans a sound through a stereo panner at the pan of the cue", async () => {
+    const t = setup();
+
+    t.audio.play(
+      frame({
+        sounds: [
+          { group: 3, sample: 1, volume: 100, pan: -0.3, startPosition: 0 },
+        ],
+      }),
+      false,
+    );
+    await settle();
+
+    expect(t.panners).toHaveLength(1);
+    expect(t.panners[0].pan.value).toBeCloseTo(-0.3);
+    expect(t.sources[0].connect).toHaveBeenCalledWith(t.panners[0]);
+    expect(t.panners[0].connect).toHaveBeenCalledWith(t.gains[2]);
+  });
+
+  it("holds the pan of a cue to the full pan and puts a centered sound through no panner", async () => {
+    const t = setup();
+
+    t.audio.play(
+      frame({
+        sounds: [
+          { group: 3, sample: 1, volume: 100, pan: 7, startPosition: 0 },
+          { group: 3, sample: 1, volume: 100, pan: 0, startPosition: 0 },
+        ],
+      }),
+      false,
+    );
+    await settle();
+
+    expect(t.panners).toHaveLength(1);
+    expect(t.panners[0].pan.value).toBe(1);
+  });
+
+  it("starts a sound at its start position, in seconds of its own rate", async () => {
+    const t = setup();
+
+    t.audio.play(
+      frame({
+        sounds: [
+          { group: 3, sample: 1, volume: 100, pan: 0, startPosition: 5512 },
+          { group: 3, sample: 1, volume: 100, pan: 0, startPosition: -4 },
+        ],
+      }),
+      false,
+    );
+    await settle();
+
+    expect(t.sources[0].start).toHaveBeenCalledWith(0, 5512 / 11025);
+    expect(t.sources[1].start).toHaveBeenCalledWith(0, 0);
   });
 });
