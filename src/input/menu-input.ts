@@ -4,8 +4,16 @@ import type { MenuInput } from "../wasm/core-types.ts";
 // them (`native/internal/gfx/input.go`): a flag is true on the frame its key
 // or button went down, never while it stays held. In a match only Escape (back,
 // which the core turns into a pause) and a gamepad's Start (pause) are read:
-// the other keys and buttons are the fighters'.
-import { GAMEPAD_DIRECTION_INDEXES } from "./key-bindings.ts";
+// the other keys and buttons are the fighters'. On a storyboard the keyboard
+// has Ikemen GO's storyboard keys: Enter is the start button (pause, which
+// skips), player 1's attack keys are an attack press (confirm, which cancels
+// as `key.cancel` says), Escape and Backspace are back.
+import {
+  BUTTON_NAMES,
+  DEFAULT_KEYBOARD_BINDINGS,
+  GAMEPAD_DIRECTION_INDEXES,
+} from "./key-bindings.ts";
+import type { KeyboardPlayerBindings } from "./key-bindings.ts";
 import type { KeyboardEventTarget } from "./keyboard-input.ts";
 import { newPadAssignment, updatePadAssignment } from "./pad-assignment.ts";
 
@@ -20,8 +28,6 @@ const KEY_FLAGS: Readonly<Record<string, MenuFlag>> = {
   KeyA: "left",
   ArrowRight: "right",
   KeyD: "right",
-  Enter: "confirm",
-  NumpadEnter: "confirm",
   Space: "confirm",
   Escape: "back",
   Backspace: "back",
@@ -41,7 +47,12 @@ const PAD_FLAGS: readonly (readonly [number, MenuFlag])[] = [
 /** Room for the button indexes of one pad in the held-state table. */
 const BUTTONS_PER_PAD = 32;
 
+/** The keys that are the start button on a storyboard, a confirm elsewhere. */
+const START_KEYS: ReadonlySet<string> = new Set(["Enter", "NumpadEnter"]);
+
 export interface MenuInputOptions {
+  /** Player 1's keys, whose attack keys cancel a storyboard. Defaults to `DEFAULT_KEYBOARD_BINDINGS[0]`. */
+  bindings?: KeyboardPlayerBindings;
   /** Defaults to the real `window`. */
   target?: KeyboardEventTarget;
   /** Defaults to `navigator.getGamepads`, feature-detected. */
@@ -51,10 +62,11 @@ export interface MenuInputOptions {
 export interface MenuInputSource {
   /**
    * What was pressed since the last read. `inMatch` limits it to Escape and
-   * Start. The same object is returned and mutated on every call, and the
+   * Start; `onStoryboard` gives the storyboard's keys (it is false in a match).
+   * The same object is returned and mutated on every call, and the
    * presses are consumed.
    */
-  read(inMatch: boolean): MenuInput;
+  read(inMatch: boolean, onStoryboard?: boolean): MenuInput;
   /**
    * What players 3 and 4 pressed on their gamepads as of the last `read()`
    * (same rules as `read`; they have no keyboard keys). The same two objects
@@ -94,11 +106,30 @@ export function createMenuInput(
   const pressedExtra = [newMenuInput(), newMenuInput()] as const;
   const outExtra = [newMenuInput(), newMenuInput()] as const;
   const assigned = newPadAssignment();
+  const bindings = options.bindings ?? DEFAULT_KEYBOARD_BINDINGS[0];
+  const attackKeys = new Set(
+    BUTTON_NAMES.map((name) => bindings.buttons[name]),
+  );
+  let startPressed = false;
+  // Start and attack presses that are not a held key repeating: the storyboard
+  // takes only these, as Ikemen GO fires a button on its press frame.
+  let startFresh = false;
+  let attackFresh = false;
   let escapePressed = false;
   const wasDown: boolean[] = [];
 
   function onKeyDown(event: Event): void {
     const code = (event as KeyboardEvent).code;
+    const fresh = !(event as KeyboardEvent).repeat;
+    if (attackKeys.has(code)) {
+      if (fresh) attackFresh = true;
+    }
+    if (START_KEYS.has(code)) {
+      startPressed = true;
+      if (fresh) startFresh = true;
+      event.preventDefault();
+      return;
+    }
     const flag = KEY_FLAGS[code];
     if (flag === undefined) return;
     pressed[flag] = true;
@@ -144,7 +175,7 @@ export function createMenuInput(
 
   return {
     extra: outExtra,
-    read(inMatch) {
+    read(inMatch, onStoryboard = false) {
       readPads();
       settle(pressedExtra[0], outExtra[0], inMatch);
       settle(pressedExtra[1], outExtra[1], inMatch);
@@ -152,11 +183,18 @@ export function createMenuInput(
       out.down = !inMatch && pressed.down;
       out.left = !inMatch && pressed.left;
       out.right = !inMatch && pressed.right;
+      const storyboard = onStoryboard && !inMatch;
       out.confirm = !inMatch && pressed.confirm;
+      if (storyboard) out.confirm = out.confirm || attackFresh;
+      if (!inMatch && !storyboard) out.confirm = out.confirm || startPressed;
       out.back = inMatch ? escapePressed : pressed.back;
       out.pause = pressed.pause;
+      if (storyboard) out.pause = out.pause || startFresh;
       Object.assign(pressed, newMenuInput());
       escapePressed = false;
+      startPressed = false;
+      startFresh = false;
+      attackFresh = false;
       return out;
     },
     dispose() {

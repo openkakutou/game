@@ -274,3 +274,42 @@ func TestStoryboards_TheyOwnTheMusicWhilePlaying(t *testing.T) {
 		t.Errorf("Music() = %q, %v, %q; want silence: the storyboard plays its own music", path, owner, menu)
 	}
 }
+
+// On a two-scene intro, the start button (Return on a keyboard) skips to the
+// second scene and an attack button (a keyboard's attack keys) ends the whole
+// intro; key.skip naming no start leaves start with nothing to do.
+func TestIntro_StartSkipsTheSceneAndAnAttackButtonEndsTheIntro(t *testing.T) {
+	twoScenes := func(def storyboard.SceneDef) map[string][2]*character.StoryboardFile {
+		file := sbFile(def, nil, sbScene(100, sbSprite(1)), sbScene(100, sbSprite(2)))
+		all := map[string][2]*character.StoryboardFile{}
+		for _, e := range arcadeChars {
+			all[e.DefPath] = [2]*character.StoryboardFile{file, nil}
+		}
+		return all
+	}
+	cases := []struct {
+		name   string
+		def    storyboard.SceneDef
+		nav    Nav
+		screen Screen
+		group  int
+	}{
+		{"start skips the scene", storyboard.SceneDef{}, NavPause, ScreenStoryboard, 2},
+		{"an attack button ends the intro", storyboard.SceneDef{}, NavConfirm, ScreenVersus, 0},
+		{"start with no skip key does nothing", storyboard.SceneDef{SkipKeys: []string{"a"}}, NavPause, ScreenStoryboard, 1},
+	}
+	for _, c := range cases {
+		f := arcadeWithStoryboards(t, twoScenes(c.def))
+		pick(f, 0)
+		f.Tick([2]input.TickInput{})
+		f.Navigate(c.nav)
+		f.Tick([2]input.TickInput{})
+		if f.Screen != c.screen {
+			t.Errorf("%s: screen = %v, want %v", c.name, f.Screen, c.screen)
+			continue
+		}
+		if c.group != 0 && f.Storyboard.View().Layers[0].Group != c.group {
+			t.Errorf("%s: group %d, want %d", c.name, f.Storyboard.View().Layers[0].Group, c.group)
+		}
+	}
+}

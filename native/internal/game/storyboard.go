@@ -388,9 +388,9 @@ func (p *StoryboardPlayer) View() *StoryboardView { return &p.view }
 // menu inputs, so each stands for the buttons Ikemen GO's key.skip and
 // key.cancel (SceneDef.SkipKeys and CancelKeys) could name: NavPause is the
 // start button, "s"; NavConfirm an attack button (a, b, c, x, y or z); NavCancel
-// is Escape (sys.esc, storyboard.go:869-873), which cancels whatever
-// key.cancel lists. Escape reaches the flow as NavCancel outside a match
-// (gfx/input.go:55-60).
+// is Escape (sys.esc, storyboard.go:857-861), which cancels whatever
+// key.cancel lists. Escape and Backspace reach the flow as NavCancel outside a
+// match (gfx.keyNav, through gfx.navFor).
 func (p *StoryboardPlayer) Press(n Nav) {
 	def := &p.File.Storyboard.SceneDef
 	switch n {

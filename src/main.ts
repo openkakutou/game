@@ -514,6 +514,8 @@ async function startGame(
   let lastTimestamp: number | null = null;
   // Only Escape and Start are menu inputs while the match has no screen over it.
   let inMatch = false;
+  // The storyboard has the keyboard's start and attack keys.
+  let onStoryboard = false;
 
   async function step(timestamp: number): Promise<void> {
     if (stopped) return;
@@ -523,7 +525,7 @@ async function startGame(
     try {
       const [p1, p2] = matchInput.read();
       const request: FrameRequest = {
-        menu: menuInput.read(inMatch),
+        menu: menuInput.read(inMatch, onStoryboard),
         p1,
         p2,
         elapsedMs,
@@ -554,6 +556,7 @@ async function startGame(
       }
       await show(played.data);
       inMatch = played.data.screen === "match";
+      onStoryboard = played.data.screen === "storyboard";
     } catch (err: unknown) {
       fail(err instanceof Error ? err.message : String(err));
       return;

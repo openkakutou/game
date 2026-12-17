@@ -160,7 +160,9 @@ function fakes() {
       data: frameOf(),
     }),
   );
-  const menuRead = vi.fn((_inMatch: boolean) => noMenu);
+  const menuRead = vi.fn(
+    (_inMatch: boolean, _onStoryboard?: boolean) => noMenu,
+  );
   const menuDispose = vi.fn();
   const matchDispose = vi.fn();
   const p1 = { up: true };
@@ -925,6 +927,28 @@ describe("the frame loop", () => {
     await runFrame(f, 1050);
 
     expect(f.menuRead.mock.calls.map((call) => call[0])).toEqual([
+      false,
+      false,
+      true,
+      false,
+    ]);
+  });
+
+  it("tells the menu input whether the last frame was a storyboard", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    f.frame
+      .mockResolvedValueOnce({ ok: true, data: frameOf({ screen: "title" }) })
+      .mockResolvedValueOnce({
+        ok: true,
+        data: frameOf({ screen: "storyboard" }),
+      })
+      .mockResolvedValueOnce({ ok: true, data: frameOf({ screen: "versus" }) });
+    await renderApp(root, "0.1.0", f.options);
+
+    for (let i = 0; i < 4; i++) await runFrame(f, 1000 + 16 * i);
+
+    expect(f.menuRead.mock.calls.map((call) => call[1])).toEqual([
       false,
       false,
       true,

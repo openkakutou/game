@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_KEYBOARD_BINDINGS } from "./key-bindings.ts";
+import type { KeyboardPlayerBindings } from "./key-bindings.ts";
 import type { KeyboardEventTarget } from "./keyboard-input.ts";
 import { createMenuInput } from "./menu-input.ts";
 
@@ -22,8 +24,12 @@ function fakeTarget() {
     target,
     listenerCount: () =>
       [...listeners.values()].reduce((sum, set) => sum + set.size, 0),
-    press(code: string) {
-      const event = new KeyboardEvent("keydown", { code, cancelable: true });
+    press(code: string, repeat = false) {
+      const event = new KeyboardEvent("keydown", {
+        code,
+        repeat,
+        cancelable: true,
+      });
       for (const listener of listeners.get("keydown") ?? []) listener(event);
       return event;
     },
@@ -252,5 +258,107 @@ describe("menu input from a gamepad", () => {
     });
 
     expect(menu.read(false)).toEqual(none);
+  });
+});
+
+describe("menu input on a storyboard", () => {
+  function storyboardMenu(bindings?: KeyboardPlayerBindings) {
+    const keys = fakeTarget();
+    const menu = createMenuInput({
+      target: keys.target,
+      getGamepads: () => [],
+      bindings,
+    });
+    return { keys, menu };
+  }
+
+  it.each(["Enter", "NumpadEnter"])(
+    "reads %s as the start button (pause)",
+    (code) => {
+      const { keys, menu } = storyboardMenu();
+      keys.press(code);
+      expect(menu.read(false, true)).toEqual({ ...none, pause: true });
+    },
+  );
+
+  it.each(["KeyF", "KeyG", "KeyH", "KeyR", "KeyT", "KeyY"])(
+    "reads player 1's attack key %s as confirm",
+    (code) => {
+      const { keys, menu } = storyboardMenu();
+      keys.press(code);
+      expect(menu.read(false, true)).toEqual({ ...none, confirm: true });
+    },
+  );
+
+  it.each([
+    ["Space", "confirm"],
+    ["Escape", "back"],
+    ["Backspace", "back"],
+  ])("still reads %s as %s", (code, flag) => {
+    const { keys, menu } = storyboardMenu();
+    keys.press(code);
+    expect(menu.read(false, true)).toEqual({ ...none, [flag]: true });
+  });
+
+  it("keeps the same keys as before off a storyboard", () => {
+    const { keys, menu } = storyboardMenu();
+    keys.press("Enter");
+    expect(menu.read(false, false)).toEqual({ ...none, confirm: true });
+    keys.press("KeyF");
+    expect(menu.read(false, false)).toEqual(none);
+  });
+
+  it("honours rebound attack keys and drops the old ones", () => {
+    const rebound: KeyboardPlayerBindings = {
+      ...DEFAULT_KEYBOARD_BINDINGS[0],
+      buttons: {
+        a: "KeyJ",
+        b: "KeyK",
+        c: "KeyL",
+        x: "KeyI",
+        y: "KeyO",
+        z: "KeyP",
+      },
+    };
+    const { keys, menu } = storyboardMenu(rebound);
+    keys.press("KeyJ");
+    expect(menu.read(false, true)).toEqual({ ...none, confirm: true });
+    keys.press("KeyF");
+    expect(menu.read(false, true)).toEqual(none);
+  });
+
+  it("reads nothing but Escape in a match, whatever the storyboard flag", () => {
+    const { keys, menu } = storyboardMenu();
+    keys.press("Enter");
+    keys.press("KeyF");
+    expect(menu.read(true, true)).toEqual(none);
+  });
+
+  it.each(["Enter", "NumpadEnter", "KeyF", "KeyY"])(
+    "ignores a repeated %s on a storyboard",
+    (code) => {
+      const { keys, menu } = storyboardMenu();
+      keys.press(code, true);
+      expect(menu.read(false, true)).toEqual(none);
+    },
+  );
+
+  it("still repeats a direction on a storyboard", () => {
+    const { keys, menu } = storyboardMenu();
+    keys.press("ArrowLeft", true);
+    expect(menu.read(false, true)).toEqual({ ...none, left: true });
+  });
+
+  it("still repeats Enter as confirm off a storyboard", () => {
+    const { keys, menu } = storyboardMenu();
+    keys.press("Enter", true);
+    expect(menu.read(false, false)).toEqual({ ...none, confirm: true });
+  });
+
+  it("forgets a press made on another screen", () => {
+    const { keys, menu } = storyboardMenu();
+    keys.press("Enter");
+    menu.read(false, false);
+    expect(menu.read(false, true)).toEqual(none);
   });
 });
