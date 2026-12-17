@@ -275,6 +275,20 @@ func TestPlayStoryboardMusic_AStopCommandEndsTheLoopedMusic(t *testing.T) {
 	}
 }
 
+func TestSetVolumes_MusicVolumeZeroSilencesALoopedTrack(t *testing.T) {
+	p, _ := newPlayer(t)
+	p.SetVolumes(game.Audio{Master: 100, Music: 100, Effects: 100})
+	track := storyboard.Track{Loop: 1, Volume: 100, FreqMul: 1, LoopCount: -1, LoopStart: 10}
+	p.playStoryboardMusic(fstest.MapFS{"m.wav": {Data: ramp(100)}}, game.StoryboardMusic{Path: "m.wav", Track: track, SampleRate: 44100})
+	if !p.looped {
+		t.Fatal("the track did not play through the looper")
+	}
+	p.SetVolumes(game.Audio{Master: 100, Music: 0, Effects: 100})
+	if got := mix.Volume(musicChannel, -1); got != 0 {
+		t.Errorf("looped music volume %d after a music volume of 0, want 0", got)
+	}
+}
+
 func TestPanMix_WeighsTheLeftByOneMinusPanAndTheRightByOnePlusPan(t *testing.T) {
 	cases := []struct {
 		name        string

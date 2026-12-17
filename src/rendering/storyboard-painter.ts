@@ -292,8 +292,12 @@ export function createStoryboardPainter(
       return;
     }
     ctx.save();
-    ctx.translate(x + (op[7] === 1 ? w : 0), y + (op[8] === 1 ? h : 0));
-    ctx.scale(op[7] === 1 ? -1 : 1, op[8] === 1 ? -1 : 1);
+    const flipX = op[7] === 1;
+    const flipY = op[8] === 1;
+    const originX = flipX ? x + w : x;
+    const originY = flipY ? y + h : y;
+    ctx.translate(originX, originY);
+    ctx.scale(flipX ? -1 : 1, flipY ? -1 : 1);
     ctx.drawImage(image, 0, 0, w, h);
     ctx.restore();
   }

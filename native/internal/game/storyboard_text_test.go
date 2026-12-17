@@ -511,7 +511,7 @@ func TestStoryboardFontFiles_NamesTheFileOfAMountedDef(t *testing.T) {
 	}
 }
 
-// A font is found with SearchFile's order (font.go:... LoadFile with "font/",
+// A font is found with SearchFile's order (storyboard.go:628-647 LoadFile with "font/",
 // common.go:646-756 @ 54d4148a): beside the storyboard, at the content root,
 // in data/, each in the folder itself then its font/ folder, whatever the case
 // of the names; the file its .def names is searched from the .def's folder,

@@ -70,7 +70,8 @@ const mp3Scan = 4096
 func mp3Rate(data []byte) (int, bool) {
 	start := 0
 	if len(data) >= 10 && string(data[:3]) == "ID3" {
-		start = 10 + int(data[6]&0x7f)<<21 | int(data[7]&0x7f)<<14 | int(data[8]&0x7f)<<7 | int(data[9]&0x7f)
+		size := int(data[6]&0x7f)<<21 | int(data[7]&0x7f)<<14 | int(data[8]&0x7f)<<7 | int(data[9]&0x7f)
+		start = 10 + size
 	}
 	for at := start; at+3 < len(data) && at < start+mp3Scan; at++ {
 		if data[at] != 0xff || data[at+1]&0xe0 != 0xe0 {

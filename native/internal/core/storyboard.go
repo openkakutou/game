@@ -160,8 +160,9 @@ func (c *Core) StoryboardMusic(path string) ([]byte, error) {
 // start position in samples of sampleRate (0: play the whole file), its
 // frequency multiplier and its loop count (see StoryboardMusic); sounds are
 // [group,sample,volume,pan,startPosition] of the storyboard's own sound file,
-// at volume percent, panned by pan game pixels and started startPosition
-// samples in (see StoryboardSound). The frame in which a storyboard ended
+// at volume percent, balanced by pan (-1 all left to 1 all right) and started
+// startPosition samples in (see StoryboardSound). The frame in which a storyboard
+// ended
 // still carries it when it has music commands left (the stop of a storyboard
 // with stopmusic), with no ops and no sounds, on the screen that follows it.
 func (s *flowSession) appendStoryboard(b []byte) []byte {

@@ -46,11 +46,17 @@ func flacHeader(rate int) []byte {
 func TestMusicSampleRate_ReadsTheHeaderOfEachFormat(t *testing.T) {
 	mp3Frame := func(b1, b2 byte) []byte { return []byte{0xff, b1, b2, 0x00} }
 	id3 := append([]byte("ID3\x03\x00\x00\x00\x00\x00\x03abc"), mp3Frame(0xfb, 0x10)...) // tag of 3 bytes
+	// A tag of 10 bytes (size 0x0a) holds a 48000 frame header that is not the
+	// stream's: the first frame is the 44100 one after the tag.
+	tag := append([]byte("ID3\x03\x00\x00\x00\x00\x00\x0a"), mp3Frame(0xfb, 0x14)...)
+	tag = append(tag, make([]byte, 10-len(mp3Frame(0, 0)))...)
+	bigTag := append(tag, mp3Frame(0xfb, 0x10)...)
 	cases := []struct {
 		name string
 		data []byte
 		want int
 	}{
+		{"mp3 after a tag whose size has bits of 10", bigTag, 44100},
 		{"ogg vorbis 44100", oggHeader(44100), 44100},
 		{"ogg vorbis 48000", oggHeader(48000), 48000},
 		{"wav 22050", wavHeader(22050, false), 22050},

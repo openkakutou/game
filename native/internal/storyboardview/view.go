@@ -1,6 +1,7 @@
 // Package storyboardview turns what a storyboard player shows into a flat draw
-// list of rectangles and sprites of the storyboard's sprite sheet, in pixels
-// of the storyboard's view. It draws nothing itself and has no graphics
+// list of rectangles, sprites of the storyboard's sprite sheet, sheared quads
+// and the glyphs of its texts, in pixels of the storyboard's view, each with
+// the clip window it is cut to. It draws nothing itself and has no graphics
 // dependency, so the native painter and the web build run the same ordering,
 // placement and flips (ADR 040).
 package storyboardview

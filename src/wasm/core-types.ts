@@ -390,8 +390,8 @@ export type StoryboardMusicCommand =
 
 /**
  * A sound a storyboard starts: the sample of its own sound file
- * (`storyboardSound(group, sample)`) at a percent volume, `pan` game pixels
- * from the screen's center and `startPosition` samples in.
+ * (`storyboardSound(group, sample)`) at a percent volume, balanced by `pan`
+ * (-1 all left to 1 all right) and `startPosition` samples in.
  */
 export interface StoryboardSoundCue {
   group: number;

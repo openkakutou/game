@@ -29,7 +29,7 @@ import (
 // storyboard_dialogue.go).
 //
 // shortcut: videos, 3D models and the waitforloading end are not played;
-// upgrade with the follow-up item.
+// upgrade with backlog item 120.
 
 // StoryboardMusic is a music command of a storyboard: stop the music, or play
 // the file at Path (a name in the content file system) with the Track's loop,
@@ -217,6 +217,10 @@ type storyboardFade struct {
 	anim, updates int
 	// sound is the (group, sample) played when the fade starts, -1 for none.
 	sound [2]int
+	// scale is the animation's size in the storyboard's view pixels per pixel
+	// of its own localcoord: the storyboard's Anim.localScale over the fade's
+	// (anim.go:2455, 2474-2475 @ 54d4148a).
+	scale float32
 }
 
 // NewStoryboardPlayer plays file, found in fsys, with the sprite and sound
@@ -298,13 +302,17 @@ func viewHeight(localcoord [2]int) float32 {
 	return float32(localcoord[1])
 }
 
+// gameWidth is the width of the game's view, 320 whatever the storyboard's
+// localcoord (sys.gameWidth, system.go:965-966 @ 54d4148a).
+const gameWidth = 320
+
 // panning is the balance of a sound panned by x game pixels from the center
-// of the view: 2*x/width at the pan range at the edge, held to -1..1
+// of the view: 2*x/gameWidth at the pan range at the edge, held to -1..1
 // (SoundEffect.updatePan, sound.go:1013-1026, soundPanPosition, 944-946 and
 // soundPanner.set, 956 @ 54d4148a). StereoEffects is on by default
 // (defaultConfig.ini:302), so the pan applies.
-func (p *StoryboardPlayer) panning(x float32) float32 {
-	return min(max(2*x/p.width*panningRange/100, -1), 1)
+func panning(x float32) float32 {
+	return min(max(2*x/gameWidth*panningRange/100, -1), 1)
 }
 
 // newLayerMotion is the motion a layer starts with (Anim.SetVelocity,
@@ -509,7 +517,7 @@ func (p *StoryboardPlayer) step() {
 			continue
 		}
 		p.cueSound(StoryboardSound{
-			Group: sound.Value[0], Sample: sound.Value[1], VolumeScale: sound.VolumeScale, Pan: p.panning(sound.Pan),
+			Group: sound.Value[0], Sample: sound.Value[1], VolumeScale: sound.VolumeScale, Pan: panning(sound.Pan),
 			StartPosition: sound.StartPosition,
 		})
 	}
@@ -719,11 +727,11 @@ func (p *StoryboardPlayer) addLayerSprite(scene *storyboard.Scene, layer *storyb
 }
 
 // fillFade sets the view to the fade f shows: its animation's frame, then the
-// color rectangle (Fade.draw, rect.go:152-175 @ 54d4148a). The animation sits
-// at the frame's own offset, unscaled, at the screen's origin.
-// shortcut: the fade's localcoord and the offset, scale and layerno a scene
-// gives its fade animation are not applied, as for the layers; upgrade with
-// the follow-up item.
+// color rectangle (Fade.draw, rect.go:152-175 @ 54d4148a). The animation is
+// SetAnim's of a fade (iniutils.go:2166-2188): in the fade's localcoord, else
+// the storyboard's, at offset 0, scale 1, facing right and layerno 1, as a
+// scene has none of those keys; it draws whatever its layerno (rect.go:137-138)
+// at the frame's own offset times its scale (anim.go:1092).
 func (p *StoryboardPlayer) fillFade(f *storyboardFade) {
 	v := &p.view
 	v.FadeColor, v.FadeAlpha = f.color, f.alpha()
@@ -735,9 +743,10 @@ func (p *StoryboardPlayer) fillFade(f *storyboardFade) {
 		return
 	}
 	v.HasFadeAnim = true
+	frameX, frameY := float32(frame.X)*f.scale, float32(frame.Y)*f.scale
 	v.FadeAnim = StoryboardLayer{
-		Group: frame.Group, Image: frame.Image, X: float32(frame.X), Y: float32(frame.Y),
-		Flip: frame.Flip, Blend: frame.Blend, Facing: 1, Scale: [2]float32{1, 1}, Frame: [2]float32{float32(frame.X), float32(frame.Y)},
+		Group: frame.Group, Image: frame.Image, X: frameX, Y: frameY,
+		Flip: frame.Flip, Blend: frame.Blend, Facing: 1, Scale: [2]float32{f.scale, f.scale}, Frame: [2]float32{frameX, frameY},
 	}
 }
 
@@ -820,8 +829,18 @@ func (p *StoryboardPlayer) startFade(f *storyboardFade, template storyboard.Fade
 	}
 	*f = storyboardFade{
 		active: true, time: colorTime, total: total, remaining: total, color: template.Color, in: in,
-		anim: anim, updates: 1, sound: template.Sound,
+		anim: anim, updates: 1, sound: template.Sound, scale: p.fadeScale(template.Localcoord),
 	}
+}
+
+// fadeScale is the size of a fade animation of this localcoord in the
+// storyboard's view pixels per pixel: the storyboard's when the fade names
+// none (iniutils.go:2760-2767).
+func (p *StoryboardPlayer) fadeScale(localcoord [2]int) float32 {
+	if localcoord == [2]int{} {
+		return 1
+	}
+	return p.localScale / localScale(localcoord)
 }
 
 func (f *storyboardFade) isActive() bool { return f.active && f.remaining >= 0 && f.total > 0 }
@@ -836,7 +855,7 @@ func (f *storyboardFade) fading() bool { return f.isActive() && f.remaining > 0 
 // later steps advance it.
 // shortcut: the sound is the storyboard's own sound file's; Ikemen GO plays
 // a storyboard fade's from the motif's system sound (rect.go:118-125), which
-// this game does not have here; upgrade with the follow-up item.
+// this game does not have here; upgrade with backlog item 120.
 func (p *StoryboardPlayer) advanceFade(f *storyboardFade) {
 	first := f.remaining == f.total
 	if first && f.sound[0] != -1 && f.sound[1] != -1 {

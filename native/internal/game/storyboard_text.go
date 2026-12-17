@@ -28,8 +28,9 @@ import (
 //
 // shortcut: a bitmap font's text is not turned or sheared (Ikemen GO draws it
 // through the sprite path, with the frame's own matrices, which spriteQuad
-// ports for sprites only); a TrueType text is. Upgrade by placing each bitmap
-// glyph as a sprite about its line's start. The corpus has no bitmap text.
+// ports for sprites only); a TrueType text is. Upgrade with backlog item 119
+// (place each bitmap glyph as a sprite about its line's start). The corpus has
+// no bitmap text.
 
 // storyboardFont is a font of the storyboard: a bitmap one or a TrueType one.
 type storyboardFont struct {
@@ -729,8 +730,7 @@ func (p *StoryboardPlayer) addText(scene *storyboard.Scene, i int) {
 		Smooth: p.fonts.fonts[t.font].ttf != nil,
 	}
 	if out.Smooth {
-		// Only a TrueType text is turned; shortcut: a bitmap font's text is
-		// drawn through the sprite path, which is not ported for it.
+		// Only a TrueType text is turned (see the shortcut above).
 		out.Angle, out.XAngle, out.YAngle, out.XShear = layer.Angle, layer.XAngle, layer.YAngle, layer.XShear
 		out.FocalLength, out.Projection = layer.FocalLength, t.motion.projection
 	}

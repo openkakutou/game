@@ -151,14 +151,15 @@ func (p *Player) freeMenuChunks() {
 }
 
 // SetVolumes applies the settings' volumes: the master multiplies the music
-// and the effects volume of every channel.
+// and the effects volume of every channel. The effects volume goes first, on
+// every channel, so the music's own then overrides the looped music's channel.
 func (p *Player) SetVolumes(a game.Audio) {
 	if p == nil || !p.open {
 		return
 	}
 	p.volumes = a
-	p.applyMusicVolume()
 	mix.Volume(-1, mixerVolume(a.Master, a.Effects))
+	p.applyMusicVolume()
 }
 
 // applyMusicVolume sets the music volume: master times music, and for the

@@ -683,6 +683,38 @@ func TestStoryboardPlayer_AFadeAnimationDrawsAtTheFramesOffset(t *testing.T) {
 	}
 }
 
+func TestStoryboardPlayer_AFadeAnimationIsScaledFromItsLocalcoordToTheStoryboards(t *testing.T) {
+	// The fade's Anim is set up by SetAnim with the fade's localcoord, else the
+	// storyboard's (iniutils.go:2760-2767, 2166), offset 0, scale 1 and facing
+	// 1 (the scene has none of those fields, 2168-2170); SetLocalcoord makes
+	// localScale width/320 (anim.go:2455) and SetScale divides the scale by it
+	// (anim.go:2474-2475); Draw puts the frame's offset times that scale
+	// (anim.go:1092) in the 320 space, which the storyboard's view holds
+	// multiplied by its own localScale.
+	cases := []struct {
+		name         string
+		view, fade   [2]int
+		wantScale    float32
+		wantX, wantY float32
+	}{
+		{"fade in the storyboard's localcoord", [2]int{640, 480}, [2]int{0, 0}, 1, 5, 6},
+		{"fade in a coarser localcoord", [2]int{640, 480}, [2]int{320, 240}, 2, 10, 12},
+		{"fade in a finer localcoord", [2]int{640, 480}, [2]int{1280, 960}, 0.5, 2.5, 3},
+	}
+	for _, c := range cases {
+		scene := sbScene(30, sbSprite(10))
+		scene.FadeIn = storyboard.Fade{Anim: 7, Localcoord: c.fade}
+		file := sbFile(storyboard.SceneDef{}, fadeAnims, scene)
+		file.Storyboard.Info.Localcoord = c.view
+		p := newSB(file)
+		p.Tick()
+		a := p.View().FadeAnim
+		if a.Scale != [2]float32{c.wantScale, c.wantScale} || a.X != c.wantX || a.Y != c.wantY || a.Frame != [2]float32{c.wantX, c.wantY} {
+			t.Errorf("%s: fade animation %+v, want scale %v at %v,%v", c.name, a, c.wantScale, c.wantX, c.wantY)
+		}
+	}
+}
+
 func TestStoryboardPlayer_AFadeWithoutAnimationOrWithAnUnknownOneIsAColorFadeOnly(t *testing.T) {
 	for _, anim := range []int{-1, 99} {
 		scene := sbScene(30, sbSprite(10))
@@ -773,9 +805,11 @@ func TestStoryboardPlayer_MusicCommandCarriesTheFileRateOnlyWhenTheTrackCountsSa
 	}
 }
 
-func TestStoryboardPlayer_SoundPanFollowsTheViewWidthAndIsHeldToTheFullPan(t *testing.T) {
-	// Pan in game pixels from the center, balance 2*x/width at 30% (sound.go:
-	// 1013-1026, 944-946, 956 @ 54d4148a).
+func TestStoryboardPlayer_SoundPanFollowsTheGameWidthAndIsHeldToTheFullPan(t *testing.T) {
+	// Pan in game pixels from the center, balance 2*x/gameWidth at 30%
+	// (SoundEffect.updatePan, sound.go:1013-1026; soundPanView.width is
+	// sys.gameWidth, sound.go:1131-1141, system.go:965-966 @ 54d4148a),
+	// whatever the storyboard's localcoord: the game's view is 320 wide.
 	cases := []struct {
 		name  string
 		pan   float32
@@ -784,8 +818,8 @@ func TestStoryboardPlayer_SoundPanFollowsTheViewWidthAndIsHeldToTheFullPan(t *te
 	}{
 		{"centered", 0, 320, 0},
 		{"edge of a 320 view", 160, 320, 0.3},
-		{"edge of a 640 view", 320, 640, 0.3},
-		{"quarter of a 640 view", -160, 640, -0.15},
+		{"half of a 640 storyboard", 160, 640, 0.3},
+		{"left of a 640 storyboard", -80, 640, -0.15},
 		{"far past the edge to the right", 100000, 320, 1},
 		{"far past the edge to the left", -100000, 320, -1},
 	}
