@@ -1404,3 +1404,12 @@ func (f *Flow) stepCombos() {
 		f.Combos[i].Step(f.Lifebar.Combo[i], f.Lifebar.Localcoord[0], f.Match.ComboHits(i), f.Match.ComboDamage(i))
 	}
 }
+
+// PressStoryboardButton delivers the press of the button name (one of
+// StoryboardButtons) of any player's device to the storyboard playing, and
+// does nothing on another screen.
+func (f *Flow) PressStoryboardButton(name string) {
+	if f.Screen == ScreenStoryboard && f.Storyboard != nil {
+		f.Storyboard.PressButton(name)
+	}
+}

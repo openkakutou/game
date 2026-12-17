@@ -1,100 +1,102 @@
 package gfx
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/veandco/go-sdl2/sdl"
 )
 
-var player1Attacks = []sdl.Scancode{sdl.SCANCODE_F, sdl.SCANCODE_G, sdl.SCANCODE_H, sdl.SCANCODE_R, sdl.SCANCODE_T, sdl.SCANCODE_Y}
+func defaultBindings() *Bindings {
+	b := NewBindings()
+	b.Update(game.NewSettings())
+	return b
+}
 
-func TestKeyNav_OnAStoryboardReturnAndKeypadEnterAreStart(t *testing.T) {
-	for _, sc := range []sdl.Scancode{sdl.SCANCODE_RETURN, sdl.SCANCODE_KP_ENTER} {
-		if n, ok := keyNav(sc, game.ScreenStoryboard, player1Attacks, false); !ok || n != game.NavPause {
-			t.Errorf("%v = %v, %v; want NavPause", sc, n, ok)
+// Ikemen GO checks the button pressed by its name, whoever's device it is
+// (storyboard.go:857-865, system.go:1404-1515 @ 54d4148a).
+func TestKeyButton_TheBoundKeysOfBothKeyboardPlayersAreTheirButtonNames(t *testing.T) {
+	cases := map[sdl.Scancode]string{
+		sdl.SCANCODE_F: "a", sdl.SCANCODE_G: "b", sdl.SCANCODE_H: "c",
+		sdl.SCANCODE_R: "x", sdl.SCANCODE_T: "y", sdl.SCANCODE_Y: "z",
+		sdl.SCANCODE_J: "a", sdl.SCANCODE_K: "b", sdl.SCANCODE_L: "c",
+		sdl.SCANCODE_I: "x", sdl.SCANCODE_O: "y", sdl.SCANCODE_P: "z",
+	}
+	b := defaultBindings()
+	for sc, want := range cases {
+		if got, ok := keyButton(sc, b); !ok || got != want {
+			t.Errorf("%v = %q, %v; want %q", sc, got, ok, want)
 		}
 	}
 }
 
-func TestKeyNav_OnAStoryboardTheKeyboardPlayersAttackKeysConfirm(t *testing.T) {
-	for _, sc := range player1Attacks {
-		if n, ok := keyNav(sc, game.ScreenStoryboard, player1Attacks, false); !ok || n != game.NavConfirm {
-			t.Errorf("%v = %v, %v; want NavConfirm", sc, n, ok)
+func TestKeyButton_ReturnAndKeypadEnterAreStartAndSpaceIsA(t *testing.T) {
+	cases := map[sdl.Scancode]string{
+		sdl.SCANCODE_RETURN: "s", sdl.SCANCODE_KP_ENTER: "s", sdl.SCANCODE_SPACE: "a",
+	}
+	b := defaultBindings()
+	for sc, want := range cases {
+		if got, ok := keyButton(sc, b); !ok || got != want {
+			t.Errorf("%v = %q, %v; want %q", sc, got, ok, want)
 		}
 	}
 }
 
-func TestKeyNav_OnAStoryboardSpaceConfirmsAndEscapeAndBackspaceCancel(t *testing.T) {
+func TestKeyButton_DirectionsEscapeBackspaceAndUnboundKeysAreNoButton(t *testing.T) {
+	b := defaultBindings()
+	for _, sc := range []sdl.Scancode{
+		sdl.SCANCODE_W, sdl.SCANCODE_UP, sdl.SCANCODE_ESCAPE, sdl.SCANCODE_BACKSPACE, sdl.SCANCODE_AC_BACK, sdl.SCANCODE_Q,
+	} {
+		if got, ok := keyButton(sc, b); ok {
+			t.Errorf("%v = %q, want no button", sc, got)
+		}
+	}
+}
+
+func TestKeyButton_ReboundKeysAreHonouredAndTheOldOnesDoNothing(t *testing.T) {
+	s := game.NewSettings()
+	s.Controls[0].Keyboard[game.KeyDirections+2] = "Q" // player 1's c
+	b := NewBindings()
+	b.Update(s)
+	if got, ok := keyButton(sdl.SCANCODE_Q, b); !ok || got != "c" {
+		t.Errorf("Q = %q, %v; want c", got, ok)
+	}
+	if got, ok := keyButton(sdl.SCANCODE_H, b); ok {
+		t.Errorf("H = %q, want no button once rebound", got)
+	}
+}
+
+func TestStoryboardKey_APressIsDeliveredAndARepeatIsSwallowed(t *testing.T) {
+	b := defaultBindings()
+	var pressed []string
+	press := func(name string) { pressed = append(pressed, name) }
+	if !storyboardKey(press, sdl.SCANCODE_J, b, false) {
+		t.Error("J press not handled")
+	}
+	if !storyboardKey(press, sdl.SCANCODE_J, b, true) {
+		t.Error("J repeat not handled: it would fall through to a menu input")
+	}
+	if !slices.Equal(pressed, []string{"a"}) {
+		t.Errorf("pressed %v, want [a]: the held key counts once", pressed)
+	}
+	if storyboardKey(press, sdl.SCANCODE_ESCAPE, b, false) || len(pressed) != 1 {
+		t.Error("Escape was taken as a button")
+	}
+}
+
+func TestNavFor_KeepsTheMenuKeys(t *testing.T) {
 	cases := map[sdl.Scancode]game.Nav{
-		sdl.SCANCODE_SPACE:     game.NavConfirm,
-		sdl.SCANCODE_ESCAPE:    game.NavCancel,
-		sdl.SCANCODE_BACKSPACE: game.NavCancel,
+		sdl.SCANCODE_RETURN: game.NavConfirm, sdl.SCANCODE_SPACE: game.NavConfirm,
+		sdl.SCANCODE_ESCAPE: game.NavCancel, sdl.SCANCODE_BACKSPACE: game.NavCancel,
+		sdl.SCANCODE_LEFT: game.NavLeft,
 	}
 	for sc, want := range cases {
-		if n, ok := keyNav(sc, game.ScreenStoryboard, player1Attacks, false); !ok || n != want {
+		if n, ok := navFor(sc); !ok || n != want {
 			t.Errorf("%v = %v, %v; want %v", sc, n, ok, want)
 		}
 	}
-}
-
-func TestKeyNav_ReboundAttackKeysAreHonouredAndTheOldOnesDoNothing(t *testing.T) {
-	rebound := []sdl.Scancode{sdl.SCANCODE_J, sdl.SCANCODE_K}
-	if n, ok := keyNav(sdl.SCANCODE_J, game.ScreenStoryboard, rebound, false); !ok || n != game.NavConfirm {
-		t.Errorf("J = %v, %v; want NavConfirm", n, ok)
-	}
-	if n, ok := keyNav(sdl.SCANCODE_F, game.ScreenStoryboard, rebound, false); ok {
-		t.Errorf("F = %v, true; want no input", n)
-	}
-}
-
-func TestKeyNav_ThePlayersWithoutKeysHaveNoAttackKey(t *testing.T) {
-	if n, ok := keyNav(sdl.SCANCODE_F, game.ScreenStoryboard, nil, false); ok {
-		t.Errorf("F = %v, true; want no input", n)
-	}
-}
-
-func TestKeyNav_OffTheStoryboardKeysKeepTheirMeaning(t *testing.T) {
-	for _, screen := range []game.Screen{game.ScreenMatch, game.ScreenMainMenu} {
-		if n, ok := keyNav(sdl.SCANCODE_RETURN, screen, player1Attacks, false); !ok || n != game.NavConfirm {
-			t.Errorf("screen %v: Return = %v, %v; want NavConfirm", screen, n, ok)
-		}
-		if _, ok := keyNav(sdl.SCANCODE_F, screen, player1Attacks, false); ok {
-			t.Errorf("screen %v: F gave an input", screen)
-		}
-	}
-}
-
-func TestBindings_AttackKeysAreThePlayersBoundButtons(t *testing.T) {
-	b := NewBindings()
-	s := game.NewSettings()
-	b.Update(s)
-	got := b.attackKeys(0)
-	if len(got) != 6 || got[0] != sdl.SCANCODE_F || got[5] != sdl.SCANCODE_Y {
-		t.Errorf("attackKeys(0) = %v, want F G H R T Y", got)
-	}
-	if b.attackKeys(2) != nil {
-		t.Errorf("player 3 has keyboard keys")
-	}
-}
-
-func TestKeyNav_OnAStoryboardARepeatedStartOrAttackKeyGivesNoInput(t *testing.T) {
-	keys := append([]sdl.Scancode{sdl.SCANCODE_RETURN, sdl.SCANCODE_KP_ENTER}, player1Attacks...)
-	for _, sc := range keys {
-		if n, ok := keyNav(sc, game.ScreenStoryboard, player1Attacks, true); ok {
-			t.Errorf("%v repeated = %v, true; want no input", sc, n)
-		}
-	}
-}
-
-func TestKeyNav_OnAStoryboardDirectionsAndCancelStillRepeat(t *testing.T) {
-	if n, ok := keyNav(sdl.SCANCODE_LEFT, game.ScreenStoryboard, player1Attacks, true); !ok || n != game.NavLeft {
-		t.Errorf("Left repeated = %v, %v; want NavLeft", n, ok)
-	}
-}
-
-func TestKeyNav_OffTheStoryboardAHeldReturnStillRepeats(t *testing.T) {
-	if n, ok := keyNav(sdl.SCANCODE_RETURN, game.ScreenMainMenu, player1Attacks, true); !ok || n != game.NavConfirm {
-		t.Errorf("Return repeated = %v, %v; want NavConfirm", n, ok)
+	if n, ok := navFor(sdl.SCANCODE_F); ok {
+		t.Errorf("F = %v, want no input", n)
 	}
 }

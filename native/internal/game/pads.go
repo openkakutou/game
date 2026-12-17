@@ -52,7 +52,14 @@ type Pads struct {
 	ids  [Players]int32
 	used [Players]bool
 	prev [Players]padEdges
+	// prevButtons are the fighter buttons and Start held on the previous call
+	// of ButtonPresses.
+	prevButtons [Players][PadButtons + 1]bool
 }
+
+// padButtonPresses are the names of the buttons of PadState.Buttons then its
+// Start, as a storyboard's key.skip and key.cancel call them.
+var padButtonPresses = [PadButtons + 1]string{"a", "b", "c", "x", "y", "z", "s"}
 
 // padEdges is what was pressed on the previous frame: up, down, left, right, confirm, cancel, start.
 type padEdges [7]bool
@@ -69,7 +76,7 @@ func (p *Pads) Connect(id int32) (player int, ok bool) {
 	}
 	for i := range p.ids {
 		if !p.used[i] {
-			p.ids[i], p.used[i], p.prev[i] = id, true, padEdges{}
+			p.ids[i], p.used[i], p.prev[i], p.prevButtons[i] = id, true, padEdges{}, [PadButtons + 1]bool{}
 			return i, true
 		}
 	}
@@ -80,7 +87,7 @@ func (p *Pads) Connect(id int32) (player int, ok bool) {
 func (p *Pads) Disconnect(id int32) {
 	for i := range p.ids {
 		if p.used[i] && p.ids[i] == id {
-			p.used[i], p.prev[i] = false, padEdges{}
+			p.used[i], p.prev[i], p.prevButtons[i] = false, padEdges{}, [PadButtons + 1]bool{}
 		}
 	}
 }
@@ -111,6 +118,26 @@ func (p *Pads) Navs(player int, menu, bound PadState, inMatch bool, dst []Nav) [
 		}
 	}
 	p.prev[player] = cur
+	return dst
+}
+
+// ButtonPresses appends to dst the names (a, b, c, x, y, z, s) of the buttons
+// newly pressed on the player's pad since the previous call, read from bound
+// (the player's bound buttons), for a storyboard's key.skip and key.cancel.
+// The previous state is kept on every call, whatever the screen.
+func (p *Pads) ButtonPresses(player int, bound PadState, dst []string) []string {
+	if !p.Has(player) {
+		return dst
+	}
+	var cur [PadButtons + 1]bool
+	copy(cur[:], bound.Buttons[:])
+	cur[PadButtons] = bound.Start
+	for i, name := range padButtonPresses {
+		if cur[i] && !p.prevButtons[player][i] {
+			dst = append(dst, name)
+		}
+	}
+	p.prevButtons[player] = cur
 	return dst
 }
 

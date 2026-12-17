@@ -142,6 +142,50 @@ func TestFrame_CarriesTheStoryboardPlayingAsAScreenWithItsOpsMusicAndSounds(t *t
 	}
 }
 
+// screenAfter is the screen of the frame req gives to a storyboard shown with
+// key.cancel = a and no key.skip, whose only end is its 30 ticks.
+func screenAfter(t *testing.T, req string) string {
+	t.Helper()
+	c := startedFlow(t)
+	showStoryboard(t, c)
+	def := &c.flow.flow.Storyboard.File.Storyboard.SceneDef
+	def.SkipKeys, def.CancelKeys = []string{}, []string{"a"}
+	var f storyboardFrameReply
+	if err := json.Unmarshal([]byte(c.Frame(req)), &f); err != nil {
+		t.Fatal(err)
+	}
+	return f.Screen
+}
+
+// A button of the request is checked by its name against key.cancel
+// (storyboard.go:857-865 @ 54d4148a), whoever's device it came from.
+func TestFrame_AStoryboardButtonCancelsOnlyWhenKeyCancelNamesIt(t *testing.T) {
+	if got := screenAfter(t, `{"storyboardButtons":["a"],"elapsedMs":17}`); got == "storyboard" {
+		t.Error("a, listed by key.cancel, did not cancel")
+	}
+	for _, req := range []string{
+		`{"storyboardButtons":["b","x","s"],"elapsedMs":17}`,
+		`{"storyboardButtons":[],"elapsedMs":17}`,
+		`{"elapsedMs":17}`,
+	} {
+		if got := screenAfter(t, req); got != "storyboard" {
+			t.Errorf("%s: screen %q, want the storyboard to go on", req, got)
+		}
+	}
+}
+
+func TestFrame_AStoryboardButtonIsNotKeptForTheNextFrame(t *testing.T) {
+	c := startedFlow(t)
+	showStoryboard(t, c)
+	def := &c.flow.flow.Storyboard.File.Storyboard.SceneDef
+	def.SkipKeys, def.CancelKeys = []string{}, []string{"a"}
+	c.Frame(`{"storyboardButtons":["b"],"elapsedMs":17}`)
+	c.flow.flow.Storyboard.File.Storyboard.SceneDef.CancelKeys = []string{"b"}
+	if got := storyboardOf(t, c); got.Screen != "storyboard" {
+		t.Errorf("screen %q: b of the frame before was pressed again", got.Screen)
+	}
+}
+
 func TestFrame_CarriesNoStoryboardOutsideOne(t *testing.T) {
 	c := startedFlow(t)
 	if got := storyboardOf(t, c); got.Storyboard != nil || got.Screen != "title" {

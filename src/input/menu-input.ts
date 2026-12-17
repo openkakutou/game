@@ -1,15 +1,18 @@
-import type { MenuInput } from "../wasm/core-types.ts";
+import type { MenuInput, StoryboardButton } from "../wasm/core-types.ts";
 // The menu inputs of a frame -- up, down, left, right, confirm, back, pause --
 // read from the keyboard and the gamepads the way the native program reads
 // them (`native/internal/gfx/input.go`): a flag is true on the frame its key
 // or button went down, never while it stays held. In a match only Escape (back,
 // which the core turns into a pause) and a gamepad's Start (pause) are read:
-// the other keys and buttons are the fighters'. On a storyboard the keyboard
-// has Ikemen GO's storyboard keys: Enter is the start button (pause, which
-// skips), player 1's attack keys are an attack press (confirm, which cancels
-// as `key.cancel` says), Escape and Backspace are back.
+// the other keys and buttons are the fighters'. On a storyboard the buttons go
+// by name, as Ikemen GO checks them against `key.skip` and `key.cancel`
+// (`storyboard.go:857-865` @ 54d4148a, every player's device,
+// `system.go:1404-1515`): the attack keys of both keyboard players, Enter
+// (start), Space (a) and every pad's attack buttons and Start, each press
+// once; Escape and Backspace are back.
 import {
   BUTTON_NAMES,
+  DEFAULT_GAMEPAD_BUTTON_INDEXES,
   DEFAULT_KEYBOARD_BINDINGS,
   GAMEPAD_DIRECTION_INDEXES,
 } from "./key-bindings.ts";
@@ -50,9 +53,25 @@ const BUTTONS_PER_PAD = 32;
 /** The keys that are the start button on a storyboard, a confirm elsewhere. */
 const START_KEYS: ReadonlySet<string> = new Set(["Enter", "NumpadEnter"]);
 
+/** The menu inputs a pad gives only by button name on a storyboard. */
+const PAD_STORYBOARD_FLAGS: ReadonlySet<MenuFlag> = new Set([
+  "confirm",
+  "back",
+  "pause",
+]);
+
+/** The standard Gamepad API buttons a storyboard reads, by name: the attack buttons, and Start. */
+const PAD_STORYBOARD_BUTTONS: readonly (readonly [number, StoryboardButton])[] =
+  [
+    ...BUTTON_NAMES.map(
+      (name) => [DEFAULT_GAMEPAD_BUTTON_INDEXES[name], name] as const,
+    ),
+    [9, "s"],
+  ];
+
 export interface MenuInputOptions {
-  /** Player 1's keys, whose attack keys cancel a storyboard. Defaults to `DEFAULT_KEYBOARD_BINDINGS[0]`. */
-  bindings?: KeyboardPlayerBindings;
+  /** The keyboard players' keys, whose attack keys are storyboard buttons. Defaults to `DEFAULT_KEYBOARD_BINDINGS`. */
+  bindings?: readonly KeyboardPlayerBindings[];
   /** Defaults to the real `window`. */
   target?: KeyboardEventTarget;
   /** Defaults to `navigator.getGamepads`, feature-detected. */
@@ -62,11 +81,16 @@ export interface MenuInputOptions {
 export interface MenuInputSource {
   /**
    * What was pressed since the last read. `inMatch` limits it to Escape and
-   * Start; `onStoryboard` gives the storyboard's keys (it is false in a match).
-   * The same object is returned and mutated on every call, and the
-   * presses are consumed.
+   * Start; `onStoryboard` (false in a match) gives the buttons by name in
+   * `storyboardButtons` instead of confirm and pause. The same object is
+   * returned and mutated on every call, and the presses are consumed.
    */
   read(inMatch: boolean, onStoryboard?: boolean): MenuInput;
+  /**
+   * The storyboard buttons pressed since the last `read()`, in order, each
+   * press once: empty off a storyboard. The same array is mutated on every call.
+   */
+  readonly storyboardButtons: readonly StoryboardButton[];
   /**
    * What players 3 and 4 pressed on their gamepads as of the last `read()`
    * (same rules as `read`; they have no keyboard keys). The same two objects
@@ -106,27 +130,30 @@ export function createMenuInput(
   const pressedExtra = [newMenuInput(), newMenuInput()] as const;
   const outExtra = [newMenuInput(), newMenuInput()] as const;
   const assigned = newPadAssignment();
-  const bindings = options.bindings ?? DEFAULT_KEYBOARD_BINDINGS[0];
-  const attackKeys = new Set(
-    BUTTON_NAMES.map((name) => bindings.buttons[name]),
-  );
+  const bindings = options.bindings ?? DEFAULT_KEYBOARD_BINDINGS;
+  const keyButtons = new Map<string, StoryboardButton>();
+  for (const player of bindings) {
+    for (const name of BUTTON_NAMES) keyButtons.set(player.buttons[name], name);
+  }
+  keyButtons.set("Enter", "s");
+  keyButtons.set("NumpadEnter", "s");
+  keyButtons.set("Space", "a");
+  // The buttons pressed since the last read: keys, then pads.
+  const pressedButtons: StoryboardButton[] = [];
+  const outButtons: StoryboardButton[] = [];
   let startPressed = false;
-  // Start and attack presses that are not a held key repeating: the storyboard
-  // takes only these, as Ikemen GO fires a button on its press frame.
-  let startFresh = false;
-  let attackFresh = false;
   let escapePressed = false;
   const wasDown: boolean[] = [];
+  const buttonWasDown: boolean[] = [];
 
   function onKeyDown(event: Event): void {
     const code = (event as KeyboardEvent).code;
-    const fresh = !(event as KeyboardEvent).repeat;
-    if (attackKeys.has(code)) {
-      if (fresh) attackFresh = true;
+    const button = keyButtons.get(code);
+    if (button !== undefined && !(event as KeyboardEvent).repeat) {
+      pressedButtons.push(button);
     }
     if (START_KEYS.has(code)) {
       startPressed = true;
-      if (fresh) startFresh = true;
       event.preventDefault();
       return;
     }
@@ -138,7 +165,7 @@ export function createMenuInput(
   }
   target.addEventListener("keydown", onKeyDown);
 
-  function readPads(): void {
+  function readPads(onStoryboard: boolean): void {
     let pads: (Gamepad | null)[] = [];
     try {
       pads = getGamepads() ?? [];
@@ -155,8 +182,15 @@ export function createMenuInput(
       for (const [button, flag] of PAD_FLAGS) {
         const slot = padIndex * BUTTONS_PER_PAD + button;
         const down = connected && pad.buttons[button]?.pressed === true;
-        if (down && !wasDown[slot]) target[flag] = true;
+        const byName = onStoryboard && PAD_STORYBOARD_FLAGS.has(flag);
+        if (down && !wasDown[slot] && !byName) target[flag] = true;
         wasDown[slot] = down;
+      }
+      for (const [button, name] of PAD_STORYBOARD_BUTTONS) {
+        const slot = padIndex * BUTTONS_PER_PAD + button;
+        const down = connected && pad.buttons[button]?.pressed === true;
+        if (down && !buttonWasDown[slot]) pressedButtons.push(name);
+        buttonWasDown[slot] = down;
       }
     }
   }
@@ -175,26 +209,26 @@ export function createMenuInput(
 
   return {
     extra: outExtra,
+    storyboardButtons: outButtons,
     read(inMatch, onStoryboard = false) {
-      readPads();
+      const storyboard = onStoryboard && !inMatch;
+      readPads(storyboard);
       settle(pressedExtra[0], outExtra[0], inMatch);
       settle(pressedExtra[1], outExtra[1], inMatch);
       out.up = !inMatch && pressed.up;
       out.down = !inMatch && pressed.down;
       out.left = !inMatch && pressed.left;
       out.right = !inMatch && pressed.right;
-      const storyboard = onStoryboard && !inMatch;
-      out.confirm = !inMatch && pressed.confirm;
-      if (storyboard) out.confirm = out.confirm || attackFresh;
-      if (!inMatch && !storyboard) out.confirm = out.confirm || startPressed;
+      out.confirm =
+        !inMatch && !storyboard && (pressed.confirm || startPressed);
       out.back = inMatch ? escapePressed : pressed.back;
-      out.pause = pressed.pause;
-      if (storyboard) out.pause = out.pause || startFresh;
+      out.pause = !storyboard && pressed.pause;
+      outButtons.length = 0;
+      if (storyboard) outButtons.push(...pressedButtons);
+      pressedButtons.length = 0;
       Object.assign(pressed, newMenuInput());
       escapePressed = false;
       startPressed = false;
-      startFresh = false;
-      attackFresh = false;
       return out;
     },
     dispose() {

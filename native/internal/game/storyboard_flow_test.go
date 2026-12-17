@@ -313,3 +313,48 @@ func TestIntro_StartSkipsTheSceneAndAnAttackButtonEndsTheIntro(t *testing.T) {
 		}
 	}
 }
+
+// With key.skip = x and key.cancel = a, the intro skips on the press of x and
+// ends on the press of a, whoever's device it comes from; a press off the
+// storyboard goes nowhere.
+func TestIntro_ANamedButtonSkipsOrCancelsByItsName(t *testing.T) {
+	def := storyboard.SceneDef{SkipKeys: []string{"x"}, CancelKeys: []string{"a"}}
+	file := sbFile(def, nil, sbScene(100, sbSprite(1)), sbScene(100, sbSprite(2)))
+	all := map[string][2]*character.StoryboardFile{}
+	for _, e := range arcadeChars {
+		all[e.DefPath] = [2]*character.StoryboardFile{file, nil}
+	}
+	cases := []struct {
+		button string
+		screen Screen
+		group  int
+	}{
+		{"x", ScreenStoryboard, 2},
+		{"a", ScreenVersus, 0},
+		{"s", ScreenStoryboard, 1},
+	}
+	for _, c := range cases {
+		f := arcadeWithStoryboards(t, all)
+		pick(f, 0)
+		f.Tick([2]input.TickInput{})
+		f.PressStoryboardButton(c.button)
+		f.Tick([2]input.TickInput{})
+		if f.Screen != c.screen {
+			t.Errorf("%s: screen = %v, want %v", c.button, f.Screen, c.screen)
+			continue
+		}
+		if c.group != 0 && f.Storyboard.View().Layers[0].Group != c.group {
+			t.Errorf("%s: group %d, want %d", c.button, f.Storyboard.View().Layers[0].Group, c.group)
+		}
+	}
+}
+
+func TestFlow_PressStoryboardButtonOffAStoryboardDoesNothing(t *testing.T) {
+	f := arcadeWithStoryboards(t, everyoneHasStoryboards())
+	f.Screen = ScreenMainMenu
+	f.Storyboard = nil
+	f.PressStoryboardButton("a")
+	if f.Screen != ScreenMainMenu {
+		t.Errorf("screen = %v", f.Screen)
+	}
+}

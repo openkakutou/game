@@ -836,3 +836,79 @@ func TestStoryboardPlayer_SoundPanFollowsTheGameWidthAndIsHeldToTheFullPan(t *te
 		}
 	}
 }
+
+// pressedScene is the scene a storyboard shows after name was pressed on its
+// second tick, and whether it still plays.
+func pressedScene(def storyboard.SceneDef, name string) (group int, active bool) {
+	p := longScenes(def)
+	p.Tick()
+	p.PressButton(name)
+	p.Tick()
+	if !p.Active() {
+		return 0, false
+	}
+	return p.View().Layers[0].Group, true
+}
+
+// key.skip and key.cancel are checked against the button pressed
+// (storyboard.go:857-865 @ 54d4148a: uiRawInput(Key.Skip, -1), Key.Cancel).
+func TestStoryboardPlayer_PressButtonChecksTheNameAgainstSkipAndCancelKeys(t *testing.T) {
+	def := storyboard.SceneDef{SkipKeys: []string{"x"}, CancelKeys: []string{"a"}}
+	if g, active := pressedScene(def, "x"); !active || g != 11 {
+		t.Errorf("x: group %d active %v, want scene 2 and still playing (skip only)", g, active)
+	}
+	if _, active := pressedScene(def, "a"); active {
+		t.Error("a did not cancel the storyboard")
+	}
+	if g, active := pressedScene(def, "b"); !active || g != 10 {
+		t.Errorf("b: group %d active %v, want nothing to change", g, active)
+	}
+}
+
+func TestStoryboardPlayer_PressButtonKeepsTheDefaultKeys(t *testing.T) {
+	// defaultStoryboard.ini:2-3 @ 54d4148a: key.skip = s, key.cancel = a, b, c, x, y, z, m.
+	if g, active := pressedScene(storyboard.SceneDef{}, "s"); !active || g != 11 {
+		t.Errorf("s: group %d active %v, want scene 2", g, active)
+	}
+	for _, name := range []string{"a", "b", "c", "x", "y", "z"} {
+		if _, active := pressedScene(storyboard.SceneDef{}, name); active {
+			t.Errorf("%s did not cancel by default", name)
+		}
+	}
+}
+
+func TestStoryboardPlayer_PressButtonIgnoresANameTheGameHasNoButtonFor(t *testing.T) {
+	def := storyboard.SceneDef{SkipKeys: []string{"d", "w", "m"}, CancelKeys: []string{"d", "w", "m"}}
+	for _, name := range []string{"d", "w", "m", "", "start", "A"} {
+		if g, active := pressedScene(def, name); !active || g != 10 {
+			t.Errorf("%q: group %d active %v, want nothing to change", name, g, active)
+		}
+	}
+}
+
+func TestStoryboardPlayer_PressButtonOfTwoButtonsInOneTickSkipsAndCancels(t *testing.T) {
+	p := longScenes(storyboard.SceneDef{SkipKeys: []string{"x"}, CancelKeys: []string{"a"}})
+	p.Tick()
+	p.PressButton("x")
+	p.PressButton("a")
+	p.Tick()
+	if p.Active() {
+		t.Error("a cancel and a skip in one tick left the storyboard playing")
+	}
+}
+
+func TestStoryboardPlayer_AMenuConfirmIsTheAButtonAndStartIsS(t *testing.T) {
+	def := storyboard.SceneDef{SkipKeys: []string{"a"}, CancelKeys: []string{"s"}}
+	p := longScenes(def)
+	p.Tick()
+	p.Press(NavConfirm)
+	p.Tick()
+	if g := p.View().Layers[0].Group; g != 11 {
+		t.Errorf("group %d after confirm, want scene 2 (a skips)", g)
+	}
+	p.Press(NavPause)
+	p.Tick()
+	if p.Active() {
+		t.Error("start did not cancel (key.cancel = s)")
+	}
+}

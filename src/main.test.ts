@@ -13,6 +13,7 @@ import type {
   LifebarFrame,
   MenuInput,
   SavedFile,
+  StoryboardButton,
 } from "./wasm/core-types.ts";
 import type { StageResult } from "./wasm/stage-types.ts";
 
@@ -163,6 +164,7 @@ function fakes() {
   const menuRead = vi.fn(
     (_inMatch: boolean, _onStoryboard?: boolean) => noMenu,
   );
+  const storyboardButtons: StoryboardButton[] = [];
   const menuDispose = vi.fn();
   const matchDispose = vi.fn();
   const p1 = { up: true };
@@ -220,6 +222,7 @@ function fakes() {
       createMenuInput: () => ({
         read: menuRead,
         extra: extraMenus,
+        storyboardButtons,
         dispose: menuDispose,
       }),
       createTickInputSource: () => ({
@@ -250,6 +253,7 @@ function fakes() {
     p2,
     extraInputs,
     extraMenus,
+    storyboardButtons,
   };
 }
 
@@ -661,6 +665,18 @@ describe("the frame loop", () => {
     expect(sent.p4).toEqual({ left: true });
     expect("menu4" in sent).toBe(false);
     expect("p3" in sent).toBe(false);
+  });
+
+  it("sends the storyboard buttons pressed since the last frame, and none when there is none", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    await renderApp(root, "0.1.0", f.options);
+    await runFrame(f, 1000);
+    f.storyboardButtons.push("x", "s");
+    await runFrame(f, 1016);
+
+    expect("storyboardButtons" in f.frame.mock.calls[0][0]).toBe(false);
+    expect(f.frame.mock.calls[1][0].storyboardButtons).toEqual(["x", "s"]);
   });
 
   it("clears the canvas and paints the draw list of the frame", async () => {

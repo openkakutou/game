@@ -459,8 +459,17 @@ export interface MenuInput {
   pause: boolean;
 }
 
+/** A button of a storyboard's `key.skip` and `key.cancel`: an attack button, or `s`, the start button. */
+export type StoryboardButton = "a" | "b" | "c" | "x" | "y" | "z" | "s";
+
 export interface FrameRequest {
   menu: MenuInput;
+  /**
+   * The storyboard buttons pressed on any player's device since the last
+   * frame, each press once; present only when there is one. The core checks
+   * each by its name against the storyboard's `key.skip` and `key.cancel`.
+   */
+  storyboardButtons?: readonly StoryboardButton[];
   /** The held match inputs. */
   p1: TickInput;
   p2: TickInput;

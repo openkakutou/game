@@ -514,7 +514,7 @@ async function startGame(
   let lastTimestamp: number | null = null;
   // Only Escape and Start are menu inputs while the match has no screen over it.
   let inMatch = false;
-  // The storyboard has the keyboard's start and attack keys.
+  // A storyboard reads the buttons pressed by name, not the menu's confirm and pause.
   let onStoryboard = false;
 
   async function step(timestamp: number): Promise<void> {
@@ -530,6 +530,9 @@ async function startGame(
         p2,
         elapsedMs,
       };
+      if (menuInput.storyboardButtons.length > 0) {
+        request.storyboardButtons = menuInput.storyboardButtons;
+      }
       const [menu3, menu4] = menuInput.extra;
       const [p3, p4] = matchInput.extra;
       if (anyPressed(menu3)) request.menu3 = menu3;

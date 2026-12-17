@@ -352,10 +352,22 @@ func TestFrame_RejectsBadRequests(t *testing.T) {
 	c = startedFlow(t)
 	for _, req := range []string{``, `{`, `{"menu":{"jump":true}}`, `{"menu":{"up":1}}`, `{"p5":{}}`, `{"elapsedMs":-1}`, `{"elapsedMs":"x"}`, `{}x`,
 		`{"p1":{"jump":true}}`, `{"p1":{"buttons":{"q":true}}}`, `{"p1":{"up":"yes"}}`, `{"p1":{"buttons":{"a":1}}}`,
-		`{"p1":{"u\u0070":true}}`, `{"p1":{"up":true`, `{"p1":`, `{"p2":{"buttons":{"a":true}`} {
+		`{"p1":{"u\u0070":true}}`, `{"p1":{"up":true`, `{"p1":`, `{"p2":{"buttons":{"a":true}`,
+		`{"storyboardButtons":["q"]}`, `{"storyboardButtons":["d"]}`, `{"storyboardButtons":[1]}`, `{"storyboardButtons":"a"}`,
+		`{"storyboardButtons":["a"`, `{"storyboardButtons":["a",]}`, `{"storyboardButtons":["a" "b"]}`, `{"storyboardButtons":[,]}`, `{"storyboardButtons":["a`} {
 		if got := reason(t, c.Frame(req)); !strings.Contains(got, "invalid request") {
 			t.Errorf("Frame(%q) reason = %q, want invalid request", req, got)
 		}
+	}
+}
+
+// A frame's request allocates nothing for the storyboard buttons it lists.
+func TestFrame_StoryboardButtonsCostNoAllocation(t *testing.T) {
+	c := startedFlow(t)
+	req := `{"storyboardButtons":["a","s","x"],"elapsedMs":16.7}`
+	c.Frame(req) // grows the buffers
+	if got := testing.AllocsPerRun(50, func() { c.Frame(req) }); got != 1 {
+		t.Errorf("a frame with storyboard buttons allocates %v times, want 1 (the reply)", got)
 	}
 }
 

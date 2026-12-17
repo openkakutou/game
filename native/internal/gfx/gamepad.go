@@ -11,19 +11,22 @@ type Gamepads struct {
 	pads  game.Pads
 	open  [game.Players]*sdl.GameController
 	navs  []game.Nav
+	names []string
 	ready bool
 }
 
 // NewGamepads starts SDL's controller subsystem. If that fails the result still
 // works and simply never has a controller, so the keyboard stays in charge.
 func NewGamepads() *Gamepads {
-	g := &Gamepads{navs: make([]game.Nav, 0, 8)}
+	g := &Gamepads{navs: make([]game.Nav, 0, 8), names: make([]string, 0, game.PadButtons+1)}
 	g.ready = sdl.InitSubSystem(sdl.INIT_GAMECONTROLLER) == nil
 	return g
 }
 
 // NoGamepads never opens a controller: the keyboard is the only input.
-func NoGamepads() *Gamepads { return &Gamepads{navs: make([]game.Nav, 0, 8)} }
+func NoGamepads() *Gamepads {
+	return &Gamepads{navs: make([]game.Nav, 0, 8), names: make([]string, 0, game.PadButtons+1)}
+}
 
 // Has reports whether the player has a controller open.
 func (g *Gamepads) Has(player int) bool {
@@ -100,21 +103,28 @@ func (g *Gamepads) state(player int, buttons *[len(game.PadActions)]sdl.GameCont
 }
 
 // navigate feeds newly pressed controller buttons to the menus; in a match
-// the player's bound start button pauses. With skip the presses are only
+// the player's bound start button pauses. On a storyboard every pad's bound
+// buttons go to it by name instead (game.Pads.ButtonPresses), and no menu input
+// does: B is the button "b", not a cancel. With skip the presses are only
 // noted: they were this frame's bindings, not menu inputs.
 func (g *Gamepads) navigate(f *game.Flow, b *Bindings, skip bool) {
 	inMatch := f.Screen == game.ScreenMatch
+	onStoryboard := f.Screen == game.ScreenStoryboard
 	for p := 0; p < game.Players; p++ {
 		menu, ok := g.state(p, &menuPad)
 		if !ok {
 			continue
 		}
-		bound := menu
-		if inMatch {
-			bound, _ = g.state(p, &b.pads[p])
-		}
+		bound, _ := g.state(p, &b.pads[p])
 		g.navs = g.pads.Navs(p, menu, bound, inMatch, g.navs[:0])
+		g.names = g.pads.ButtonPresses(p, bound, g.names[:0])
 		if skip {
+			continue
+		}
+		if onStoryboard {
+			for _, name := range g.names {
+				f.PressStoryboardButton(name)
+			}
 			continue
 		}
 		for _, n := range g.navs {

@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 
 	"github.com/openkakutou/engine/v2/input"
@@ -26,18 +27,25 @@ type frameInput struct {
 	held [game.Players]input.TickInput
 	// present says which players' inputs the request carried: players 3 and 4
 	// have a device only then (players 1 and 2 always do).
-	present   [game.Players]bool
+	present [game.Players]bool
+	// buttons are the storyboard buttons pressed since the last frame, in
+	// order, each one of game.StoryboardButtons; the slice is reused.
+	buttons   []string
 	elapsedMs float64
 }
 
 // parseFrame reads {"menu":{"up":true,...},"p1":<input>,"p2":<input>,
-// "menu3":{...},"menu4":{...},"p3":<input>,"p4":<input>,"elapsedMs":16.6}
+// "menu3":{...},"menu4":{...},"p3":<input>,"p4":<input>,
+// "storyboardButtons":["a","s"],"elapsedMs":16.6}
 // into dst, every key optional, without allocating. The players' inputs have
-// the shape of Tick's; menu3, menu4, p3 and p4 are players 3 and 4's.
+// the shape of Tick's; menu3, menu4, p3 and p4 are players 3 and 4's;
+// storyboardButtons names the buttons (game.StoryboardButtons) pressed on any
+// player's device, for a storyboard.
 func parseFrame(s string, dst *frameInput) error {
 	dst.pressed = [game.Players][len(menuInputs)]bool{}
 	dst.present = [game.Players]bool{}
 	dst.elapsedMs = 0
+	dst.buttons = dst.buttons[:0]
 	for i := range dst.held {
 		dst.held[i].Up, dst.held[i].Down, dst.held[i].Left, dst.held[i].Right = false, false, false, false
 		clear(dst.held[i].Buttons)
@@ -84,6 +92,8 @@ func (sc *scanner) frameMember(key string, dst *frameInput) error {
 	case "p4":
 		dst.present[3] = true
 		return sc.player(&dst.held[3])
+	case "storyboardButtons":
+		return sc.storyboardButtons(dst)
 	case "elapsedMs":
 		v, err := sc.number()
 		dst.elapsedMs = v
@@ -114,6 +124,46 @@ func (sc *scanner) menu(pressed *[len(menuInputs)]bool) error {
 			return err
 		}
 		pressed[i] = v
+	}
+}
+
+// storyboardButtons reads a JSON array of button names into dst.buttons, each
+// stored as the constant of game.StoryboardButtons so no name keeps the
+// request string.
+func (sc *scanner) storyboardButtons(dst *frameInput) error {
+	if err := sc.expect('['); err != nil {
+		return err
+	}
+	sc.skip()
+	if sc.i < len(sc.s) && sc.s[sc.i] == ']' {
+		sc.i++
+		return nil
+	}
+	for {
+		if err := sc.expect('"'); err != nil {
+			return err
+		}
+		start := sc.i
+		for sc.i < len(sc.s) && sc.s[sc.i] != '"' {
+			sc.i++
+		}
+		name := sc.s[start:min(sc.i, len(sc.s))]
+		if err := sc.expect('"'); err != nil {
+			return err
+		}
+		i := slices.Index(game.StoryboardButtons, name)
+		if i < 0 {
+			return fmt.Errorf("unknown storyboard button %q", name)
+		}
+		dst.buttons = append(dst.buttons, game.StoryboardButtons[i])
+		sc.skip()
+		if sc.i < len(sc.s) && sc.s[sc.i] == ']' {
+			sc.i++
+			return nil
+		}
+		if err := sc.expect(','); err != nil {
+			return err
+		}
 	}
 }
 

@@ -261,85 +261,77 @@ describe("menu input from a gamepad", () => {
   });
 });
 
-describe("menu input on a storyboard", () => {
-  function storyboardMenu(bindings?: KeyboardPlayerBindings) {
+describe("storyboard buttons", () => {
+  function storyboardMenu(
+    options: {
+      bindings?: readonly KeyboardPlayerBindings[];
+      pads?: Gamepad[][];
+    } = {},
+  ) {
     const keys = fakeTarget();
+    const frames = options.pads ?? [[]];
+    let frame = 0;
     const menu = createMenuInput({
       target: keys.target,
-      getGamepads: () => [],
-      bindings,
+      getGamepads: () => frames[Math.min(frame++, frames.length - 1)],
+      bindings: options.bindings,
     });
     return { keys, menu };
   }
 
-  it.each(["Enter", "NumpadEnter"])(
-    "reads %s as the start button (pause)",
-    (code) => {
-      const { keys, menu } = storyboardMenu();
-      keys.press(code);
-      expect(menu.read(false, true)).toEqual({ ...none, pause: true });
-    },
-  );
-
-  it.each(["KeyF", "KeyG", "KeyH", "KeyR", "KeyT", "KeyY"])(
-    "reads player 1's attack key %s as confirm",
-    (code) => {
-      const { keys, menu } = storyboardMenu();
-      keys.press(code);
-      expect(menu.read(false, true)).toEqual({ ...none, confirm: true });
-    },
-  );
-
+  // Ikemen GO checks the button pressed by its name against key.skip and
+  // key.cancel (storyboard.go:857-865 @ 54d4148a), whoever's device it is.
   it.each([
-    ["Space", "confirm"],
-    ["Escape", "back"],
-    ["Backspace", "back"],
-  ])("still reads %s as %s", (code, flag) => {
+    ["KeyF", "a"],
+    ["KeyG", "b"],
+    ["KeyH", "c"],
+    ["KeyR", "x"],
+    ["KeyT", "y"],
+    ["KeyY", "z"],
+    ["KeyJ", "a"],
+    ["KeyK", "b"],
+    ["KeyL", "c"],
+    ["KeyI", "x"],
+    ["KeyO", "y"],
+    ["KeyP", "z"],
+    ["Enter", "s"],
+    ["NumpadEnter", "s"],
+    ["Space", "a"],
+  ])("reads %s as the button %s, with no menu input", (code, name) => {
     const { keys, menu } = storyboardMenu();
     keys.press(code);
-    expect(menu.read(false, true)).toEqual({ ...none, [flag]: true });
-  });
-
-  it("keeps the same keys as before off a storyboard", () => {
-    const { keys, menu } = storyboardMenu();
-    keys.press("Enter");
-    expect(menu.read(false, false)).toEqual({ ...none, confirm: true });
-    keys.press("KeyF");
-    expect(menu.read(false, false)).toEqual(none);
-  });
-
-  it("honours rebound attack keys and drops the old ones", () => {
-    const rebound: KeyboardPlayerBindings = {
-      ...DEFAULT_KEYBOARD_BINDINGS[0],
-      buttons: {
-        a: "KeyJ",
-        b: "KeyK",
-        c: "KeyL",
-        x: "KeyI",
-        y: "KeyO",
-        z: "KeyP",
-      },
-    };
-    const { keys, menu } = storyboardMenu(rebound);
-    keys.press("KeyJ");
-    expect(menu.read(false, true)).toEqual({ ...none, confirm: true });
-    keys.press("KeyF");
     expect(menu.read(false, true)).toEqual(none);
+    expect(menu.storyboardButtons).toEqual([name]);
   });
 
-  it("reads nothing but Escape in a match, whatever the storyboard flag", () => {
+  it.each(["Escape", "Backspace"])(
+    "still reads %s as back and no button",
+    (code) => {
+      const { keys, menu } = storyboardMenu();
+      keys.press(code);
+      expect(menu.read(false, true)).toEqual({ ...none, back: true });
+      expect(menu.storyboardButtons).toEqual([]);
+    },
+  );
+
+  it("lists two buttons pressed in one frame in order, each once", () => {
     const { keys, menu } = storyboardMenu();
+    keys.press("KeyR");
     keys.press("Enter");
-    keys.press("KeyF");
-    expect(menu.read(true, true)).toEqual(none);
+    keys.press("Enter");
+    menu.read(false, true);
+    expect(menu.storyboardButtons).toEqual(["x", "s", "s"]);
+    menu.read(false, true);
+    expect(menu.storyboardButtons).toEqual([]);
   });
 
-  it.each(["Enter", "NumpadEnter", "KeyF", "KeyY"])(
-    "ignores a repeated %s on a storyboard",
+  it.each(["Enter", "NumpadEnter", "Space", "KeyF", "KeyJ"])(
+    "ignores a repeated %s",
     (code) => {
       const { keys, menu } = storyboardMenu();
       keys.press(code, true);
       expect(menu.read(false, true)).toEqual(none);
+      expect(menu.storyboardButtons).toEqual([]);
     },
   );
 
@@ -349,16 +341,84 @@ describe("menu input on a storyboard", () => {
     expect(menu.read(false, true)).toEqual({ ...none, left: true });
   });
 
-  it("still repeats Enter as confirm off a storyboard", () => {
-    const { keys, menu } = storyboardMenu();
-    keys.press("Enter", true);
+  it("honours rebound keys and drops the old ones", () => {
+    const rebound: KeyboardPlayerBindings = {
+      ...DEFAULT_KEYBOARD_BINDINGS[0],
+      buttons: { ...DEFAULT_KEYBOARD_BINDINGS[0].buttons, c: "KeyQ" },
+    };
+    const { keys, menu } = storyboardMenu({ bindings: [rebound] });
+    keys.press("KeyQ");
+    menu.read(false, true);
+    expect(menu.storyboardButtons).toEqual(["c"]);
+    keys.press("KeyH");
+    menu.read(false, true);
+    expect(menu.storyboardButtons).toEqual([]);
+  });
+
+  it.each([
+    [0, "a"],
+    [1, "b"],
+    [2, "c"],
+    [3, "x"],
+    [4, "y"],
+    [5, "z"],
+    [9, "s"],
+  ])("reads a pad's button %i as %s, once per press", (button, name) => {
+    const { menu } = storyboardMenu({
+      pads: [[fakePad([button])], [fakePad([button])], [fakePad([])]],
+    });
+    menu.read(false, true);
+    expect(menu.storyboardButtons).toEqual([name]);
+    menu.read(false, true);
+    expect(menu.storyboardButtons).toEqual([]);
+  });
+
+  it("gives a pad's A, B and Start as buttons and not as confirm, back or pause", () => {
+    const { menu } = storyboardMenu({ pads: [[fakePad([0, 1, 9])]] });
+    expect(menu.read(false, true)).toEqual(none);
+    expect(menu.storyboardButtons).toEqual(["a", "b", "s"]);
+  });
+
+  it("reads the buttons of every pad, the third and fourth included", () => {
+    const { menu } = storyboardMenu({
+      pads: [[fakePad([]), fakePad([2]), fakePad([3]), fakePad([9])]],
+    });
+    menu.read(false, true);
+    expect(menu.storyboardButtons).toEqual(["c", "x", "s"]);
+    expect(menu.extra[0]).toEqual(none);
+    expect(menu.extra[1]).toEqual(none);
+  });
+
+  it("does not press a pad button held when the storyboard began", () => {
+    const { menu } = storyboardMenu({
+      pads: [[fakePad([0])], [fakePad([0])]],
+    });
+    expect(menu.read(false, false).confirm).toBe(true);
+    menu.read(false, true);
+    expect(menu.storyboardButtons).toEqual([]);
+  });
+
+  it("gives no button off a storyboard and keeps the menu keys there", () => {
+    const { keys, menu } = storyboardMenu({ pads: [[fakePad([0, 2])]] });
+    keys.press("Enter");
+    keys.press("KeyF");
     expect(menu.read(false, false)).toEqual({ ...none, confirm: true });
+    expect(menu.storyboardButtons).toEqual([]);
+  });
+
+  it("reads nothing but Escape in a match, whatever the storyboard flag", () => {
+    const { keys, menu } = storyboardMenu({ pads: [[fakePad([0, 2])]] });
+    keys.press("Enter");
+    keys.press("KeyF");
+    expect(menu.read(true, true)).toEqual(none);
+    expect(menu.storyboardButtons).toEqual([]);
   });
 
   it("forgets a press made on another screen", () => {
     const { keys, menu } = storyboardMenu();
     keys.press("Enter");
     menu.read(false, false);
-    expect(menu.read(false, true)).toEqual(none);
+    menu.read(false, true);
+    expect(menu.storyboardButtons).toEqual([]);
   });
 });

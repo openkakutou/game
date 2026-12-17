@@ -373,3 +373,74 @@ func TestPads_KeyboardPlayerIgnoresPlayers3And4(t *testing.T) {
 		t.Errorf("keyboard player = %d, want 0 (its menu inputs count as player 1)", got)
 	}
 }
+
+func TestPads_ButtonPressesNameTheBoundButtonsAndStart(t *testing.T) {
+	var p Pads
+	p.Connect(1)
+	cases := map[string]PadState{
+		"a": {Buttons: [PadButtons]bool{0: true}},
+		"b": {Buttons: [PadButtons]bool{1: true}},
+		"c": {Buttons: [PadButtons]bool{2: true}},
+		"x": {Buttons: [PadButtons]bool{3: true}},
+		"y": {Buttons: [PadButtons]bool{4: true}},
+		"z": {Buttons: [PadButtons]bool{5: true}},
+		"s": {Start: true},
+	}
+	for want, state := range cases {
+		got := p.ButtonPresses(0, state, nil)
+		if len(got) != 1 || got[0] != want {
+			t.Errorf("%s pressed: ButtonPresses = %v, want [%s]", want, got, want)
+		}
+		p.ButtonPresses(0, PadState{}, nil)
+	}
+}
+
+func TestPads_ButtonPressesComeOncePerPress(t *testing.T) {
+	var p Pads
+	p.Connect(1)
+	c := PadState{Buttons: [PadButtons]bool{2: true}}
+	p.ButtonPresses(0, c, nil)
+	if got := p.ButtonPresses(0, c, nil); len(got) != 0 {
+		t.Errorf("held c repeated: %v", got)
+	}
+	p.ButtonPresses(0, PadState{}, nil)
+	if got := p.ButtonPresses(0, c, nil); len(got) != 1 {
+		t.Errorf("c pressed again = %v, want one press", got)
+	}
+}
+
+func TestPads_ButtonPressesListTwoButtonsPressedTogetherAndIgnoreDirections(t *testing.T) {
+	var p Pads
+	p.Connect(1)
+	got := p.ButtonPresses(0, PadState{Up: true, Buttons: [PadButtons]bool{0: true, 3: true}}, nil)
+	if len(got) != 2 || got[0] != "a" || got[1] != "x" {
+		t.Errorf("ButtonPresses = %v, want [a x]", got)
+	}
+}
+
+func TestPads_ButtonPressesAreSilentWithoutAPadAndForgetAReplug(t *testing.T) {
+	var p Pads
+	a := PadState{Buttons: [PadButtons]bool{0: true}}
+	if got := p.ButtonPresses(0, a, nil); len(got) != 0 {
+		t.Errorf("unassigned player pressed: %v", got)
+	}
+	p.Connect(1)
+	p.ButtonPresses(0, a, nil)
+	p.Disconnect(1)
+	p.Connect(1)
+	if got := p.ButtonPresses(0, a, nil); len(got) != 1 {
+		t.Errorf("a after replug = %v, want one press", got)
+	}
+}
+
+func TestPads_ButtonPressesReuseTheCallersSlice(t *testing.T) {
+	var p Pads
+	p.Connect(1)
+	buf := make([]string, 0, 8)
+	if n := testing.AllocsPerRun(100, func() {
+		buf = p.ButtonPresses(0, PadState{Start: true}, buf[:0])
+		buf = p.ButtonPresses(0, PadState{}, buf[:0])
+	}); n != 0 {
+		t.Errorf("ButtonPresses allocates %v times", n)
+	}
+}

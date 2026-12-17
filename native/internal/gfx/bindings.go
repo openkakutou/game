@@ -58,12 +58,3 @@ func (b *Bindings) resolve(c game.Controls) error {
 	}
 	return nil
 }
-
-// attackKeys are the keys bound to player p's attack buttons, a view of the
-// bindings (no allocation).
-func (b *Bindings) attackKeys(p int) []sdl.Scancode {
-	if p < 0 || p >= len(b.keys) {
-		return nil
-	}
-	return b.keys[p][game.KeyDirections:]
-}

@@ -1,8 +1,6 @@
 package gfx
 
 import (
-	"slices"
-
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/game/native/internal/touch"
@@ -67,7 +65,10 @@ func PollEvents(f *game.Flow, pads *Gamepads, b *Bindings, fingers *touch.Pad) b
 				f.ClsnDisplay = !f.ClsnDisplay
 				continue
 			}
-			if n, ok := keyNav(e.Keysym.Scancode, f.Screen, b.attackKeys(pads.pads.KeyboardPlayer()), e.Repeat != 0); ok {
+			if f.Screen == game.ScreenStoryboard && storyboardKey(f.PressStoryboardButton, e.Keysym.Scancode, b, e.Repeat != 0) {
+				continue
+			}
+			if n, ok := navFor(e.Keysym.Scancode); ok {
 				if n == game.NavCancel && isEscape(e.Keysym.Scancode) && f.Screen == game.ScreenMatch {
 					n = game.NavPause // Escape and the Android back key pause; a match's other cancel inputs are fighter buttons
 				}
@@ -148,26 +149,43 @@ func isEscape(sc sdl.Scancode) bool {
 	return sc == sdl.SCANCODE_ESCAPE || sc == sdl.SCANCODE_AC_BACK
 }
 
-// keyNav is the menu input of a key press on a screen. On a storyboard the
-// keyboard has the start button and the attack buttons Ikemen GO's
-// key.skip and key.cancel name (defaultStoryboard.ini:2-3 @ 54d4148a): Return
-// and keypad Enter are start (player 1's start key, defaultConfig.ini:453),
-// the keyboard player's attack keys are an attack press, confirm. Space stays
-// confirm and Escape and Backspace cancel. A held start or attack key (repeat)
-// gives no input: Ikemen GO repeats only the directions (system.go:1419-1426)
-// and fires `s` on the press frame (system.go:1473-1474). Everywhere else it
-// is navFor.
-func keyNav(sc sdl.Scancode, screen game.Screen, attackKeys []sdl.Scancode, repeat bool) (game.Nav, bool) {
-	if screen != game.ScreenStoryboard {
-		return navFor(sc)
+// keyButton is the storyboard button a key stands for, as Ikemen GO's
+// key.skip and key.cancel name it (storyboard.go:857-865 @ 54d4148a reads
+// every player's buttons, system.go:1404-1515): the keys bound to the attack
+// buttons of keyboard players 1 and 2 are their names, Return and keypad Enter
+// are start, "s" (player 1's start key, defaultConfig.ini:453), and Space stays
+// an attack press, "a".
+func keyButton(sc sdl.Scancode, b *Bindings) (string, bool) {
+	switch sc {
+	case sdl.SCANCODE_RETURN, sdl.SCANCODE_KP_ENTER:
+		return "s", true
+	case sdl.SCANCODE_SPACE:
+		return "a", true
 	}
-	if sc == sdl.SCANCODE_RETURN || sc == sdl.SCANCODE_KP_ENTER {
-		return game.NavPause, !repeat
+	for p := range b.keys {
+		for a := game.KeyDirections; a < len(b.keys[p]); a++ {
+			if b.keys[p][a] == sc {
+				return game.KeyboardActions[a], true
+			}
+		}
 	}
-	if slices.Contains(attackKeys, sc) {
-		return game.NavConfirm, !repeat
+	return "", false
+}
+
+// storyboardKey gives the storyboard the button of a key press through press,
+// and reports whether the key is a button. A held key repeating is a button
+// that gives no press: Ikemen GO fires a button on its press frame only
+// (system.go:1419-1426, 1473-1474), and the key must not fall through to a
+// menu input.
+func storyboardKey(press func(name string), sc sdl.Scancode, b *Bindings, repeat bool) bool {
+	name, ok := keyButton(sc, b)
+	if !ok {
+		return false
 	}
-	return navFor(sc)
+	if !repeat {
+		press(name)
+	}
+	return true
 }
 
 func navFor(sc sdl.Scancode) (game.Nav, bool) {

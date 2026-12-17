@@ -121,9 +121,9 @@ type StoryboardView struct {
 	FadeAlpha   float64
 }
 
-// attackButtons are the buttons of key.skip and key.cancel an attack button of
-// the player can stand for.
-var attackButtons = []string{"a", "b", "c", "x", "y", "z"}
+// StoryboardButtons are the buttons of key.skip and key.cancel the game has: the
+// six attack buttons and the start button.
+var StoryboardButtons = []string{"a", "b", "c", "x", "y", "z", "s"}
 
 // StoryboardPlayer plays one storyboard from its first scene to its end.
 type StoryboardPlayer struct {
@@ -384,33 +384,39 @@ func (p *StoryboardPlayer) Active() bool { return p.active }
 // View is what to draw after the last Tick.
 func (p *StoryboardPlayer) View() *StoryboardView { return &p.view }
 
-// Press records an input of the player for the next Tick. The flow only sees
-// menu inputs, so each stands for the buttons Ikemen GO's key.skip and
-// key.cancel (SceneDef.SkipKeys and CancelKeys) could name: NavPause is the
-// start button, "s"; NavConfirm an attack button (a, b, c, x, y or z); NavCancel
-// is Escape (sys.esc, storyboard.go:857-861), which cancels whatever
-// key.cancel lists. Escape and Backspace reach the flow as NavCancel outside a
-// match (gfx.keyNav, through gfx.navFor).
+// Press records a menu input of the player for the next Tick. The menu inputs
+// that reach a storyboard from a device without named buttons are Escape and
+// Backspace, NavCancel, which cancels whatever key.cancel lists (sys.esc,
+// storyboard.go:857-861), and the touch layout's confirm and start, which are
+// the buttons "a" and "s". The others are not storyboard keys.
 func (p *StoryboardPlayer) Press(n Nav) {
-	def := &p.File.Storyboard.SceneDef
 	switch n {
-	case NavPause:
-		p.mark(slices.Contains(def.SkipKeys, "s"), slices.Contains(def.CancelKeys, "s"))
 	case NavConfirm:
-		p.mark(hasButton(def.SkipKeys, attackButtons), hasButton(def.CancelKeys, attackButtons))
+		p.PressButton("a")
+	case NavPause:
+		p.PressButton("s")
 	case NavCancel:
 		p.mark(false, true)
 	}
 }
 
+// PressButton records the press of the button name (a, b, c, x, y, z or s,
+// the start button) of any player's device for the next Tick: it skips when
+// key.skip lists the name and cancels when key.cancel does
+// (uiRawInput(Key.Skip, -1) and Key.Cancel, storyboard.go:857-865 @ 54d4148a,
+// which reads every player's buttons, system.go:1404-1515). A name the game
+// has no button for (d, w, m) never matches.
+func (p *StoryboardPlayer) PressButton(name string) {
+	if !slices.Contains(StoryboardButtons, name) {
+		return
+	}
+	def := &p.File.Storyboard.SceneDef
+	p.mark(slices.Contains(def.SkipKeys, name), slices.Contains(def.CancelKeys, name))
+}
+
 func (p *StoryboardPlayer) mark(skip, cancel bool) {
 	p.skip = p.skip || skip
 	p.cancel = p.cancel || cancel
-}
-
-// hasButton is whether keys names one of buttons.
-func hasButton(keys, buttons []string) bool {
-	return slices.ContainsFunc(keys, func(k string) bool { return slices.Contains(buttons, k) })
 }
 
 // DrainMusic returns dst truncated to length 0 followed by the music commands
