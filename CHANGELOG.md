@@ -7,9 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.50.0] - 2026-12-17
+
 ### Added
 
 - The CPU gets stronger fight after fight, as in Ikemen GO: in Arcade, Time Attack, Team Arcade and Team Co-op its level rises from the Difficulty setting to two levels above it, and in Survival and Survival Co-op from three levels below to four levels above, never leaving 1 to 8. A fight played again after a continue keeps its level, and a mode file can turn the ramp on with a new AI ramp rule.
+
+### Fixed
+
+- Character commands are read as Ikemen GO reads them: a section whose name starts with "command" is a command, only the first remap and defaults sections count, and a key written twice keeps its first value (character v0.30.1).
+- Stage backgrounds are drawn as in Ikemen GO: an element's type is read from its first letter, so animated elements written another way now animate; an element with no type or an unknown one is no longer drawn; and a key repeated in a background element or controller keeps its first value, so such layers sit behind or in front of the fighters and play at the times Ikemen GO uses (stage v0.21.2).
 
 ## [0.49.6] - 2026-12-11
 
@@ -445,7 +452,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.49.6...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.50.0...HEAD
+[0.50.0]: https://github.com/openkakutou/game/compare/v0.49.6...v0.50.0
 [0.49.6]: https://github.com/openkakutou/game/compare/v0.49.5...v0.49.6
 [0.49.5]: https://github.com/openkakutou/game/compare/v0.49.4...v0.49.5
 [0.49.4]: https://github.com/openkakutou/game/compare/v0.49.3...v0.49.4
