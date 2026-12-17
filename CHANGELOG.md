@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.51.1] - 2026-12-17
+
 ### Fixed
 
 - The keyboard can now go through a character's intro or ending dialogue as in Ikemen GO: Enter finishes the line being written, then moves to the next line and scene, and holding it counts as one press; player 1's attack keys end the intro or ending. Before, Enter ended it at once and the attack keys did nothing.
@@ -462,7 +464,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.51.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.51.1...HEAD
+[0.51.1]: https://github.com/openkakutou/game/compare/v0.51.0...v0.51.1
 [0.51.0]: https://github.com/openkakutou/game/compare/v0.50.0...v0.51.0
 [0.50.0]: https://github.com/openkakutou/game/compare/v0.49.6...v0.50.0
 [0.49.6]: https://github.com/openkakutou/game/compare/v0.49.5...v0.49.6
