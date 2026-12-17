@@ -111,15 +111,33 @@ function spriteLayout(op: readonly number[]): SpriteLayout {
   return layout;
 }
 
-/** The x, y, width and height of the box a sprite op covers: its quad's, or its own. */
+/**
+ * The corners drawn of the quad an op carries from `at` on: top left, top
+ * right, bottom left and the fourth that completes the parallelogram, as a
+ * canvas maps an image affinely.
+ * shortcut: the quad's own fourth corner is dropped, so a perspective quad
+ * (xangle, yangle) is drawn as a parallelogram; upgrade by cutting the image
+ * into triangles.
+ */
+function drawnCorners(op: readonly number[], at: number): [number, number][] {
+  const [x0, y0, x1, y1, , , x3, y3] = op.slice(at, at + QUAD);
+  return [
+    [x0, y0],
+    [x1, y1],
+    [x3, y3],
+    [x1 + x3 - x0, y1 + y3 - y0],
+  ];
+}
+
+/** The x, y, width and height of the box a sprite op covers: that of the corners drawn, or its own. */
 function spriteBounds(
   op: readonly number[],
   layout: SpriteLayout,
 ): [number, number, number, number] {
   if (layout.quad < 0) return [op[3], op[4], op[5], op[6]];
-  const corners = op.slice(layout.quad, layout.quad + QUAD);
-  const xs = [corners[0], corners[2], corners[4], corners[6]];
-  const ys = [corners[1], corners[3], corners[5], corners[7]];
+  const corners = drawnCorners(op, layout.quad);
+  const xs = corners.map(([x]) => x);
+  const ys = corners.map(([, y]) => y);
   const x = Math.min(...xs);
   const y = Math.min(...ys);
   return [x, y, Math.max(...xs) - x, Math.max(...ys) - y];
@@ -204,7 +222,9 @@ export function createStoryboardPainter(
     ctx: CanvasRenderingContext2D,
     op: readonly number[],
   ): void {
-    const [blend, alpha, dst] = [op[9], op[8], op[10]];
+    const blend = op[9];
+    const alpha = op[8];
+    const dst = op[10];
     if (blend === STORYBOARD_BLEND.NORMAL) {
       ctx.globalAlpha = alpha;
       fillColor(ctx, op);
@@ -271,10 +291,7 @@ export function createStoryboardPainter(
     op: readonly number[],
     at: number,
   ): void {
-    // shortcut: a canvas maps an image affinely, so the fourth corner of a
-    // quad is dropped and a perspective quad (xangle, yangle) is drawn as a
-    // parallelogram; upgrade by cutting the image into triangles.
-    const [x0, y0, x1, y1, , , x3, y3] = op.slice(at, at + QUAD);
+    const [[x0, y0], [x1, y1], [x3, y3]] = drawnCorners(op, at);
     ctx.save();
     ctx.transform(x1 - x0, y1 - y0, x3 - x0, y3 - y0, x0, y0);
     ctx.drawImage(image, 0, 0, 1, 1);
@@ -286,7 +303,10 @@ export function createStoryboardPainter(
     image: CanvasImageSource,
     op: readonly number[],
   ): void {
-    const [x, y, w, h] = [op[3], op[4], op[5], op[6]];
+    const x = op[3];
+    const y = op[4];
+    const w = op[5];
+    const h = op[6];
     if (op[7] === 0 && op[8] === 0) {
       ctx.drawImage(image, x, y, w, h);
       return;

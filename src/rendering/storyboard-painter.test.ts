@@ -361,6 +361,27 @@ describe("the storyboard painter", () => {
       expect(alphas).toEqual([1, 0.5, 1, 1]);
     });
 
+    it("inverts the box of the parallelogram a perspective quad is drawn as", async () => {
+      const { deps } = makeDeps();
+      const { ctx, calls } = fakeContext();
+      // TL(0,0) TR(100,0) BL(20,100) BR(80,100): drawn from TL, TR, BL, so
+      // its fourth corner is (120,100), outside the box of the four corners.
+      const trapezoid = [
+        1, 90, 1, 0, 0, 100, 100, 0, 0, 2, 1, 0, 0, 100, 0, 80, 100, 20, 100,
+      ];
+
+      await createStoryboardPainter(view, deps).paint(
+        ctx,
+        storyboard({ ops: [trapezoid] }),
+      );
+
+      const inversions = names(calls, "fillRect").slice(1); // the black backdrop's fill
+      expect(inversions).toEqual([
+        ["fillRect", 0, 0, 120, 100],
+        ["fillRect", 0, 0, 120, 100],
+      ]);
+    });
+
     it("leaves what is behind the box as it was where the sprite adds nothing", async () => {
       const { deps } = makeDeps({
         bake: () => ({ color: [0, 0, 0] }) as unknown as CanvasImageSource,
