@@ -124,7 +124,12 @@ func loadV2(fsys fs.FS, name string, def []byte, find Finder) (*Font, error) {
 		}
 		return nil, fmt.Errorf("bmfont: %s names no glyph file", name)
 	}
-	sffData, err := fs.ReadFile(fsys, find(v2File(def)))
+	file := v2File(def)
+	found := find(file)
+	if found == "" {
+		return nil, fmt.Errorf("bmfont: %s: %s not found", name, file)
+	}
+	sffData, err := fs.ReadFile(fsys, found)
 	if err != nil {
 		return nil, fmt.Errorf("bmfont: sprites of %s: %w", name, err)
 	}

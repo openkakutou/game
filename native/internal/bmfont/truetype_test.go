@@ -244,3 +244,22 @@ func TestLoadTrueType_TheFinderSaysWhereTheFileTheDefNamesIs(t *testing.T) {
 		t.Error("without a finder the file is looked for beside the def only")
 	}
 }
+
+// A finder that finds nothing says which file the .def names is missing,
+// instead of opening an empty name.
+func TestLoadTrueType_AFileTheFinderDoesNotFindIsNamedInTheError(t *testing.T) {
+	fsys := fstest.MapFS{"sb/Font.def": {Data: []byte(ttfDef)}}
+	_, err := LoadTrueType(fsys, "sb/Font.def", -1, func(string) string { return "" })
+	if err == nil || err.Error() != "bmfont: sb/Font.def: Font.ttf not found" {
+		t.Errorf("error = %v, want %q", err, "bmfont: sb/Font.def: Font.ttf not found")
+	}
+}
+
+func TestLoadFinding_ASpriteFileTheFinderDoesNotFindIsNamedInTheError(t *testing.T) {
+	def := "[Def]\nType = bitmap\nSize = 8,8\nFile = Glyphs.sff\n"
+	fsys := fstest.MapFS{"sb/Font.def": {Data: []byte(def)}}
+	_, err := LoadFinding(fsys, "sb/Font.def", func(string) string { return "" })
+	if err == nil || err.Error() != "bmfont: sb/Font.def: Glyphs.sff not found" {
+		t.Errorf("error = %v", err)
+	}
+}

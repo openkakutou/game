@@ -11,6 +11,7 @@ import (
 
 	"github.com/openkakutou/character"
 	"github.com/openkakutou/character/storyboard"
+	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/game/native/internal/bmfont"
 	"golang.org/x/image/font/gofont/goregular"
 )
@@ -736,5 +737,35 @@ func TestStoryboardText_ShearShiftsTheLineByTheFontsYOffsetAndKeepsItsPivot(t *t
 	text := b.View().Texts[0]
 	if text.Angle != 30 || text.XShear != 0.5 || text.FocalLength != 1000 {
 		t.Errorf("text transform = %v %v %v, want 30 0.5 1000", text.Angle, text.XShear, text.FocalLength)
+	}
+}
+
+// A font that cannot load is logged once for one play of a storyboard, with a
+// message that says what is missing (decision I12).
+func TestStoryboardText_ANamedFileThatIsMissingIsReportedByName(t *testing.T) {
+	buf := captureLog(t)
+	// The .def is there, the .ttf it names is not.
+	fsys := fstest.MapFS{"chars/x/Font.def": {Data: []byte(testFontDef)}}
+	file := sbFile(storyboard.SceneDef{Fonts: []storyboard.Font{{Number: 0, File: "Font.def", Height: -1}}}, nil,
+		sbScene(100, textLayerOf("layer0", "A", 0)))
+	file.Dir = "chars/x"
+	NewStoryboardPlayer(file, character.StoryboardFiles{}, fsys, func(int) int { return 0 })
+	if got := buf.String(); !strings.Contains(got, "Font.ttf not found") || strings.Contains(got, "open :") {
+		t.Errorf("log = %q, want a line saying Font.ttf is not found", got)
+	}
+}
+
+func TestIntro_AMissingFontIsLoggedOnceForOnePlay(t *testing.T) {
+	buf := captureLog(t)
+	file := sbFile(storyboard.SceneDef{Fonts: []storyboard.Font{{Number: 0, File: "Font.def", Height: -1}}}, nil,
+		sbScene(3, textLayerOf("layer0", "A", 0)))
+	f := arcadeWithStoryboards(t, map[string][2]*character.StoryboardFile{arcadeChars[0].DefPath: {file, nil}})
+	f.FS = fstest.MapFS{"Font.def": {Data: []byte(testFontDef)}}
+	pick(f, 0)
+	for range 5 {
+		f.Tick([2]input.TickInput{})
+	}
+	if n := strings.Count(buf.String(), "\n"); n != 1 {
+		t.Errorf("%d log lines, want 1: %q", n, buf.String())
 	}
 }

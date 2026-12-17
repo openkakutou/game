@@ -98,7 +98,11 @@ func LoadTrueType(fsys fs.FS, name string, height int, find Finder) (*TrueType, 
 	if find == nil {
 		find = beside(name)
 	}
-	data, err := fs.ReadFile(fsys, find(head.File))
+	found := find(head.File)
+	if found == "" {
+		return nil, fmt.Errorf("bmfont: %s: %s not found", name, head.File)
+	}
+	data, err := fs.ReadFile(fsys, found)
 	if err != nil {
 		return nil, fmt.Errorf("bmfont: file of %s: %w", name, err)
 	}
