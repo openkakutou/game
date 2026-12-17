@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Character intros and endings now show their dialogue as in Ikemen GO: the text is typed letter by letter in the storyboard's own font (TrueType fonts included), wrapped to its window, and the skip key first finishes the line, then moves to the next one. Their layers can now move, turn, shear and be cut to a window, scenes clear with their own transparency, fades play their animation and sound, music follows its loop points, start position and loop count, sounds are panned, and subtractive layers darken the picture on the web too.
+
 ## [0.50.0] - 2026-12-17
 
 ### Added

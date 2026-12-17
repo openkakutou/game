@@ -90,9 +90,14 @@ How a side forms its team before a match, as in Ikemen GO: Single (one fighter),
 _Sources: `native/internal/mode/mode.go`, `native/internal/game/team.go`, `native/internal/game/match_team.go`_
 
 ## Storyboard
-A character's intro or ending, a sequence of scenes with timed layers, fades, a background and music, named by the `[Arcade]` section of its `.def`. Arcade, Team Arcade and Team Co-op play side 1's leader's intro before the first fight and its ending after the final win, when the mode file lists the `intro` and `ending` screens.
+A character's intro or ending, a sequence of scenes with timed layers, dialogue, fades, a background and music, named by the `[Arcade]` section of its `.def`. Arcade, Team Arcade and Team Co-op play side 1's leader's intro before the first fight and its ending after the final win, when the mode file lists the `intro` and `ending` screens.
 **Do not confuse with:** the versus and victory screens, which come from the screenpack, not the character.
 _Sources: `native/internal/game/storyboard.go`, `native/internal/game/storyboard_screen.go`, `native/internal/mode/mode.go`_
+
+## Dialogue
+The text layers of a storyboard scene, typed letter by letter in the storyboard's font and taken in order of their start time, then layer number. The storyboard's skip key first finishes the line being typed, then moves to the next line, and once every line is done it moves to the next scene.
+**Do not confuse with:** the cancel key, which ends the whole storyboard.
+_Sources: `native/internal/game/storyboard_text.go`, `native/internal/game/storyboard_dialogue.go`_
 
 ## Touch layout
 The on-screen controls of a touchscreen: a directional pad, the six attack buttons a b c / x y z and Start. They appear on the first touch and drive the player the keyboard would drive, in menus and in a match. Using a key or a gamepad button hides them.
