@@ -38,6 +38,7 @@
     "timeLimitSeconds": 99,
     "opponents": { "kind": "ladder", "count": 6 },
     "onWin": "nextOpponent",
-    "onLose": "continue"
+    "onLose": "continue",
+    "aiRamp": "arcade"
   }
 }

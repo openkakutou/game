@@ -70,6 +70,20 @@ const (
 // OpponentsKinds lists every OpponentsKind.
 var OpponentsKinds = []OpponentsKind{OpponentsChosen, OpponentsLadder, OpponentsEndless}
 
+// AIRamp is the table that raises the CPU level match after match in a run.
+type AIRamp string
+
+// The AI ramps, Ikemen GO's arcade and survival level tables
+// (start.lua:186-234 @ 54d4148a); the game picks its team table for an arcade
+// ramp when the CPU side is a team.
+const (
+	AIRampArcade   AIRamp = "arcade"
+	AIRampSurvival AIRamp = "survival"
+)
+
+// AIRamps lists every AIRamp.
+var AIRamps = []AIRamp{AIRampArcade, AIRampSurvival}
+
 // Outcome is what follows a won or lost match.
 type Outcome string
 
@@ -143,6 +157,10 @@ type Rules struct {
 	// fought by a player who picked a fighter, and left out of every
 	// mode's select roster and opponent pool.
 	Bonus bool `json:"bonus,omitempty"`
+	// AIRamp raises the CPU level match after match of a ladder or endless
+	// run, as Ikemen GO's start.f_aiRamp does (start.lua:203-234 @ 54d4148a);
+	// empty: the CPU plays at the Difficulty.
+	AIRamp AIRamp `json:"aiRamp,omitempty"`
 }
 
 // Roster says which characters and stages the mode shows (roadmap decision
@@ -484,7 +502,7 @@ func (v *validator) params(path string, screen Screen, x any) []string {
 }
 
 func (v *validator) rules(x any) Rules {
-	obj := v.object("rules", x, []string{"sides", "rounds", "timeLimitSeconds", "opponents", "onWin", "onLose"}, "roster", "training", "persistLife", "recordTime", "bonus")
+	obj := v.object("rules", x, []string{"sides", "rounds", "timeLimitSeconds", "opponents", "onWin", "onLose"}, "roster", "training", "persistLife", "recordTime", "bonus", "aiRamp")
 	if obj == nil {
 		return Rules{}
 	}
@@ -538,6 +556,12 @@ func (v *validator) rules(x any) Rules {
 	}
 	if record, ok := obj["recordTime"]; ok {
 		r.RecordTime = v.boolean("rules.recordTime", record)
+	}
+	if ramp, ok := obj["aiRamp"]; ok {
+		r.AIRamp = oneOf(v, "rules.aiRamp", ramp, AIRamps)
+		if r.Opponents.Kind == OpponentsChosen {
+			v.fail("rules.aiRamp", `only a "ladder" or "endless" run takes an aiRamp`)
+		}
 	}
 	if bonus, ok := obj["bonus"]; ok {
 		r.Bonus = v.boolean("rules.bonus", bonus)

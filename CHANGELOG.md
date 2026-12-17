@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The CPU gets stronger fight after fight, as in Ikemen GO: in Arcade, Time Attack, Team Arcade and Team Co-op its level rises from the Difficulty setting to two levels above it, and in Survival and Survival Co-op from three levels below to four levels above, never leaving 1 to 8. A fight played again after a continue keeps its level, and a mode file can turn the ramp on with a new AI ramp rule.
+
 ## [0.49.6] - 2026-12-11
 
 ### Fixed

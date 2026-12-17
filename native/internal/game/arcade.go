@@ -85,8 +85,49 @@ func (f *Flow) ensureLadder() bool {
 		return false
 	}
 	f.ladderPos, f.runWins, f.carriedLife, f.runTicks, f.newBest = 0, 0, [match.MaxPlayers]int{}, 0, false
+	f.aiRamp = nil
+	f.extendRamp(1)
 	f.setUpFight()
 	return true
+}
+
+// modeRamp is the table the mode's AI ramp follows, ok false for a mode
+// without one.
+func (f *Flow) modeRamp() (table aiRampTable, ok bool) {
+	switch f.Mode.Rules.AIRamp {
+	case mode.AIRampSurvival:
+		return survivalRamp, true
+	case mode.AIRampArcade:
+		if f.Teams[1].single() {
+			return arcadeRamp, true
+		}
+		return teamRamp, true
+	}
+	return aiRampTable{}, false
+}
+
+// baseAILevel is the level a CPU side plays at outside a ramp, and the one a
+// ramp starts from: -ailevel, else the Difficulty.
+func (f *Flow) baseAILevel() float64 {
+	if f.RunAILevel > 0 {
+		return float64(f.RunAILevel)
+	}
+	return float64(f.Settings.Gameplay.Difficulty)
+}
+
+// extendRamp brings the level table up to the ladder, which must already be
+// drawn or extended. Ikemen GO builds it for the ladder's fights, and for
+// endless opponents one more, its infinite-matches entry.
+func (f *Flow) extendRamp(currentMatch int) {
+	table, ok := f.modeRamp()
+	if !ok {
+		return
+	}
+	rosterLen := len(f.ladder)
+	if f.isEndless() {
+		rosterLen++
+	}
+	f.aiRamp = extendAIRamp(f.aiRamp, f.baseAILevel(), currentMatch, rosterLen, table)
 }
 
 // ladderPool is the opponent pool of a ladder less the final, and the final's
@@ -198,6 +239,7 @@ func (f *Flow) nextOpponent() {
 		f.runWins++
 		if f.ladderPos+1 >= len(f.ladder) {
 			f.ladder = append(f.ladder, f.drawLadder()...)
+			f.extendRamp(f.ladderPos + 2)
 		}
 	}
 	if f.ladderPos+1 >= len(f.ladder) {

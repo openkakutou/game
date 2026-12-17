@@ -88,6 +88,7 @@ Title, main menu, options, pause and move list belong to the game itself, not to
 | `persistLife` | boolean, optional | `true`: each member of the players' side starts each next fight of a run with the life it was left with, see Survival. Default `false`. |
 | `recordTime` | boolean, optional | `true`: the fight time of the run is counted, shown when the run is cleared and kept as the character's best time, see Time Attack. Default `false`. |
 | `bonus` | boolean, optional | `true`: a bonus games mode, see Bonus games. Needs `roster.characters.opponents.include`. Default `false`. |
+| `aiRamp` | `arcade` or `survival`, optional | The CPU level rises fight after fight in a run, as Ikemen GO's, see AI ramp. `ladder` and `endless` opponents only. Absent: the CPU plays every fight at the Difficulty setting. |
 
 ### Pause entries
 
@@ -119,6 +120,18 @@ A mode whose `opponents.kind` is `ladder` draws its ladder once the player has p
 - The `victory` screen shows the player's character and name and a message for the screenpack's `durationMs` (default 8000), then the main menu; confirm skips it.
 
 The screenpack draws both screens and decides their music (`continue.json` is silent by default) and the `tick` and `gameOver` sounds. The Arcade mode is `onWin: nextOpponent`, `onLose: continue`, a ladder of 6, 3 rounds, 99 seconds and no roster filter; to add a boss, edit the file: set `opponents.final` and hide the boss from the select screen with `roster.characters.select.exclude`.
+
+### AI ramp
+
+`rules.aiRamp` raises the CPU level fight after fight in a run, as Ikemen GO's `start.f_aiRamp` (`external/script/start.lua:203-234` at the reference commit `54d4148a`). The ramp starts from the Difficulty setting, or from `-ailevel` when it is given, with Ikemen GO's default offsets (`src/resources/defaultConfig.ini:362-373`), and every level stays between 1 and 8 without rounding:
+
+| `aiRamp` | Modes that use it | Offsets (start → end) | Difficulty 4 gives |
+|---|---|---|---|
+| `arcade`, CPU side Single | Arcade, Time Attack, and Team Arcade or Team Co-op against a Single CPU | +0 → +2 | 4, 4, 4, 4, 5, 6, … |
+| `arcade`, CPU side a team | Team Arcade and Team Co-op against a CPU team | +0 → +2 | 4, 4, 4, 5, 6, … |
+| `survival` | Survival, Survival Co-op | -3 → +4 | 1, 1, 1.4375, 1.875, … 8 |
+
+The levels follow Ikemen GO's code, which sets them one fight later than the examples in its config comments. Each CPU fighter of the side, team mates included, plays at the fight's level. A fight played again after a continue keeps its level. When Survival draws its opponents anew, one level is repeated, as in Ikemen GO. A character's own `ai` level in `select.def` is not read.
 
 ### Storyboards
 

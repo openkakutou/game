@@ -36,6 +36,7 @@ func TestSchema_EnumsMatchThePackagesValues(t *testing.T) {
 	check("controls", at(append(rules, "sides", "items", "properties", "control", "enum")...), strs(Controls))
 	check("teams", at(append(rules, "sides", "items", "properties", "teams", "items", "enum")...), strs(TeamModes))
 	check("opponents", at(append(rules, "opponents", "properties", "kind", "enum")...), strs(OpponentsKinds))
+	check("aiRamp", at(append(rules, "aiRamp", "enum")...), strs(AIRamps))
 	check("pause", at("properties", "pause", "items", "enum"), strs(PauseEntries))
 	check("onWin", at(append(rules, "onWin", "enum")...), strs(Outcomes))
 	check("onLose", at(append(rules, "onLose", "enum")...), strs(Outcomes))

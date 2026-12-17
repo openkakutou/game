@@ -103,6 +103,8 @@ func TestParse_InvalidMode_ReturnsAnErrorNamingFileFieldAndReason(t *testing.T) 
 		{"final on endless opponents", `"kind": "ladder", "count": 8`, `"kind": "endless", "final": "boss"`, "rules.opponents.final", "ladder"},
 		{"persistLife that is not a boolean", `"onLose": "continue"`, `"onLose": "continue", "persistLife": 1`, "rules.persistLife", "boolean"},
 		{"recordTime that is not a boolean", `"onLose": "continue"`, `"onLose": "continue", "recordTime": "yes"`, "rules.recordTime", "boolean"},
+		{"unknown aiRamp", `"onLose": "continue"`, `"onLose": "continue", "aiRamp": "hard"`, "rules.aiRamp", "hard"},
+		{"aiRamp on chosen opponents", `"kind": "ladder", "count": 8}`, `"kind": "chosen"}, "aiRamp": "arcade"`, "rules.aiRamp", "ladder"},
 		{"final on chosen opponents", `"kind": "ladder", "count": 8`, `"kind": "chosen", "final": "boss"`, "rules.opponents.final", "ladder"},
 		{"future format", `"formatVersion": 1`, `"formatVersion": 2`, "formatVersion", "1"},
 		{"bad side param", `"sides": ["p1"]}`, `"sides": ["p3"]}`, "flow[0].params.sides[0]", "p3"},
@@ -221,7 +223,7 @@ func TestBuiltIn_SurvivalIsOneRoundFightsAgainstEndlessOpponentsWithLifeCarried(
 		Sides:  [2]Side{{Control: ControlHuman, Characters: 1, Teams: []TeamMode{TeamSingle}}, {Control: ControlCPU, Characters: 1, Teams: []TeamMode{TeamSingle}}},
 		Rounds: 1, TimeLimitSeconds: 99,
 		Opponents: Opponents{Kind: OpponentsEndless},
-		OnWin:     OutcomeNextOpponent, OnLose: OutcomeResults, PersistLife: true,
+		OnWin:     OutcomeNextOpponent, OnLose: OutcomeResults, PersistLife: true, AIRamp: AIRampSurvival,
 	}
 	if !reflect.DeepEqual(s.Rules, wantRules) {
 		t.Errorf("rules = %+v, want %+v", s.Rules, wantRules)
@@ -241,7 +243,7 @@ func TestBuiltIn_TimeAttackIsTheArcadeLadderEndingOnTheResultsWithItsTimeRecorde
 		Sides:  [2]Side{{Control: ControlHuman, Characters: 1, Teams: []TeamMode{TeamSingle}}, {Control: ControlCPU, Characters: 1, Teams: []TeamMode{TeamSingle}}},
 		Rounds: 3, TimeLimitSeconds: 99,
 		Opponents: Opponents{Kind: OpponentsLadder, Count: 6},
-		OnWin:     OutcomeNextOpponent, OnLose: OutcomeContinue, RecordTime: true,
+		OnWin:     OutcomeNextOpponent, OnLose: OutcomeContinue, RecordTime: true, AIRamp: AIRampArcade,
 	}
 	if !reflect.DeepEqual(ta.Rules, wantRules) {
 		t.Errorf("rules = %+v, want %+v", ta.Rules, wantRules)
@@ -261,7 +263,7 @@ func TestBuiltIn_ArcadeIsALadderOfSixAgainstTheCPUWithIntroContinueVictoryAndEnd
 		Sides:  [2]Side{{Control: ControlHuman, Characters: 1, Teams: []TeamMode{TeamSingle}}, {Control: ControlCPU, Characters: 1, Teams: []TeamMode{TeamSingle}}},
 		Rounds: 3, TimeLimitSeconds: 99,
 		Opponents: Opponents{Kind: OpponentsLadder, Count: 6},
-		OnWin:     OutcomeNextOpponent, OnLose: OutcomeContinue,
+		OnWin:     OutcomeNextOpponent, OnLose: OutcomeContinue, AIRamp: AIRampArcade,
 	}
 	if !reflect.DeepEqual(a.Rules, wantRules) {
 		t.Errorf("rules = %+v, want %+v", a.Rules, wantRules)
@@ -709,5 +711,21 @@ func TestParse_IntroAndEndingSteps_AreValidInAnyModeFile(t *testing.T) {
 	}
 	if len(m.Flow) != 4 || m.Flow[1].Screen != ScreenIntro || m.Flow[3].Screen != ScreenEnding {
 		t.Errorf("flow = %+v, want characterSelect, intro, match, ending", m.Flow)
+	}
+}
+
+func TestBuiltIn_AIRampIsSetOnTheRunModesOnly(t *testing.T) {
+	want := map[string]AIRamp{
+		"arcade": AIRampArcade, "teamarcade": AIRampArcade, "timeattack": AIRampArcade, "teamcoop": AIRampArcade,
+		"survival": AIRampSurvival, "survivalcoop": AIRampSurvival,
+	}
+	modes, err := BuiltIn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range modes {
+		if got := m.Rules.AIRamp; got != want[m.ID] {
+			t.Errorf("%s: aiRamp = %q, want %q", m.ID, got, want[m.ID])
+		}
 	}
 }

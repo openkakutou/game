@@ -51,7 +51,7 @@ The diagram shows what the game does with its arguments: two characters skip the
 | `-nosound` | No sound at all. |
 | `-setvolume <num>` | Master volume 0 to 100 (clamped) for this run, until the audio options are changed; ignored with `-nosound`. |
 | `-nojoy` | Gamepads are not opened: keyboard only. |
-| `-ailevel <level>` | CPU level of this run, clamped to 1-8, instead of the Difficulty option. |
+| `-ailevel <level>` | CPU level of this run, clamped to 1-8, instead of the Difficulty option; in a mode with an AI ramp (see docs/modes.md), the level the ramp starts from. |
 | `-togglelifebars` | Matches show no life or power bars. |
 | `-maxpowermode` | Every match starts with both power bars full (round 1, as Ikemen GO; it wins over `-p<n>.power`). |
 | `-fight <path>` | Lifebar of this run: a `fight.def`, found as given, then under `lifebars/` and `common/`. Not found: the selected lifebar stays, with a notice. |

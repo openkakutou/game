@@ -38,6 +38,7 @@
     "opponents": { "kind": "endless" },
     "onWin": "nextOpponent",
     "onLose": "results",
+    "aiRamp": "survival",
     "persistLife": true
   }
 }

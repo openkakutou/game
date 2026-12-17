@@ -25,6 +25,7 @@
     "opponents": { "kind": "ladder", "count": 6 },
     "onWin": "nextOpponent",
     "onLose": "continue",
+    "aiRamp": "arcade",
     "recordTime": true
   }
 }

@@ -192,6 +192,9 @@ type Flow struct {
 	// been made (see ensureLadder).
 	ladder    []int
 	ladderPos int
+	// aiRamp is the CPU level of each fight of the ladder, by match number
+	// less one (see extendAIRamp); nil in a mode without an AI ramp.
+	aiRamp []float64
 	// runWins counts the fights won in an endless run (see RunWins).
 	runWins int
 	// carriedLife is the life each member of side 1, by slot, starts the next
@@ -717,13 +720,14 @@ func (f *Flow) back() {
 	f.toMenu()
 }
 
-// AILevel is the level a CPU side plays at: -ailevel, else the Difficulty
-// setting.
+// AILevel is the level a CPU side plays at: in a mode with an AI ramp, the
+// level of the ladder's fight in progress (Ikemen GO's t_aiRamp,
+// start.lua:255-260 @ 54d4148a), else -ailevel, else the Difficulty setting.
 func (f *Flow) AILevel() float64 {
-	if f.RunAILevel > 0 {
-		return float64(f.RunAILevel)
+	if f.ladder != nil && f.ladderPos < len(f.aiRamp) {
+		return f.aiRamp[f.ladderPos]
 	}
-	return float64(f.Settings.Gameplay.Difficulty)
+	return f.baseAILevel()
 }
 
 // SelectCells is the character select's cell count: the visible characters,

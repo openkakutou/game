@@ -67,6 +67,11 @@ _Sources: `native/internal/game/flow.go`_
 A computer-controlled fighter, chosen by the setup screen's Player 2 row or by a mode's side control (`cpu`). The core plays it, so web and native fight the same opponent.
 _Sources: `native/internal/game/cpu.go`, `native/internal/game/flow.go`_
 
+## AI ramp
+The CPU opponent's level rising fight after fight in a run (arcade, time attack, survival and their team and co-op versions), as Ikemen GO's: a mode file picks the arcade or the survival ramp, which starts from the Difficulty (or `-ailevel`) and stays within 1-8. A fight played again after a continue keeps its level.
+**Do not confuse with:** the Difficulty setting, the ramp's starting point.
+_Sources: `native/internal/game/ai_ramp.go`, `native/internal/game/arcade.go`, `native/internal/mode/mode.go`_
+
 ## Power / meter
 A fighter's super gauge, gained and spent during a match, shown as its own bar in the HUD. The core reports it with the character's own cap (`powerMax`), and the bar fills as a share of that cap.
 _Sources: `src/hud/hud-renderer.ts`, `native/internal/core/snapshot.go`_
