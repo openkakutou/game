@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The keyboard can now go through a character's intro or ending dialogue as in Ikemen GO: Enter finishes the line being written, then moves to the next line and scene, and holding it counts as one press; player 1's attack keys end the intro or ending. Before, Enter ended it at once and the attack keys did nothing.
+
 ## [0.51.0] - 2026-12-17
 
 ### Added
