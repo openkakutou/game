@@ -103,7 +103,7 @@ func rotate(a, b, deg float64) (float64, float64) {
 	return a*cos - b*sin, a*sin + b*cos
 }
 
-// glyphQuad is where the four corners of a TrueType glyph's image go when its
+// glyphQuad is where the four corners of a text glyph's image go when its
 // text is turned or sheared, in the order of Op.Quad, as Ikemen GO's
 // transformTextQuad does (render.go:489-575 @ 54d4148a). A turned glyph
 // turns about the start of its line, as a sprite does about its axis; a

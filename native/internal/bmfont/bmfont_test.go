@@ -210,3 +210,20 @@ func TestLayout_IsLayoutScaledWithOneScale(t *testing.T) {
 		t.Errorf("Layout %+v != LayoutScaled %+v", a, b)
 	}
 }
+
+// DrawText of a turned text starts at |xscl|*offset.x, |yscl|*offset.y from the
+// pivot (font.go:692-693 @ 54d4148a) and drawChar subtracts the glyph's axis
+// scaled (font.go:600-601): x0 = 2*4 = 8, y0 = 3*5 = 15; the first glyph is at
+// 8-1*2, 15-2*(-3); the second 6*2+2*(2+1) further.
+func TestLayoutTurned_StartsAtTheAbsoluteScaledOffsetAndSubtractsTheScaledAxis(t *testing.T) {
+	got := synthetic().LayoutTurned("aa", 0, 1, 2, -3, 1, nil)
+	want := [][2]float64{{6, 21}, {24, 21}}
+	if len(got) != 2 {
+		t.Fatalf("placed %d glyphs", len(got))
+	}
+	for i, w := range want {
+		if got[i].X != w[0] || got[i].Y != w[1] {
+			t.Errorf("glyph %d at %v,%v, want %v", i, got[i].X, got[i].Y, w)
+		}
+	}
+}

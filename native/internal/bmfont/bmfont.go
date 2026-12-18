@@ -288,13 +288,29 @@ func (f *Font) Layout(text string, b, align int, x, y, scale float64, dst []Plac
 // 654-762): the font Offset is added, y is the baseline (the glyphs' top is
 // Size.y-1 above it), unknown characters are spaces.
 func (f *Font) LayoutScaled(text string, b, align int, x, y, xscl, yscl float64, add int, dst []Placed) []Placed {
+	x += float64(f.Offset[0]) * xscl
+	y += float64(f.Offset[1]-f.Size[1]+1) * yscl
+	return f.place(text, b, align, x, y, xscl, yscl, add, dst)
+}
+
+// LayoutTurned is LayoutScaled for a text that is turned: the glyphs' corners
+// are from the pivot, the start of the line with the font's Offset added
+// (LayoutScaled's x and y at 0), and the line starts at the font's Offset
+// again, by the absolute scales (DrawText, font.go:692-693 @ 54d4148a).
+func (f *Font) LayoutTurned(text string, b, align int, xscl, yscl float64, add int, dst []Placed) []Placed {
+	x := math.Abs(xscl) * float64(f.Offset[0])
+	y := math.Abs(yscl) * float64(f.Offset[1])
+	return f.place(text, b, align, x, y, xscl, yscl, add, dst)
+}
+
+// place puts the glyphs of text from x, y, the line's start with the font's
+// offset (DrawText, font.go:696-762).
+func (f *Font) place(text string, b, align int, x, y, xscl, yscl float64, add int, dst []Placed) []Placed {
 	dst = dst[:0]
 	if text == "" || xscl == 0 || yscl == 0 {
 		return dst
 	}
 	glyphs := f.bank(b)
-	x += float64(f.Offset[0]) * xscl
-	y += float64(f.Offset[1]-f.Size[1]+1) * yscl
 	switch {
 	case align == 0:
 		x -= float64(f.measure(text, b, add, true)) * xscl * 0.5

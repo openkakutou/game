@@ -25,12 +25,6 @@ import (
 // 1000-1023, iniutils.go:2221-2395 @ 54d4148a). A text lives in game pixels,
 // the 320x240 space Ikemen GO places text in, and reaches the view in pixels
 // of the storyboard's own localcoord.
-//
-// shortcut: a bitmap font's text is not turned or sheared (Ikemen GO draws it
-// through the sprite path, with the frame's own matrices, which spriteQuad
-// ports for sprites only); a TrueType text is. Upgrade with backlog item 119
-// (place each bitmap glyph as a sprite about its line's start). The corpus has
-// no bitmap text.
 
 // storyboardFont is a font of the storyboard: a bitmap one or a TrueType one.
 type storyboardFont struct {
@@ -60,7 +54,7 @@ type StoryboardText struct {
 	// Smooth is whether the glyphs are TrueType ones, filtered linearly.
 	Smooth bool
 	// Angle, XAngle, YAngle (degrees), XShear and FocalLength (view pixels)
-	// turn and shear the glyphs of a TrueType text about their Pivot;
+	// turn and shear the glyphs of the text about their Pivot;
 	// Projection is as StoryboardLayer's.
 	Angle, XAngle, YAngle, XShear, FocalLength float32
 	Projection                                 int
@@ -661,11 +655,9 @@ func (p *StoryboardPlayer) layoutText(t *textLayer, f *storyboardFont) {
 	lineHeight := f.lineHeight() + float64(t.layer.TextSpacing[1])
 	// The text is drawn at its place plus how far it has moved (font.go:1556).
 	x, y0 := t.x+float64(t.motion.shift[0]), t.y+float64(t.motion.shift[1])
-	if f.ttf != nil {
-		// A sheared text starts a line further right by the shear of the font's
-		// y offset (xsoffset, font.go:1549-1552).
-		x -= -float64(t.layer.XShear) * float64(f.ttf.Offset[1]) * t.yscl
-	}
+	// A sheared text starts a line further right by the shear of the font's y
+	// offset (xsoffset, font.go:1549-1552).
+	x -= -float64(t.layer.XShear) * f.offsetY() * t.yscl
 	if t.layer.Font[2] == -1 {
 		// The "phantom pixel" of a right-aligned text (font.go:1531-1534).
 		x += ls
@@ -697,6 +689,10 @@ func (p *StoryboardPlayer) layoutLine(t *textLayer, f *storyboardFont, line stri
 		}
 		return
 	}
+	if t.turned() {
+		p.layoutTurnedLine(t, f.bitmap, line, x, y, ls)
+		return
+	}
 	t.bitPlaced = f.bitmap.LayoutScaled(line, t.layer.Font[1], t.layer.Font[2], x, y, t.xscl, t.yscl, t.spacing, t.bitPlaced)
 	for _, g := range t.bitPlaced {
 		t.glyphs = append(t.glyphs, StoryboardGlyph{
@@ -704,6 +700,40 @@ func (p *StoryboardPlayer) layoutLine(t *textLayer, f *storyboardFont, line stri
 			W: float32(float64(g.Glyph.W) * t.xscl / ls), H: float32(float64(g.Glyph.H) * t.yscl / ls),
 		})
 	}
+}
+
+// layoutTurnedLine places the glyphs of a bitmap line that is turned: each is
+// a sprite from the line's start, the pivot, which has the font's offset added
+// before the glyphs have it again; with a negative scale a glyph's box is on
+// the other side of the pivot (DrawText, font.go:692-693, and RenderSprite,
+// render.go:896-905 @ 54d4148a).
+func (p *StoryboardPlayer) layoutTurnedLine(t *textLayer, font *bmfont.Font, line string, x, y, ls float64) {
+	pivotX := x + float64(font.Offset[0])*t.xscl
+	pivotY := y + float64(font.Offset[1]-font.Size[1]+1)*t.yscl
+	pivot := [2]float32{float32((pivotX - p.textOffsetX()) / ls), float32(pivotY / ls)}
+	signX, signY := math.Copysign(1, t.xscl), math.Copysign(1, t.yscl)
+	t.bitPlaced = font.LayoutTurned(line, t.layer.Font[1], t.layer.Font[2], t.xscl, t.yscl, t.spacing, t.bitPlaced)
+	for _, g := range t.bitPlaced {
+		t.glyphs = append(t.glyphs, StoryboardGlyph{
+			Rune: g.Rune, X: pivot[0] + float32(signX*g.X/ls), Y: pivot[1] + float32(signY*g.Y/ls),
+			W: float32(float64(g.Glyph.W) * t.xscl / ls), H: float32(float64(g.Glyph.H) * t.yscl / ls),
+			Pivot: pivot,
+		})
+	}
+}
+
+// turned is whether the layer's text has an angle, which makes Ikemen GO's
+// DrawText place its glyphs from the pivot (Rotation.IsZero, render.go:222, DrawText font.go:683).
+func (t *textLayer) turned() bool {
+	return t.layer.Angle != 0 || t.layer.XAngle != 0 || t.layer.YAngle != 0
+}
+
+// offsetY is the y offset of the font's .def or .fnt.
+func (f *storyboardFont) offsetY() float64 {
+	if f.ttf != nil {
+		return float64(f.ttf.Offset[1])
+	}
+	return float64(f.bitmap.Offset[1])
 }
 
 // lineHeight is the font's Size height and Spacing height, which a text's
@@ -729,11 +759,8 @@ func (p *StoryboardPlayer) addText(scene *storyboard.Scene, i int) {
 		Alpha: float32(min(max(layer.Font[6], 0), 255)) / 255, Glyphs: t.glyphs,
 		Smooth: p.fonts.fonts[t.font].ttf != nil,
 	}
-	if out.Smooth {
-		// Only a TrueType text is turned (see the shortcut above).
-		out.Angle, out.XAngle, out.YAngle, out.XShear = layer.Angle, layer.XAngle, layer.YAngle, layer.XShear
-		out.FocalLength, out.Projection = layer.FocalLength, t.motion.projection
-	}
+	out.Angle, out.XAngle, out.YAngle, out.XShear = layer.Angle, layer.XAngle, layer.YAngle, layer.XShear
+	out.FocalLength, out.Projection = layer.FocalLength, t.motion.projection
 	if w := layer.TextWindow; w != [4]int{} {
 		out.Window = [4]float32{float32(w[0]), float32(w[1]), float32(w[2] - w[0]), float32(w[3] - w[1])}
 		out.HasWindow = true

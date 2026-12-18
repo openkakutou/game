@@ -2,6 +2,7 @@ package storyboardview
 
 import (
 	"math"
+	"os"
 	"testing"
 	"testing/fstest"
 
@@ -569,6 +570,184 @@ func TestDraw_AMovingTurnedTextAllocatesNothing(t *testing.T) {
 		Scenes:   []storyboard.Scene{scene(5000, l)},
 	}
 	p := play(sb, fsys)
+	v := New(p)
+	var list List
+	for range 100 {
+		p.Tick()
+		v.Draw(&list)
+	}
+	if n := testing.AllocsPerRun(100, func() { p.Tick(); v.Draw(&list) }); n != 0 {
+		t.Errorf("allocations per tick and draw = %v, want 0", n)
+	}
+}
+
+// bitmapOps plays a scene of the text layer l in num1.fnt (size 9,13, spacing
+// 1,1, no offset; '1' and '0' 9x13 with their axis at the top left corner) and
+// returns the ops of its first tick. The layer is at 10,20, so a line starts at
+// x 10 and its pivot is y 20+(0-13+1) = 8 (DrawText, font.go:692-693).
+func bitmapOps(t *testing.T, l storyboard.Layer) []Op {
+	t.Helper()
+	data, err := os.ReadFile("../../testdata/reference/fonts/num1.fnt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sb := storyboard.Storyboard{
+		SceneDef: storyboard.SceneDef{Fonts: []storyboard.Font{{Number: 0, File: "num1.fnt", Height: -1}}},
+		Scenes:   []storyboard.Scene{scene(100, l)},
+	}
+	return draw(play(sb, fstest.MapFS{"num1.fnt": {Data: data}}))
+}
+
+func bitmapLayer(text string) storyboard.Layer {
+	l := textLayer(text, 2)
+	l.TextDelay = 0
+	return l
+}
+
+func wantQuad(t *testing.T, op Op, want [8]float32) {
+	t.Helper()
+	if !op.HasQuad {
+		t.Fatalf("glyph %c has no quad", op.Rune)
+	}
+	for i := range want {
+		if d := op.Quad[i] - want[i]; d > 0.001 || d < -0.001 {
+			t.Fatalf("glyph %c quad = %v, want %v", op.Rune, op.Quad, want)
+		}
+	}
+}
+
+// DrawText turns a bitmap text about the start of its line (rcx, rcy), each
+// glyph a RenderSprite whose x and y are from it (font.go:692-693 and 761-762
+// @ 54d4148a). The pivot is 10,8 and glyph '1' is 9x13 at 0,0 from it: with 90
+// degrees a point dx right of and dy below the pivot goes to (dy, -dx), so the
+// corners are 10,8  10,-1  23,-1  23,8. '0' follows by the advance 9+1.
+func TestDraw_ABitmapTextTurnsAboutTheStartOfItsLine(t *testing.T) {
+	l := bitmapLayer("10")
+	l.Angle = 90
+	ops := bitmapOps(t, l)
+	if len(ops) != 2 {
+		t.Fatalf("ops = %+v, want two glyphs", ops)
+	}
+	wantQuad(t, ops[0], [8]float32{10, 8, 10, -1, 23, -1, 23, 8})
+	wantQuad(t, ops[1], [8]float32{10, -2, 10, -11, 23, -11, 23, -2})
+}
+
+// The shear is rxadd = -xshear = -0.5 added after the turn to the x of a point
+// by (height + its y up) (applyShear, render.go:474-486): '1' turned has
+// (rx, ry) = (0,0) (0,9) (13,9) (13,0), and 13 is its height.
+func TestDraw_AShearedTurnedBitmapTextShearsAfterTheTurn(t *testing.T) {
+	l := bitmapLayer("1")
+	l.Angle, l.XShear = 90, 0.5
+	ops := bitmapOps(t, l)
+	if len(ops) != 1 {
+		t.Fatalf("ops = %+v", ops)
+	}
+	wantQuad(t, ops[0], [8]float32{3.5, 8, -1, -1, 12, -1, 16.5, 8})
+}
+
+// A perspective (projection 1, focal length 100) of a text turned 45 degrees
+// about the y axis: '1' has rx = c*x and depth 100+s*x for x 0 and 9, c = s =
+// sqrt(.5), and x' = 160 + 100*(10+rx-160)/depth (applyProjection, render.go:
+// 454-460, with the eye at the center of the 320x240 view).
+func TestDraw_AProjectedBitmapTextShrinksWithItsDepth(t *testing.T) {
+	l := bitmapLayer("1")
+	l.YAngle, l.Projection, l.FocalLength = 45, "perspective", 100
+	ops := bitmapOps(t, l)
+	if len(ops) != 1 {
+		t.Fatalf("ops = %+v", ops)
+	}
+	wantQuad(t, ops[0], [8]float32{10, 8, 24.958, 14.701, 24.958, 26.923, 10, 21})
+}
+
+// A turned text is aligned by the text's width times xscl before the glyphs
+// are placed from the pivot: "10" is 19 wide, so the center is 9.5 and the right
+// 19 to the left of it (font.go:696-700). A right aligned text starts a pixel
+// further right, the phantom pixel (font.go:1531-1534), which moves the pivot.
+func TestDraw_ATurnedBitmapTextAlignsFromItsPivot(t *testing.T) {
+	cases := []struct {
+		align int
+		want  [8]float32
+	}{
+		{0, [8]float32{10, 17.5, 10, 8.5, 23, 8.5, 23, 17.5}},
+		{-1, [8]float32{11, 27, 11, 18, 24, 18, 24, 27}},
+	}
+	for _, c := range cases {
+		l := bitmapLayer("10")
+		l.Angle, l.Font[2] = 90, c.align
+		ops := bitmapOps(t, l)
+		if len(ops) != 2 {
+			t.Fatalf("align %d: ops = %+v", c.align, ops)
+		}
+		wantQuad(t, ops[0], c.want)
+	}
+}
+
+// A negative xscale mirrors a turned text: the image's left edge is at the
+// pivot minus its x and it extends to the left by xts, negative (RenderSprite
+// initRenderSpriteQuad, render.go:896-899): '1' at xscale -1 has its corners
+// 0,0  -9,0  -9,13  0,13 from the pivot, which 90 degrees takes to
+// 10,8  10,17  23,17  23,8.
+func TestDraw_ATurnedBitmapTextWithANegativeScaleIsMirrored(t *testing.T) {
+	l := bitmapLayer("1")
+	l.Angle, l.Scale = 90, [2]float32{-1, 1}
+	ops := bitmapOps(t, l)
+	if len(ops) != 1 {
+		t.Fatalf("ops = %+v", ops)
+	}
+	wantQuad(t, ops[0], [8]float32{10, 8, 10, 17, 23, 17, 23, 8})
+}
+
+// A character the font lacks is a space that advances by the font's width
+// (DrawText, font.go:670-675 and drawChar, 581-583): "1z0" draws '1' and '0',
+// '0' 20 along from the pivot, which 90 degrees takes up to y 8-20.
+func TestDraw_ATurnedBitmapTextSkipsACharacterTheFontLacks(t *testing.T) {
+	l := bitmapLayer("1z0")
+	l.Angle = 90
+	ops := bitmapOps(t, l)
+	if len(ops) != 2 || ops[1].Rune != '0' {
+		t.Fatalf("ops = %+v, want '1' and '0'", ops)
+	}
+	wantQuad(t, ops[1], [8]float32{10, -12, 10, -21, 23, -21, 23, -12})
+}
+
+// Without an angle a shear only moves the bottom edge, by rxadd times the
+// height (render.go:856-859): the glyph stays where it was placed, 10,8.
+func TestDraw_AShearedBitmapTextShiftsItsBottomEdge(t *testing.T) {
+	l := bitmapLayer("1")
+	l.XShear = 0.5
+	ops := bitmapOps(t, l)
+	if len(ops) != 1 {
+		t.Fatalf("ops = %+v", ops)
+	}
+	wantQuad(t, ops[0], [8]float32{10, 8, 19, 8, 12.5, 21, 3.5, 21})
+}
+
+// An unturned, unsheared bitmap text keeps its placement and has no quad.
+func TestDraw_AnUntransformedBitmapTextIsAPlainGlyphBox(t *testing.T) {
+	ops := bitmapOps(t, bitmapLayer("10"))
+	if len(ops) != 2 || ops[0].HasQuad || ops[1].HasQuad {
+		t.Fatalf("ops = %+v, want two glyphs without a quad", ops)
+	}
+	if a, b := ops[0], ops[1]; a.X != 10 || a.Y != 8 || a.W != 9 || a.H != 13 || b.X != 20 || b.Y != 8 {
+		t.Errorf("glyphs %+v and %+v, want 9x13 at 10,8 and 20,8", a, b)
+	}
+}
+
+// A moving, turned, sheared, projected bitmap text allocates nothing per tick
+// and draw.
+func TestDraw_AMovingTurnedBitmapTextAllocatesNothing(t *testing.T) {
+	data, err := os.ReadFile("../../testdata/reference/fonts/num1.fnt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := bitmapLayer("1010 1010")
+	l.TextDelay, l.Angle, l.XShear, l.YAngle, l.Projection = 1, 20, 0.2, 10, "perspective"
+	l.Velocity, l.Friction = [2]float32{1, 0}, [2]float32{1, 1}
+	sb := storyboard.Storyboard{
+		SceneDef: storyboard.SceneDef{Fonts: []storyboard.Font{{Number: 0, File: "num1.fnt", Height: -1}}},
+		Scenes:   []storyboard.Scene{scene(5000, l)},
+	}
+	p := play(sb, fstest.MapFS{"num1.fnt": {Data: data}})
 	v := New(p)
 	var list List
 	for range 100 {
