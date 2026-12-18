@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- In a character's intro or ending, text written in a bitmap font now turns, leans and takes perspective as in Ikemen GO, as text in a TrueType font already did.
+
+### Fixed
+
+- In a character's intro or ending, a text in a bitmap font with a mirrored (negative) scale now keeps its letters in reading order, each letter mirrored, as in Ikemen GO; before, the letters ran backwards.
+
 ## [0.51.2] - 2026-12-18
 
 ### Fixed
