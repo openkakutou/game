@@ -116,7 +116,7 @@ func rotate(a, b, deg float64) (float64, float64) {
 func (v *View) glyphQuad(text *game.StoryboardText, g game.StoryboardGlyph) (quad [8]float32, ok bool) {
 	x, y, w, h := float64(g.X), float64(g.Y), float64(g.W), float64(g.H)
 	corners := [4][2]float64{{x, y}, {x + w, y}, {x + w, y + h}, {x, y + h}}
-	turned := text.Angle != 0 || text.XAngle != 0 || text.YAngle != 0
+	turned := text.Turned()
 	// The eye, the focal length and the shear are those of a layer that is
 	// turned the same way.
 	layer := &game.StoryboardLayer{

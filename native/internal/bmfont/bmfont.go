@@ -31,6 +31,9 @@ type Font struct {
 	Size, Spacing, Offset [2]int
 	// banks[b][r] is the glyph of r in bank b; bank 0 always exists.
 	banks []map[rune]*Glyph
+	// spriteBanks is a v2 font whose banks are sprite groups (BankType
+	// sprite): a text in a bank above 0 is aligned by its widths in bank 0.
+	spriteBanks bool
 }
 
 // Placed is one glyph to draw: its top-left corner, before scaling the
@@ -138,7 +141,7 @@ func loadV2(fsys fs.FS, name string, def []byte, find Finder) (*Font, error) {
 	if err != nil {
 		return nil, err
 	}
-	f := &Font{Size: pt(src.Size), Spacing: pt(src.Spacing), Offset: pt(src.Offset)}
+	f := &Font{Size: pt(src.Size), Spacing: pt(src.Spacing), Offset: pt(src.Offset), spriteBanks: src.BankType == "sprite"}
 	pals := v2Palettes(sffData)
 	if src.BankType == "sprite" {
 		maxBank := 0
@@ -248,28 +251,27 @@ func (f *Font) charWidth(glyphs map[rune]*Glyph, r rune) int {
 	return 0
 }
 
-// TextWidth is Ikemen GO's Fnt.TextWidth: glyph widths plus the spacing
-// between them, unknown characters counted as spaces as DrawText does.
-func (f *Font) TextWidth(text string, b int) int { return f.measure(text, b, 0, true) }
+// Measure is Fnt.TextWidth (font.go:529-558 @ 54d4148a) with spacing added to
+// the spacing between glyphs: a character the font lacks is 0 wide, and a
+// glyph that is, with the spacing and spacing added, 0 or less wide is skipped.
+func (f *Font) Measure(text string, b, spacing int) int {
+	return f.measure(text, f.bank(b), nil, spacing)
+}
 
-// Measure is Fnt.TextWidth (font.go:529-558 @ 54d4148a) with add added to the
-// spacing between glyphs: a character the font lacks is 0 wide, and a glyph
-// that is, with the spacing and add, 0 or less wide is skipped.
-func (f *Font) Measure(text string, b, add int) int { return f.measure(text, b, add, false) }
-
-func (f *Font) measure(text string, b, add int, unknownIsSpace bool) int {
-	glyphs := f.bank(b)
+// measure is Measure by the widths of the glyphs in widths; with known, a
+// character that is not in it counts as a space, as DrawText turns it into one.
+func (f *Font) measure(text string, widths, known map[rune]*Glyph, spacing int) int {
 	last := utf8.RuneCountInString(text) - 1
 	w, i := 0, 0
 	for _, r := range text {
-		if unknownIsSpace && glyphs[r] == nil {
+		if known != nil && known[r] == nil {
 			r = ' '
 		}
-		cw := f.charWidth(glyphs, r)
-		if cw+f.Spacing[0]+add > 0 {
+		cw := f.charWidth(widths, r)
+		if cw+f.Spacing[0]+spacing > 0 {
 			w += cw
 			if i < last {
-				w += f.Spacing[0] + add
+				w += f.Spacing[0] + spacing
 			}
 		}
 		i++
@@ -282,40 +284,51 @@ func (f *Font) Layout(text string, b, align int, x, y, scale float64, dst []Plac
 	return f.LayoutScaled(text, b, align, x, y, scale, scale, 0, dst)
 }
 
+// LineStart is where DrawText starts a line printed at x, y: the font Offset
+// is added at the scales xscl and yscl, and y is the baseline, the glyphs' top
+// being Size.y-1 above it (font.go:675-676 @ 54d4148a).
+func (f *Font) LineStart(x, y, xscl, yscl float64) (float64, float64) {
+	return x + float64(f.Offset[0])*xscl, y + float64(f.Offset[1]-f.Size[1]+1)*yscl
+}
+
 // LayoutScaled appends to dst the glyphs of text printed at (x, y) in bank b,
-// align 1 left, 0 centered, -1 right, at the scales xscl and yscl with add
+// align 1 left, 0 centered, -1 right, at the scales xscl and yscl with spacing
 // added to the spacing between glyphs, as DrawText places them (font.go:
-// 654-762): the font Offset is added, y is the baseline (the glyphs' top is
-// Size.y-1 above it), unknown characters are spaces.
-func (f *Font) LayoutScaled(text string, b, align int, x, y, xscl, yscl float64, add int, dst []Placed) []Placed {
-	x += float64(f.Offset[0]) * xscl
-	y += float64(f.Offset[1]-f.Size[1]+1) * yscl
-	return f.place(text, b, align, x, y, xscl, yscl, add, dst)
+// 654-762): the line starts at LineStart, unknown characters are spaces.
+func (f *Font) LayoutScaled(text string, b, align int, x, y, xscl, yscl float64, spacing int, dst []Placed) []Placed {
+	x, y = f.LineStart(x, y, xscl, yscl)
+	return f.place(text, b, align, x, y, xscl, yscl, spacing, dst)
 }
 
 // LayoutTurned is LayoutScaled for a text that is turned: the glyphs' corners
 // are from the pivot, the start of the line with the font's Offset added
-// (LayoutScaled's x and y at 0), and the line starts at the font's Offset
-// again, by the absolute scales (DrawText, font.go:692-693 @ 54d4148a).
-func (f *Font) LayoutTurned(text string, b, align int, xscl, yscl float64, add int, dst []Placed) []Placed {
+// (LineStart), and the line starts at the font's Offset again, by the absolute
+// scales (DrawText, font.go:692-693 @ 54d4148a).
+func (f *Font) LayoutTurned(text string, b, align int, xscl, yscl float64, spacing int, dst []Placed) []Placed {
 	x := math.Abs(xscl) * float64(f.Offset[0])
 	y := math.Abs(yscl) * float64(f.Offset[1])
-	return f.place(text, b, align, x, y, xscl, yscl, add, dst)
+	return f.place(text, b, align, x, y, xscl, yscl, spacing, dst)
 }
 
 // place puts the glyphs of text from x, y, the line's start with the font's
-// offset (DrawText, font.go:696-762).
-func (f *Font) place(text string, b, align int, x, y, xscl, yscl float64, add int, dst []Placed) []Placed {
+// offset (DrawText, font.go:696-762). A font of sprite banks takes the glyphs
+// and advances of bank b but aligns the line by its widths in bank 0
+// (font.go:662-665, 696-699).
+func (f *Font) place(text string, b, align int, x, y, xscl, yscl float64, spacing int, dst []Placed) []Placed {
 	dst = dst[:0]
 	if text == "" || xscl == 0 || yscl == 0 {
 		return dst
 	}
 	glyphs := f.bank(b)
+	widths := glyphs
+	if f.spriteBanks {
+		widths = f.banks[0]
+	}
 	switch {
 	case align == 0:
-		x -= float64(f.measure(text, b, add, true)) * xscl * 0.5
+		x -= float64(f.measure(text, widths, glyphs, spacing)) * xscl * 0.5
 	case align < 0:
-		x -= float64(f.measure(text, b, add, true)) * xscl
+		x -= float64(f.measure(text, widths, glyphs, spacing)) * xscl
 	}
 	for _, r := range text {
 		g := glyphs[r]
@@ -324,7 +337,7 @@ func (f *Font) place(text string, b, align int, x, y, xscl, yscl float64, add in
 			dst = append(dst, Placed{Glyph: g, Rune: r, X: x - float64(g.OffX)*xscl, Y: y - float64(g.OffY)*yscl})
 			advance = float64(g.W)
 		}
-		x += advance*xscl + xscl*float64(f.Spacing[0]+add)
+		x += advance*xscl + xscl*float64(f.Spacing[0]+spacing)
 	}
 	return dst
 }

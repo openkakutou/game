@@ -63,6 +63,13 @@ type StoryboardText struct {
 	Glyphs                                     []StoryboardGlyph
 }
 
+// Turned is whether the text has an angle, which makes Ikemen GO's DrawText
+// and DrawTtf place its glyphs from the pivot (Rotation.IsZero, render.go:222,
+// DrawText font.go:683 @ 54d4148a).
+func (t *StoryboardText) Turned() bool {
+	return t.Angle != 0 || t.XAngle != 0 || t.YAngle != 0
+}
+
 // textLayer is the text of one layer: Ikemen GO's TextSprite and the typing
 // state of its LayerProperties.
 type textLayer struct {
@@ -708,8 +715,7 @@ func (p *StoryboardPlayer) layoutLine(t *textLayer, f *storyboardFont, line stri
 // the other side of the pivot (DrawText, font.go:692-693, and RenderSprite,
 // render.go:896-905 @ 54d4148a).
 func (p *StoryboardPlayer) layoutTurnedLine(t *textLayer, font *bmfont.Font, line string, x, y, ls float64) {
-	pivotX := x + float64(font.Offset[0])*t.xscl
-	pivotY := y + float64(font.Offset[1]-font.Size[1]+1)*t.yscl
+	pivotX, pivotY := font.LineStart(x, y, t.xscl, t.yscl)
 	pivot := [2]float32{float32((pivotX - p.textOffsetX()) / ls), float32(pivotY / ls)}
 	signX, signY := math.Copysign(1, t.xscl), math.Copysign(1, t.yscl)
 	t.bitPlaced = font.LayoutTurned(line, t.layer.Font[1], t.layer.Font[2], t.xscl, t.yscl, t.spacing, t.bitPlaced)
@@ -722,10 +728,10 @@ func (p *StoryboardPlayer) layoutTurnedLine(t *textLayer, font *bmfont.Font, lin
 	}
 }
 
-// turned is whether the layer's text has an angle, which makes Ikemen GO's
-// DrawText place its glyphs from the pivot (Rotation.IsZero, render.go:222, DrawText font.go:683).
+// turned is whether the layer's text is Turned.
 func (t *textLayer) turned() bool {
-	return t.layer.Angle != 0 || t.layer.XAngle != 0 || t.layer.YAngle != 0
+	l := t.layer
+	return (&StoryboardText{Angle: l.Angle, XAngle: l.XAngle, YAngle: l.YAngle}).Turned()
 }
 
 // offsetY is the y offset of the font's .def or .fnt.
@@ -761,6 +767,13 @@ func (p *StoryboardPlayer) addText(scene *storyboard.Scene, i int) {
 	}
 	out.Angle, out.XAngle, out.YAngle, out.XShear = layer.Angle, layer.XAngle, layer.YAngle, layer.XShear
 	out.FocalLength, out.Projection = layer.FocalLength, t.motion.projection
+	if !out.Smooth {
+		// A bitmap font's focal length is times the height scale (DrawText,
+		// font.go:756 @ 54d4148a), as a sprite layer's is times the local
+		// scale; a TrueType font's is the layer's (DrawTtf, font.go:811/819,
+		// render.go:539).
+		out.FocalLength *= p.localScale
+	}
 	if w := layer.TextWindow; w != [4]int{} {
 		out.Window = [4]float32{float32(w[0]), float32(w[1]), float32(w[2] - w[0]), float32(w[3] - w[1])}
 		out.HasWindow = true

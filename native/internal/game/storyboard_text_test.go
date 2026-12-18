@@ -769,3 +769,86 @@ func TestIntro_AMissingFontIsLoggedOnceForOnePlay(t *testing.T) {
 		t.Errorf("%d log lines, want 1: %q", n, buf.String())
 	}
 }
+
+// offsetFontFS holds num1.fnt (size 9,13, spacing 1,1, glyphs 9 wide with no
+// axis) with its Offset set to 3,5.
+func offsetFontFS(t *testing.T) fstest.MapFS {
+	data, err := os.ReadFile("../../testdata/reference/fonts/num1.fnt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data = bytes.Replace(data, []byte("Offset = 0,0"), []byte("Offset = 3,5"), 1)
+	return fstest.MapFS{"num1.fnt": {Data: data}}
+}
+
+// bitmapAt640 plays at tick 1 a one-glyph "1" of the offset font in a 640x480
+// storyboard (a game pixel is 2 view pixels): layer offset 100,200 is game
+// 50,100, and a layer scale of 2 is 1 in game pixels.
+func bitmapAt640(t *testing.T, edit func(*storyboard.Layer)) StoryboardText {
+	l := textLayerOf("layer0", "1", 0)
+	l.TextDelay, l.Offset, l.Scale = 0, [2]float32{100, 200}, [2]float32{2, 2}
+	edit(&l)
+	def := storyboard.SceneDef{Fonts: []storyboard.Font{{Number: 0, File: "num1.fnt", Height: -1}}}
+	file := sbFile(def, nil, sbScene(100, l))
+	file.Storyboard.Info.Localcoord = [2]int{640, 480}
+	p := NewStoryboardPlayer(file, character.StoryboardFiles{}, offsetFontFS(t), func(int) int { return 0 })
+	p.Tick()
+	return p.View().Texts[0]
+}
+
+// A sheared bitmap line starts right by -xshear*offset.y*yscl (xsoffset,
+// font.go:1549-1552 @ 54d4148a), the font's y offset 5, then DrawText adds
+// offset.x*xscl (font.go:675): x = 50 + 0.5*5 + 3 = 55.5 game, 111 view;
+// y = 100 + (5-13+1) = 93 game, 186 view.
+func TestStoryboardText_ABitmapShearShiftsTheLineByTheFontsYOffset(t *testing.T) {
+	text := bitmapAt640(t, func(l *storyboard.Layer) { l.XShear = 0.5 })
+	g := text.Glyphs[0]
+	if g.X != 111 || g.Y != 186 || g.W != 18 || g.H != 26 {
+		t.Errorf("glyph %+v, want 18x26 at 111,186", g)
+	}
+}
+
+// A turned bitmap line is from a pivot at the line's start with the font
+// offset (x += offset.x*xscl, y += (offset.y-size.y+1)*yscl, font.go:675-676,
+// rcx, rcy at 678-679): 50+3 = 53, 100-7 = 93 game, 106,186 view; its glyph is
+// then |xscl|*offset.x = 3, |yscl|*offset.y = 5 from the pivot (font.go:
+// 692-693): 6,10 in view pixels.
+func TestStoryboardText_ATurnedBitmapLineStartsAtTheOffsetPivotPlusTheOffsetAgain(t *testing.T) {
+	text := bitmapAt640(t, func(l *storyboard.Layer) { l.Angle, l.FocalLength = 30, 1000 })
+	g := text.Glyphs[0]
+	if g.Pivot != [2]float32{106, 186} || g.X != 112 || g.Y != 196 || g.W != 18 || g.H != 26 {
+		t.Errorf("glyph %+v, want 18x26 at 112,196 about 106,186", g)
+	}
+}
+
+// With a negative y scale of -1 game pixels the pivot is at y = 100 +
+// (5-13+1)*-1 = 107 game, 214 view, and the glyph's box is on the other side
+// of the pivot: 5 game pixels above it, 204 view, with a negative height
+// (rp.ys < 0 negates the glyph's y, render.go:896-905 @ 54d4148a).
+func TestStoryboardText_ATurnedBitmapLineWithANegativeYScaleHangsFromItsPivot(t *testing.T) {
+	text := bitmapAt640(t, func(l *storyboard.Layer) { l.Angle, l.Scale[1] = 30, -2 })
+	g := text.Glyphs[0]
+	if g.Pivot != [2]float32{106, 214} || g.X != 112 || g.Y != 204 || g.W != 18 || g.H != -26 {
+		t.Errorf("glyph %+v, want 18x-26 at 112,204 about 106,214", g)
+	}
+}
+
+// A bitmap text's focal length is multiplied by the height scale (DrawText,
+// fLength*sys.heightScale, font.go:756 @ 54d4148a), as a sprite layer's is by
+// its localScale (2 here); a TrueType text's is as the layer says (DrawTtf,
+// font.go:811/819, render.go:539, settled in item 112).
+func TestStoryboardText_ABitmapFocalLengthFollowsTheLocalScaleAndATrueTypeOneDoesNot(t *testing.T) {
+	bitmap := bitmapAt640(t, func(l *storyboard.Layer) { l.Angle, l.FocalLength = 30, 1000 })
+	if bitmap.FocalLength != 2000 {
+		t.Errorf("bitmap focal length %v, want 1000 times the local scale 2", bitmap.FocalLength)
+	}
+	l := textLayerOf("layer0", "A", 0)
+	l.Angle, l.FocalLength = 30, 1000
+	file := textStoryboard(textFS(), sbScene(100, l)).File
+	file.Storyboard.Info.Localcoord = [2]int{640, 480}
+	p := NewStoryboardPlayer(file, character.StoryboardFiles{}, textFS(), func(int) int { return 0 })
+	p.Tick()
+	if got := p.View().Texts[0].FocalLength; got != 1000 {
+		t.Errorf("TrueType focal length %v, want 1000", got)
+	}
+}

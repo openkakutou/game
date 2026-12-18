@@ -31,13 +31,13 @@ func lit(g *Glyph) int {
 func TestLoad_V1NumberFontWidthsAndSpacing(t *testing.T) {
 	f := load(t, "num1.fnt")
 	// num1.fnt: Size 9,13, Spacing 1,1, '1' and '0' 9 wide, 'o' 14 wide.
-	if got := f.TextWidth("10", 0); got != 19 {
+	if got := f.Measure("10", 0, 0); got != 19 {
 		t.Errorf("width of 10 = %d, want 9+1+9", got)
 	}
-	if got := f.TextWidth("o", 0); got != 14 {
+	if got := f.Measure("o", 0, 0); got != 14 {
 		t.Errorf("width of o = %d, want 14", got)
 	}
-	if got := f.TextWidth("", 0); got != 0 {
+	if got := f.Measure("", 0, 0); got != 0 {
 		t.Errorf("width of empty text = %d, want 0", got)
 	}
 }
@@ -75,7 +75,7 @@ func TestLoad_V1BanksRecolorTheSameShape(t *testing.T) {
 
 func TestLoad_V2PaletteFont(t *testing.T) {
 	f := load(t, "num1.def")
-	if got := f.TextWidth("10", 0); got != 19 {
+	if got := f.Measure("10", 0, 0); got != 19 {
 		t.Errorf("width of 10 = %d, want 19", got)
 	}
 	a, b := f.Glyph(0, '8'), f.Glyph(1, '8')
@@ -225,5 +225,42 @@ func TestLayoutTurned_StartsAtTheAbsoluteScaledOffsetAndSubtractsTheScaledAxis(t
 		if got[i].X != w[0] || got[i].Y != w[1] {
 			t.Errorf("glyph %d at %v,%v, want %v", i, got[i].X, got[i].Y, w)
 		}
+	}
+}
+
+// DrawText of a font with BankType sprite aligns a text in bank bt > 0 by its
+// width in bank 0 (bt, bank = bank, 0 at font.go:662-665; TextWidth(txt, bank,
+// ...) at font.go:696-699, counting each char by bank 0, font.go:529-547 @
+// 54d4148a) while its glyphs and advances are the bank bt's. Bank 0's a is 6
+// wide, bank 1's 10: "aa" is 6+2+6 = 14 wide in bank 0, so centered at 100 it
+// starts at 100-7 = 93, then the second glyph at 93+10+2 = 105; right aligned
+// it starts at 100-14 = 86, then 98.
+func TestLayoutScaled_ASpriteBankTextIsAlignedByItsWidthInBankZero(t *testing.T) {
+	f := &Font{
+		Size: [2]int{8, 10}, Spacing: [2]int{2, 3}, spriteBanks: true,
+		banks: []map[rune]*Glyph{{'a': {W: 6, H: 7}}, {'a': {W: 10, H: 7}}},
+	}
+	cases := []struct {
+		align int
+		want  [2]float64
+	}{{0, [2]float64{93, 105}}, {-1, [2]float64{86, 98}}}
+	for _, c := range cases {
+		got := f.LayoutScaled("aa", 1, c.align, 100, 0, 1, 1, 0, nil)
+		if len(got) != 2 || got[0].X != c.want[0] || got[1].X != c.want[1] {
+			t.Errorf("align %d placed %+v, want x %v", c.align, got, c.want)
+		}
+	}
+}
+
+// Without sprite banks the width is that of the bank drawn (font.go:662-667):
+// bank 1's "aa" is 10+2+10 = 22 wide, centered at 100 from 89.
+func TestLayoutScaled_APaletteBankTextIsAlignedByItsOwnBank(t *testing.T) {
+	f := &Font{
+		Size: [2]int{8, 10}, Spacing: [2]int{2, 3},
+		banks: []map[rune]*Glyph{{'a': {W: 6, H: 7}}, {'a': {W: 10, H: 7}}},
+	}
+	got := f.LayoutScaled("aa", 1, 0, 100, 0, 1, 1, 0, nil)
+	if len(got) != 2 || got[0].X != 89 {
+		t.Errorf("placed %+v, want the first at 89", got)
 	}
 }
