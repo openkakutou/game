@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A text in a bitmap font whose banks are sprite groups no longer borrows the first group's letters when it asks for a group the font lacks: as in Ikemen GO, it draws nothing, in the lifebar, the screens and character intros and endings.
+
 ## [0.52.0] - 2026-12-18
 
 ### Added
