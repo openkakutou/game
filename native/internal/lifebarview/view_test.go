@@ -1,7 +1,9 @@
 package lifebarview
 
 import (
+	"io/fs"
 	"os"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -331,5 +333,41 @@ func TestPaint_ATextAtScaleZeroDrawsNoGlyph(t *testing.T) {
 	New(hud, os.DirFS(content)).paint(&l, 0, &fr, "10")
 	if got := countKind(l.Ops, OpGlyph); got != 4 {
 		t.Errorf("%d glyph ops, want 4 (the second name and the timer)", got)
+	}
+}
+
+// A lifebar text in a sprite group its bitmap font lacks draws no glyph, where
+// bank 0 draws it (DrawText turns each character into a space, font.go:662-676
+// @ 54d4148a). The font is num1's sprites read as sprite banks: group 0 only.
+func TestPaint_ATextInAMissingSpriteBankDrawsNoGlyph(t *testing.T) {
+	fonts := os.DirFS("../../testdata/reference/fonts")
+	def, err := fs.ReadFile(fonts, "num1.def")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sheet, err := fs.ReadFile(fonts, "num1.sff")
+	if err != nil {
+		t.Fatal(err)
+	}
+	spriteDef := strings.Replace(string(def), "BankType = palette", "BankType = sprite", 1)
+	font, err := bmfont.Load(fstest.MapFS{"num1.def": {Data: []byte(spriteDef)}, "num1.sff": {Data: sheet}}, "num1.def")
+	if err != nil {
+		t.Fatal(err)
+	}
+	glyphs := func(bank int) int {
+		hud := fixtureHUD(t)
+		hud.Fonts = map[int]*bmfont.Font{1: font}
+		hud.Name[0].Name.Font.Bank = bank
+		var l List
+		fr := oneOnOneFrame(hud, [2]int{})
+		fr.sides[0].bars[0].name = "10"
+		New(hud, os.DirFS(content)).paint(&l, 0, &fr, "10")
+		return countKind(l.Ops, OpGlyph)
+	}
+	if got := glyphs(0); got != 4 {
+		t.Fatalf("bank 0 draws %d glyphs, want 4 (the name and the timer, 2 digits each)", got)
+	}
+	if got := glyphs(3); got != 2 {
+		t.Errorf("a missing bank draws %d glyphs, want 2 (the timer only)", got)
 	}
 }

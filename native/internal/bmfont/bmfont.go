@@ -32,7 +32,8 @@ type Font struct {
 	// banks[b][r] is the glyph of r in bank b; bank 0 always exists.
 	banks []map[rune]*Glyph
 	// spriteBanks is a v2 font whose banks are sprite groups (BankType
-	// sprite): a text in a bank above 0 is aligned by its widths in bank 0.
+	// sprite): a bank it lacks has no glyph, and a text is aligned by its
+	// widths in bank 0.
 	spriteBanks bool
 }
 
@@ -229,9 +230,18 @@ func cutV2(r *bytes.Reader, glyphs map[rune]fnt.GlyphV2, src *fnt.FontV2, pal *s
 
 func pt(p fnt.Point) [2]int { return [2]int{p.X, p.Y} }
 
-// bank returns bank b's glyphs, bank 0 when b is out of range (DrawText).
+// noGlyphs is the bank of a sprite group the font lacks; never written.
+var noGlyphs = map[rune]*Glyph{}
+
+// bank returns bank b's glyphs. A bank the font lacks has the glyphs of bank 0
+// with palette banks (font.go:666-668 @ 54d4148a) and none with sprite banks,
+// a group with no sprites having no images (font.go:463-468, 662-665): every
+// character is a space.
 func (f *Font) bank(b int) map[rune]*Glyph {
 	if b < 0 || b >= len(f.banks) || f.banks[b] == nil {
+		if f.spriteBanks && b != 0 {
+			return noGlyphs
+		}
 		return f.banks[0]
 	}
 	return f.banks[b]

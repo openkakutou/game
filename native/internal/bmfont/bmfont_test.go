@@ -315,3 +315,107 @@ func TestLayoutUnturned_PositiveScalesPlaceAsLayoutScaled(t *testing.T) {
 		}
 	}
 }
+
+// spriteGroups is a font of sprite banks with groups 0 and 1 only.
+func spriteGroups() *Font {
+	return &Font{
+		Size: [2]int{8, 10}, Spacing: [2]int{2, 3}, spriteBanks: true,
+		banks: []map[rune]*Glyph{{'a': {W: 6, H: 7}}, {'a': {W: 10, H: 7}}},
+	}
+}
+
+// A sprite group the font lacks has no images, so DrawText turns every
+// character into a space of Size[0] (font.go:662-676 @ 54d4148a); the groups
+// beyond the last and the negative ones are as missing (font.go:463-468).
+func TestLayoutScaled_AMissingSpriteBankDrawsNothingAndAdvancesAsSpaces(t *testing.T) {
+	f := spriteGroups()
+	for _, b := range []int{2, -1} {
+		if got := f.LayoutScaled("aa", b, 1, 0, 0, 1, 1, 0, nil); len(got) != 0 {
+			t.Errorf("bank %d drew %+v, want no glyph", b, got)
+		}
+		if g := f.Glyph(b, 'a'); g != nil {
+			t.Errorf("bank %d has a glyph for a: %+v", b, g)
+		}
+	}
+}
+
+// CharWidth gives a space Size[0] and a missing character 0 (font.go:515-524).
+func TestMeasure_AMissingSpriteBankHasOnlySpacesWide(t *testing.T) {
+	f := spriteGroups()
+	if got := f.Measure("a", 2, 0); got != 0 {
+		t.Errorf("a in bank 2 = %d, want 0", got)
+	}
+	if got := f.Measure("a a", 2, 0); got != 8+2+0+2+0 {
+		t.Errorf("a a in bank 2 = %d, want 12 (a 0, a space 8, a 0, spacing 2 twice)", got)
+	}
+	if got := f.Measure("a", -1, 0); got != 0 {
+		t.Errorf("a in bank -1 = %d, want 0", got)
+	}
+	if got := f.Measure("a", 1, 0); got != 10 {
+		t.Errorf("a in bank 1 = %d, want 10", got)
+	}
+}
+
+func TestLayoutScaled_ASpriteBankAfterAGapStillDraws(t *testing.T) {
+	f := &Font{
+		Size: [2]int{8, 10}, Spacing: [2]int{2, 3}, spriteBanks: true,
+		banks: []map[rune]*Glyph{{'a': {W: 6, H: 7}}, {'a': {W: 10, H: 7}}, nil, {'a': {W: 4, H: 7}}},
+	}
+	// Bank 2 is a gap between groups 1 and 3: no sprites, no glyph.
+	if got := f.LayoutScaled("a", 2, 1, 0, 0, 1, 1, 0, nil); len(got) != 0 {
+		t.Errorf("gap bank drew %+v", got)
+	}
+	// A group after the gap still draws, right aligned by bank 0's "aa": 6+2+6 = 14,
+	// from 86, then its own advance 4+2.
+	got := f.LayoutScaled("aa", 3, -1, 100, 0, 1, 1, 0, nil)
+	if len(got) != 2 || got[0].X != 86 || got[1].X != 92 {
+		t.Errorf("bank 3 placed %+v", got)
+	}
+}
+
+// A palette font draws a bank it lacks with bank 0 (font.go:666-668, 540-542).
+func TestLayoutScaled_AMissingPaletteBankFallsBackToBankZero(t *testing.T) {
+	f := &Font{
+		Size: [2]int{8, 10}, Spacing: [2]int{2, 3},
+		banks: []map[rune]*Glyph{{'a': {W: 6, H: 7}}, {'a': {W: 10, H: 7}}},
+	}
+	for _, b := range []int{5, -1} {
+		got := f.LayoutScaled("a", b, 1, 0, 0, 1, 1, 0, nil)
+		if len(got) != 1 || got[0].Glyph.W != 6 {
+			t.Errorf("bank %d placed %+v, want the glyph of bank 0", b, got)
+		}
+		if w := f.Measure("a", b, 0); w != 6 {
+			t.Errorf("bank %d measures %d, want 6", b, w)
+		}
+	}
+}
+
+// DrawText turns each character missing from the bank's images into a space,
+// then aligns by the bank 0 width of that text (font.go:670-675, 696-699 @
+// 54d4148a). Bank 1 lacks b, which bank 0 has 20 wide: "ab" is 6+2+8 = 16 wide,
+// so centered at 100 it starts at 92 and right aligned at 84.
+func TestLayoutScaled_ACharacterMissingFromASpriteBankIsAlignedAsASpace(t *testing.T) {
+	f := &Font{
+		Size: [2]int{8, 10}, Spacing: [2]int{2, 3}, spriteBanks: true,
+		banks: []map[rune]*Glyph{{'a': {W: 6, H: 7}, 'b': {W: 20, H: 7}}, {'a': {W: 10, H: 7}}},
+	}
+	cases := []struct {
+		align int
+		want  float64
+	}{{0, 92}, {-1, 84}}
+	for _, c := range cases {
+		got := f.LayoutScaled("ab", 1, c.align, 100, 0, 1, 1, 0, nil)
+		if len(got) != 1 || got[0].X != c.want {
+			t.Errorf("align %d placed %+v, want the glyph at x %v", c.align, got, c.want)
+		}
+	}
+}
+
+// In a missing bank every character is a space: "aa" is 8+2+8 = 18 wide by
+// bank 0 (font.go:670-675, 696-699), not the 6+2+6 of bank 0's own glyphs.
+func TestPlace_AMissingSpriteBankIsAlignedAsSpaces(t *testing.T) {
+	f := spriteGroups()
+	if got := f.measure("aa", f.banks[0], f.bank(2), 0); got != 18 {
+		t.Errorf("width = %d, want 18", got)
+	}
+}
