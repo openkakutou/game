@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.51.2] - 2026-12-18
+
 ### Fixed
 
 - A character's intro or ending now reacts to the button pressed, as in Ikemen GO: each button is checked against the storyboard's own skip and cancel keys, so a storyboard can skip with one button and end with another. Every player's keyboard keys, every gamepad's buttons and the touch controls count; before, any attack button ended it, a gamepad's C, X, Y and Z and the second keyboard player's keys did nothing.
@@ -468,7 +470,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.51.1...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.51.2...HEAD
+[0.51.2]: https://github.com/openkakutou/game/compare/v0.51.1...v0.51.2
 [0.51.1]: https://github.com/openkakutou/game/compare/v0.51.0...v0.51.1
 [0.51.0]: https://github.com/openkakutou/game/compare/v0.50.0...v0.51.0
 [0.50.0]: https://github.com/openkakutou/game/compare/v0.49.6...v0.50.0
