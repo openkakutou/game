@@ -213,11 +213,12 @@ func TestLayout_IsLayoutScaledWithOneScale(t *testing.T) {
 
 // DrawText of a turned text starts at |xscl|*offset.x, |yscl|*offset.y from the
 // pivot (font.go:692-693 @ 54d4148a) and drawChar subtracts the glyph's axis
-// scaled (font.go:600-601): x0 = 2*4 = 8, y0 = 3*5 = 15; the first glyph is at
+// 8-1*2, 15-2*(-3); the second 6*2+2*(2+1) further. A negative yscl negates
+// the offset from the pivot (render.go:896-905): y is -21.
 // 8-1*2, 15-2*(-3); the second 6*2+2*(2+1) further.
 func TestLayoutTurned_StartsAtTheAbsoluteScaledOffsetAndSubtractsTheScaledAxis(t *testing.T) {
 	got := synthetic().LayoutTurned("aa", 0, 1, 2, -3, 1, nil)
-	want := [][2]float64{{6, 21}, {24, 21}}
+	want := [][2]float64{{6, -21}, {24, -21}}
 	if len(got) != 2 {
 		t.Fatalf("placed %d glyphs", len(got))
 	}
@@ -262,5 +263,55 @@ func TestLayoutScaled_APaletteBankTextIsAlignedByItsOwnBank(t *testing.T) {
 	got := f.LayoutScaled("aa", 1, 0, 100, 0, 1, 1, 0, nil)
 	if len(got) != 2 || got[0].X != 89 {
 		t.Errorf("placed %+v, want the first at 89", got)
+	}
+}
+
+// An unturned text with a negative scale is printed from the line's start
+// (LineStart) with each glyph's offset from it signed: DrawText negates x when
+// xscl < 0 (font.go:683-690) and RenderSprite keeps rp.x = -x for xts < 0
+// (render.go:896-905 @ 54d4148a), so glyphs stay in reading order. xscl -2,
+// yscl 3, spacing 1: the line starts at x = 100+4*-2 = 92, y = 50+(5-10+1)*3 =
+// 38; from 0 the glyphs are at -1*-2 = 2 and 2 + (6*-2 + -2*(2+1)) = -16, so
+// 92-2 = 90 and 92+16 = 108; y is 38 + (0 - 2*3) = 32.
+func TestLayoutUnturned_ANegativeXScaleKeepsTheGlyphsInReadingOrder(t *testing.T) {
+	got := synthetic().LayoutUnturned("aa", 0, 1, 100, 50, -2, 3, 1, nil)
+	want := [][2]float64{{90, 32}, {108, 32}}
+	if len(got) != 2 {
+		t.Fatalf("placed %d glyphs", len(got))
+	}
+	for i, w := range want {
+		if got[i].X != w[0] || got[i].Y != w[1] {
+			t.Errorf("glyph %d at %v,%v, want %v", i, got[i].X, got[i].Y, w)
+		}
+	}
+}
+
+// xscl 2, yscl -3, spacing 1: the line starts at x = 100+4*2 = 108, y =
+// 50+(5-10+1)*-3 = 62; the glyphs' local y is 0 - 2*-3 = 6, which a negative
+// yscl subtracts from the start: 62-6 = 56; x is 108-2 = 106 then 108+16 = 124.
+func TestLayoutUnturned_ANegativeYScaleHangsTheGlyphOffsetFromTheStart(t *testing.T) {
+	got := synthetic().LayoutUnturned("aa", 0, 1, 100, 50, 2, -3, 1, nil)
+	want := [][2]float64{{106, 56}, {124, 56}}
+	if len(got) != 2 {
+		t.Fatalf("placed %d glyphs", len(got))
+	}
+	for i, w := range want {
+		if got[i].X != w[0] || got[i].Y != w[1] {
+			t.Errorf("glyph %d at %v,%v, want %v", i, got[i].X, got[i].Y, w)
+		}
+	}
+}
+
+// With positive scales the placement is LayoutScaled's.
+func TestLayoutUnturned_PositiveScalesPlaceAsLayoutScaled(t *testing.T) {
+	got := synthetic().LayoutUnturned("aa", 0, 1, 100, 50, 2, 3, 1, nil)
+	want := [][2]float64{{106, 32}, {124, 32}}
+	if len(got) != 2 {
+		t.Fatalf("placed %d glyphs", len(got))
+	}
+	for i, w := range want {
+		if got[i].X != w[0] || got[i].Y != w[1] {
+			t.Errorf("glyph %d at %v,%v, want %v", i, got[i].X, got[i].Y, w)
+		}
 	}
 }

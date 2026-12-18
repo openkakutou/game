@@ -852,3 +852,19 @@ func TestStoryboardText_ABitmapFocalLengthFollowsTheLocalScaleAndATrueTypeOneDoe
 		t.Errorf("TrueType focal length %v, want 1000", got)
 	}
 }
+
+// An unturned bitmap line with a negative x scale of -1 game pixels (a layer
+// scale of -2) stays in reading order, each glyph mirrored: the line starts at
+// x = 50 + 3*-1 = 47, y = 93 game; "1" then "0" are at 0 and 9+1 = 10 game
+// pixels from it, to the right (DrawText font.go:683-690, RenderSprite
+// render.go:896-905 @ 54d4148a): 94 and 114 view, 18 wide mirrored.
+func TestStoryboardText_AnUnturnedBitmapLineWithANegativeXScaleReadsInOrder(t *testing.T) {
+	text := bitmapAt640(t, func(l *storyboard.Layer) { l.Text, l.Scale[0] = "10", -2 })
+	if len(text.Glyphs) != 2 {
+		t.Fatalf("glyphs = %+v", text.Glyphs)
+	}
+	a, b := text.Glyphs[0], text.Glyphs[1]
+	if a.Rune != '1' || b.Rune != '0' || a.X != 94 || b.X != 114 || a.W != -18 || b.W != -18 || a.Y != 186 {
+		t.Errorf("glyphs %+v %+v, want 1 then 0 at 94 and 114, 18 wide mirrored, y 186", a, b)
+	}
+}

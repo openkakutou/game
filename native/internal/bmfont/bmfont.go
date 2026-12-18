@@ -300,14 +300,37 @@ func (f *Font) LayoutScaled(text string, b, align int, x, y, xscl, yscl float64,
 	return f.place(text, b, align, x, y, xscl, yscl, spacing, dst)
 }
 
-// LayoutTurned is LayoutScaled for a text that is turned: the glyphs' corners
-// are from the pivot, the start of the line with the font's Offset added
-// (LineStart), and the line starts at the font's Offset again, by the absolute
-// scales (DrawText, font.go:692-693 @ 54d4148a).
+// LayoutUnturned is LayoutScaled for a text drawn without rotation: with a
+// negative scale DrawText negates the line's start and RenderSprite keeps it
+// (font.go:683-690, render.go:896-905 @ 54d4148a), so each glyph is from the
+// line's start (LineStart) by its offset when printed from 0,0, signed by the
+// scale: the glyphs stay in reading order, each mirrored.
+func (f *Font) LayoutUnturned(text string, b, align int, x, y, xscl, yscl float64, spacing int, dst []Placed) []Placed {
+	startX, startY := f.LineStart(x, y, xscl, yscl)
+	dst = f.place(text, b, align, 0, 0, xscl, yscl, spacing, dst)
+	return fromStart(dst, startX, startY, xscl, yscl)
+}
+
+// LayoutTurned is LayoutUnturned for a text that is turned: the glyphs are from
+// the pivot, the start of the line with the font's Offset added (LineStart),
+// and the line starts at the font's Offset again, by the absolute scales
+// (DrawText, font.go:692-693 @ 54d4148a).
 func (f *Font) LayoutTurned(text string, b, align int, xscl, yscl float64, spacing int, dst []Placed) []Placed {
 	x := math.Abs(xscl) * float64(f.Offset[0])
 	y := math.Abs(yscl) * float64(f.Offset[1])
-	return f.place(text, b, align, x, y, xscl, yscl, spacing, dst)
+	dst = f.place(text, b, align, x, y, xscl, yscl, spacing, dst)
+	return fromStart(dst, 0, 0, xscl, yscl)
+}
+
+// fromStart moves each glyph to x, y plus its offset, negated on an axis whose
+// scale is negative.
+func fromStart(glyphs []Placed, x, y, xscl, yscl float64) []Placed {
+	signX, signY := math.Copysign(1, xscl), math.Copysign(1, yscl)
+	for i := range glyphs {
+		glyphs[i].X = x + signX*glyphs[i].X
+		glyphs[i].Y = y + signY*glyphs[i].Y
+	}
+	return glyphs
 }
 
 // place puts the glyphs of text from x, y, the line's start with the font's

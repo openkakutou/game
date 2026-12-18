@@ -700,7 +700,7 @@ func (p *StoryboardPlayer) layoutLine(t *textLayer, f *storyboardFont, line stri
 		p.layoutTurnedLine(t, f.bitmap, line, x, y, ls)
 		return
 	}
-	t.bitPlaced = f.bitmap.LayoutScaled(line, t.layer.Font[1], t.layer.Font[2], x, y, t.xscl, t.yscl, t.spacing, t.bitPlaced)
+	t.bitPlaced = f.bitmap.LayoutUnturned(line, t.layer.Font[1], t.layer.Font[2], x, y, t.xscl, t.yscl, t.spacing, t.bitPlaced)
 	for _, g := range t.bitPlaced {
 		t.glyphs = append(t.glyphs, StoryboardGlyph{
 			Rune: g.Rune, X: float32((g.X - offsetX) / ls), Y: float32(g.Y / ls),
@@ -717,11 +717,10 @@ func (p *StoryboardPlayer) layoutLine(t *textLayer, f *storyboardFont, line stri
 func (p *StoryboardPlayer) layoutTurnedLine(t *textLayer, font *bmfont.Font, line string, x, y, ls float64) {
 	pivotX, pivotY := font.LineStart(x, y, t.xscl, t.yscl)
 	pivot := [2]float32{float32((pivotX - p.textOffsetX()) / ls), float32(pivotY / ls)}
-	signX, signY := math.Copysign(1, t.xscl), math.Copysign(1, t.yscl)
 	t.bitPlaced = font.LayoutTurned(line, t.layer.Font[1], t.layer.Font[2], t.xscl, t.yscl, t.spacing, t.bitPlaced)
 	for _, g := range t.bitPlaced {
 		t.glyphs = append(t.glyphs, StoryboardGlyph{
-			Rune: g.Rune, X: pivot[0] + float32(signX*g.X/ls), Y: pivot[1] + float32(signY*g.Y/ls),
+			Rune: g.Rune, X: pivot[0] + float32(g.X/ls), Y: pivot[1] + float32(g.Y/ls),
 			W: float32(float64(g.Glyph.W) * t.xscl / ls), H: float32(float64(g.Glyph.H) * t.yscl / ls),
 			Pivot: pivot,
 		})
