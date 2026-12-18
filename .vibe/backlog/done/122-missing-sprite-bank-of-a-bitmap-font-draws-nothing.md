@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # A missing sprite bank of a bitmap font draws nothing
