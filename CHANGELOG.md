@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.52.1] - 2026-12-18
+
 ### Fixed
 
 - A text in a bitmap font whose banks are sprite groups no longer borrows the first group's letters when it asks for a group the font lacks: as in Ikemen GO, it draws nothing, in the lifebar and in character intros and endings.
@@ -484,7 +486,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.52.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.52.1...HEAD
+[0.52.1]: https://github.com/openkakutou/game/compare/v0.52.0...v0.52.1
 [0.52.0]: https://github.com/openkakutou/game/compare/v0.51.2...v0.52.0
 [0.51.2]: https://github.com/openkakutou/game/compare/v0.51.1...v0.51.2
 [0.51.1]: https://github.com/openkakutou/game/compare/v0.51.0...v0.51.1
