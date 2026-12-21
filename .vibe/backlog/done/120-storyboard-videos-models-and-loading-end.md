@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # Storyboard videos, 3D models, the waitforloading end and the motif fade sound
@@ -15,4 +15,4 @@ How often real storyboards use each is not checked yet.
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO compatibility, verified through Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] Each listed feature plays as Ikemen GO plays it, in both builds, each with a test citing its source line, or is recorded in an ADR as a deliberate divergence
+- [x] Each listed feature plays as Ikemen GO plays it, in both builds, each with a test citing its source line, or is recorded in an ADR as a deliberate divergence
