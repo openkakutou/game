@@ -14,8 +14,8 @@ github.com/openkakutou/fnt v0.3.0 h1:0Q7olydnGVuGHh7aW8m81B3M3Is8ZLpWgKOerDgiOUQ
 github.com/openkakutou/fnt v0.3.0/go.mod h1:3Doe0iB5tRXZDPA6/q02zWDiL4caJ70qK7vBj+HAITM=
 github.com/openkakutou/lifebar v0.9.0 h1:DCtomuMJeJ/en/HatD7odz3J7rSmestsLfsJI1jdxTw=
 github.com/openkakutou/lifebar v0.9.0/go.mod h1:FyACml7r4sGp0+rIpm5ASVndjdhmCNZSNAlEl1lJw/w=
-github.com/openkakutou/screenpack v0.9.0 h1:IHHChJ9gHArR9hCu8JPT8t8NTUXzcYQ0HfBRRABvJ2c=
-github.com/openkakutou/screenpack v0.9.0/go.mod h1:MC9xU1YkLRl3OYYH6u2PHiSaiRLLvd8IMdmq1NNnf1I=
+github.com/openkakutou/screenpack v0.10.0 h1:ECN3rzeeSjgZa2KwLvjmyWy+QbrGIszXpy2JhE+EXiI=
+github.com/openkakutou/screenpack v0.10.0/go.mod h1:MC9xU1YkLRl3OYYH6u2PHiSaiRLLvd8IMdmq1NNnf1I=
 github.com/openkakutou/sff v0.10.3 h1:M0Yj63bCAEPgzBinSQ5nHbxq35NHVHBHjHH/V1XLjTg=
 github.com/openkakutou/sff v0.10.3/go.mod h1:82EBFkUd/eXXNgfvrHvk2ITwul+X3IEao9jwYGQL44U=
 github.com/openkakutou/snd v0.7.2 h1:CZdAs+a6E6Zp2HSIe9xMXu23vjQk3t6855E6B77kVzU=
