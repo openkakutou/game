@@ -20,9 +20,9 @@ type storyboardFrame struct {
 	id     int
 	view   *storyboardview.View
 	list   storyboardview.List
-	// width and height are the view's size, kept for the frame that carries
+	// width and height are the canvas's size, kept for the frame that carries
 	// the last commands of a storyboard that ended.
-	width, height int
+	width, height float32
 	// sheet is the storyboard's sprite file, nil when it has none mounted.
 	sheet *bytes.Reader
 	// shown is whether the flow plays a storyboard in the frame.
@@ -152,7 +152,8 @@ func (c *Core) StoryboardMusic(path string) ([]byte, error) {
 //	{"id":1,"width":320,"height":240,"ops":[[0,...],...],"music":[[0],...],"sounds":[[5,0,100,0,0],...]}
 //
 // id counts the storyboards played, to tell one from the next; width and
-// height are the storyboard's view in pixels; ops are in paint order (see
+// height are the size of the storyboard's canvas in pixels, fractional for a
+// storyboard wider than 4:3 (storyboardview.View.Size); ops are in paint order (see
 // appendStoryboardOp); music are the commands of the frame in order, [0] to
 // stop the music or [1,"path",loop,volume,loopStart,loopEnd,startPosition,
 // freqMul,loopCount,sampleRate] to play the mounted file path, in a loop (0 or
@@ -173,8 +174,9 @@ func (s *flowSession) appendStoryboard(b []byte) []byte {
 	b = append(b, `{"id":`...)
 	b = strconv.AppendInt(b, int64(sb.id), 10)
 	b = append(b, `,"width":`...)
-	b = strconv.AppendInt(b, int64(sb.width), 10)
-	b = appendInt(b, "height", sb.height)
+	b = appendFloat32(b, sb.width)
+	b = append(b, `,"height":`...)
+	b = appendFloat32(b, sb.height)
 	b = append(b, `,"ops":[`...)
 	for i := range sb.list.Ops {
 		if i > 0 {

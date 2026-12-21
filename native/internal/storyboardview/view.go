@@ -36,7 +36,7 @@ const (
 	OpGlyph
 )
 
-// Op is one thing to draw, in pixels of the view (Size).
+// Op is one thing to draw, in pixels of the canvas (Size).
 type Op struct {
 	Kind         Kind
 	X, Y, W, H   float32
@@ -82,11 +82,22 @@ type spriteID struct{ group, image int }
 // spriteBox is a sheet sprite's size and axis, read from its header.
 type spriteBox struct{ width, height, axisX, axisY int }
 
-// View builds the draw list of one storyboard playing.
+// View builds the draw list of one storyboard playing. Its view is the
+// storyboard's localcoord, width x height. A localcoord wider than 4:3 is shown
+// as Ikemen GO shows it at its default 1280x720 screen: the picture is
+// 16:9 wide and as high as the view, centered (Anim.SetPos and Draw, anim.go:
+// 2447-2463 and 2613; aspectStateForSize, system.go:654-676 @ 54d4148a). The
+// ops are then placed in a 4:3 canvas holding that picture (ADR 049), which
+// the painters stretch uniformly to the 4:3 screen.
 type View struct {
-	player        *game.StoryboardPlayer
-	sheet         map[spriteID]spriteBox
-	width, height int
+	player           *game.StoryboardPlayer
+	sheet            map[spriteID]spriteBox
+	width, height    int
+	wide             bool
+	canvasW, canvasH float32
+	// shiftX and shiftY move the view's origin to the canvas's (shiftX is
+	// negative for a view wider than 16:9).
+	shiftX, shiftY float32
 	// states are the controller states of the background elements of
 	// statesFor at statesTick, kept while the background and tick stay.
 	states     []stage.BGLayerState
@@ -110,18 +121,33 @@ func New(p *game.StoryboardPlayer) *View {
 			v.sheet[spriteID{sp.Group, sp.Image}] = spriteBox{sp.Width, sp.Height, sp.AxisX, sp.AxisY}
 		}
 	}
+	v.placeCanvas()
 	return v
 }
 
-// Size is the view's width and height: the storyboard's localcoord, 320x240
-// when it has none.
-func (v *View) Size() (width, height int) { return v.width, v.height }
+func (v *View) placeCanvas() {
+	_, wide := game.FourThirdsWidth(float64(v.width), float64(v.height))
+	v.canvasW, v.canvasH = float32(v.width), float32(v.height)
+	if !wide {
+		return
+	}
+	v.wide = true
+	height := float32(v.height)
+	v.canvasW, v.canvasH = height*game.ReferenceScreenWidth/game.ReferenceScreenHeight, height*4/3
+	v.shiftX = (v.canvasW - float32(v.width)) / 2
+	v.shiftY = (v.canvasH - height) / 2
+}
+
+// Size is the canvas's width and height in pixels: the storyboard's localcoord
+// (320x240 when it has none) when it is 4:3 or narrower, else the 4:3 canvas
+// that holds its 16:9 picture, such as 1280x960 for 1280x720.
+func (v *View) Size() (width, height float32) { return v.canvasW, v.canvasH }
 
 // Draw fills l with what the player shows after its last Tick, in Ikemen GO's
 // order (storyboard.go:1080-1110 @ 54d4148a): for each layer number 0 to 2, the
 // clear color when it is the scene's, the background elements of that number,
-// and the layers of that number, each followed by its text; then the fade's animation and its rectangle
-// (Fade.draw, rect.go:152-175).
+// and the layers of that number, each followed by its text; then the fade's
+// animation and its rectangle (Fade.draw, rect.go:152-175).
 func (v *View) Draw(l *List) {
 	l.Ops = l.Ops[:0]
 	if !v.player.Active() {
@@ -147,6 +173,59 @@ func (v *View) Draw(l *List) {
 	if sv.FadeAlpha > 0 {
 		v.addRect(l, sv.FadeColor, float32(sv.FadeAlpha))
 	}
+	v.fit(l)
+}
+
+// fit moves the ops of a wide storyboard from the view into the canvas and cuts
+// each to the picture. The rectangles are not touched: they cover the picture
+// as built (picture).
+func (v *View) fit(l *List) {
+	if !v.wide {
+		return
+	}
+	picture := v.picture()
+	for i := range l.Ops {
+		op := &l.Ops[i]
+		if op.Kind == OpRect {
+			continue
+		}
+		v.move(op)
+		if op.HasClip {
+			op.Clip = intersect(op.Clip, picture)
+		} else {
+			op.Clip = picture
+		}
+		op.HasClip = true
+	}
+}
+
+// picture is the rectangle x, y, width, height of the canvas that shows the
+// view's picture: all of the canvas but the bands above and below.
+func (v *View) picture() [4]float32 {
+	return [4]float32{0, v.shiftY, v.canvasW, float32(v.height)}
+}
+
+func (v *View) move(op *Op) {
+	op.X += v.shiftX
+	op.Y += v.shiftY
+	if op.HasClip {
+		op.Clip[0] += v.shiftX
+		op.Clip[1] += v.shiftY
+	}
+	if op.HasQuad {
+		for i := 0; i < len(op.Quad); i += 2 {
+			op.Quad[i] += v.shiftX
+			op.Quad[i+1] += v.shiftY
+		}
+	}
+}
+
+// intersect is the rectangle x, y, width, height both a and b hold, of no size
+// when they do not meet.
+func intersect(a, b [4]float32) [4]float32 {
+	x1, y1 := max(a[0], b[0]), max(a[1], b[1])
+	x2, y2 := min(a[0]+a[2], b[0]+b[2]), min(a[1]+a[3], b[1]+b[3])
+	return [4]float32{x1, y1, max(x2-x1, 0), max(y2-y1, 0)}
 }
 
 // addTexts adds the glyphs of the texts of the layer number pass that draw
@@ -177,7 +256,8 @@ func (v *View) addTexts(l *List, sv *game.StoryboardView, pass, after int) {
 }
 
 func (v *View) addRect(l *List, color [3]int, alpha float32) {
-	l.Ops = append(l.Ops, Op{Kind: OpRect, W: float32(v.width), H: float32(v.height), R: channel(color[0]), G: channel(color[1]), B: channel(color[2]), Alpha: alpha})
+	p := v.picture()
+	l.Ops = append(l.Ops, Op{Kind: OpRect, X: p[0], Y: p[1], W: p[2], H: p[3], R: channel(color[0]), G: channel(color[1]), B: channel(color[2]), Alpha: alpha})
 }
 
 // addClear adds the scene's clear color as its cleartrans and clearalpha say.
@@ -223,11 +303,12 @@ func (v *View) addClear(l *List, sv *game.StoryboardView) {
 // clearWeight is a clearalpha value, 0 to 255 held, as a weight from 0 to 1.
 func clearWeight(alpha int) float32 { return float32(min(max(alpha, 0), 255)) / 255 }
 
-// addMixed adds a full-view rectangle weighing its color by alpha and what is
+// addMixed adds a rectangle over the whole picture weighing its color by alpha and what is
 // behind it by dst.
 func (v *View) addMixed(l *List, color [3]int, blend game.Blend, alpha, dst float32) {
+	p := v.picture()
 	l.Ops = append(l.Ops, Op{
-		Kind: OpRect, W: float32(v.width), H: float32(v.height), Blend: blend, Alpha: alpha, Dst: dst,
+		Kind: OpRect, X: p[0], Y: p[1], W: p[2], H: p[3], Blend: blend, Alpha: alpha, Dst: dst,
 		R: channel(color[0]), G: channel(color[1]), B: channel(color[2]),
 	})
 }
@@ -311,7 +392,11 @@ func (v *View) addTiles(l *List, e stage.BGElement, ref stage.SpriteRef, box spr
 	sclX, sclY := game.ElementScale(e)
 	w, h := float64(box.width)*sclX, float64(box.height)*sclY
 	stepX, stepY := w+float64(e.TileSpacingX), h+float64(e.TileSpacingY)
-	x0, nx := game.TileRun(x, stepX, float64(v.width), e.TileX)
+	// A view narrower than the picture has copies out to its edges: the run
+	// starts and ends margin further out.
+	margin := max(float64(v.shiftX), 0)
+	x0, nx := game.TileRun(x+margin, stepX, float64(v.width)+2*margin, e.TileX)
+	x0 -= margin
 	y0, ny := game.TileRun(y, stepY, float64(v.height), e.TileY)
 	for ty := range ny {
 		for tx := range nx {

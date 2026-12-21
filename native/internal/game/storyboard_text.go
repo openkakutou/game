@@ -335,12 +335,18 @@ func (p *StoryboardPlayer) newTextLayer(layer *storyboard.Layer, scene *storyboa
 // textOffsetX is TextSprite.offsetX of the storyboard's localcoord (font.go:
 // 930-941, localcoordOffsetX, common.go:2010).
 func (p *StoryboardPlayer) textOffsetX() float64 {
-	lx, ly := float64(p.width), float64(p.viewHeight)
-	v := lx
-	if lx*3 > ly*4 {
-		v = ly * 4 / 3
+	return localcoordOffsetX(float64(p.width), float64(p.viewHeight))
+}
+
+// localcoordOffsetX is the left edge of a localcoord lx x ly in game pixels:
+// 0 without a usable one (Anim.SetLocalcoord, anim.go:2447-2457,
+// localcoordOffsetX, common.go:2010).
+func localcoordOffsetX(lx, ly float64) float64 {
+	if lx <= 0 || ly <= 0 {
+		return 0
 	}
-	return -(lx*320/v - 320) / 2
+	width, _ := FourThirdsWidth(lx, ly)
+	return -(lx*320/width - 320) / 2
 }
 
 // lineEdges are the left and right edges a text wraps between, in game
@@ -750,10 +756,14 @@ func (f *storyboardFont) lineHeight() float64 {
 	return float64(f.bitmap.Size[1] + f.bitmap.Spacing[1])
 }
 
-// referenceScreenHeight is the height in pixels of the screen a TrueType
-// text's focal length is in: Ikemen GO's default game resolution, 1280x720
-// (defaultConfig.ini:214-220 @ 54d4148a), ADR 048.
-const referenceScreenHeight = 720
+// ReferenceScreenWidth and ReferenceScreenHeight are the size in pixels of the
+// screen a TrueType text's focal length is in, and of the picture of a wide
+// storyboard: Ikemen GO's default game resolution, 1280x720
+// (defaultConfig.ini:214-220 @ 54d4148a), ADR 048 and 049.
+const (
+	ReferenceScreenWidth  = 1280
+	ReferenceScreenHeight = 720
+)
 
 // addText adds to the view the text of layer i of the scene, when it shows,
 // after the layer's own sprite.
@@ -775,9 +785,9 @@ func (p *StoryboardPlayer) addText(scene *storyboard.Scene, i int) {
 		// A TrueType font's is unscaled, in pixels of the screen (DrawTtf,
 		// font.go:811/819, transformTextQuad, render.go:495-539). At the
 		// reference screen height the game height is gameHeight and a game
-		// pixel is referenceScreenHeight/gameHeight screen pixels, and a view
+		// pixel is ReferenceScreenHeight/gameHeight screen pixels, and a view
 		// pixel is 1/localScale game pixels: ADR 048.
-		out.FocalLength *= p.localScale * gameHeight / referenceScreenHeight
+		out.FocalLength *= p.localScale * gameHeight / ReferenceScreenHeight
 	} else {
 		// A bitmap font's focal length is times the height scale (DrawText,
 		// font.go:756 @ 54d4148a), as a sprite layer's is times the local

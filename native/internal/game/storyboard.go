@@ -28,8 +28,8 @@ import (
 // Text layers type their dialogue and a skip walks it (storyboard_text.go,
 // storyboard_dialogue.go).
 //
-// shortcut: videos, 3D models and the waitforloading end are not played;
-// upgrade with backlog item 120.
+// Videos and 3D scene models are not played (ADR 050): a video background
+// element and a [SceneDef] model draw nothing, the storyboard plays on.
 
 // StoryboardMusic is a music command of a storyboard: stop the music, or play
 // the file at Path (a name in the content file system) with the Track's loop,
@@ -151,6 +151,9 @@ type StoryboardPlayer struct {
 	// endTimer the counter at which it ends (-1 until it is ending).
 	scene, counter, endTimer int
 	canceled                 bool
+	// loadEnding is whether a waitforloading storyboard has started its
+	// closing fade-out.
+	loadEnding bool
 	// skip and cancel are what was pressed since the last Tick.
 	skip, cancel bool
 	// musicFile is the music the storyboard started, musicPlaying whether it
@@ -215,12 +218,13 @@ type storyboardFade struct {
 	// anim is the index in the storyboard's Animations of the fade's
 	// animation, -1 for none, which has run updates-1 ticks.
 	anim, updates int
-	// sound is the (group, sample) played when the fade starts, -1 for none.
-	sound [2]int
 	// scale is the animation's size in the storyboard's view pixels per pixel
 	// of its own localcoord: the storyboard's Anim.localScale over the fade's
 	// (anim.go:2455, 2474-2475 @ 54d4148a).
 	scale float32
+	// shiftX is how far right the animation's own localcoord starts from the
+	// storyboard's, in view pixels (Anim.SetPos, anim.go:2461-2463).
+	shiftX float32
 }
 
 // NewStoryboardPlayer plays file, found in fsys, with the sprite and sound
@@ -270,18 +274,25 @@ func NewStoryboardPlayer(file *character.StoryboardFile, files character.Storybo
 	return p
 }
 
+// FourThirdsWidth is the width of the 4:3 part of a localcoord lx x ly: lx
+// itself, or ly*4/3 when lx is wider than 4:3 (wider), which Ikemen GO then fits
+// to the height (Anim.SetLocalcoord, anim.go:2447-2457).
+func FourThirdsWidth(lx, ly float64) (width float64, wider bool) {
+	if lx*3 > ly*4 {
+		return ly * 4 / 3, true
+	}
+	return lx, false
+}
+
 // localScale is Anim.localScale of a storyboard of this localcoord: 1 without
 // a usable one, else a 4:3 view's width over 320 (anim.go:2447-2457).
 func localScale(localcoord [2]int) float32 {
-	lx, ly := float32(localcoord[0]), float32(localcoord[1])
+	lx, ly := float64(localcoord[0]), float64(localcoord[1])
 	if lx <= 0 || ly <= 0 {
 		return 1
 	}
-	width := lx
-	if lx*3 > ly*4 {
-		width = ly * 4 / 3
-	}
-	return width / 320
+	width, _ := FourThirdsWidth(lx, ly)
+	return float32(width / 320)
 }
 
 // viewWidth is the width of the view of a storyboard of this localcoord,
@@ -506,6 +517,18 @@ func (p *StoryboardPlayer) step() {
 		}
 		reachedEnd = p.counter >= max(startFadeAt, 0)
 	}
+	// A waitforloading storyboard waits for nothing here: the game loads
+	// nothing while one plays, so Ikemen GO's condition (the loader idle and
+	// the preloads ready, storyboard.go:930-951 @ 54d4148a) holds on the first
+	// step. The fade-out starts then and ends the whole storyboard
+	// (storyboard.go:1036-1048); holding the last scene until the loading ends
+	// (storyboard.go:953-963) can never happen.
+	if def.WaitForLoading && !p.canceled && !p.loadEnding && p.endTimer == -1 {
+		p.loadEnding = true
+		// false: not a user interruption, which would cut the fade-out.
+		p.startFadeOut(scene.FadeOut, false)
+		p.endTimer = p.counter + p.fadeOut.remaining
+	}
 	if p.endTimer == -1 && (reachedEnd || p.canceled || skipAdvances) {
 		userInterrupt := p.canceled || skipAdvances
 		p.startFadeOut(scene.FadeOut, userInterrupt)
@@ -564,14 +587,15 @@ func layerShows(layer *storyboard.Layer, counter int) bool {
 }
 
 // endScene leaves the scene whose end timer has run out: for the next scene,
-// the one a jump names, or the end of the storyboard after a cancel
-// (storyboard.go:1031-1075). A jump out of range ends the storyboard too.
+// the one a jump names, or the end of the storyboard after a cancel or the
+// closing fade-out of waitforloading (storyboard.go:1031-1075). A jump out of
+// range ends the storyboard too.
 func (p *StoryboardPlayer) endScene(scene *storyboard.Scene) {
 	sb := &p.File.Storyboard
 	p.fadeOut.reset()
 	p.counter, p.endTimer = 0, -1
 	switch {
-	case p.canceled:
+	case p.canceled || p.loadEnding:
 		p.scene = len(sb.Scenes)
 	case scene.Jump != nil && *scene.Jump != p.scene:
 		p.scene = *scene.Jump
@@ -736,7 +760,8 @@ func (p *StoryboardPlayer) addLayerSprite(scene *storyboard.Scene, layer *storyb
 // SetAnim's of a fade (iniutils.go:2166-2188): in the fade's localcoord, else
 // the storyboard's, at offset 0, scale 1, facing right and layerno 1, as a
 // scene has none of those keys; it draws whatever its layerno (rect.go:137-138)
-// at the frame's own offset times its scale (anim.go:1092).
+// at the frame's own offset times its scale (anim.go:1092), from the left edge
+// of its own localcoord (shiftX).
 func (p *StoryboardPlayer) fillFade(f *storyboardFade) {
 	v := &p.view
 	v.FadeColor, v.FadeAlpha = f.color, f.alpha()
@@ -750,7 +775,7 @@ func (p *StoryboardPlayer) fillFade(f *storyboardFade) {
 	v.HasFadeAnim = true
 	frameX, frameY := float32(frame.X)*f.scale, float32(frame.Y)*f.scale
 	v.FadeAnim = StoryboardLayer{
-		Group: frame.Group, Image: frame.Image, X: frameX, Y: frameY,
+		Group: frame.Group, Image: frame.Image, X: frameX + f.shiftX, Y: frameY,
 		Flip: frame.Flip, Blend: frame.Blend, Facing: 1, Scale: [2]float32{f.scale, f.scale}, Frame: [2]float32{frameX, frameY},
 	}
 }
@@ -832,20 +857,29 @@ func (p *StoryboardPlayer) startFade(f *storyboardFade, template storyboard.Fade
 		f.reset()
 		return
 	}
+	scale, shiftX := p.fadePlacement(template.Localcoord)
 	*f = storyboardFade{
 		active: true, time: colorTime, total: total, remaining: total, color: template.Color, in: in,
-		anim: anim, updates: 1, sound: template.Sound, scale: p.fadeScale(template.Localcoord),
+		anim: anim, updates: 1, scale: scale, shiftX: shiftX,
 	}
 }
 
-// fadeScale is the size of a fade animation of this localcoord in the
-// storyboard's view pixels per pixel: the storyboard's when the fade names
-// none (iniutils.go:2760-2767).
-func (p *StoryboardPlayer) fadeScale(localcoord [2]int) float32 {
+// fadePlacement is the size of a fade animation of this localcoord in the
+// storyboard's view pixels per pixel, and how far right it starts from the
+// storyboard's own left edge in view pixels: the difference of their offsetX,
+// in game pixels, times the storyboard's pixels per game pixel (Anim.SetPos,
+// anim.go:2461-2463). A fade naming no localcoord has the storyboard's
+// (iniutils.go:2166-2188, 2760-2767); one with a component of 0 or less keeps
+// a localScale of 1 and an offsetX of 0, as a 320x240 fade
+// (Anim.SetLocalcoord returns early, anim.go:2447-2449, 2236).
+func (p *StoryboardPlayer) fadePlacement(localcoord [2]int) (scale, shiftX float32) {
 	if localcoord == [2]int{} {
-		return 1
+		return 1, 0
 	}
-	return p.localScale / localScale(localcoord)
+	scale = p.localScale / localScale(localcoord)
+	fade := localcoordOffsetX(float64(localcoord[0]), float64(localcoord[1]))
+	shiftX = float32((fade - p.textOffsetX()) * float64(p.localScale))
+	return scale, shiftX
 }
 
 func (f *storyboardFade) isActive() bool { return f.active && f.remaining >= 0 && f.total > 0 }
@@ -853,19 +887,14 @@ func (f *storyboardFade) isActive() bool { return f.active && f.remaining >= 0 &
 // fading is whether the fade has ticks left (rect.go:177-179).
 func (f *storyboardFade) fading() bool { return f.isActive() && f.remaining > 0 }
 
-// advanceFade is Fade.step (rect.go:112-134 @ 54d4148a): on the fade's first
-// step its sound starts, then its animation advances and a tick runs out. The
-// animation's update of the first step falls in the frame that started the
-// fade, and an Anim updates once per frame (anim.go:2579-2582), so only the
-// later steps advance it.
-// shortcut: the sound is the storyboard's own sound file's; Ikemen GO plays
-// a storyboard fade's from the motif's system sound (rect.go:118-125), which
-// this game does not have here; upgrade with backlog item 120.
+// advanceFade is Fade.step (rect.go:103-123 @ 54d4148a): its animation
+// advances and a tick runs out. The animation's update of the first step falls
+// in the frame that started the fade, and an Anim updates once per frame
+// (anim.go:2579-2582), so only the later steps advance it. The fade's sound,
+// which Ikemen GO plays from the motif's sound file (rect.go:107-114), is not
+// played (ADR 050).
 func (p *StoryboardPlayer) advanceFade(f *storyboardFade) {
 	first := f.remaining == f.total
-	if first && f.sound[0] != -1 && f.sound[1] != -1 {
-		p.cueSound(StoryboardSound{Group: f.sound[0], Sample: f.sound[1], VolumeScale: 100})
-	}
 	if f.anim >= 0 && !first {
 		f.updates++
 	}

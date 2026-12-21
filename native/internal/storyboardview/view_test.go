@@ -144,13 +144,13 @@ func TestDraw_AFadeAnimationAllocatesNothing(t *testing.T) {
 	}
 }
 
-func TestDraw_ViewSizeIsTheStoryboardsLocalcoord(t *testing.T) {
+func TestDraw_ViewSizeIsTheLocalcoordOfA4by3OrNarrowerStoryboard(t *testing.T) {
 	sb := storyboard.Storyboard{Info: storyboard.Info{Localcoord: [2]int{640, 480}}, Scenes: []storyboard.Scene{scene(5)}}
 	sb.Scenes[0].ClearColor = [3]int{1, 2, 3}
 	p := play(sb, nil)
 	v := New(p)
 	if w, h := v.Size(); w != 640 || h != 480 {
-		t.Errorf("size = %dx%d, want 640x480", w, h)
+		t.Errorf("size = %vx%v, want 640x480", w, h)
 	}
 	var l List
 	p.Tick()
@@ -159,7 +159,7 @@ func TestDraw_ViewSizeIsTheStoryboardsLocalcoord(t *testing.T) {
 		t.Errorf("clear rectangle = %+v, want one over 640x480", l.Ops)
 	}
 	if w, h := New(play(storyboard.Storyboard{}, nil)).Size(); w != 320 || h != 240 {
-		t.Errorf("default size = %dx%d, want 320x240", w, h)
+		t.Errorf("default size = %vx%v, want 320x240", w, h)
 	}
 }
 
@@ -756,5 +756,41 @@ func TestDraw_AMovingTurnedBitmapTextAllocatesNothing(t *testing.T) {
 	}
 	if n := testing.AllocsPerRun(100, func() { p.Tick(); v.Draw(&list) }); n != 0 {
 		t.Errorf("allocations per tick and draw = %v, want 0", n)
+	}
+}
+
+// A video background element and a 3D scene model are left out (ADR 050):
+// Ikemen GO plays the video through FFmpeg and draws the model in a 3D
+// background (storyboard.go:105 and 576-595, bgdef.go:386-395 @ 54d4148a); here
+// the storyboard plays on with the rest of its background and draws nothing
+// for either.
+const videoDef = `[bg1def]
+[bg1 video]
+type = video
+spriteno = 15,0
+start = -160,60
+
+[bg1 plain]
+type = normal
+spriteno = 15,0
+start = -160,10
+`
+
+func TestDraw_AVideoElementAndASceneModelDrawNothingAndTheRestStillPlays(t *testing.T) {
+	first := scene(10, still(1, 100, 200, 2))
+	first.BackgroundName = "bg1"
+	sb := storyboard.Storyboard{SceneDef: storyboard.SceneDef{Model: "intro.glb"}, Scenes: []storyboard.Scene{first}}
+	p := play(sb, fstest.MapFS{"intro.def": {Data: []byte(videoDef)}})
+	ops := draw(p)
+	want := []Op{
+		{Kind: OpSprite, X: 0, Y: 10, W: 100, H: 50, Group: 15, Alpha: 1},
+		{Kind: OpSprite, X: 80, Y: 150, W: 40, H: 60, Group: 1, Alpha: 1},
+	}
+	assertOps(t, ops, want)
+	for range 20 {
+		p.Tick()
+	}
+	if p.Active() {
+		t.Error("the storyboard did not end after its scene's 10 ticks")
 	}
 }

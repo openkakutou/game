@@ -133,6 +133,42 @@ describe("the storyboard painter", () => {
     expect(painted[2].slice(2)).toEqual([10, 20, 64, 48]);
   });
 
+  it("scales a wide storyboard's fractional canvas uniformly to the 4:3 canvas and cuts to its picture", async () => {
+    const { deps } = makeDeps();
+    const { ctx, calls } = fakeContext();
+    // 1280x720 as the core sends it: the 1280x960 canvas, a sprite and the
+    // clear color placed 120 down, the sprite cut to the picture.
+    const clipped = [1, 90, 1, 10, 140, 64, 48, 0, 0, 0, 1, 0, 120, 1280, 720];
+
+    await createStoryboardPainter(view, deps).paint(
+      ctx,
+      storyboard({
+        width: 1280,
+        height: 960,
+        ops: [[0, 0, 120, 1280, 720, 255, 0, 0, 1, 0, 0], clipped],
+      }),
+    );
+
+    expect(calls).toContainEqual(["scale", 0.75, 0.75]);
+    expect(names(calls, "rect")).toContainEqual(["rect", 0, 120, 1280, 720]);
+  });
+
+  it("scales by the fractional canvas size as it is, not rounded", async () => {
+    const { deps } = makeDeps();
+    const { ctx, calls } = fakeContext();
+
+    await createStoryboardPainter(view, deps).paint(
+      ctx,
+      storyboard({ width: 398.2222, height: 298.6667, ops: [SPRITE] }),
+    );
+
+    // 960 / 398.2222 and 720 / 298.6667 on the 960x720 canvas, rounded sizes
+    // 398 and 299 would give 2.4121 and 2.4080.
+    const [, scaleX, scaleY] = calls.find((call) => call[0] === "scale") ?? [];
+    expect(scaleX).toBeCloseTo(2.4107, 3);
+    expect(scaleY).toBeCloseTo(2.4107, 3);
+  });
+
   it("restores the context it saved, so nothing drawn after it is scaled", async () => {
     const { deps } = makeDeps();
     const { ctx, calls } = fakeContext();

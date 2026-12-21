@@ -795,6 +795,10 @@ describe("frame", () => {
       { storyboard: storyboardObject({ width: 0 }) },
     ],
     [
+      "the storyboard's view is under a pixel wide",
+      { storyboard: storyboardObject({ width: 0.5 }) },
+    ],
+    [
       "the storyboard's ops are not a list",
       { storyboard: storyboardObject({ ops: {} }) },
     ],
@@ -1351,6 +1355,21 @@ describe("frame, storyboard", () => {
     const result = await frame(frameRequest, loadOptions);
 
     expect(result.ok && result.data.storyboard?.ops).toEqual([plain, clipped]);
+  });
+
+  it("keeps the fractional canvas size of a storyboard wider than 4:3", async () => {
+    core.frame.mockReturnValue(
+      JSON.stringify(
+        frameObject({
+          storyboard: storyboardObject({ width: 398.2222, height: 298.6667 }),
+        }),
+      ),
+    );
+
+    const result = await frame(frameRequest, loadOptions);
+
+    expect(result.ok && result.data.storyboard?.width).toBe(398.2222);
+    expect(result.ok && result.data.storyboard?.height).toBe(298.6667);
   });
 
   it("parses a frame with no storyboard as null", async () => {

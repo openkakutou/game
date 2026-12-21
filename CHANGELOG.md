@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A character's intro or ending made to hide a loading (`waitforloading`) now ends with a fade-out as soon as nothing is loading, as in Ikemen GO.
+
+### Changed
+
+- The sound a fade names in a character's intro or ending is no longer played: Ikemen GO takes it from the menus' sound file, not from the character's, so the game was playing another sound.
+
+### Fixed
+
+- A character's intro or ending made for a screen wider than 4:3 is no longer squashed: the whole picture Ikemen GO shows at 1280x720 appears with its proportions, with black bands above and below.
+- In a character's intro or ending, a fade animation made for another screen size than the rest now appears where Ikemen GO puts it.
+
 ## [0.52.2] - 2026-12-21
 
 ### Fixed

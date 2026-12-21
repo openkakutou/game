@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -20,8 +21,8 @@ import (
 // storyboardReply is the "storyboard" value of a frame.
 type storyboardReply struct {
 	ID     int         `json:"id"`
-	Width  int         `json:"width"`
-	Height int         `json:"height"`
+	Width  float64     `json:"width"`
+	Height float64     `json:"height"`
 	Ops    [][]any     `json:"ops"`
 	Music  [][]any     `json:"music"`
 	Sounds [][]float64 `json:"sounds"`
@@ -75,6 +76,12 @@ func wavOfRate(rate uint32) []byte {
 // The player has ticked once.
 func showStoryboard(t *testing.T, c *Core) (group, image int) {
 	t.Helper()
+	return showStoryboardAt(t, c, [2]int{})
+}
+
+// showStoryboardAt is showStoryboard for a storyboard of that localcoord.
+func showStoryboardAt(t *testing.T, c *Core, localcoord [2]int) (group, image int) {
+	t.Helper()
 	group, image, _, _ = fighterSprite(t)
 	sheet, err := os.ReadFile(filepath.Join(content, "chars", "fighter", "fighter.sff"))
 	if err != nil {
@@ -90,6 +97,7 @@ func showStoryboard(t *testing.T, c *Core) (group, image int) {
 		Sounds: []storyboard.Sound{{Value: [2]int{3, 1}, VolumeScale: 80, Pan: -160, StartPosition: 7}},
 	}
 	file := &character.StoryboardFile{File: "story.def", Dir: "story", Storyboard: storyboard.Storyboard{
+		Info:     storyboard.Info{Localcoord: localcoord},
 		SceneDef: storyboard.SceneDef{SpriteFile: "story.sff"}, Scenes: []storyboard.Scene{scene},
 	}}
 	fsys := c.flow.files
@@ -118,7 +126,7 @@ func TestFrame_CarriesTheStoryboardPlayingAsAScreenWithItsOpsMusicAndSounds(t *t
 		t.Fatal("storyboard is null while one plays")
 	}
 	if sb.ID != 1 || sb.Width != 320 || sb.Height != 240 {
-		t.Errorf("id %d, view %dx%d; want 1, 320x240", sb.ID, sb.Width, sb.Height)
+		t.Errorf("id %d, view %vx%v; want 1, 320x240", sb.ID, sb.Width, sb.Height)
 	}
 	if len(sb.Ops) != 2 {
 		t.Fatalf("ops = %v, want the clear color then the layer", sb.Ops)
@@ -139,6 +147,35 @@ func TestFrame_CarriesTheStoryboardPlayingAsAScreenWithItsOpsMusicAndSounds(t *t
 	// The commands went out once.
 	if again := storyboardOf(t, c).Storyboard; len(again.Music) != 0 || len(again.Sounds) != 0 {
 		t.Errorf("music %v and sounds %v again, want none", again.Music, again.Sounds)
+	}
+}
+
+// The view of a storyboard wider than 4:3 is the 4:3 canvas holding its 16:9
+// picture (storyboardview.View.Size), so its size is fractional: 224*16/9 and
+// 224*4/3 for a 384x224 one. The clear color covers the picture only.
+func TestFrame_AWideStoryboardCarriesItsFractionalCanvasSize(t *testing.T) {
+	cases := []struct {
+		name          string
+		localcoord    [2]int
+		width, height float64
+	}{
+		{"384x224", [2]int{384, 224}, 398.2222, 298.6667},
+		{"1280x720", [2]int{1280, 720}, 1280, 960},
+		{"640x480", [2]int{640, 480}, 640, 480},
+	}
+	for _, tc := range cases {
+		core := startedFlow(t)
+		showStoryboardAt(t, core, tc.localcoord)
+		sb := storyboardOf(t, core).Storyboard
+		if sb == nil || math.Abs(sb.Width-tc.width) > 1e-3 || math.Abs(sb.Height-tc.height) > 1e-3 {
+			t.Errorf("%s: storyboard %+v, want view %vx%v", tc.name, sb, tc.width, tc.height)
+			continue
+		}
+		clearRect := nums(sb.Ops[0])
+		wantH := float64(tc.localcoord[1])
+		if clearRect[1] != 0 || math.Abs(clearRect[2]-(sb.Height-wantH)/2) > 1e-3 || math.Abs(clearRect[4]-wantH) > 1e-3 {
+			t.Errorf("%s: clearRect rectangle %v, want it over the picture, %v high and centered", tc.name, clearRect, wantH)
+		}
 	}
 }
 

@@ -122,7 +122,7 @@ Defined in: `src/wasm/core-types.ts` (`RectOp`, `ImageOp`, `TextOp`, `PortraitOp
 | Field | Type | Notes |
 |---|---|---|
 | id | number | Counts the storyboards played: a new one has new sprites |
-| width, height | number | The storyboard's view (its `localcoord`, 320x240 by default) |
+| width, height | number | The storyboard's view: its `localcoord` (320x240 by default), or for one wider than 4:3 the fractional 4:3 canvas that holds its 16:9 picture, such as 1280x960 for 1280x720 (`.vibe/decisions/049`) |
 | ops | `StoryboardOp[]` | `[0,x,y,w,h,r,g,b,alpha]` a filled rect (clear color, fade); `[1,group,image,x,y,w,h,flipX,flipY,blend,alpha]` a sprite of the storyboard's sheet (`storyboardSprite`) |
 | music | `StoryboardMusic[]` | Stop, or play a mounted file (`storyboardMusic(path)`) at a percent of the settings' volume, looping or not |
 | sounds | `StoryboardSound[]` | A sample of the storyboard's sound file (`storyboardSound`) at a percent volume |

@@ -1,6 +1,7 @@
 package game
 
 import (
+	"math"
 	"slices"
 	"testing"
 	"testing/fstest"
@@ -267,6 +268,78 @@ func TestStoryboardPlayer_SkipIsIgnoredWithoutTheKeyOrWhileLoading(t *testing.T)
 		if g := p.View().Layers[0].Group; g != 10 {
 			t.Errorf("%s: group %d after start, want scene 1 to go on", name, g)
 		}
+	}
+}
+
+// waitingStoryboard is a waitforloading storyboard of two scenes whose first has
+// the fade-in and fade-out of those ticks.
+func waitingStoryboard(fadeIn, fadeOut int) *StoryboardPlayer {
+	def := storyboard.SceneDef{WaitForLoading: true}
+	first := sbScene(100, sbSprite(10))
+	first.FadeIn = storyboard.Fade{Time: fadeIn, Anim: -1}
+	first.FadeOut = storyboard.Fade{Time: fadeOut, Anim: -1}
+	return newSB(sbFile(def, nil, first, sbScene(100, sbSprite(11))))
+}
+
+// With waitforloading the storyboard ends once nothing loads: Ikemen GO starts
+// the current scene's fade-out and, when it is over, leaves the whole
+// storyboard (storyboard.go:930-951 and 1036-1048 @ 54d4148a). The game loads
+// nothing while a storyboard plays, so that is the first step. The fade-out of 4
+// ticks starts on tick 1, the scene's own counter being 0, and ends the
+// storyboard when the counter reaches 4, on tick 5.
+func TestStoryboardPlayer_WaitForLoadingFadesTheFirstSceneOutAtOnceAndEndsTheStoryboard(t *testing.T) {
+	shown, endedAt := groups(waitingStoryboard(0, 4), 20)
+	if want := []int{10, 10, 10, 10}; !slices.Equal(shown, want) || endedAt != 5 {
+		t.Errorf("groups %v, ended at tick %d; want %v, 5 (no second scene)", shown, endedAt, want)
+	}
+}
+
+func TestStoryboardPlayer_WaitForLoadingEndsOnTheFirstTickWhenTheSceneHasNoFadeOut(t *testing.T) {
+	shown, endedAt := groups(waitingStoryboard(0, 0), 20)
+	if len(shown) != 0 || endedAt != 1 {
+		t.Errorf("groups %v, ended at tick %d; want none, 1", shown, endedAt)
+	}
+}
+
+// The fade-out starts before the scene's fade-in does (storyboard.go:930-951
+// come before the scene start), so the fade-in does not cut it short.
+func TestStoryboardPlayer_WaitForLoadingFadeOutIsNotCutShortByTheFadeIn(t *testing.T) {
+	_, endedAt := groups(waitingStoryboard(3, 4), 20)
+	if endedAt != 5 {
+		t.Errorf("ended at tick %d, want 5", endedAt)
+	}
+}
+
+// A cancel before the loading ends is a user interruption: no fade-out
+// (storyboard.go:965-968, FadePolicy FadeStop set at 731).
+func TestStoryboardPlayer_WaitForLoadingStillCancelsWithoutTheFadeOut(t *testing.T) {
+	p := waitingStoryboard(0, 4)
+	p.Press(NavCancel)
+	p.Tick()
+	if p.Active() {
+		t.Error("still playing after a cancel on the first tick")
+	}
+}
+
+func TestStoryboardPlayer_WaitForLoadingStopsTheMusicItStartedWhenItEnds(t *testing.T) {
+	fsys := fstest.MapFS{"theme.ogg": {}}
+	first := sbScene(100, sbSprite(10))
+	first.FadeOut = storyboard.Fade{Time: 2, Anim: -1}
+	first.Music = []storyboard.Track{{File: "theme.ogg", Loop: 1, Volume: 80}}
+	def := storyboard.SceneDef{WaitForLoading: true, StopMusic: true}
+	p := NewStoryboardPlayer(sbFile(def, nil, first), character.StoryboardFiles{}, fsys, func(n int) int { return 0 })
+	var cues []StoryboardMusic
+	var got [][]StoryboardMusic
+	for tick := 0; p.Active() && tick < 20; tick++ {
+		p.Tick()
+		cues = p.DrainMusic(cues)
+		got = append(got, slices.Clone(cues))
+	}
+	// Tick 1 stops the music playing and starts the scene's; the fade-out of 2
+	// ticks ends the storyboard on tick 3, which stops it when stopmusic is set
+	// (storyboard.go:1036-1048 @ 54d4148a).
+	if len(got) != 3 || len(got[0]) != 2 || len(got[1]) != 0 || len(got[2]) != 1 || !got[2][0].Stop {
+		t.Errorf("music cues by tick %+v, want a stop then the track on tick 1 and a stop on tick 3", got)
 	}
 }
 
@@ -714,6 +787,40 @@ func TestStoryboardPlayer_AFadeAnimationIsScaledFromItsLocalcoordToTheStoryboard
 	}
 }
 
+// The fade animation is placed from its own localcoord's left edge: Anim.SetPos
+// adds offsetX of the fade's localcoord (anim.go:2447-2463 @ 54d4148a), and the
+// storyboard's view holds the storyboard's offsetX less, in its own pixels
+// (localcoordOffsetX, common.go:2010-2012). Worked by hand: a 384x224
+// storyboard has localScale 298.667/320 = 0.9333 and offsetX -(384*320/298.667
+// - 320)/2 = -45.714; a 320x240 fade has localScale 1 and offsetX 0, so it is
+// 45.714*0.9333 = 42.667 to the right and its frame offset 5,6 is times 0.9333.
+func TestStoryboardPlayer_AFadeAnimationIsPlacedFromItsLocalcoordsLeftEdge(t *testing.T) {
+	cases := []struct {
+		name         string
+		view, fade   [2]int
+		wantX, wantY float32
+	}{
+		{"narrower fade in a wide storyboard", [2]int{384, 224}, [2]int{320, 240}, 47.3333, 5.6},
+		{"fade of the storyboard's own localcoord", [2]int{384, 224}, [2]int{384, 224}, 5, 6},
+		{"fade without a localcoord", [2]int{384, 224}, [2]int{0, 0}, 5, 6},
+		{"wide fade in a 4:3 storyboard", [2]int{320, 240}, [2]int{384, 224}, -40.3571, 6.4286},
+		{"fade with an unusable localcoord", [2]int{384, 224}, [2]int{-5, -5}, 47.3333, 5.6},
+		{"fade with a zero height", [2]int{384, 224}, [2]int{320, 0}, 47.3333, 5.6},
+	}
+	for _, c := range cases {
+		scene := sbScene(30, sbSprite(10))
+		scene.FadeIn = storyboard.Fade{Anim: 7, Localcoord: c.fade}
+		file := sbFile(storyboard.SceneDef{}, fadeAnims, scene)
+		file.Storyboard.Info.Localcoord = c.view
+		p := newSB(file)
+		p.Tick()
+		a := p.View().FadeAnim
+		if math.Abs(float64(a.X-c.wantX)) > 1e-3 || math.Abs(float64(a.Y-c.wantY)) > 1e-3 {
+			t.Errorf("%s: fade animation at %v,%v, want %v,%v", c.name, a.X, a.Y, c.wantX, c.wantY)
+		}
+	}
+}
+
 func TestStoryboardPlayer_AFadeWithoutAnimationOrWithAnUnknownOneIsAColorFadeOnly(t *testing.T) {
 	for _, anim := range []int{-1, 99} {
 		scene := sbScene(30, sbSprite(10))
@@ -726,50 +833,23 @@ func TestStoryboardPlayer_AFadeWithoutAnimationOrWithAnUnknownOneIsAColorFadeOnl
 	}
 }
 
-func TestStoryboardPlayer_AFadeStartsItsSoundOnItsFirstTickWhenTheFileHasIt(t *testing.T) {
+// Ikemen GO plays a fade's sound from the motif's sound file, sys.motif.Snd
+// (Fade.step, rect.go:107-114 @ 54d4148a), which the game does not have: the
+// storyboard's own sound file is never asked, whatever the fade names (ADR 050).
+func TestStoryboardPlayer_AFadePlaysNoSoundEvenWhenTheStoryboardsFileHasIt(t *testing.T) {
 	files := character.StoryboardFiles{Sounds: []character.SoundGroup{{Index: 1, Sounds: []character.Sound{{Group: 1, Sample: 2, SampleRate: 22050, Channels: 1, PCM: []int16{1, 2}}}}}}
-	cases := []struct {
-		name  string
-		sound [2]int
-		want  int
-	}{
-		{"known sample", [2]int{1, 2}, 1},
-		{"sample the file lacks", [2]int{1, 3}, 0},
-		{"group -1 means none", [2]int{-1, 2}, 0},
-		{"sample -1 means none", [2]int{1, -1}, 0},
-	}
-	for _, c := range cases {
-		scene := sbScene(30, sbSprite(10))
-		scene.FadeIn = storyboard.Fade{Time: 4, Anim: -1, Sound: c.sound}
+	for _, sound := range [][2]int{{1, 2}, {1, 3}, {-1, 2}, {1, -1}} {
+		scene := sbScene(10, sbSprite(10))
+		scene.FadeIn = storyboard.Fade{Time: 4, Anim: -1, Sound: sound}
+		scene.FadeOut = storyboard.Fade{Time: 4, Anim: -1, Sound: sound}
 		p := NewStoryboardPlayer(sbFile(storyboard.SceneDef{}, nil, scene), files, fstest.MapFS{}, func(n int) int { return 0 })
 		var cues []StoryboardSound
-		total := 0
-		for range 8 {
+		for p.Active() {
 			p.Tick()
 			cues = p.DrainSounds(cues)
-			total += len(cues)
-			if len(cues) > 0 && (cues[0].Group != 1 || cues[0].Sample != 2 || cues[0].VolumeScale != 100 || cues[0].Pan != 0) {
-				t.Errorf("%s: cue %+v, want 1,2 at volume 100 and pan 0", c.name, cues[0])
+			if len(cues) != 0 {
+				t.Errorf("sound %v: cues %+v, want none", sound, cues)
 			}
-		}
-		if total != c.want {
-			t.Errorf("%s: %d sound cues, want %d", c.name, total, c.want)
-		}
-	}
-}
-
-func TestStoryboardPlayer_AFadeSoundPlaysOnTheTickTheFadeStarts(t *testing.T) {
-	files := character.StoryboardFiles{Sounds: []character.SoundGroup{{Index: 1, Sounds: []character.Sound{{Group: 1, Sample: 2, SampleRate: 22050, Channels: 1, PCM: []int16{1, 2}}}}}}
-	scene := sbScene(10, sbSprite(10))
-	scene.FadeOut = storyboard.Fade{Time: 4, Anim: -1, Sound: [2]int{1, 2}}
-	p := NewStoryboardPlayer(sbFile(storyboard.SceneDef{}, nil, scene), files, fstest.MapFS{}, func(n int) int { return 0 })
-	var cues []StoryboardSound
-	for tick := 1; tick <= 10; tick++ {
-		p.Tick()
-		cues = p.DrainSounds(cues)
-		// The fade-out starts at end.time - 4 = 6, on tick 7.
-		if want := tick == 7; (len(cues) == 1) != want || len(cues) > 1 {
-			t.Errorf("tick %d: %d sound cues, want one only on tick 7", tick, len(cues))
 		}
 	}
 }

@@ -99,7 +99,7 @@ func (s *storyboardPainter) draw(w *Window) {
 	w.Rect(0, 0, VW, VH, storyboardBackdrop)
 	s.view.Draw(&s.list)
 	width, height := s.view.Size()
-	sx, sy := float32(VW)/float32(width), float32(VH)/float32(height)
+	sx, sy := float32(VW)/width, float32(VH)/height
 	clipped := false
 	for _, op := range s.list.Ops {
 		if clipped && !op.HasClip {
