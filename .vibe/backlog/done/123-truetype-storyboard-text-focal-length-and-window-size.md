@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # TrueType storyboard text focal length and the window size
@@ -9,4 +9,4 @@ Ikemen GO passes a TrueType text's `focallength` raw to `transformTextQuad` (src
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO compatibility, verified through Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] The reference window size is decided and recorded, and a TrueType text's perspective matches Ikemen GO at that size, in both builds
+- [x] The reference window size is decided and recorded, and a TrueType text's perspective matches Ikemen GO at that size, in both builds
