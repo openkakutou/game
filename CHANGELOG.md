@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- In a character's intro or ending, a turned text in a TrueType font now takes the same perspective as in Ikemen GO at its default 1280x720 resolution, whatever the storyboard's size, in both the native and web builds.
+
 ## [0.52.1] - 2026-12-18
 
 ### Fixed

@@ -735,8 +735,9 @@ func TestStoryboardText_ShearShiftsTheLineByTheFontsYOffsetAndKeepsItsPivot(t *t
 		t.Errorf("pivots %v and %v, want 105,50 and 100,50", gb.Pivot, ga.Pivot)
 	}
 	text := b.View().Texts[0]
-	if text.Angle != 30 || text.XShear != 0.5 || text.FocalLength != 1000 {
-		t.Errorf("text transform = %v %v %v, want 30 0.5 1000", text.Angle, text.XShear, text.FocalLength)
+	// The 320x240 view: a TrueType focal length of 1000 is 1000*240/720 view pixels.
+	if text.Angle != 30 || text.XShear != 0.5 || text.FocalLength < 333.33 || text.FocalLength > 333.34 {
+		t.Errorf("text transform = %v %v %v, want 30 0.5 333.33", text.Angle, text.XShear, text.FocalLength)
 	}
 }
 
@@ -835,21 +836,44 @@ func TestStoryboardText_ATurnedBitmapLineWithANegativeYScaleHangsFromItsPivot(t 
 
 // A bitmap text's focal length is multiplied by the height scale (DrawText,
 // fLength*sys.heightScale, font.go:756 @ 54d4148a), as a sprite layer's is by
-// its localScale (2 here); a TrueType text's is as the layer says (DrawTtf,
-// font.go:811/819, render.go:539, settled in item 112).
-func TestStoryboardText_ABitmapFocalLengthFollowsTheLocalScaleAndATrueTypeOneDoesNot(t *testing.T) {
+// its localScale (2 here).
+func TestStoryboardText_ABitmapFocalLengthFollowsTheLocalScale(t *testing.T) {
 	bitmap := bitmapAt640(t, func(l *storyboard.Layer) { l.Angle, l.FocalLength = 30, 1000 })
 	if bitmap.FocalLength != 2000 {
 		t.Errorf("bitmap focal length %v, want 1000 times the local scale 2", bitmap.FocalLength)
 	}
-	l := textLayerOf("layer0", "A", 0)
-	l.Angle, l.FocalLength = 30, 1000
-	file := textStoryboard(textFS(), sbScene(100, l)).File
-	file.Storyboard.Info.Localcoord = [2]int{640, 480}
-	p := NewStoryboardPlayer(file, character.StoryboardFiles{}, textFS(), func(int) int { return 0 })
-	p.Tick()
-	if got := p.View().Texts[0].FocalLength; got != 1000 {
-		t.Errorf("TrueType focal length %v, want 1000", got)
+}
+
+// A TrueType text's focal length is in the pixels of Ikemen GO's screen, 720
+// high by default (DrawTtf passes it unscaled, font.go:811/819, to
+// transformTextQuad, which works in scrrect pixels, render.go:495-539 @
+// 54d4148a). At 720 high the game height is 240 and a game pixel is 3 screen
+// pixels, and a view pixel is 320/v game pixels, v the localcoord width
+// clamped to 4:3 (SetLocalcoord, font.go:934-938), so the focal length is
+// f*v/960 view pixels (ADR 048): 640x480 gives 1000*640/960 = 666.67,
+// 320x240 gives 2048*320/960 = 682.67, and 320x480 (v clamped to 320) gives
+// 1000*320/960 = 333.33.
+func TestStoryboardText_ATrueTypeFocalLengthIsInPixelsOfA720HighScreen(t *testing.T) {
+	cases := []struct {
+		localcoord [2]int
+		focal      float32
+		want       float32
+	}{
+		{[2]int{640, 480}, 1000, 666.667},
+		{[2]int{320, 240}, 2048, 682.667},
+		{[2]int{320, 480}, 1000, 333.333},
+	}
+	for _, c := range cases {
+		l := textLayerOf("layer0", "A", 0)
+		l.Angle, l.FocalLength = 30, c.focal
+		file := textStoryboard(textFS(), sbScene(100, l)).File
+		file.Storyboard.Info.Localcoord = c.localcoord
+		p := NewStoryboardPlayer(file, character.StoryboardFiles{}, textFS(), func(int) int { return 0 })
+		p.Tick()
+		got := p.View().Texts[0].FocalLength
+		if d := got - c.want; d > 0.01 || d < -0.01 {
+			t.Errorf("localcoord %v: TrueType focal length %v, want %v", c.localcoord, got, c.want)
+		}
 	}
 }
 

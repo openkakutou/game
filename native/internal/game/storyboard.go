@@ -240,7 +240,7 @@ func NewStoryboardPlayer(file *character.StoryboardFile, files character.Storybo
 		width:       viewWidth(sb.Info.Localcoord),
 		viewHeight:  viewHeight(sb.Info.Localcoord),
 	}
-	p.heightScale = float64(p.viewHeight) / 240
+	p.heightScale = float64(p.viewHeight) / gameHeight
 	maxLayers := 0
 	for i, scene := range sb.Scenes {
 		p.layerAnim[i] = make([]int, len(scene.Layers))
@@ -297,7 +297,7 @@ func viewWidth(localcoord [2]int) float32 {
 // 240 without a usable one.
 func viewHeight(localcoord [2]int) float32 {
 	if localcoord[0] <= 0 || localcoord[1] <= 0 {
-		return 240
+		return gameHeight
 	}
 	return float32(localcoord[1])
 }
@@ -305,6 +305,10 @@ func viewHeight(localcoord [2]int) float32 {
 // gameWidth is the width of the game's view, 320 whatever the storyboard's
 // localcoord (sys.gameWidth, system.go:965-966 @ 54d4148a).
 const gameWidth = 320
+
+// gameHeight is the height of Ikemen GO's game space when the screen is 4:3
+// or wider (system.go:654-676 @ 54d4148a).
+const gameHeight = 240
 
 // panning is the balance of a sound panned by x game pixels from the center
 // of the view: 2*x/gameWidth at the pan range at the edge, held to -1..1

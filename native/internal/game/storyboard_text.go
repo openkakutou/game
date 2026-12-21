@@ -53,9 +53,9 @@ type StoryboardText struct {
 	Alpha          float32
 	// Smooth is whether the glyphs are TrueType ones, filtered linearly.
 	Smooth bool
-	// Angle, XAngle, YAngle (degrees), XShear and FocalLength (view pixels)
-	// turn and shear the glyphs of the text about their Pivot;
-	// Projection is as StoryboardLayer's.
+	// Angle, XAngle, YAngle (degrees), XShear and FocalLength (view pixels,
+	// a TrueType text's from the 720 high reference screen, ADR 048) turn and
+	// shear the glyphs of the text about their Pivot; Projection is as StoryboardLayer's.
 	Angle, XAngle, YAngle, XShear, FocalLength float32
 	Projection                                 int
 	Window                                     [4]float32
@@ -750,6 +750,11 @@ func (f *storyboardFont) lineHeight() float64 {
 	return float64(f.bitmap.Size[1] + f.bitmap.Spacing[1])
 }
 
+// referenceScreenHeight is the height in pixels of the screen a TrueType
+// text's focal length is in: Ikemen GO's default game resolution, 1280x720
+// (defaultConfig.ini:214-220 @ 54d4148a), ADR 048.
+const referenceScreenHeight = 720
+
 // addText adds to the view the text of layer i of the scene, when it shows,
 // after the layer's own sprite.
 func (p *StoryboardPlayer) addText(scene *storyboard.Scene, i int) {
@@ -766,11 +771,17 @@ func (p *StoryboardPlayer) addText(scene *storyboard.Scene, i int) {
 	}
 	out.Angle, out.XAngle, out.YAngle, out.XShear = layer.Angle, layer.XAngle, layer.YAngle, layer.XShear
 	out.FocalLength, out.Projection = layer.FocalLength, t.motion.projection
-	if !out.Smooth {
+	if out.Smooth {
+		// A TrueType font's is unscaled, in pixels of the screen (DrawTtf,
+		// font.go:811/819, transformTextQuad, render.go:495-539). At the
+		// reference screen height the game height is gameHeight and a game
+		// pixel is referenceScreenHeight/gameHeight screen pixels, and a view
+		// pixel is 1/localScale game pixels: ADR 048.
+		out.FocalLength *= p.localScale * gameHeight / referenceScreenHeight
+	} else {
 		// A bitmap font's focal length is times the height scale (DrawText,
 		// font.go:756 @ 54d4148a), as a sprite layer's is times the local
-		// scale; a TrueType font's is the layer's (DrawTtf, font.go:811/819,
-		// render.go:539).
+		// scale.
 		out.FocalLength *= p.localScale
 	}
 	if w := layer.TextWindow; w != [4]int{} {
