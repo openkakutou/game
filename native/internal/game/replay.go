@@ -28,9 +28,10 @@ const replayExt = ".replay"
 // MaxReplays is how many replays are kept: saving another removes the oldest.
 const MaxReplays = 10
 
-// ReplayFormat is the version of the replay file's format. Version 2: the
-// round flow takes Ikemen GO's, so a version 1 file would play another match.
-const ReplayFormat = 2
+// ReplayFormat is the version of the replay file's format. It goes up
+// when the fight's rules change, since an older file would play another
+// match: 2 for engine v2.84.2 (the round flow), 3 for v2.85.0 (hits, guard).
+const ReplayFormat = 3
 
 // replayStemLayout is the UTC date-time a replay's name starts with, which
 // sorts in time order whatever the time zone.

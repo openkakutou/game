@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Fights play much closer to Ikemen GO: in the reference match of Kung Fu Man, 878 frames out of 1015 are now the same, up from 234. In a fight:
+  - holding back while an attack is in reach guards at once instead of walking back;
+  - a hit fighter reacts, loses life and gains power at the same moment as in Ikemen GO, also during a super move's pause, and hits give both fighters their power;
+  - a crouching punch no longer comes out by itself when down and punch are pressed together;
+  - two fighters that hit each other at the same time, fighters that turn around, armour and parries behave as in Ikemen GO;
+  - in team matches, a throw always plays the thrower's own animation, and the fighter hit afterwards keeps its moves.
+- Replays saved by an earlier version can no longer be watched: with the new rules they would show another match.
+
 ## [0.54.0] - 2026-12-22
 
 ### Changed

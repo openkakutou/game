@@ -20,7 +20,7 @@ flowchart LR
 
 ## The file
 
-A JSON file, `formatVersion` 2:
+A JSON file, `formatVersion` 3:
 
 | Key | Content |
 |---|---|
@@ -39,7 +39,7 @@ The inputs are the ones the match received, CPU's and players' alike, one entry 
 - **Replays** sits after the last mode and before Options, where Ikemen GO's main menu puts its optional entries (its default motif leaves the item commented out, `defaultMotif.ini:453`). It lists the replays newest first by name, then Back; Escape goes back.
 - Choosing one skips the VS screen and plays the match screen with its lifebar. The CPU is not run and the players' inputs are ignored; Escape (Pause) stops it. At the end, or on stop, the replays menu shows again.
 - A replay naming a character or stage the roster lacks still plays when the file exists in the game folder (a quick versus can name any `.def`). One naming a mode, character or stage that is no longer installed shows an error message naming it; confirming goes back to the replays menu.
-- A file that does not parse (not JSON, another `formatVersion`, a bad `inputs` line, no stage, a team of the wrong size) is left out of the menu with a notice (stderr natively; the web shows none), like a broken mode file. A version 1 file, saved before the round flow took Ikemen GO's, would play another match.
+- A file that does not parse (not JSON, another `formatVersion`, a bad `inputs` line, no stage, a team of the wrong size) is left out of the menu with a notice (stderr natively; the web shows none), like a broken mode file. The version goes up when the fight's rules change (the engine's), because an older file would play another match.
 
 ## Known limits
 
