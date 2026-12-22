@@ -172,6 +172,7 @@ function snapshotObject(
         powerMax: 3000,
       },
     ],
+    casts: [castArray()],
     cues: [{ slot: 1, group: 5, sample: 0, ...plainCue }],
     layers: {
       behind: [layerArray([1, 0, 0], [0, 0, 1])],
@@ -248,6 +249,15 @@ function frameObject(
     saves: [],
     ...overrides,
   };
+}
+
+/** A shadow as the core writes it: kind, sheet, group, image, the four corners, weight, colour, flags. */
+function castArray(overrides: Record<number, number> = {}): number[] {
+  const cast = [0, 1, 5, 2, -20, 32, 20, 32, 20, 0, -20, 0, 0.5, 0, 0, 0, 1];
+  for (const [index, value] of Object.entries(overrides)) {
+    cast[Number(index)] = value;
+  }
+  return cast;
 }
 
 const sharedFixture = (name: string): string =>
@@ -762,6 +772,61 @@ describe("frame", () => {
       expect(refused.ok).toBe(false);
       if (refused.ok) return;
       expect(refused.error).toContain("scale");
+    }
+  });
+
+  it("returns the shadows and reflections the core placed, and refuses a malformed one", async () => {
+    const withCasts = (casts: unknown) => {
+      const match = snapshotObject(hudValues);
+      match.casts = casts;
+      return JSON.stringify(frameObject({ match }));
+    };
+    core.frame.mockReturnValue(
+      withCasts([
+        castArray(),
+        castArray({ 0: 1, 13: 1, 14: 0.5, 15: 0, 16: 2 }),
+      ]),
+    );
+    const result = await frame(frameRequest, loadOptions);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data.match?.casts).toEqual([
+      {
+        kind: "shadow",
+        sheet: 1,
+        group: 5,
+        image: 2,
+        corners: [
+          { x: -20, y: 32 },
+          { x: 20, y: 32 },
+          { x: 20, y: 0 },
+          { x: -20, y: 0 },
+        ],
+        weight: 0.5,
+        colour: [0, 0, 0],
+        subtracts: true,
+        additive: false,
+      },
+      expect.objectContaining({
+        kind: "reflection",
+        colour: [1, 0.5, 0],
+        subtracts: false,
+        additive: true,
+      }),
+    ]);
+
+    const malformed = [
+      undefined,
+      [[1, 2]],
+      [castArray({ 0: 2 })],
+      [castArray({ 12: 1.5 })],
+      [castArray({ 13: -0.1 })],
+      [castArray({ 2: 1.5 })],
+    ];
+    for (const casts of malformed) {
+      core.frame.mockReturnValue(withCasts(casts));
+      const refused = await frame(frameRequest, loadOptions);
+      expect(refused.ok).toBe(false);
     }
   });
 

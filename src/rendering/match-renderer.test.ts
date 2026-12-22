@@ -83,6 +83,7 @@ function match(overrides: Partial<FlowMatch> = {}): FlowMatch {
     camX: 0,
     camY: 0,
     zoom: 1,
+    casts: [],
     fighters: [
       {
         slot: 0,

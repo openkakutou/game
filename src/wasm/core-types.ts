@@ -102,6 +102,35 @@ export interface FighterSnapshot {
   powerMax: number;
 }
 
+/**
+ * A shadow or a reflection of a fighter's sprite, placed by the game core
+ * (`game.Cast`, from the stage's [Shadow] and [Reflection]): the sprite of
+ * `sheet` and where its corners land, in the camera's space (x) and down from
+ * the fighters' ground line (y), the way the match draws a fighter's.
+ */
+export interface Cast {
+  kind: "shadow" | "reflection";
+  sheet: number;
+  group: number;
+  image: number;
+  /** Where the texture's top left, top right, bottom right and bottom left corners land. */
+  corners: [Point, Point, Point, Point];
+  /** A shadow's darkening towards `colour`, or a reflection's opacity, from 0 to 1. */
+  weight: number;
+  /** A shadow's tint, or the reflection's colour multiplier, from 0 to 1 each. */
+  colour: [number, number, number];
+  /** A shadow whose colour is also subtracted where the sprite is. */
+  subtracts: boolean;
+  /** A reflection drawn additively. */
+  additive: boolean;
+}
+
+/** A point of the view. */
+export interface Point {
+  x: number;
+  y: number;
+}
+
 /** A sound a fighter triggered this tick (`PlaySnd`): the same (group, sample) reference its decoded sounds are keyed by. */
 export interface SoundCue {
   /** The slot of the fighter that plays it. */
@@ -143,6 +172,8 @@ export interface MatchSnapshot {
   zoom: number;
   /** Every fighter on the field, by slot: 2 to 8, the first two being slots 0 and 1 (the sides' first members, which the HUD reads). */
   fighters: FighterSnapshot[];
+  /** The fighters' shadows and reflections, in the order they are drawn: reflections first, each over what is behind it, under the fighters. */
+  casts: Cast[];
   cues: SoundCue[];
   /** The stage's layers to draw at this tick, placed by the game core (`game.StageLayers`, from the stage library). */
   layers: StageLayers;

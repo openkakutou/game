@@ -7,6 +7,7 @@
 // this bridge parses it and validates the frame, so what reaches the UI is
 // always well formed.
 import type {
+  Cast,
   CoreResult,
   DrawOp,
   FighterSnapshot,
@@ -22,6 +23,7 @@ import type {
   MeshPrimitive,
   ModelMesh,
   PackSource,
+  Point,
   RoundOutcome,
   SavedFile,
   SoundCue,
@@ -496,6 +498,41 @@ function parseLayerList(value: unknown): StageLayer[] | string {
   return layers;
 }
 
+const CAST_LENGTH = 17;
+
+/** One shadow or reflection as the core writes it (`native/internal/core/snapshot.go`, appendCasts), or the reason it is not valid. */
+function parseCast(value: unknown): Cast | string {
+  const reason = "a shadow or reflection of the match snapshot is not valid";
+  if (!Array.isArray(value) || value.length !== CAST_LENGTH) return reason;
+  if (!value.every(isFiniteNumber)) return reason;
+  const n = value as number[];
+  const [kind, sheet, group, image] = n as [number, number, number, number];
+  if (kind !== 0 && kind !== 1) return reason;
+  for (const whole of [sheet, group, image, n[16] as number]) {
+    if (!Number.isInteger(whole)) return reason;
+  }
+  const weight = n[12] as number;
+  const colour = [n[13], n[14], n[15]] as [number, number, number];
+  if (weight < 0 || weight > 1) return reason;
+  if (colour.some((channel) => channel < 0 || channel > 1)) return reason;
+  const flags = n[16] as number;
+  const corner = (i: number): Point => ({
+    x: n[4 + 2 * i] as number,
+    y: n[5 + 2 * i] as number,
+  });
+  return {
+    kind: kind === 0 ? "shadow" : "reflection",
+    sheet,
+    group,
+    image,
+    corners: [corner(0), corner(1), corner(2), corner(3)],
+    weight,
+    colour,
+    subtracts: (flags & 1) !== 0,
+    additive: (flags & 2) !== 0,
+  };
+}
+
 function parseCue(value: unknown): SoundCue | string {
   if (!isRecord(value)) return "a sound cue is not an object";
   if (!isSlot(value.slot)) return "a sound cue has no fighter slot";
@@ -579,6 +616,15 @@ function parseSnapshot(
       error: "match snapshot does not start with the fighters of slots 0 and 1",
     };
   }
+  if (!Array.isArray(reply.casts)) {
+    return { ok: false, error: "match snapshot has no casts list" };
+  }
+  const casts: Cast[] = [];
+  for (const raw of reply.casts) {
+    const cast = parseCast(raw);
+    if (typeof cast === "string") return { ok: false, error: cast };
+    casts.push(cast);
+  }
   if (!Array.isArray(reply.cues)) {
     return { ok: false, error: "match snapshot has no cues list" };
   }
@@ -611,6 +657,7 @@ function parseSnapshot(
       camY: reply.camY as number,
       zoom: reply.zoom as number,
       fighters,
+      casts,
       cues,
       layers: { behind, front },
     },

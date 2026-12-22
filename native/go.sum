@@ -22,6 +22,8 @@ github.com/openkakutou/snd v0.7.2 h1:CZdAs+a6E6Zp2HSIe9xMXu23vjQk3t6855E6B77kVzU
 github.com/openkakutou/snd v0.7.2/go.mod h1:fAAbJE/dewexjPY3NyPhmxrYhr2sSPe5wprBVnJwHiw=
 github.com/openkakutou/stage v0.31.0 h1:QdsmIg/7KX1PYyGDJHLvEl06L3ZNyPUMDFB98F7iNJ0=
 github.com/openkakutou/stage v0.31.0/go.mod h1:QdrCCNNXV+jOKUXxM9ywlSBxblVjK1d/tN0bAjsN9DQ=
+github.com/openkakutou/stage v0.32.0 h1:HUh01+a7Xx2uk8NfR+dLDonnmp3wTTbYTubrncDrGDw=
+github.com/openkakutou/stage v0.32.0/go.mod h1:QdrCCNNXV+jOKUXxM9ywlSBxblVjK1d/tN0bAjsN9DQ=
 github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 h1:1EYB5IzjZawrrnELUi78f9fPu57HuXjmddZPjrls/28=
 github.com/santhosh-tekuri/jsonschema/v6 v6.0.3/go.mod h1:JXeL+ps8p7/KNMjDQk3TCwPpBy0wYklyWTfbkIzdIFU=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=

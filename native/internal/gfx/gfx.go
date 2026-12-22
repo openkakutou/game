@@ -388,6 +388,32 @@ func (w *Window) SpriteQuad(t *Texture, corners [4][2]float32, blend Blend, alph
 	w.sprite(t, corners, game.Mirror{}, shadeTexture, blend, Color{1, 1, 1, alpha})
 }
 
+// SpriteShadow draws the shadow of t over corners (SpriteQuad's order): where
+// the sprite is opaque, what is behind goes weight of the way to colour, and
+// with subtract the colour is then subtracted from it (Ikemen GO's two
+// passes, anim.go:1289-1299).
+func (w *Window) SpriteShadow(t *Texture, corners [4][2]float32, colour [3]float32, weight float32, subtract bool) {
+	if weight > 0 {
+		w.sprite(t, corners, game.Mirror{}, shadeAddPass, BlendNormal, Color{colour[0], colour[1], colour[2], weight})
+	}
+	if subtract {
+		w.sprite(t, corners, game.Mirror{}, shadeAddPass, BlendSub, Color{colour[0], colour[1], colour[2], 1})
+	}
+}
+
+// SpriteReflection draws t over corners at weight (0 to 1) of its opacity,
+// its colours times mul with add added where it is opaque (a PalFX).
+func (w *Window) SpriteReflection(t *Texture, corners [4][2]float32, additive bool, mul, add [3]float32, weight float32) {
+	blend := BlendNormal
+	if additive {
+		blend = BlendAdd
+	}
+	w.sprite(t, corners, game.Mirror{}, shadeTexture, blend, Color{mul[0], mul[1], mul[2], weight})
+	if add != [3]float32{} {
+		w.sprite(t, corners, game.Mirror{}, shadeAddPass, BlendAdd, Color{add[0], add[1], add[2], weight})
+	}
+}
+
 // SpriteColored draws t stretched to wd x ht at x, y, its colors multiplied by
 // c and its opacity c.A.
 func (w *Window) SpriteColored(t *Texture, x, y, wd, ht float32, c Color) {

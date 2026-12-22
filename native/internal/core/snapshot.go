@@ -83,7 +83,9 @@ func (s *session) appendSnapshot(b []byte, id int, hud bool) []byte {
 		first = false
 		b = s.appendFighter(b, slot)
 	}
-	b = append(b, `],"cues":[`...)
+	b = append(b, `],"casts":`...)
+	b = s.appendCasts(b)
+	b = append(b, `,"cues":[`...)
 	s.cues = m.DrainCues(s.cues)
 	for i, cue := range s.cues {
 		if i > 0 {
@@ -106,6 +108,63 @@ func (s *session) appendSnapshot(b []byte, id int, hud bool) []byte {
 	b = append(b, `,"front":`...)
 	b = s.appendLayers(b, true)
 	return append(b, `}}`...)
+}
+
+// appendCasts writes the shadows and reflections of the fighters in drawing
+// order (game.Match.Casts): each is the array [kind, sheet, group, image, x0,
+// y0, x1, y1, x2, y2, x3, y3, weight, red, green, blue, flags]. The kind is 0
+// for a shadow and 1 for a reflection; the sheet, group and image give the
+// sprite; the corners are where the texture's top left, top right, bottom
+// right and bottom left corners land (x in the camera's space, y down from
+// the fighters' ground line); the weight is a shadow's darkening or a
+// reflection's opacity (0 to 1) and the colour the shadow's tint or the
+// reflection's multiplier (0 to 1); the flags are 1 when a shadow's colour is
+// also subtracted and 2 for a reflection drawn additively. A helper's is not
+// written: the web draws no helper.
+// shortcut: a reflection takes no PalFX on the web, which draws none.
+func (s *session) appendCasts(b []byte) []byte {
+	s.casts = s.match.Casts(s.casts)
+	b = append(b, '[')
+	first := true
+	for _, c := range s.casts {
+		if c.Helper {
+			continue
+		}
+		if !first {
+			b = append(b, ',')
+		}
+		first = false
+		b = appendCast(b, s.match.SheetOf(c.Owner), c)
+	}
+	return append(b, ']')
+}
+
+func appendCast(b []byte, sheet int, c game.Cast) []byte {
+	b = strconv.AppendInt(append(b, '['), int64(c.Kind), 10)
+	b = appendCount(b, sheet)
+	b = appendCount(b, c.Group)
+	b = appendCount(b, c.Image)
+	for _, p := range c.Corners {
+		for _, v := range p {
+			b = append(b, ',')
+			b = appendFloat(b, v)
+		}
+	}
+	b = append(b, ',')
+	b = appendFloat(b, c.Weight)
+	for _, v := range c.Colour {
+		b = append(b, ',')
+		b = appendFloat(b, v)
+	}
+	flags := 0
+	if c.Subtracts {
+		flags |= 1
+	}
+	if c.Additive {
+		flags |= 2
+	}
+	b = appendCount(b, flags)
+	return append(b, ']')
 }
 
 // newStageLayers places the elements of the flow's stage, whose sprites are

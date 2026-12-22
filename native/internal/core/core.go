@@ -52,6 +52,8 @@ type session struct {
 	// one (a rematch, a restart), as the native player's MusicChange sees it.
 	gen  int
 	cues []game.Cue
+	// casts is the buffer of the shadows and reflections of the snapshot.
+	casts []game.Cast
 	// roundTimerTicks and roundsToWin (by side) are what the HUD needs once per
 	// match.
 	roundTimerTicks int

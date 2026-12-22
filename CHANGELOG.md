@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Fighters and their helpers now cast the shadow and the reflection the stage asks for, in the Windows, Mac, Linux, Android and web games, as Ikemen GO draws them: under every fighter and over the stage's backgrounds, longer or shorter as the stage says, fading as a fighter jumps, white or black as the stage's version of MUGEN decides (Church Beach), and overlapping shadows darken twice. Shadows and reflections of effects (explods, projectiles) and the settings a character's own code gives them (ModifyShadow, ModifyReflection) are not drawn yet.
+
 ## [0.59.0] - 2026-12-22
 
 ### Added

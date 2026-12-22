@@ -1126,6 +1126,9 @@ func (f *Flow) start(chars [2]Entry, se Entry) {
 			_ = m.SetCommonAnimations(raw) // an unreadable file shows no common spark
 		}
 	}
+	if f.FS != nil {
+		m.BlackShadow = Mugen11Stage(f.FS, se.DefPath, st)
+	}
 	f.Match, f.Screen, f.RoundOverTicks, f.Announcer, f.Combos = m, ScreenMatch, 0, Announcer{}, [2]ComboCounter{}
 	// The CPUs draw from the flow's random source, as Ikemen GO's AI draws
 	// from its one Rand.

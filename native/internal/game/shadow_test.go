@@ -1,0 +1,274 @@
+package game
+
+import (
+	"math"
+	"slices"
+	"testing"
+	"testing/fstest"
+
+	"github.com/openkakutou/character/air"
+	"github.com/openkakutou/engine/v2"
+	"github.com/openkakutou/engine/v2/evaluator"
+	"github.com/openkakutou/engine/v2/match"
+	"github.com/openkakutou/stage"
+)
+
+// A 40 by 80 sprite with its axis at the feet, standing at x 100 on the ground.
+func TestSpriteCorners_AFighterStandingOnTheGround(t *testing.T) {
+	c := SpriteCorners(air.Frame{}, 40, 80, 20, 80, match.FacingRight, [2]float64{1, 1}, 0, 100, 0)
+	want := [4][2]float64{{80, -80}, {120, -80}, {120, 0}, {80, 0}}
+	if c != want {
+		t.Errorf("corners = %v, want %v", c, want)
+	}
+}
+
+func TestSpriteCorners_FacingLeftSwapsTheTextureCornersAndScaleAndAngleTurnAboutTheAnchor(t *testing.T) {
+	c := SpriteCorners(air.Frame{}, 40, 80, 10, 80, match.FacingLeft, [2]float64{2, 1}, 0, 100, 0)
+	// Facing left the axis is 30 from the sprite's right edge: the sprite spans x 40..120 at scale 2... from 100-60 to 100+20.
+	want := [4][2]float64{{120, -80}, {40, -80}, {40, 0}, {120, 0}}
+	if c != want {
+		t.Errorf("left corners = %v, want %v", c, want)
+	}
+	r := SpriteCorners(air.Frame{}, 40, 80, 20, 80, match.FacingRight, [2]float64{1, 1}, 90, 100, 0)
+	// A quarter turn counter-clockwise: the sprite's top (80 above the anchor) is now to the left.
+	if !near(r[0][0], 20) || !near(r[0][1], 20) || !near(r[2][0], 100) || !near(r[2][1], -20) {
+		t.Errorf("turned corners = %v", r)
+	}
+}
+
+func TestImageSpot_ShadowIsTheSpriteUpsideDownBelowTheFeetAtTheStagesScale(t *testing.T) {
+	body := SpriteCorners(air.Frame{}, 40, 80, 20, 80, match.FacingRight, [2]float64{1, 1}, 0, 100, 0)
+	// The default shadow (y scale 0.4) of a fighter on the ground.
+	got := imageSpot{ax: 100, ay: 0, xscale: 1, yscale: 0.4}.laid(body, 100, 0)
+	want := [4][2]float64{{80, 32}, {120, 32}, {120, 0}, {80, 0}}
+	for i := range want {
+		if !near(got[i][0], want[i][0]) || !near(got[i][1], want[i][1]) {
+			t.Fatalf("corners = %v, want %v", got, want)
+		}
+	}
+}
+
+func TestFadeFactor_FadesBetweenTheRangeAndHidesBeyondIt(t *testing.T) {
+	img := stage.FighterImage{FadeEnd: -300, FadeBegin: -40} // Training's range
+	for _, c := range []struct{ above, want float64 }{{0, 0}, {40, 0}, {100, 60.0 / 260}, {300, 1}, {500, 1}} {
+		if got := fadeFactor(img, 1, c.above); !near(got, c.want) {
+			t.Errorf("fade at %v above = %v, want %v", c.above, got, c.want)
+		}
+	}
+	if got := fadeFactor(stage.FighterImage{}, 1, 400); got != 0 {
+		t.Errorf("fade with no range = %v, want 0", got)
+	}
+	if got := fadeFactor(img, 0.5, 100); !near(got, 80.0/130) {
+		t.Errorf("fade in a 640 wide stage = %v, want %v", got, 80.0/130)
+	}
+}
+
+func TestShadowPasses_IntensityDarkensAndAColourIsSubtracted(t *testing.T) {
+	img := stage.FighterImage{Intensity: 128}
+	w, c, sub := shadowPasses(img, false, 255)
+	if !near(w, 128.0/255) || c != [3]float64{} || sub {
+		t.Errorf("black = %v %v %v", w, c, sub)
+	}
+	// A faded shadow (alpha 196) loses intensity: 60 * 196 >> 8 = 45.
+	w, _, _ = shadowPasses(stage.FighterImage{Intensity: 60}, false, 196)
+	if !near(w, 45.0/255) {
+		t.Errorf("faded weight = %v, want %v", w, 45.0/255)
+	}
+	// Church Beach asks for white: each channel is 255 * 255 >> 8 = 254.
+	w, c, sub = shadowPasses(stage.FighterImage{Intensity: 155, Color: stage.RGB{R: 255, G: 255, B: 255}}, false, 255)
+	if !near(w, 155.0/255) || !near(c[0], 254.0/255) || !sub {
+		t.Errorf("white = %v %v %v", w, c, sub)
+	}
+	// ... but black on a MUGEN 1.1 stage.
+	_, c, sub = shadowPasses(stage.FighterImage{Intensity: 155, Color: stage.RGB{R: 255, G: 255, B: 255}}, true, 255)
+	if c != [3]float64{} || sub {
+		t.Errorf("mugen 1.1 colour = %v %v, want black", c, sub)
+	}
+}
+
+func TestOrderCasts_ReflectionsFirstThenHigherPrioritiesLastAndTiesBackwards(t *testing.T) {
+	in := []Cast{
+		{Kind: CastShadow, Owner: 0, priority: 0}, {Kind: CastReflection, Owner: 0, priority: 0},
+		{Kind: CastShadow, Owner: 1, priority: 0}, {Kind: CastReflection, Owner: 1, priority: 0},
+		{Kind: CastShadow, Owner: 2, priority: 5},
+	}
+	var got []int
+	for _, c := range orderCasts(in) {
+		got = append(got, int(c.Kind)*10+c.Owner)
+	}
+	// reflections: owner 1 then 0 (a tie draws the later body first); shadows: 1, 0, then the priority 5 one.
+	want := []int{11, 10, 1, 0, 2}
+	if !slices.Equal(got, want) {
+		t.Errorf("order = %v, want %v", got, want)
+	}
+}
+
+func shadowStage(img stage.FighterImage, refl stage.Reflection) *stage.Stage {
+	st := wideStage()
+	st.Shadow, st.Reflection = img, refl
+	return st
+}
+
+func castMatch(t *testing.T, st *stage.Stage) *Match {
+	t.Helper()
+	a, b := kfmPair(t)
+	m, err := NewMatch(a, b, st, Setup{Rounds: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func TestCasts_EveryFighterOnTheFieldCastsOneShadowAndOneReflectionTheStageAsksFor(t *testing.T) {
+	m := castMatch(t, shadowStage(
+		stage.FighterImage{Intensity: 96, XScale: 1, YScale: 0.3, YDelta: 1},
+		stage.Reflection{FighterImage: stage.FighterImage{Intensity: 100, Color: stage.RGB{R: 255, G: 255, B: 255}, XScale: 1, YScale: 1, YDelta: 1}}))
+	casts := m.Casts(nil)
+	if len(casts) != 4 || casts[0].Kind != CastReflection || casts[1].Kind != CastReflection || casts[2].Kind != CastShadow {
+		t.Fatalf("casts = %d %+v, want two reflections then two shadows", len(casts), casts)
+	}
+	s := casts[3] // the shadow of the first fighter, drawn last
+	if s.Owner != 0 || !near(s.Weight, 96.0/255) || s.Subtracts || s.Helper {
+		t.Errorf("shadow = %+v", s)
+	}
+	// Its head is the lowest point, 0.3 of kfm's 105 pixels below the ground; the feet stay on it (kfm's sprite reaches a pixel under its axis).
+	feet, head := s.Corners[2][1], s.Corners[0][1]
+	if math.Abs(feet) > 1 || head < 30 {
+		t.Errorf("shadow corners %v: want the feet on the ground and the head below", s.Corners)
+	}
+	r := casts[1]
+	if !near(r.Weight, 100.0/255) || r.Additive {
+		t.Errorf("reflection = %+v", r)
+	}
+	// A reflection is as tall as the sprite (y scale 1), the shadow 0.3 of it.
+	if !near((s.Corners[0][1]-s.Corners[3][1])/(r.Corners[0][1]-r.Corners[3][1]), 0.3) {
+		t.Errorf("reflection %v and shadow %v heights do not differ by the y scale", r.Corners, s.Corners)
+	}
+}
+
+func TestCasts_AnUnparsedStageCastsNothing(t *testing.T) {
+	if got := castMatch(t, wideStage()).Casts(nil); len(got) != 0 {
+		t.Errorf("casts of a stage with no shadow = %+v, want none", got)
+	}
+}
+
+func TestCasts_NoShadowInvisibleAndGlobalNoShadowTurnThemOff(t *testing.T) {
+	st := shadowStage(stage.FighterImage{Intensity: 96, XScale: 1, YScale: 0.3, YDelta: 1}, stage.Reflection{})
+	m := castMatch(t, st)
+	m.runtimes[0].Context.Asserted.Set("noshadow", true)
+	got := m.Casts(nil)
+	if len(got) != 1 || got[0].Owner != 1 {
+		t.Errorf("with noshadow on P1: %+v, want only P2's", got)
+	}
+	m.runtimes[0].Context.Asserted = evaluator.AssertFlags{}
+	m.runtimes[1].Context.Asserted.Set("invisible", true)
+	if got := m.Casts(nil); len(got) != 1 || got[0].Owner != 0 {
+		t.Errorf("with P2 invisible: %+v, want only P1's", got)
+	}
+	m.runtimes[1].Context.Asserted = evaluator.AssertFlags{}
+	m.runtimes[1].Helpers = []engine.Helper{{}}
+	m.runtimes[1].Helpers[0].Context.Asserted.Set("globalnoshadow", true)
+	if got := m.Casts(nil); len(got) != 0 {
+		t.Errorf("with a helper asserting globalnoshadow: %+v, want none", got)
+	}
+}
+
+func TestCasts_AFighterHighAboveTheGroundLosesItsShadowAtTheFadeEnd(t *testing.T) {
+	img := stage.FighterImage{Intensity: 60, XScale: 1, YScale: -0.2, YDelta: 1, FadeEnd: -300, FadeBegin: -40}
+	m := castMatch(t, shadowStage(img, stage.Reflection{}))
+	pos := func(y float64) { m.State.Fighters[0].Position.Y = y }
+	pos(100)
+	var weight float64
+	for _, c := range m.Casts(nil) {
+		if c.Owner == 0 {
+			weight = c.Weight
+		}
+	}
+	if !near(weight, 45.0/255) {
+		t.Errorf("weight at 100 above = %v, want 45/255 (alpha 196)", weight)
+	}
+	pos(300)
+	for _, c := range m.Casts(nil) {
+		if c.Owner == 0 {
+			t.Errorf("a shadow at the fade end: %+v", c)
+		}
+	}
+}
+
+func TestMugen11Stage_ReadsTheVersionsAndTheSheetsVersion(t *testing.T) {
+	sheet21 := append([]byte("ElecbyteSpr\x00"), 0, 1, 0, 2)
+	sheet10 := append([]byte("ElecbyteSpr\x00"), 0, 0, 0, 1)
+	files := fstest.MapFS{
+		"a/a.def": {Data: []byte("[Info]\nmugenversion = 1.1 ; x\n[BGdef]\nspr = a.sff\n")},
+		"a/a.sff": {Data: sheet10},
+		"b/b.def": {Data: []byte("[Info]\nmugenversion = 1.0\n[BGdef]\nspr = b.sff\n")},
+		"b/b.sff": {Data: sheet21},
+		"c/c.def": {Data: []byte("[Info]\nmugenversion = 1.0\n[BGdef]\nspr = c.sff\n")},
+		"c/c.sff": {Data: sheet10},
+		"d/d.def": {Data: []byte("[Info]\nmugenversion = 1.1\nikemenversion = 0.98\n[BGdef]\nspr = d.sff\n")},
+		"d/d.sff": {Data: sheet10},
+	}
+	for name, want := range map[string]bool{"a": true, "b": true, "c": false, "d": false} {
+		st := &stage.Stage{BGdef: stage.BGdef{SpriteFile: name + ".sff"}}
+		if got := Mugen11Stage(files, name+"/"+name+".def", st); got != want {
+			t.Errorf("stage %s: %v, want %v", name, got, want)
+		}
+	}
+	model := &stage.Stage{BGdef: stage.BGdef{SpriteFile: "a.sff", ModelFile: "a.glb"}}
+	if Mugen11Stage(files, "a/a.def", model) {
+		t.Error("a stage with a 3D model is not a MUGEN 1.1 one")
+	}
+}
+
+// A stage that writes no [Shadow] has Ikemen GO's default one: the flow's match
+// of the test content shows both fighters' shadows at intensity 128.
+func TestFlow_AMatchOnAStageWithNoShadowSectionCastsTheDefaultShadows(t *testing.T) {
+	f := toMatch(t)
+	casts := f.Match.Casts(nil)
+	if len(casts) != 2 || casts[0].Kind != CastShadow || !near(casts[0].Weight, 128.0/255) {
+		t.Errorf("casts = %+v, want the two default shadows", casts)
+	}
+	if f.Match.BlackShadow {
+		t.Error("the test stage is not a MUGEN 1.1 one")
+	}
+}
+
+func TestCasts_AHelperCastsItsOwnShadowAtItsPlaceAndNoshadowDropsOnlyIt(t *testing.T) {
+	m := castMatch(t, shadowStage(stage.FighterImage{Intensity: 96, XScale: 1, YScale: 0.3, YDelta: 1}, stage.Reflection{}))
+	helper := engine.Helper{}
+	helper.Context.Position = match.Position{X: 40}
+	helper.Context.Facing = match.FacingRight
+	m.runtimes[1].Helpers = []engine.Helper{helper}
+	var helpers []Cast
+	for _, c := range m.Casts(nil) {
+		if c.Helper {
+			helpers = append(helpers, c)
+		}
+	}
+	if len(helpers) != 1 || helpers[0].Owner != 1 {
+		t.Fatalf("helper casts = %+v, want one from slot 1's sheet", helpers)
+	}
+	// Its sprite (the character's animation 0 frame) is anchored at x 40: the feet corner is within the sprite's width of it.
+	if x := helpers[0].Corners[2][0]; x < 40-100 || x > 40+100 {
+		t.Errorf("helper shadow corner x = %v, want near 40", x)
+	}
+	m.runtimes[1].Helpers[0].Context.Asserted.Set("noshadow", true)
+	for _, c := range m.Casts(nil) {
+		if c.Helper {
+			t.Errorf("a helper asserting noshadow still casts: %+v", c)
+		}
+	}
+	if got := m.Casts(nil); len(got) != 2 {
+		t.Errorf("casts = %d, want the two fighters' shadows", len(got))
+	}
+}
+
+func TestCasts_AFrameAllocatesNothingOnceItsBuffersAreWarm(t *testing.T) {
+	m := castMatch(t, shadowStage(
+		stage.FighterImage{Intensity: 96, XScale: 1, YScale: 0.3, YDelta: 1},
+		stage.Reflection{FighterImage: stage.FighterImage{Intensity: 100, Color: stage.RGB{R: 255, G: 255, B: 255}, XScale: 1, YScale: 1, YDelta: 1}}))
+	buf := m.Casts(nil)
+	if got := testing.AllocsPerRun(20, func() { buf = m.Casts(buf) }); got != 0 {
+		t.Errorf("allocations per frame = %v, want 0", got)
+	}
+}

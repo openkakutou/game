@@ -62,6 +62,8 @@ type Renderer struct {
 	loadedFor *game.Match
 	// faces are the fighters' lifebar portraits.
 	faces [lifebarview.Portraits]faceSprite
+	// casts is the buffer of the shadows and reflections drawn.
+	casts []game.Cast
 	// ghosts is the buffer of the afterimage ghosts drawn.
 	ghosts []game.GhostDraw
 	// behind/front are the stage's layer indexes, split once per match.
@@ -347,6 +349,28 @@ func (r *Renderer) drawSparks(f *game.Flow, groundY, camX float32) {
 	}
 }
 
+// drawCasts draws the fighters' and helpers' reflections, then their
+// shadows, each over what is behind it.
+func (r *Renderer) drawCasts(f *game.Flow, groundY, camX float32) {
+	r.casts = f.Match.Casts(r.casts)
+	for _, c := range r.casts {
+		t := r.sprites[spriteKey{f.Match.SheetOf(c.Owner), c.Group, c.Image}]
+		if t == nil {
+			continue
+		}
+		var corners [4][2]float32
+		for i, p := range c.Corners {
+			corners[i] = [2]float32{VW/2 + float32(p[0]) - camX, groundY + float32(p[1])}
+		}
+		colour := [3]float32{float32(c.Colour[0]), float32(c.Colour[1]), float32(c.Colour[2])}
+		if c.Kind == game.CastShadow {
+			r.win.SpriteShadow(t, corners, colour, float32(c.Weight), c.Subtracts)
+			continue
+		}
+		r.win.SpriteReflection(t, corners, c.Additive, c.Mul, c.Add, float32(c.Weight))
+	}
+}
+
 // drawProjectiles draws each fighter's live helpers and projectiles with that
 // fighter's own animations and sprites.
 func (r *Renderer) drawProjectiles(f *game.Flow, groundY, camX float32) {
@@ -505,16 +529,9 @@ type placed struct {
 // AngleDraw's scale and angle on top while it runs one (negated facing left,
 // char.go:13533-13540).
 func angleDrawn(pos match.Position, facing match.Facing, c *evaluator.Context) placed {
-	size := game.DrawScale(c)
-	at := unscaled(game.CommonPosition(pos, c.Scl()), facing, size)
-	if !c.AngleDraw {
-		return at
-	}
-	at.scale = [2]float64{c.AngleDrawScale[0] * size[0], c.AngleDrawScale[1] * size[1]}
-	at.angle = c.Angle
-	if facing == match.FacingLeft {
-		at.angle = -at.angle
-	}
+	scale, angle := game.AngleDrawn(c, facing)
+	at := unscaled(game.CommonPosition(pos, c.Scl()), facing, scale)
+	at.angle = angle
 	return at
 }
 
@@ -777,6 +794,9 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 	// What stands on the stage is scaled by the camera's zoom, about the
 	// view's middle and the ground line the camera's height does not move.
 	w.BeginZoom(float32(zoom.scale), VW/2, float32(zoom.ground))
+	// The shadows and reflections lie on the stage under every fighter
+	// (system.go:3762-3769).
+	r.drawCasts(f, groundY, camX)
 	r.drawExplods(f, explodsBehind, screenGround, r.camY, camX, zoom)
 	for i := range match.MaxPlayers {
 		if !m.OnField(i) {

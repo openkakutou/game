@@ -285,10 +285,17 @@ func ResolveBounds(s *stage.Stage) stage.StageBoundaries {
 type Match struct {
 	Setup Setup
 	// stage is the match's stage: where its fighters start a round.
-	stage    *stage.Stage
-	Bounds   stage.StageBoundaries
-	State    match.MatchState
-	Progress round.Progress
+	stage *stage.Stage
+	// BlackShadow is set for a stage Ikemen GO takes for a MUGEN 1.1 one
+	// (Mugen11Stage): its shadows are black whatever colour it writes.
+	BlackShadow bool
+	// casterBuf and sprites are Casts' scratch: the bodies of a slot and each
+	// character's sprite index, kept so a frame allocates nothing.
+	casterBuf []caster
+	sprites   map[*Fighter]*air.SpriteResolver
+	Bounds    stage.StageBoundaries
+	State     match.MatchState
+	Progress  round.Progress
 	// Anim is each fighter's current animation, indexed by slot (see Present).
 	Anim [match.MaxPlayers]Anim
 	// LastRound is the outcome of the round that just ended (OutcomeNone while fighting).

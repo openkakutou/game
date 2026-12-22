@@ -13,6 +13,7 @@ import {
 } from "../wasm/core-bridge.ts";
 import type {
   AudioVolumes,
+  Cast,
   FighterSnapshot,
   FlowMatch,
   MatchDefs,
@@ -21,6 +22,7 @@ import type {
 } from "../wasm/core-types.ts";
 import type { StageSummary } from "../wasm/stage-types.ts";
 import type { CharacterSummary, Sound, Sprite } from "../wasm/types.ts";
+import { type CastSprite, drawCasts } from "./cast-draw.ts";
 // The match scene on the canvas: draws the match the core's frame carries --
 // the stage layers the core places and both fighters -- and keeps the HUD, the music and the
 // sounds of the match going. The match itself (rounds, results, pause, the
@@ -325,8 +327,17 @@ export function createMatchRenderer(
     prepared: PreparedMatch,
     match: FlowMatch,
   ): Promise<void> {
-    await Promise.all(
-      fieldFighters(match).map((fighter) => {
+    await Promise.all([
+      ...match.casts.map((cast) => {
+        const character = prepared.characters[cast.sheet];
+        if (character === undefined) return Promise.resolve();
+        return character.cache.resolveMissing(
+          character.sheet,
+          [[cast.group, cast.image]],
+          resolveSprites,
+        );
+      }),
+      ...fieldFighters(match).map((fighter) => {
         const { frame } = fighter;
         const character = prepared.characters[spriteSheetOf(match, fighter)];
         if (
@@ -343,7 +354,7 @@ export function createMatchRenderer(
           resolveSprites,
         );
       }),
-    );
+    ]);
   }
 
   // One resolve call per frame and decoding, for the sprites of the stage's
@@ -371,6 +382,16 @@ export function createMatchRenderer(
         resolveUnmaskedSprites,
       ),
     ]);
+  }
+
+  /** The decoded sprite of a cast, once its sheet's cache has it. */
+  function castSprite(
+    prepared: PreparedMatch,
+  ): (cast: Cast) => CastSprite | undefined {
+    return (cast) =>
+      prepared.characters[cast.sheet]?.cache.resolved.get(
+        spriteKey(cast.group, cast.image),
+      );
   }
 
   /** Draws the layers in order, each with its sprite when it could be decoded. */
@@ -485,6 +506,13 @@ export function createMatchRenderer(
       paintBackdrop(ctx, zoomAbout(groundY, match.groundY, match.zoom));
     }
     drawLayers(ctx, prepared, match.layers.behind);
+    drawCasts(ctx, match.casts, castSprite(prepared), {
+      width: NATIVE_VIEW_WIDTH,
+      groundY,
+      cameraX: match.camX,
+      zoom: match.zoom,
+      zoomGroundY: match.groundY,
+    });
     drawScene(ctx, plan, (command) => paintModel(ctx, command, poses));
     drawLayers(ctx, prepared, match.layers.front);
     ctx.restore();
