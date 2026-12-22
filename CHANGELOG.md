@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.57.0] - 2026-12-22
+
 ### Added
 
 - The camera zooms as in Ikemen GO: it moves back when the fighters part and closes in when they meet, as far as each stage asks. The fighters can stand further apart on a stage that zooms out. 41 of 58 stages of a real collection zoom.
@@ -578,7 +580,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.56.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.57.0...HEAD
+[0.57.0]: https://github.com/openkakutou/game/compare/v0.56.0...v0.57.0
 [0.56.0]: https://github.com/openkakutou/game/compare/v0.55.1...v0.56.0
 [0.55.1]: https://github.com/openkakutou/game/compare/v0.55.0...v0.55.1
 [0.55.0]: https://github.com/openkakutou/game/compare/v0.54.0...v0.55.0
