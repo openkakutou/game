@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.55.0] - 2026-12-22
+
 ### Changed
 
 - Fights play much closer to Ikemen GO: in the reference match of Kung Fu Man, 878 frames out of 1015 are now the same, up from 234. In a fight:
@@ -531,7 +533,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.54.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.55.0...HEAD
+[0.55.0]: https://github.com/openkakutou/game/compare/v0.54.0...v0.55.0
 [0.54.0]: https://github.com/openkakutou/game/compare/v0.53.0...v0.54.0
 [0.53.0]: https://github.com/openkakutou/game/compare/v0.52.2...v0.53.0
 [0.52.2]: https://github.com/openkakutou/game/compare/v0.52.1...v0.52.2
