@@ -29,7 +29,7 @@ only plays the game's side and compares.
 | `t`, `rs`, `p` | tick, round state, both fighters (state, animation and element, position, velocity, life, power, control, move and state type, contact flags) | engine's `okdiff.lua` fields |
 | `cam` | camera `x`, `y`, zoom `z` | `cameraPosX`, `cameraPosY`, `cameraZoom` |
 | `tr` | round time left, in ticks | `timeRemaining` |
-| `cb` | each side's combo hits | `comboCount` |
+| `cb` | each side's combo count: the unguarded hits its team landed, until none of its opponents is hit | `comboCount` |
 | `rw` | each side's rounds won | `roundsWon` |
 
 Floats are equal within 0.001 (Ikemen GO stores float32). The fighters'
@@ -88,10 +88,11 @@ of Ikemen GO and the game, frame by frame: see `docs/fidelity-videos.md`.
 - Not compared yet: the stage elements (position, animation element, BGCtrl;
   Ikemen GO does not expose their visibility), sounds, helpers, projectiles
   and explods, and screenshots (backlog items 105 and 108).
-- The recorded traces (nightly `35d1f0d`) match for their first 236 ticks
+- The recorded traces (nightly `35d1f0d`) match for their first 421 ticks
   (kfm-mirror) and 207 ticks (kfm_zss-mirror); the engine alone matches all of
-  kfm-mirror's 1015 frames. In kfm-mirror the game diverges first at tick 237
-  on the combo count of a guarded hit (Ikemen GO 0, the game 1: item 107), and
-  878 of its 1015 frames match. kfm_zss-mirror stops at tick 208, where Ikemen
-  GO holds the round for the character's dialogue (engine item 097). The
-  camera's height (106) also differs.
+  kfm-mirror's 1015 frames. In kfm-mirror the game diverges first at tick 422
+  on the camera's height (item 106: the game's stays 0, Ikemen GO's follows
+  the jumping fighter), and 929 of its 1015 frames match; the combo count
+  matches on every frame (it counts each hit as one, where Ikemen GO adds the
+  HitDef's `numhits`, which this recording never sets: engine item 096). kfm_zss-mirror stops at tick 208, where Ikemen GO
+  holds the round for the character's dialogue (engine item 097).

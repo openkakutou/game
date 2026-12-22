@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The combo counter counts as Ikemen GO's: a blocked hit no longer counts, a guard ends the combo, and in team matches partners taking turns make one combo.
+
 ## [0.55.1] - 2026-12-22
 
 ### Changed

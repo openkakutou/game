@@ -314,10 +314,14 @@ type Match struct {
 	// (Ikemen GO powerMax, engine Context.PowerMax): the power bars' full
 	// length.
 	PowerMax [2]int
-	// receivedDmg is the life each fighter lost in the combo it is in, and
-	// healthBefore its life and hitCountBefore its hit count (0 outside the
-	// hit state) at the last tick (see trackDamage).
-	receivedDmg, healthBefore, hitCountBefore [match.MaxPlayers]int
+	// receivedHits and receivedDmg are the hits and the life each fighter
+	// took in the combo it is in, healthBefore its life and hitCountBefore its
+	// hit count (0 outside the hit state) at the last tick (see trackDamage).
+	// comboCount is each side's combo count (see ComboHits).
+	receivedHits, receivedDmg, healthBefore, hitCountBefore [match.MaxPlayers]int
+	// guardedBefore is whether the hit each fighter was in was guarded, then.
+	guardedBefore [match.MaxPlayers]bool
+	comboCount    [2]int
 	// Sparks are the hit sparks being shown.
 	Sparks Sparks
 	// Shake is the screen shake (EnvShake, FallEnvShake).
@@ -524,6 +528,7 @@ func (m *Match) reset(roundNo int) error {
 // the start.
 func (m *Match) startRound() {
 	m.roundOver = false
+	m.receivedHits, m.comboCount = [match.MaxPlayers]int{}, [2]int{}
 	m.slowLeft, m.slowAcc = 0, 0
 	m.tick = 0
 	m.camX = m.cam.Follow(m.cam.Start(), m.starting[0].Position.X, m.starting[1].Position.X, true)

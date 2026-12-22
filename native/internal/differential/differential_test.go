@@ -382,6 +382,44 @@ func TestRunGame_CombosGoToTheAttackingSide(t *testing.T) {
 	t.Fatal("no frame with a combo")
 }
 
+// TestRunGame_ComboCountIsIkemenGOsOnEveryRecordedFrame compares the combo
+// count with the recording of Ikemen GO's comboCount (nightly 35d1f0d), where
+// the first hit at tick 237 is guarded (count 0) and the combos follow.
+func TestRunGame_ComboCountIsIkemenGOsOnEveryRecordedFrame(t *testing.T) {
+	dir := filepath.Join(matchesDir, "kfm-mirror")
+	m, err := enginediff.LoadMatch(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.Open(filepath.Join(dir, "ikemen.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	recorded, err := ReadTrace(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	frames, err := RunGame(m, os.DirFS(referenceDir))
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	counted := 0
+	for i, want := range recorded {
+		if frames[i].Combo != want.Combo {
+			t.Fatalf("tick %d: combo %v, Ikemen GO %v", want.Tick, frames[i].Combo, want.Combo)
+		}
+		if want.Combo != [2]int{} {
+			counted++
+		}
+	}
+	if counted == 0 {
+		t.Fatal("the recording has no combo, the comparison proves nothing")
+	}
+}
+
 func TestSnapshot_CarriesEachSidesRoundsWon(t *testing.T) {
 	m, err := enginediff.LoadMatch(filepath.Join(matchesDir, "kfm-mirror"))
 	if err != nil {

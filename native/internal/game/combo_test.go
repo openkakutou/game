@@ -52,35 +52,155 @@ func TestComboCounter_OneHitShowsNothing(t *testing.T) {
 	}
 }
 
-func TestMatch_ComboHitsAreTheOpponentsWhileItIsHit(t *testing.T) {
-	m := &Match{}
-	m.runtimes[1].Context.MoveType = 'H'
-	m.runtimes[1].Context.GetHit.HitCount = 3
-	if got := m.ComboHits(0); got != 3 {
-		t.Errorf("P1 combo = %d, want 3", got)
-	}
-	m.runtimes[1].Context.MoveType = 'I'
-	if got := m.ComboHits(0); got != 0 {
-		t.Errorf("opponent recovered: combo = %d, want 0", got)
-	}
-	if got := m.ComboHits(1); got != 0 {
-		t.Errorf("P2 combo = %d, want 0", got)
+// hitTick shows trackDamage the fighter in slot as the engine leaves it after
+// a tick in which it took a hit: in the hit state with count hits taken, the
+// last one guarded or not.
+func hitTick(m *Match, slot, count int, guarded bool) {
+	ctx := &m.runtime(slot).Context
+	ctx.MoveType, ctx.GetHit.HitCount, ctx.GetHit.Guarded = 'H', count, guarded
+	m.trackDamage()
+}
+
+// recoverTick has the fighter in slot leave the hit state.
+func recoverTick(m *Match, slot int) {
+	m.runtime(slot).Context.MoveType = 'I'
+	m.trackDamage()
+}
+
+// wantCombo fails the test unless side's combo count is want.
+func wantCombo(t *testing.T, m *Match, side, want int, when string) {
+	t.Helper()
+	if got := m.ComboHits(side); got != want {
+		t.Errorf("%s: ComboHits(%d) = %d, want %d", when, side, got, want)
 	}
 }
 
-// fs.go:5598: a knocked out opponent lying in 5150 ends the combo.
+// char.go:12081-12085, fightscreen.go:6185-6190: each unguarded hit adds its
+// numhits (1) to the hitting side's combo count, which stays while the opponent is
+// being hit.
+func TestMatch_ComboCountAddsEachHitTheOpponentTakes(t *testing.T) {
+	m := &Match{}
+	hitTick(m, 1, 1, false)
+	wantCombo(t, m, 0, 1, "first hit")
+	hitTick(m, 1, 2, false)
+	hitTick(m, 1, 3, false)
+	wantCombo(t, m, 0, 3, "third hit")
+	wantCombo(t, m, 1, 0, "the side that was hit")
+}
+
+// char.go:12081-12085: only hitResult 1 (a hit) adds to the count, a guarded
+// hit (2) does not: Ikemen GO's recording reads 0 after one guarded hit.
+func TestMatch_ComboCountIgnoresAGuardedHit(t *testing.T) {
+	m := &Match{}
+	hitTick(m, 1, 1, true)
+	wantCombo(t, m, 0, 0, "one guarded hit")
+	hitTick(m, 1, 2, true)
+	wantCombo(t, m, 0, 0, "two guarded hits")
+	hitTick(m, 1, 3, false)
+	wantCombo(t, m, 0, 1, "a hit after the guarded ones adds 1, not the engine's count of 3")
+}
+
+// A fighter that leaves its guard and is hit within the tick: the engine
+// starts its hit count over at 1, the count the guarded hit had left.
+// Ikemen GO counts the new hit (char.go:12677-12679, 12084-12085).
+func TestMatch_ComboCountCountsAHitOnTheTickAGuardEnds(t *testing.T) {
+	m := &Match{}
+	hitTick(m, 1, 1, true)
+	hitTick(m, 1, 1, false)
+	wantCombo(t, m, 0, 1, "hit as the guard ends")
+	hitTick(m, 1, 2, false)
+	wantCombo(t, m, 0, 2, "second hit")
+}
+
+// Hit detection skips a fighter on standby (char.go:14145-14148), so it never
+// adds to the count.
+func TestMatch_ComboCountIgnoresATagMemberOnStandby(t *testing.T) {
+	m := teamMatchFlow(t, [2]Team{simul2, tag2}, true).Match
+	m.team.Match.State.SetStandby(1, true)
+	m.team.Match.State.SetStandby(3, false)
+	hitTick(m, 1, 6, false)
+	hitTick(m, 3, 2, false)
+	wantCombo(t, m, 0, 2, "partner on standby")
+}
+
+// char.go:12644-12649, fightscreen.go:2629-2630: a guard drops the hits
+// the fighter received, and with nobody else hit the combo count with them.
+func TestMatch_ComboCountEndsWhenTheOpponentGuards(t *testing.T) {
+	m := &Match{}
+	hitTick(m, 1, 1, false)
+	hitTick(m, 1, 2, false)
+	hitTick(m, 1, 3, true)
+	wantCombo(t, m, 0, 0, "guard in a combo")
+}
+
+// fightscreen.go:2629-2630: the count resets on the tick nobody is getting
+// hit, and a later hit starts from 1.
+func TestMatch_ComboCountResetsWhenTheOpponentRecovers(t *testing.T) {
+	m := &Match{}
+	hitTick(m, 1, 1, false)
+	hitTick(m, 1, 2, false)
+	recoverTick(m, 1)
+	wantCombo(t, m, 0, 0, "recovered")
+	hitTick(m, 1, 1, false)
+	wantCombo(t, m, 0, 1, "hit again")
+}
+
+// Each side keeps its own count: both fighters hit on the same tick.
+func TestMatch_ComboCountKeepsOneCountPerSide(t *testing.T) {
+	m := &Match{}
+	hitTick(m, 1, 1, false)
+	hitTick(m, 1, 2, false)
+	hitTick(m, 0, 1, false)
+	wantCombo(t, m, 0, 2, "P1 combo")
+	wantCombo(t, m, 1, 1, "P2 combo")
+}
+
+// fightscreen.go:6181-6184, 5596-5604: the count
+// is the team's, so partners taking turns hit different enemies and it still
+// adds up; it ends only when no enemy of the side is being hit.
+func TestMatch_ComboCountAddsUpAcrossTheOpposingTeamMembers(t *testing.T) {
+	m := teamMatchFlow(t, [2]Team{simul2, simul2}, true).Match
+	hitTick(m, 1, 1, false)
+	hitTick(m, 3, 1, false)
+	wantCombo(t, m, 0, 2, "one hit on each opponent")
+	recoverTick(m, 1)
+	wantCombo(t, m, 0, 2, "the leader recovered, the partner is still hit")
+	hitTick(m, 3, 2, false)
+	wantCombo(t, m, 0, 3, "the partner hit again")
+	recoverTick(m, 3)
+	wantCombo(t, m, 0, 0, "nobody hit")
+	wantCombo(t, m, 1, 0, "the other side")
+}
+
+// system.go:2935-2945 (character update, combo step, then hit detection): a fighter that leaves the hit state and is hit again within one
+// tick ends the combo first, so the count restarts at that hit.
+func TestMatch_ComboCountRestartsWhenTheHitCountRestartsInOneTick(t *testing.T) {
+	m := &Match{}
+	hitTick(m, 1, 1, false)
+	hitTick(m, 1, 2, false)
+	hitTick(m, 1, 3, false)
+	hitTick(m, 1, 1, false)
+	wantCombo(t, m, 0, 1, "recovered and hit again within a tick")
+}
+
+// fightscreen.go:5599: a knocked out opponent lying in 5150 ends the combo.
 func TestMatch_ComboEndsOnAnOpponentLyingKO(t *testing.T) {
 	m := &Match{}
 	opp := &m.runtimes[1].Context
-	opp.MoveType, opp.GetHit.HitCount, opp.Health = 'H', 4, 0
-	opp.StateNo = 5100
-	if got := m.ComboHits(0); got != 4 {
-		t.Errorf("falling KO: combo = %d, want 4", got)
-	}
+	opp.Health, opp.StateNo = 0, 5100
+	hitTick(m, 1, 4, false)
+	wantCombo(t, m, 0, 4, "falling KO")
 	opp.StateNo = koLieState
-	if got := m.ComboHits(0); got != 0 {
-		t.Errorf("lying KO: combo = %d, want 0", got)
-	}
+	m.trackDamage()
+	wantCombo(t, m, 0, 0, "lying KO")
+}
+
+// system.go:2512: a new round starts every count at 0.
+func TestMatch_ComboCountStartsAgainWithTheRound(t *testing.T) {
+	m := teamMatchFlow(t, [2]Team{simul2, simul2}, true).Match
+	hitTick(m, 1, 2, false)
+	m.startRound()
+	wantCombo(t, m, 0, 0, "new round")
 }
 
 // char.go:12826: the camera follows only the fighters whose movecamera x is on.
@@ -98,35 +218,23 @@ func TestMatch_CameraFollowsOnlyMoveCameraFighters(t *testing.T) {
 	}
 }
 
-// Ikemen GO sums the hits and the damage of the combos on the opponent side's
-// members (fightscreen.go:5596-5604).
+// Ikemen GO counts the hits of every fighter of the opposing side
+// (fightscreen.go:5596-5604, char.go:12084-12085): the hits add up over the
+// members, and only the opponents' side counts.
 func TestMatch_ComboAddsUpTheOpponentSidesFightersOnTheField(t *testing.T) {
-	hit := func(m *Match, slot, hits int) {
-		ctx := &m.runtime(slot).Context
-		ctx.MoveType, ctx.GetHit.HitCount = 'H', hits
-	}
 	for _, c := range []struct {
 		name  string
-		teams [2]Team
 		setup func(m *Match)
 		want  int
 	}{
-		{"a hit on the partner alone", [2]Team{simul2, simul2}, func(m *Match) { hit(m, 3, 3) }, 3},
-		{"both opponents hit", [2]Team{simul2, simul2}, func(m *Match) { hit(m, 1, 2); hit(m, 3, 3) }, 5},
-		{"only the opponent side counts", [2]Team{simul2, simul2}, func(m *Match) { hit(m, 0, 4); hit(m, 3, 3) }, 3},
-		{"a Tag partner on standby is ignored", [2]Team{simul2, tag2}, func(m *Match) {
-			m.team.Match.State.SetStandby(1, true)
-			m.team.Match.State.SetStandby(3, false)
-			hit(m, 1, 6)
-			hit(m, 3, 2)
-		}, 2},
+		{"a hit on the partner alone", func(m *Match) { hitTick(m, 3, 3, false) }, 3},
+		{"both opponents hit", func(m *Match) { hitTick(m, 1, 2, false); hitTick(m, 3, 3, false) }, 5},
+		{"only the opponent side counts", func(m *Match) { hitTick(m, 0, 4, false); hitTick(m, 3, 3, false) }, 3},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			m := teamMatchFlow(t, c.teams, true).Match
+			m := teamMatchFlow(t, [2]Team{simul2, simul2}, true).Match
 			c.setup(m)
-			if got := m.ComboHits(0); got != c.want {
-				t.Errorf("ComboHits(0) = %d, want %d", got, c.want)
-			}
+			wantCombo(t, m, 0, c.want, c.name)
 		})
 	}
 }
@@ -254,11 +362,13 @@ func TestMatch_ComboDamageIgnoresATagMemberOnStandby(t *testing.T) {
 	m := teamMatchFlow(t, [2]Team{simul2, tag2}, true).Match
 	m.team.Match.State.SetStandby(1, true)
 	m.team.Match.State.SetStandby(3, false)
+	m.trackDamage()
 	for slot, dmg := range map[int]int{1: 40, 3: 15} {
 		ctx := &m.runtime(slot).Context
 		ctx.MoveType, ctx.GetHit.HitCount = 'H', 2
-		m.receivedDmg[slot] = dmg
+		ctx.Health -= dmg
 	}
+	m.trackDamage()
 	if got := m.ComboDamage(0); got != 15 {
 		t.Errorf("damage = %d, want the fighter on the field's 15 without the standby member's 40", got)
 	}
