@@ -227,8 +227,10 @@ func deleteStage(m *stageModel) {
 // PalFX is tint (multiplication and addition), applied after the gamma. The
 // layers -1 and 0 are drawn behind the fighters, layer 1 in front of them
 // (front). The depth is its own: it is cleared first. The state the sprite
-// batch draws with is restored.
-func (w *Window) StageModel(m *stageModel, cam model3d.StageCamera, mul, add [3]float32, front bool) {
+// batch draws with is restored. ticks is the stage's own clock (Match.StageTicks):
+// the model's animations are played to it, and the matrices and the morphed
+// vertices go to the GPU only when something moved.
+func (w *Window) StageModel(m *stageModel, cam model3d.StageCamera, mul, add [3]float32, front bool, ticks int) {
 	groups := m.src.Between(model3d.StageLayerFirst, 0)
 	if front {
 		groups = m.src.Between(model3d.StageLayerLast, model3d.StageLayerLast)
@@ -237,7 +239,7 @@ func (w *Window) StageModel(m *stageModel, cam model3d.StageCamera, mul, add [3]
 		return
 	}
 	w.Flush()
-	m.src.Worlds(m.worlds)
+	moved := m.src.Update(ticks, m.worlds)
 	viewProj := m.view.Matrix(cam)
 	gl.UseProgram(w.stage.program)
 	gl.UniformMatrix4fv(w.stage.viewProj, 1, false, &viewProj[0])
@@ -245,7 +247,15 @@ func (w *Window) StageModel(m *stageModel, cam model3d.StageCamera, mul, add [3]
 	gl.Uniform4f(w.stage.tintAdd, add[0], add[1], add[2], 0)
 	gl.ActiveTexture(gl.TEXTURE1)
 	gl.BindTexture(gl.TEXTURE_2D, m.matrixTex)
-	gl.TexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 4*model3d.StageMatricesPerRow, m.matrixRows, gl.RGBA, gl.FLOAT, unsafe.Pointer(&m.worlds[0]))
+	if moved {
+		gl.TexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 4*model3d.StageMatricesPerRow, m.matrixRows, gl.RGBA, gl.FLOAT, unsafe.Pointer(&m.worlds[0]))
+	}
+	gl.BindBuffer(gl.ARRAY_BUFFER, m.vbo)
+	for _, r := range m.src.Morphed() {
+		offset := r.First * model3d.StageVertexStride
+		size := r.Count * model3d.StageVertexStride
+		gl.BufferSubData(gl.ARRAY_BUFFER, offset*4, size*4, unsafe.Pointer(&m.src.Vertices[offset]))
+	}
 	gl.ActiveTexture(gl.TEXTURE0)
 	gl.Enable(gl.BLEND)
 	gl.BlendEquation(gl.FUNC_ADD)

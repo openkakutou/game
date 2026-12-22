@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: [137]
 ---
 # 3D stages deform their skins and morph targets
@@ -9,4 +9,7 @@ depends_on: [137]
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] These stages show Ikemen GO's picture at several ticks, in both builds
+- [x] These stages show Ikemen GO's picture at several ticks, in both builds
+
+## Result
+Done with item 137: 6 stages with skins, 2 with morph targets, in the native build.

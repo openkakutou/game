@@ -567,7 +567,7 @@ func (r *Renderer) drawStageModel(f *game.Flow, front bool) {
 	}
 	// Ikemen GO draws the model with its camera's position as it stands, the height not divided by the zoom the 2D layers take it with.
 	cam := model3d.StageCamera{X: float32(r.camX), Y: float32(m.CameraY() * game.ViewW / game.FighterSpace), Zoom: float32(m.CameraZoom()), Shake: float32(-m.Shake.Offset())}
-	r.win.StageModel(r.stage, cam, mul, add, front)
+	r.win.StageModel(r.stage, cam, mul, add, front, m.StageTicks())
 }
 
 // loadStageModel reads and uploads the stage's 3D model, when it has one. A

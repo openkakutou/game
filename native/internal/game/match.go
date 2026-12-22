@@ -363,6 +363,8 @@ type Match struct {
 	missing  [match.MaxPlayers][]string // state files each character could not find
 	runtimes [2]engine.FighterRuntime
 	tick     int
+	// stageTicks is the round's ticks the stage was not frozen in (see StageTicks).
+	stageTicks int
 	// Training life tracking, per side: the full life, the life seen last
 	// tick, and the ticks it has stayed the same.
 	maxHealth, lastHealth, quiet [2]int
@@ -516,6 +518,7 @@ func (m *Match) startRound() {
 	m.receivedHits, m.comboCount = [match.MaxPlayers]int{}, [2]int{}
 	m.slowLeft, m.slowAcc = 0, 0
 	m.tick = 0
+	m.stageTicks = 0
 	// Ikemen GO's Camera.Init puts the camera at its start; the first follow
 	// snaps it (system.go:2543, camera.go:200-216).
 	m.camState = m.cam.Start(m.camState)
@@ -639,10 +642,14 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 		return fmt.Errorf("match is already over")
 	}
 	m.tick++
+	stageFrozen := m.timePaused()
 	cfg := engine.TickConfig{Bounds: &m.Bounds, Screen: m.Screen(), Camera: m.EngineCamera(), Tick: m.tick, ComboWindow: engine.DefaultComboWindow}
 	sounds, err := m.advance(&in, cfg)
 	if err != nil {
 		return err
+	}
+	if !stageFrozen {
+		m.stageTicks++
 	}
 	m.followCamera()
 	m.trackDamage()
@@ -1084,6 +1091,15 @@ func (m *Match) FightTicks() int { return m.fightTicks }
 
 // Ticks is how many ticks the current round has simulated.
 func (m *Match) Ticks() int { return m.tick }
+
+// StageTicks is how many ticks the current round has run the stage's own
+// clock, which a 3D stage's animations follow: every tick but those that began
+// under a pause or a super pause (Ikemen GO's Stage.action does not step then,
+// system.go:2866 and stage.go:2030), counted from the round's start since a
+// stage resets with each round (stage resetBG at its default of 1).
+// shortcut: the Pause and SuperPause controllers' pausebg 0, which keeps the
+// stage running, is not modelled by the engine; upgrade when it is.
+func (m *Match) StageTicks() int { return m.stageTicks }
 
 // RoundEnded reports that the current round is over: decided, its poses
 // played and its over.time passed (training rounds end at the KO).

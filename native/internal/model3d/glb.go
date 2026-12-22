@@ -134,6 +134,7 @@ type gltfNode struct {
 	Translation []float32 `json:"translation"`
 	Rotation    []float32 `json:"rotation"`
 	Scale       []float32 `json:"scale"`
+	Weights     []float32 `json:"weights"`
 	Extras      struct {
 		Trans       string   `json:"trans"`
 		LayerNumber *float64 `json:"layerNumber"`
@@ -207,13 +208,16 @@ type gltfImage struct {
 	URI        string `json:"uri"`
 }
 
+type gltfAnimationSampler struct {
+	Input         int    `json:"input"`
+	Output        int    `json:"output"`
+	Interpolation string `json:"interpolation"`
+}
+
 type gltfAnimation struct {
-	Name     string `json:"name"`
-	Samplers []struct {
-		Input         int    `json:"input"`
-		Output        int    `json:"output"`
-		Interpolation string `json:"interpolation"`
-	} `json:"samplers"`
+	Name     string                 `json:"name"`
+	Extras   any                    `json:"extras"`
+	Samplers []gltfAnimationSampler `json:"samplers"`
 	Channels []struct {
 		Sampler int `json:"sampler"`
 		Target  struct {

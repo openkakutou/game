@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- 3D stages now move in the Windows, Mac, Linux and Android game as in Ikemen GO: 29 of the 32 stages of the real collection have animated parts (objects, flags, characters, water), which play from the start of each round and stand still during a pause or a super pause.
+
 ## [0.58.0] - 2026-12-22
 
 ### Added

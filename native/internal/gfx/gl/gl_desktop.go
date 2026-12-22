@@ -68,6 +68,7 @@ var (
 	BlendEquation                 = gl.BlendEquation
 	BlendFuncSeparate             = gl.BlendFuncSeparate
 	BufferData                    = gl.BufferData
+	BufferSubData                 = gl.BufferSubData
 	Clear                         = gl.Clear
 	ClearColor                    = gl.ClearColor
 	CompileShader                 = gl.CompileShader

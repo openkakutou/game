@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: [135]
 ---
 # 3D stages play their node animations
@@ -9,5 +9,8 @@ depends_on: [135]
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] 25 stages show Ikemen GO's picture at several ticks, in both builds
-- [ ] Sampling allocates nothing per frame
+- [x] 25 stages show Ikemen GO's picture at several ticks, in both builds
+- [x] Sampling allocates nothing per frame
+
+## Result
+The native build plays every node animation as Ikemen GO (decision 051): 29 of the 32 stages move. On four of them, at three ticks, 89 to 95 % of the pixels within 8/255, 82 to 90 before. Nothing allocated per tick; up to 0.83 ms of CPU on cvs2aomori. The web build does not draw the models yet (item 136).

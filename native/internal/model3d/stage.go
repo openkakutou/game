@@ -68,14 +68,18 @@ type StageTexture struct {
 }
 
 // StageNode is a node of the stage: its parent and its local transform, which
-// an animation changes (items 137 and 138). Matrix, when set, replaces the
-// translation, rotation and scale.
+// Play changes. Matrix, when set, replaces the translation, rotation and scale.
+// shortcut: a node with a Matrix and an animation keeps the Matrix (glTF
+// forbids the pair; Ikemen GO ignores the matrix); none of the 32 stages has one.
 type StageNode struct {
 	Parent      int
 	Translation [3]float32
 	Rotation    [4]float32
 	Scale       [3]float32
 	Matrix      *[16]float32
+	// Weights are the morph target weights of the node's mesh: the node's own,
+	// else the mesh's, until an animation moves them.
+	Weights []float32
 }
 
 // StageJoint is a joint of a skin: its matrix is the world matrix of Node
@@ -130,6 +134,16 @@ type Stage struct {
 	// triangles drawn.
 	Draws     int
 	Triangles int
+
+	// Animations are the glTF animations, played by Play.
+	Animations []StageAnimation
+
+	clocks  []animClock
+	played  int
+	morphs  []stageMorph
+	morphed []VertexRange
+	// written is set once Update has written the matrices to its one destination.
+	written bool
 
 	order  []int  // node indexes, every parent before its children
 	layers [4]int // Groups[layers[i]:layers[i+1]] are layer i-1's
@@ -215,6 +229,12 @@ func ParseStage(glb []byte) (*Stage, error) {
 	if err != nil {
 		return nil, err
 	}
+	err = s.readAnimations()
+	if err != nil {
+		return nil, err
+	}
+	s.stage.morphed = make([]VertexRange, 0, len(s.stage.morphs))
+	s.stage.refreshMorphs(false)
 	return s.stage, nil
 }
 
@@ -274,6 +294,10 @@ func (s *stageReader) join() {
 		for _, index := range p.indices {
 			st.Indices = append(st.Indices, base+index)
 		}
+		for _, morph := range p.morphs {
+			morph.first += int(base)
+			st.morphs = append(st.morphs, morph)
+		}
 		for _, group := range p.groups {
 			group.First += firstIndex
 			st.Groups = append(st.Groups, group)
@@ -286,6 +310,7 @@ type pass struct {
 	vertices []float32
 	indices  []uint32
 	groups   []StageGroup
+	morphs   []stageMorph // first is the draw's first vertex in this pass
 }
 
 type stageReader struct {
@@ -427,6 +452,7 @@ func (s *stageReader) readNodes() error {
 		if err != nil {
 			return fmt.Errorf("model3d: node %d: %w", i, err)
 		}
+		st.Nodes[i].Weights = s.restWeights(spec)
 	}
 	for i, spec := range s.doc.Nodes {
 		for _, child := range spec.Children {
@@ -451,6 +477,16 @@ func (s *stageReader) readNodes() error {
 		return errors.New("model3d: the node hierarchy has a cycle")
 	}
 	return nil
+}
+
+// restWeights are a node's morph target weights at rest: its own, else its
+// mesh's (model.go:1217-1223), as a copy the animations can write.
+func (s *stageReader) restWeights(spec gltfNode) []float32 {
+	weights := spec.Weights
+	if len(weights) == 0 && spec.Mesh != nil && *spec.Mesh >= 0 && *spec.Mesh < len(s.doc.Meshes) {
+		weights = s.doc.Meshes[*spec.Mesh].Weights
+	}
+	return slices.Clone(weights)
 }
 
 func readStageTRS(n *StageNode, spec gltfNode) error {
@@ -549,7 +585,7 @@ func (s *stageReader) readDraw(node int, mesh gltfMesh, spec gltfPrimitive) erro
 	if err != nil {
 		return err
 	}
-	indices, vertices, err := s.readGeometry(node, mesh, spec, state.Texture >= 0)
+	indices, vertices, morph, err := s.readGeometry(node, spec, state.Texture >= 0)
 	if err != nil {
 		return err
 	}
@@ -561,7 +597,12 @@ func (s *stageReader) readDraw(node int, mesh gltfMesh, spec gltfPrimitive) erro
 	if state.Blended() {
 		which = 1
 	}
-	s.passes[which].add(state, indices, vertices)
+	p := &s.passes[which]
+	if morph != nil {
+		morph.first = len(p.vertices) / StageVertexStride
+		p.morphs = append(p.morphs, *morph)
+	}
+	p.add(state, indices, vertices)
 	return nil
 }
 
@@ -617,7 +658,7 @@ var primitiveNames = map[int]string{0: "points", 1: "lines", 2: "line loops", 3:
 // readGeometry returns the triangle indices and the vertices of a primitive:
 // a strip or a fan is turned into a triangle list; points, lines and a
 // primitive without indices are noted and not drawn (nil indices).
-func (s *stageReader) readGeometry(node int, mesh gltfMesh, spec gltfPrimitive, textured bool) ([]uint32, []float32, error) {
+func (s *stageReader) readGeometry(node int, spec gltfPrimitive, textured bool) ([]uint32, []float32, *stageMorph, error) {
 	mode := 4
 	if spec.Mode != nil {
 		mode = *spec.Mode
@@ -628,18 +669,18 @@ func (s *stageReader) readGeometry(node int, mesh gltfMesh, spec gltfPrimitive, 
 			name = fmt.Sprintf("mode %d", mode)
 		}
 		s.skipped[name]++
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 	if spec.Indices == nil {
 		s.skipped["no indices"]++
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 	indexAcc, err := s.rd.accessor(*spec.Indices, "SCALAR")
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if mode == 4 && indexAcc.count%3 != 0 {
-		return nil, nil, fmt.Errorf("%d indices are not a whole number of triangles", indexAcc.count)
+		return nil, nil, nil, fmt.Errorf("%d indices are not a whole number of triangles", indexAcc.count)
 	}
 	// The totals are checked before what they bound is allocated.
 	if mode == 4 {
@@ -648,33 +689,33 @@ func (s *stageReader) readGeometry(node int, mesh gltfMesh, spec gltfPrimitive, 
 		s.stage.Triangles += max(indexAcc.count-2, 0)
 	}
 	if s.stage.Triangles > MaxStageTriangles {
-		return nil, nil, fmt.Errorf("more than MaxStageTriangles %d triangles", MaxStageTriangles)
+		return nil, nil, nil, fmt.Errorf("more than MaxStageTriangles %d triangles", MaxStageTriangles)
 	}
 	position, err := s.rd.attribute(spec, "POSITION", "VEC3")
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	s.vertices += position.count
 	if s.vertices > MaxStageVertices {
-		return nil, nil, fmt.Errorf("more than MaxStageVertices %d vertices", MaxStageVertices)
+		return nil, nil, nil, fmt.Errorf("more than MaxStageVertices %d vertices", MaxStageVertices)
 	}
 	indices, err := indexAcc.uints("indices", typeU8, typeU16, typeU32)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	positions, err := position.floats("POSITION", false)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	for _, index := range indices {
 		if int(index) >= position.count {
-			return nil, nil, fmt.Errorf("index %d out of range (%d vertices)", index, position.count)
+			return nil, nil, nil, fmt.Errorf("index %d out of range (%d vertices)", index, position.count)
 		}
 	}
 	indices = triangulate(mode, indices)
-	err = s.applyMorphWeights(mesh, spec, positions, position.count)
+	morph, err := s.readMorph(node, spec, positions, position.count)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	vertices := make([]float32, StageVertexStride*position.count)
 	for i := 0; i < position.count; i++ {
@@ -685,19 +726,19 @@ func (s *stageReader) readGeometry(node int, mesh gltfMesh, spec gltfPrimitive, 
 	}
 	err = s.readAttributes(spec, vertices, position.count)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if s.doc.Nodes[node].Skin != nil {
 		err = s.readSkinning(*s.doc.Nodes[node].Skin, spec, vertices, position.count)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 	}
 	err = s.transformUVs(spec, vertices, textured)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	return indices, vertices, nil
+	return indices, vertices, morph, nil
 }
 
 // triangulate turns the indices of a triangle strip (5) or fan (6) into a
@@ -724,36 +765,43 @@ func triangulate(mode int, indices []uint32) []uint32 {
 	return out
 }
 
-// applyMorphWeights moves the positions by the mesh's default morph weights,
-// the pose the model is at rest in (animated weights are item 138).
-func (s *stageReader) applyMorphWeights(mesh gltfMesh, spec gltfPrimitive, positions []float32, count int) error {
+// readMorph keeps the morph targets of a primitive whose node has weights:
+// the positions at weight 0 and the position delta of each target, which Play
+// sums by the animated weights. A primitive that no weight can move has none.
+func (s *stageReader) readMorph(node int, spec gltfPrimitive, positions []float32, count int) (*stageMorph, error) {
 	if len(spec.Targets) > MaxStageMorphTargets {
-		return fmt.Errorf("%d morph targets exceed MaxStageMorphTargets %d", len(spec.Targets), MaxStageMorphTargets)
+		return nil, fmt.Errorf("%d morph targets exceed MaxStageMorphTargets %d", len(spec.Targets), MaxStageMorphTargets)
 	}
+	weights := s.stage.Nodes[node].Weights
+	if len(weights) == 0 {
+		return nil, nil
+	}
+	m := &stageMorph{node: node, count: count, targets: len(spec.Targets), applied: make([]float32, len(weights))}
+	m.deltas = make([][]float32, len(spec.Targets))
+	found := false
 	for k, target := range spec.Targets {
-		if k >= len(mesh.Weights) || mesh.Weights[k] == 0 {
-			continue
-		}
 		idx, ok := target["POSITION"]
 		if !ok {
 			continue
 		}
 		acc, err := s.rd.accessor(idx, "VEC3")
 		if err != nil {
-			return fmt.Errorf("morph target %d: %w", k, err)
+			return nil, fmt.Errorf("morph target %d: %w", k, err)
 		}
 		if acc.count != count {
-			return fmt.Errorf("morph target %d has %d positions for %d vertices", k, acc.count, count)
+			return nil, fmt.Errorf("morph target %d has %d positions for %d vertices", k, acc.count, count)
 		}
-		delta, err := acc.floats("morph POSITION", false)
+		m.deltas[k], err = acc.floats("morph POSITION", false)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		for i := range positions {
-			positions[i] += mesh.Weights[k] * delta[i]
-		}
+		found = true
 	}
-	return nil
+	if !found {
+		return nil, nil
+	}
+	m.base = slices.Clone(positions)
+	return m, nil
 }
 
 func (s *stageReader) readAttributes(spec gltfPrimitive, vertices []float32, count int) error {

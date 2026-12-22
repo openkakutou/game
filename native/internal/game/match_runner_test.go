@@ -450,3 +450,45 @@ func TestMatch_AFighterHoldingRightStaysPutUntilTheFightStarts(t *testing.T) {
 		})
 	}
 }
+
+// The stage's own clock, which the 3D model's animations follow, counts every
+// tick of the round but those that began under a pause or a super pause
+// (Ikemen GO's stage.action runs only when the stage is not paused, with
+// pausebg at its default of 1), and starts again with the next round.
+func TestMatch_StageTicksSkipThePauseAndTheSuperPauseAndRestartEachRound(t *testing.T) {
+	for _, kind := range []string{"pause", "super pause"} {
+		t.Run(kind, func(t *testing.T) {
+			a, b := loadPair(t)
+			m, err := NewMatch(a, b, closeStage(), Setup{Rounds: 3})
+			if err != nil {
+				t.Fatal(err)
+			}
+			stepN(t, m, 3)
+			if got := m.StageTicks(); got != 3 {
+				t.Fatalf("StageTicks() = %d after 3 ticks, want 3", got)
+			}
+			counters := pauseCounters(m).pause
+			if kind == "super pause" {
+				counters = pauseCounters(m).super
+			}
+			for _, c := range counters {
+				*c = 5
+			}
+			stepN(t, m, 5)
+			if got := m.StageTicks(); got != 3 {
+				t.Errorf("StageTicks() = %d after 5 paused ticks, want 3", got)
+			}
+			stepN(t, m, 10)
+			if got := m.StageTicks(); got != 13 {
+				t.Errorf("StageTicks() = %d after 10 more ticks, want 13", got)
+			}
+			err = m.NextRound()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := m.StageTicks(); got != 0 {
+				t.Errorf("StageTicks() = %d in the next round, want 0", got)
+			}
+		})
+	}
+}
