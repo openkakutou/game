@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Fighters no longer move before the fight is called: the round now starts as in Ikemen GO, after the time the lifebar gives to its round and fight calls (one second more with the usual settings). The computer's fighters wait too.
+- Moves that need a button or a direction held, released or tapped twice are now read as in Ikemen GO, so some come out more easily and others no longer come out by accident.
+- Replays saved by an earlier version can no longer be watched: with the new rules they would show another match. They leave the folder as new replays are saved.
+
+### Fixed
+
+- Characters whose super move's pause or named values are written in one of Ikemen GO's looser forms no longer stop the match.
+- Stages whose numbers are followed by other text, as some Guilty Gear stages write them, now load as in Ikemen GO.
+- In a character's intro or ending, the background's effects start and stop on the same frames as in Ikemen GO.
+
 ## [0.53.0] - 2026-12-22
 
 ### Added

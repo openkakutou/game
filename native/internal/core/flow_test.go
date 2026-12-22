@@ -571,7 +571,7 @@ func TestFrame_CarriesTheFilesTheGameWroteOnceThenTheHostMountsThemBack(t *testi
 }
 
 // replayFile is a valid replay of the test content.
-const replayFile = `{"formatVersion":1,"mode":"","sides":[{"team":"single","characters":["chars/fighter/fighter.def"]},{"team":"single","characters":["chars/rival/rival.def"]}],"stage":"stages/close.def","setup":{"Rounds":1},"inputs":"1 - -\n"}`
+var replayFile = fmt.Sprintf(`{"formatVersion":%d,"mode":"","sides":[{"team":"single","characters":["chars/fighter/fighter.def"]},{"team":"single","characters":["chars/rival/rival.def"]}],"stage":"stages/close.def","setup":{"Rounds":1},"inputs":"1 - -\n"}`, game.ReplayFormat)
 
 func TestFrame_CarriesTheReplaysTheGameSavedAndRemovedAndTheHostMountsThemBack(t *testing.T) {
 	c := startedFlow(t)

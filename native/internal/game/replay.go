@@ -28,8 +28,9 @@ const replayExt = ".replay"
 // MaxReplays is how many replays are kept: saving another removes the oldest.
 const MaxReplays = 10
 
-// replayFormat is the version of the replay file's format.
-const replayFormat = 1
+// ReplayFormat is the version of the replay file's format. Version 2: the
+// round flow takes Ikemen GO's, so a version 1 file would play another match.
+const ReplayFormat = 2
 
 // replayStemLayout is the UTC date-time a replay's name starts with, which
 // sorts in time order whatever the time zone.
@@ -104,7 +105,7 @@ type replaySideJSON struct {
 
 // EncodeReplay is the content of r's file.
 func EncodeReplay(r *Replay) ([]byte, error) {
-	file := replayJSON{FormatVersion: replayFormat, Mode: r.Mode, Stage: r.Stage, Setup: r.Setup, Inputs: inputsText(r.runs)}
+	file := replayJSON{FormatVersion: ReplayFormat, Mode: r.Mode, Stage: r.Stage, Setup: r.Setup, Inputs: inputsText(r.runs)}
 	for i, s := range r.Sides {
 		file.Sides[i] = replaySideJSON{Team: s.Team, Characters: s.Characters}
 	}
@@ -119,8 +120,8 @@ func ParseReplay(data []byte) (*Replay, error) {
 	if err := dec.Decode(&file); err != nil {
 		return nil, err
 	}
-	if file.FormatVersion != replayFormat {
-		return nil, fmt.Errorf("formatVersion %d, want %d", file.FormatVersion, replayFormat)
+	if file.FormatVersion != ReplayFormat {
+		return nil, fmt.Errorf("formatVersion %d, want %d", file.FormatVersion, ReplayFormat)
 	}
 	r := &Replay{Mode: file.Mode, Stage: file.Stage, Setup: file.Setup}
 	if r.Stage == "" {
@@ -365,14 +366,37 @@ func (r *Replays) Save(stem string, data []byte) {
 		r.warnf("cannot write %s: %v", replayFile(name), err)
 		return
 	}
-	// Only the replays this game reads count and are removed: the folder may
-	// hold other files (Ikemen GO keeps its own .replay files in save/replays).
-	kept := r.list(false)
-	for i := MaxReplays; i < len(kept) && r.remove != nil; i++ {
-		if err := r.remove(replayFile(kept[i].Name)); err != nil {
-			r.warnf("cannot remove %s: %v", replayFile(kept[i].Name), err)
+	// Only the replays this game wrote count and are removed, those of an
+	// older format included: the folder may hold other files (Ikemen GO keeps
+	// its own .replay files in save/replays).
+	written := r.writtenStems()
+	for i := 0; i < len(written)-MaxReplays && r.remove != nil; i++ {
+		if err := r.remove(replayFile(written[i])); err != nil {
+			r.warnf("cannot remove %s: %v", replayFile(written[i]), err)
 		}
 	}
+}
+
+// writtenStems are the stems of the replays this game wrote, in this format
+// or an older one, oldest first.
+func (r *Replays) writtenStems() []string {
+	var written []string
+	for _, stem := range r.stems() {
+		data, err := fs.ReadFile(r.fsys, replayFile(stem))
+		if err != nil {
+			continue
+		}
+		var file struct {
+			FormatVersion int `json:"formatVersion"`
+		}
+		if err := json.Unmarshal(data, &file); err != nil {
+			continue
+		}
+		if file.FormatVersion >= 1 && file.FormatVersion <= ReplayFormat {
+			written = append(written, stem)
+		}
+	}
+	return written
 }
 
 // ReplayFile is a replay of the folder: its name without extension, and its
@@ -384,10 +408,7 @@ type ReplayFile struct {
 
 // List reads the replays, newest first. A file that is not a valid replay is
 // left out with a notice.
-func (r *Replays) List() []ReplayFile { return r.list(true) }
-
-// list is List, reporting the files it leaves out only when notify is set.
-func (r *Replays) list(notify bool) []ReplayFile {
+func (r *Replays) List() []ReplayFile {
 	var out []ReplayFile
 	stems := r.stems()
 	for i := len(stems) - 1; i >= 0; i-- {
@@ -398,9 +419,7 @@ func (r *Replays) list(notify bool) []ReplayFile {
 			rep, err = ParseReplay(data)
 		}
 		if err != nil {
-			if notify {
-				r.warnf("%s: %v, replay left out", file, err)
-			}
+			r.warnf("%s: %v, replay left out", file, err)
 			continue
 		}
 		out = append(out, ReplayFile{stems[i], rep})

@@ -90,14 +90,15 @@ func (c *CPU) Decide(dst *input.TickInput) {
 // Play writes into dst the input of the CPU driving side of m this tick, as
 // Ikemen GO feeds an AI player (InputUpdate, input.go:2784-2792): nothing
 // while the character's AI asserts noaibuttonjam, nothing and every jam
-// released during intros and win poses (AiInput.Update, input.go:1956-1962),
+// released during intros and win poses, judged on the round state the tick's
+// step reaches, as Ikemen GO steps it first (system.go:2862, input.go:1956-1962),
 // Decide otherwise.
 func (c *CPU) Play(m *Match, side int, dst *input.TickInput) {
 	if m.FighterContext(side).Asserted.Has("noaibuttonjam") {
 		clearInput(dst)
 		return
 	}
-	if intro, ok := m.Intro(); ok && intro != 0 {
+	if !m.InFightAfterStep() {
 		c.dirTime, c.startTime = 0, 0
 		c.buttonTime = [len(cpuButtons)]int{}
 		clearInput(dst)

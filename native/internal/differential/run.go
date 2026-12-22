@@ -77,12 +77,18 @@ func matchSetup(m enginediff.Match) game.Setup {
 	}
 }
 
-// timings is the match folder's round timings; a zero value is Ikemen GO's
-// default, which the game's setup fills in the same way.
+// timings is the match folder's round timings; a zero value is the engine's
+// default, which the game's setup fills in the same way, except callTime:
+// there 0 means no hold, so a folder without one gets the engine's 60.
 func timings(t enginediff.Timings) round.Timings {
+	callTime := t.CallTime
+	if callTime == 0 {
+		callTime = round.DefaultTimings.CallTime
+	}
 	return round.Timings{
 		StartWaitTime: t.StartWaitTime, CtrlTime: t.CtrlTime,
 		OverWaitTime: t.OverWaitTime, OverWinTime: t.OverWinTime, OverTime: t.OverTime,
+		CallTime: callTime,
 	}
 }
 

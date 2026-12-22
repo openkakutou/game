@@ -1,6 +1,7 @@
 package ui_test
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 	"testing/fstest"
@@ -92,7 +93,7 @@ func TestScreens_TheMainMenuDrawsEachModeThenOptionsAndQuitInOrder(t *testing.T)
 
 func TestScreens_TheReplaysMenuDrawsTheSavedReplaysThenBack(t *testing.T) {
 	f := testFlow(t)
-	f.Replays.Save("2026-12-05_10-00-00_a_vs_b", []byte(`{"formatVersion":1,"mode":"","sides":[{"team":"single","characters":["a"]},{"team":"single","characters":["b"]}],"stage":"s","setup":{"Rounds":1},"inputs":"1 - -\n"}`))
+	f.Replays.Save("2026-12-05_10-00-00_a_vs_b", []byte(fmt.Sprintf(`{"formatVersion":%d,"mode":"","sides":[{"team":"single","characters":["a"]},{"team":"single","characters":["b"]}],"stage":"s","setup":{"Rounds":1},"inputs":"1 - -\n"}`, game.ReplayFormat)))
 	f.Navigate(game.NavConfirm)
 	for range len(f.Modes) {
 		f.Navigate(game.NavDown)

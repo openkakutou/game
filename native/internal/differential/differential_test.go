@@ -581,3 +581,14 @@ func TestReplayOf_PlayedByAFlowGivesRunGamesFrames(t *testing.T) {
 		}
 	}
 }
+
+// A match.json without callTime holds the round and fight calls 60 ticks, the
+// engine's own rule; an explicit callTime is kept.
+func TestTimings_AMatchWithoutCallTimeHoldsIkemenGOsSixty(t *testing.T) {
+	if got := timings(enginediff.Timings{CtrlTime: 50}).CallTime; got != 60 {
+		t.Errorf("CallTime without callTime = %d, want 60", got)
+	}
+	if got := timings(enginediff.Timings{CallTime: 25}).CallTime; got != 25 {
+		t.Errorf("CallTime of 25 = %d, want 25", got)
+	}
+}

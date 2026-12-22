@@ -221,11 +221,16 @@ func (s Setup) slowMotion() SlowMotion {
 	return m
 }
 
-// roundTimings are the setup's timings, Ikemen GO's defaults for the unset
-// ones (fs.go:3301-3310).
+// roundTimings are the setup's timings. No timings at all (no lifebar) are
+// round.DefaultTimings (the nightly's fight.def values); otherwise the five
+// times a lifebar leaves unset take them, and CallTime stays as given:
+// callfight.time 0 holds nothing.
 func (s Setup) roundTimings() round.Timings {
 	t := s.Timings
 	def := round.DefaultTimings
+	if t == (round.Timings{}) {
+		return def
+	}
 	for _, f := range []struct{ v, d *int }{
 		{&t.StartWaitTime, &def.StartWaitTime}, {&t.CtrlTime, &def.CtrlTime},
 		{&t.OverWaitTime, &def.OverWaitTime}, {&t.OverWinTime, &def.OverWinTime}, {&t.OverTime, &def.OverTime},
@@ -733,23 +738,35 @@ func (m *Match) advance(in *[match.MaxPlayers]input.TickInput, cfg engine.TickCo
 	// life and power, ResetPositions) goes in, the tick's changes come back.
 	m.runner.State, m.runner.Runtimes = m.State, m.runtimes
 	decidedBefore := m.runner.Decided.Outcome != round.OutcomeNone
-	m.countFightTick()
+	timePaused := m.timePaused()
 	if err := m.runner.Step(pair, cfg); err != nil {
 		return sounds, err
 	}
+	m.countFightTick(timePaused)
 	m.State, m.runtimes = m.runner.State, m.runner.Runtimes
 	m.settleRound(m.runner.Decided, decidedBefore, m.runner.Over)
 	copy(sounds[:], m.runner.Last.Sounds[:])
 	return sounds, nil
 }
 
-// countFightTick counts the tick as fight time when the round timer would run
-// in it: fighting (the round's clock leaves the fight once the round is
-// decided), no pause or super pause (engine Tick; Ikemen GO counts the
-// timer, or the play time of an untimed round, the same way,
-// system.go:3376-3381, timeElapsed 3259-3266 @ 54d4148a).
-func (m *Match) countFightTick() {
-	if m.RoundState() == 2 && m.State.PauseTime <= 0 && m.State.SuperTime <= 0 {
+// timePaused reports a pause or super pause running, before a tick's step.
+func (m *Match) timePaused() bool {
+	return m.State.PauseTime > 0 || m.State.SuperTime > 0
+}
+
+// countFightTick counts the tick just stepped as fight time when the round
+// timer ran in it: the clock in the fight after its step (it starts the
+// fight, and leaves it once the round is decided, before the fighters
+// move), and no pause or super pause when the tick began, as timePaused read
+// it (engine Tick).
+//
+// shortcut: Ikemen GO also counts the tick after a KO (system.go:3377 comes
+// before the decrement at 3391, @ 54d4148a); the engine's round timer does
+// not (engine tick.go:901-904) and this follows the engine, so a finished
+// round's time is one tick less than Ikemen GO's; to change when the engine
+// counts that tick.
+func (m *Match) countFightTick(timePaused bool) {
+	if m.RoundState() == 2 && !timePaused {
 		m.fightTicks++
 		m.roundFightTicks++
 	}
@@ -867,6 +884,28 @@ func (m *Match) Intro() (int, bool) {
 		return 0, false
 	}
 	return clock.Intro(), true
+}
+
+// InFightAfterStep reports whether the coming step leaves the round in the
+// fight (the clock's intro at 0): true when the match has no round clock
+// (training). It runs the step on a copy of the clock.
+//
+// shortcut: it repeats the arguments of the runners' Clock.Step (engine
+// roundrunner.go:107, team_runner.go:316) with the intro not asserted and the
+// fighters not settled. That changes the answer only if a fighter asserts
+// intro on the tick the clock reaches ctrl.time 0, which roundTimings never
+// gives (an unset time takes the default); replace it by an engine method
+// that predicts the step.
+func (m *Match) InFightAfterStep() bool {
+	clock := m.clock()
+	if clock == nil {
+		return true
+	}
+	next := *clock
+	introAsserted, fightersSettled := false, false
+	decided := m.DecidedResult().Outcome != round.OutcomeNone
+	next.Step(introAsserted, decided, fightersSettled)
+	return next.Intro() == 0
 }
 
 // DecidedResult is the round's result so far.

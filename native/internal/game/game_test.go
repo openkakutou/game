@@ -561,8 +561,9 @@ func TestFlow_CPULeavesTheCharactersAIAloneWhenItAssertsNoAIButtonJam(t *testing
 	if err := f.Match.FighterContext(1).Asserted.Set("noaibuttonjam", true); err != nil {
 		t.Fatal(err)
 	}
+	drawsBefore := *draws
 	f.Tick([2]input.TickInput{})
-	if in := f.cpuIn[1]; in.Up || in.Buttons["a"] || *draws != 0 {
-		t.Errorf("CPU input = %+v after %d draws, want nothing pressed and no draw", in, *draws)
+	if in := f.cpuIn[1]; in.Up || in.Buttons["a"] || *draws != drawsBefore {
+		t.Errorf("CPU input = %+v after %d new draws, want nothing pressed and no draw", in, *draws-drawsBefore)
 	}
 }

@@ -2,6 +2,7 @@ package game
 
 import (
 	"github.com/openkakutou/engine/v2/round"
+	sharedlifebar "github.com/openkakutou/lifebar"
 	"os"
 	"path/filepath"
 	"strings"
@@ -95,12 +96,49 @@ func TestSelectLifebarLoadsItsFontsAndNamesTheMissingOnes(t *testing.T) {
 	}
 }
 
-// fs.go:3298-3312: the lifebar's [Round] times run the round clock; unset
-// ones are Ikemen GO's defaults.
+// The lifebar's [Round] times run the round clock (fightscreen.go:3349-3449);
+// the unset ones are round.DefaultTimings (the nightly's fight.def), and
+// callfight.time 0 means no hold.
 func TestSetup_RoundTimingsDefaultTheUnsetOnes(t *testing.T) {
 	got := Setup{Timings: round.Timings{CtrlTime: 12, OverTime: 99}}.roundTimings()
 	want := round.Timings{StartWaitTime: 30, CtrlTime: 12, OverWaitTime: 45, OverWinTime: 45, OverTime: 99}
 	if got != want {
 		t.Errorf("timings = %+v, want %+v", got, want)
+	}
+}
+
+func TestSetup_NoLifebarTimingsAreTheEnginesDefaultsWhole(t *testing.T) {
+	got := Setup{}.roundTimings()
+	want := round.Timings{StartWaitTime: 30, CtrlTime: 50, OverWaitTime: 45, OverWinTime: 45, OverTime: 300, CallTime: 60}
+	if got != want {
+		t.Errorf("timings = %+v, want %+v", got, want)
+	}
+}
+
+// fightscreen.go:3684 and 3769: the round call shows once round.time has
+// passed, then the fight call waits callfight.time more.
+func TestFlow_LifebarCallTimesHoldTheIntroForRoundThenCallFightTime(t *testing.T) {
+	cases := []struct {
+		name                 string
+		roundTime, callFight int
+		want                 int
+	}{
+		{"callfight alone", 0, 60, 60},
+		{"round time first", 20, 60, 80},
+		{"no hold", 0, 0, 0},
+		{"a negative time holds nothing", -5, 30, 30},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := newTestFlow(t)
+			f.Lifebar = &HUDLifebar{Lifebar: &sharedlifebar.Lifebar{Round: sharedlifebar.Round{
+				CtrlTime: 40, RoundTime: c.roundTime, CallFightTime: c.callFight,
+			}}}
+			noTeams, teamMatch := [2]Team{}, false
+			got := f.matchSetup(noTeams, teamMatch).Timings
+			if got.CallTime != c.want || got.CtrlTime != 40 {
+				t.Errorf("timings = %+v, want CallTime %d and CtrlTime 40", got, c.want)
+			}
+		})
 	}
 }

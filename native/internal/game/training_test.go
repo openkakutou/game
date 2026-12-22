@@ -252,7 +252,7 @@ func TestTraining_HealthReachingZeroIsRefilledAndNoRoundEnds(t *testing.T) {
 func TestTraining_OffKeepsTheLifeLostAndEndsTheRoundOnKO(t *testing.T) {
 	m := trainingMatch(t, false)
 	setHealth(m, 0, 600)
-	stepN(t, m, 120)
+	untilFight(t, m)
 	if got := m.State.Fighters[0].Health; got != 600 {
 		t.Errorf("health = %d, want 600: only a training match refills", got)
 	}

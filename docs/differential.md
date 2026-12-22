@@ -47,7 +47,9 @@ when either moves away from `baseline.json`, up as well as down.
 name), `ikemen.jsonl`, `ikemen.commit` and `baseline.json`. The characters,
 the stage and the common state files are read from `native/testdata/reference`
 (`chars/`, `stages/`, `common/`), each listed with its SHA-256 in
-`PROVENANCE.md`, which a test checks.
+`PROVENANCE.md`, which a test checks. A `match.json` without `callTime` means
+60, as in the engine's own matches; the game's setup reads a call time of 0 as
+no hold, so the differential run applies the 60 itself.
 
 ## Recording
 
@@ -86,8 +88,13 @@ of Ikemen GO and the game, frame by frame: see `docs/fidelity-videos.md`.
 - Not compared yet: the stage elements (position, animation element, BGCtrl;
   Ikemen GO does not expose their visibility), sounds, helpers, projectiles
   and explods, and screenshots (backlog items 105 and 108).
-- The first recorded traces (nightly `35d1f0d`) diverge first where the
-  engine does (tick 96, the intro, engine item 092). After it, the game's own
-  fields differ on the timer (it starts counting before Ikemen GO's fight
-  start, engine item 092), the camera's height (106) and the combo count
-  (107); the camera's `x` and zoom match on every frame.
+- The recorded traces (nightly `35d1f0d`) match for their first 234 ticks
+  (kfm-mirror) and 207 ticks (kfm_zss-mirror), the intro and the call hold
+  included: the round clock steps before the fighters and holds the intro for
+  the lifebar's `round.time`, then `callfight.time` (engine item 092, done).
+  They diverge first at tick 235 (kfm-mirror, the second fighter's state:
+  Ikemen GO 130, the game 20) and tick 208 (kfm_zss-mirror, the round state:
+  Ikemen GO 1, the game 2); the causes are not diagnosed yet, the engine's item 093 lists the known
+  one-on-one mismatches after the intro. The camera's height (106) and the
+  combo count (107) also differ; the camera's `x` and zoom matched on every
+  frame of the first traces (not re-checked since).

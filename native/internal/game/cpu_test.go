@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/openkakutou/engine/v2/input"
+	"github.com/openkakutou/engine/v2/round"
 )
 
 // lowest and highest are draws that always return the low or the high end.
@@ -131,5 +132,82 @@ func TestCPU_TheSameSeedPlaysTheSameInputs(t *testing.T) {
 		if x, y := decideOnce(a), decideOnce(b); x.Up != y.Up || x.Left != y.Left || x.Buttons["a"] != y.Buttons["a"] || x.Buttons["z"] != y.Buttons["z"] {
 			t.Fatalf("tick %d differs: %+v vs %+v", tick, x, y)
 		}
+	}
+}
+
+// fightWithCPU plays ticks of m with the CPU on side 1 and nothing from side
+// 0, calling after each step with the input the CPU gave that tick.
+func fightWithCPU(t *testing.T, m *Match, cpu *CPU, ticks int, after func(tick int, cpuIn input.TickInput)) {
+	t.Helper()
+	var in [2]input.TickInput
+	for tick := 1; tick <= ticks; tick++ {
+		cpu.Play(m, 1, &in[1])
+		given := in[1]
+		if err := m.Step(in); err != nil {
+			t.Fatalf("tick %d: %v", tick, err)
+		}
+		after(tick, given)
+	}
+}
+
+// Ikemen GO steps the round state before it reads the AI input (system.go:2862,
+// input.go:1957): the CPU presses on the tick that starts the fight. With the
+// engine's default times the intro takes 31 ticks down to ctrl.time, the call
+// hold 60 and the last 50 the fight starts on tick 141.
+func TestCPU_StartsPressingOnTheTickTheFightStarts(t *testing.T) {
+	a, b := loadPair(t)
+	m, err := NewMatch(a, b, closeStage(), Setup{Rounds: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstPress, fightStart := 0, 0
+	fightWithCPU(t, m, NewCPU(4, lowest), 150, func(tick int, in input.TickInput) {
+		if in.Up && firstPress == 0 {
+			firstPress = tick
+		}
+		if m.RoundState() == 2 && fightStart == 0 {
+			fightStart = tick
+		}
+	})
+	if firstPress != 141 || fightStart != 141 {
+		t.Errorf("first press on tick %d, fight started on tick %d, want both 141", firstPress, fightStart)
+	}
+}
+
+// The tick after a KO decides the round the clock leaves the fight: the CPU
+// lets go on that tick, and every jam is released.
+func TestCPU_ReleasesOnTheTickTheClockLeavesTheFight(t *testing.T) {
+	a, b := loadPair(t)
+	m, err := NewMatch(a, b, closeStage(), Setup{Rounds: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	untilFight(t, m)
+	setHealth(m, 0, 0)
+	cpu := NewCPU(4, lowest)
+	decidedAt, releasedAt := 0, 0
+	fightWithCPU(t, m, cpu, 10, func(tick int, in input.TickInput) {
+		if decidedAt != 0 && releasedAt == 0 && !in.Up {
+			releasedAt = tick
+		}
+		if m.DecidedResult().Outcome != round.OutcomeNone && decidedAt == 0 {
+			decidedAt = tick
+		}
+	})
+	if decidedAt == 0 || releasedAt != decidedAt+1 {
+		t.Errorf("round decided on tick %d, CPU released on tick %d, want the next tick", decidedAt, releasedAt)
+	}
+	if cpu.dirTime != 0 || cpu.startTime != 0 {
+		t.Errorf("jams after the release = %d, %d, want 0", cpu.dirTime, cpu.startTime)
+	}
+}
+
+// A training match has no round clock: the CPU plays from the first tick.
+func TestCPU_PlaysFromTheFirstTickOfAMatchWithoutARoundClock(t *testing.T) {
+	m := trainingMatch(t, true)
+	var in input.TickInput
+	NewCPU(4, lowest).Play(m, 1, &in)
+	if !in.Up {
+		t.Errorf("input = %+v, want the CPU's jam on the first tick", in)
 	}
 }

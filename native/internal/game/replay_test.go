@@ -166,13 +166,23 @@ func TestReplays_TwoMatchesOfTheSameSecondAndFightersKeepBothInOrder(t *testing.
 	}
 }
 
+// A file saved before the round flow took Ikemen GO's would play another
+// match: it is refused, and its message names both versions.
+func TestParseReplay_RefusesAFileOfTheFormatBeforeTheRoundFlow(t *testing.T) {
+	_, err := ParseReplay([]byte(testReplayOfFormat(1)))
+	if want := fmt.Sprintf("formatVersion 1, want %d", ReplayFormat); err == nil || err.Error() != want {
+		t.Errorf("err = %v, want %s", err, want)
+	}
+}
+
 func TestReplays_ABrokenFileIsSkippedWithANotice(t *testing.T) {
 	var notices []string
 	r := NewReplays()
 	r.warn = func(msg string) { notices = append(notices, msg) }
 	r.Save("2026-12-05_10-00-01_good", []byte(testReplay))
 	r.Save("2026-12-05_10-00-02_notjson", []byte("not json"))
-	r.Save("2026-12-05_10-00-03_future", []byte(strings.Replace(testReplay, `"formatVersion":1`, `"formatVersion":9`, 1)))
+	r.Save("2026-12-05_10-00-03_future", []byte(testReplayOfFormat(ReplayFormat+1)))
+	r.Save("2026-12-05_10-00-06_beforeroundflow", []byte(testReplayOfFormat(1)))
 	r.Save("2026-12-05_10-00-04_badinputs", []byte(strings.Replace(testReplay, `"inputs":"3 R -\n"`, `"inputs":"3 Q -\n"`, 1)))
 	r.Save("2026-12-05_10-00-05_nostage", []byte(strings.Replace(testReplay, `"stage":"stages/s.def"`, `"stage":""`, 1)))
 	var names []string
@@ -182,10 +192,10 @@ func TestReplays_ABrokenFileIsSkippedWithANotice(t *testing.T) {
 	if want := []string{"2026-12-05_10-00-01_good"}; !slices.Equal(names, want) {
 		t.Fatalf("listed %v, want only the good one", names)
 	}
-	if len(notices) != 4 {
+	if len(notices) != 5 {
 		t.Fatalf("notices = %q, want one per broken file", notices)
 	}
-	for _, name := range []string{"notjson", "future", "badinputs", "nostage"} {
+	for _, name := range []string{"notjson", "future", "beforeroundflow", "badinputs", "nostage"} {
 		if !slices.ContainsFunc(notices, func(n string) bool { return strings.Contains(n, name) }) {
 			t.Errorf("no notice names %s: %q", name, notices)
 		}
@@ -193,7 +203,12 @@ func TestReplays_ABrokenFileIsSkippedWithANotice(t *testing.T) {
 }
 
 // testReplay is a valid replay file of the fixture content.
-const testReplay = `{"formatVersion":1,"mode":"versus","sides":[{"team":"single","characters":["a"]},{"team":"single","characters":["b"]}],"stage":"stages/s.def","setup":{"Rounds":1},"inputs":"3 R -\n"}`
+var testReplay = testReplayOfFormat(ReplayFormat)
+
+// testReplayOfFormat is testReplay with the given formatVersion.
+func testReplayOfFormat(version int) string {
+	return fmt.Sprintf(`{"formatVersion":%d,"mode":"versus","sides":[{"team":"single","characters":["a"]},{"team":"single","characters":["b"]}],"stage":"stages/s.def","setup":{"Rounds":1},"inputs":"3 R -\n"}`, version)
+}
 
 func TestMatch_FinishedMatchIsSavedAsAReplayNamedByDateTimeAndFighters(t *testing.T) {
 	f := versusReplayFlow(t, false)
@@ -492,22 +507,46 @@ func TestReplay_ContentOutsideTheRosterIsPlayedWhenItsFilesAreStillThere(t *test
 	}
 }
 
-func TestReplays_OnlyValidReplaysCountTowardsTheCapAndAreRemoved(t *testing.T) {
-	files := fstest.MapFS{"save/replays/ikemen.replay": {Data: []byte("IKRPLCFG binary")}}
+// Every .replay file counts towards the cap, whatever its version, so the
+// files of an older format do not stay for ever; another extension is left.
+func TestReplays_FilesOfAnOlderFormatCountTowardsTheCapAndAreRemoved(t *testing.T) {
+	// Files this game did not write, the oldest of all by name.
+	foreign := map[string]string{
+		"save/replays/2020-01-01_00-00-00.replay": "\x00\x01 an Ikemen GO replay",
+		"save/replays/2020-01-02_00-00-00.replay": testReplayOfFormat(ReplayFormat + 1),
+		"save/replays/notes.txt":                  "not a replay",
+	}
+	files := fstest.MapFS{}
+	for name, content := range foreign {
+		files[name] = &fstest.MapFile{Data: []byte(content)}
+	}
+	old := testReplayOfFormat(1)
+	for i := range MaxReplays {
+		files[fmt.Sprintf("save/replays/2026-11-05_10-00-%02d_a_vs_b.replay", i)] = &fstest.MapFile{Data: []byte(old)}
+	}
 	r := LoadReplays(files,
 		func(name string, data []byte) error { files[name] = &fstest.MapFile{Data: data}; return nil },
 		func(name string) error { delete(files, name); return nil }, nil)
-	for i := range MaxReplays + 1 {
-		r.Save(fmt.Sprintf("2026-12-05_10-00-%02d_a_vs_b", i), []byte(testReplay))
+	r.Save("2026-12-05_10-00-00_a_vs_b", []byte(testReplay))
+	var replays []string
+	for name := range files {
+		if _, ok := foreign[name]; !ok {
+			replays = append(replays, name)
+		}
 	}
-	if _, ok := files["save/replays/ikemen.replay"]; !ok {
-		t.Error("a file that is not one of ours was removed")
+	if len(replays) != MaxReplays {
+		t.Errorf("%d replays of the game kept, want %d: %v", len(replays), MaxReplays, replays)
 	}
-	if got := len(r.List()); got != MaxReplays {
-		t.Errorf("%d valid replays kept, want %d", got, MaxReplays)
+	if _, ok := files["save/replays/2026-11-05_10-00-00_a_vs_b.replay"]; ok {
+		t.Error("the oldest file, of version 1, was kept")
 	}
-	if _, ok := files["save/replays/2026-12-05_10-00-00_a_vs_b.replay"]; ok {
-		t.Error("the oldest valid replay was kept")
+	if got := r.List(); len(got) != 1 || got[0].Name != "2026-12-05_10-00-00_a_vs_b" {
+		t.Errorf("listed %v, want the new replay alone", got)
+	}
+	for name := range foreign {
+		if _, ok := files[name]; !ok {
+			t.Errorf("%s, which this game did not write, was removed", name)
+		}
 	}
 }
 

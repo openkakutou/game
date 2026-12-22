@@ -1157,7 +1157,8 @@ func (f *Flow) matchSetup(teams [2]Team, team bool) Setup {
 	if f.Lifebar != nil {
 		r := f.Lifebar.Round
 		setup.Timings = round.Timings{StartWaitTime: r.StartWaitTime, CtrlTime: r.CtrlTime,
-			OverWaitTime: r.OverWaitTime, OverWinTime: r.OverWinTime, OverTime: r.OverTime}
+			OverWaitTime: r.OverWaitTime, OverWinTime: r.OverWinTime, OverTime: r.OverTime,
+			CallTime: max(r.RoundTime, 0) + max(r.CallFightTime, 0)}
 		setup.Slow = SlowMotion{Time: r.SlowTime, FadeTime: r.SlowFadeTime, Speed: float64(r.SlowSpeed)}
 	}
 	if team {

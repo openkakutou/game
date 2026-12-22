@@ -15,12 +15,12 @@ flowchart LR
 
 - It is automatic, when the match is decided, with no prompt. A match left before its end (pause menu, closing the window) is not saved.
 - The file is `save/replays/<date-time>_<leader 1>_vs_<leader 2>.replay`, for example `2026-12-05_15-30-12_kfm_vs_kfm.replay`: the UTC time of the match's end (names sort in time order whatever the time zone or daylight saving), then the `.def` file names, lower case, of each side's first fighter (the key of the best times). A second match of the same second and fighters gets `-2`, `-3`.
-- The 10 most recent are kept: saving an 11th removes the oldest, by name. Only files that parse as replays count and are ever removed; other `.replay` files of the folder (Ikemen GO keeps its own there, `main.lua:3270-3320` lists every `*.replay`) are left alone.
+- The 10 most recent are kept: saving an 11th removes the oldest, by name. The files this game wrote count, those of an older format version included, so they do not stay for ever; other files of the folder (Ikemen GO keeps its own `.replay` files there, `main.lua:3270-3320` lists every `*.replay`) and those of a newer version are left alone.
 - Natively the files are on disk in the game folder, like `save/records.json`. On the web the core hands each file over in the frame's `saves` and `src/saves/` keeps it in the browser's storage; a removed replay goes out with an empty text, and the store forgets it. A file that cannot be written is a notice (stderr natively), the match is not affected.
 
 ## The file
 
-A JSON file, `formatVersion` 1:
+A JSON file, `formatVersion` 2:
 
 | Key | Content |
 |---|---|
@@ -39,7 +39,7 @@ The inputs are the ones the match received, CPU's and players' alike, one entry 
 - **Replays** sits after the last mode and before Options, where Ikemen GO's main menu puts its optional entries (its default motif leaves the item commented out, `defaultMotif.ini:453`). It lists the replays newest first by name, then Back; Escape goes back.
 - Choosing one skips the VS screen and plays the match screen with its lifebar. The CPU is not run and the players' inputs are ignored; Escape (Pause) stops it. At the end, or on stop, the replays menu shows again.
 - A replay naming a character or stage the roster lacks still plays when the file exists in the game folder (a quick versus can name any `.def`). One naming a mode, character or stage that is no longer installed shows an error message naming it; confirming goes back to the replays menu.
-- A file that does not parse (not JSON, another `formatVersion`, a bad `inputs` line, no stage, a team of the wrong size) is left out of the menu with a notice (stderr natively; the web shows none), like a broken mode file.
+- A file that does not parse (not JSON, another `formatVersion`, a bad `inputs` line, no stage, a team of the wrong size) is left out of the menu with a notice (stderr natively; the web shows none), like a broken mode file. A version 1 file, saved before the round flow took Ikemen GO's, would play another match.
 
 ## Known limits
 

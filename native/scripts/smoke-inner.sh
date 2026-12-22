@@ -27,7 +27,7 @@ key Right Return; shot 3-stage
 key Return; shot 4-setup
 key Return; shot 4b-versus       # start (cursor is on "Start"): the VS screen
 key Return                       # skip the VS screen: the match
-sleep 2; shot 5-match
+sleep 3; shot 5-match   # the intro and the calls hold the fight for 2.35 s (141 ticks)
 xdotool keydown f; sleep 1; xdotool keyup f; shot 6-match-attack
 key Escape; sleep 0.5; shot 6b-pause      # pause menu over the frozen match
 sleep 1; shot 6c-pause-held
@@ -74,7 +74,7 @@ key Return; key Right Return; key Return   # P1, P2, stage
 key Up Right; shot 9-setup-cpu             # Player 2 row -> CPU
 key Down Return                            # Start
 key Return                                 # skip the VS screen
-sleep 3; shot 10-match-cpu
+sleep 5; shot 10-match-cpu   # the CPU moves once the fight has started (2.35 s)
 kill -0 $pid
 kill $pid; wait $pid 2>/dev/null || true
 cmp -s "$out/5-match.png" "$out/10-match-cpu.png" && { echo "CPU did not move"; exit 1; }
@@ -368,7 +368,8 @@ fi
 grep -q 'needs OpenGL 3.3' "$out/gl21.log" || { echo "no clear OpenGL 3.3 message:"; cat "$out/gl21.log"; exit 1; }
 
 # 3. Quick versus: two characters on the command line start the match with
-# no menu (Ikemen GO's command line), so frame 30 already shows the fight.
+# no menu (Ikemen GO's command line), so frame 30 already shows the match, still
+# in its intro, not the menu.
 ./dist/openkakutou-linux-amd64 fighter rival -content "$content" -s arena -rounds 1 -p2.ai 1 -frames 30 -capture "$out/11-quick-versus.png"
 cmp -s "$out/7-capture.png" "$out/11-quick-versus.png" && { echo "quick versus showed the menu"; exit 1; }
 
