@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Replays saved by an earlier version can no longer be watched: with the new rules they would show another match.
+
+### Fixed
+
+- A character no longer flies away for ever after hopping back (back, back), which left the match without an end: Cloud, SolBadguy, Poison, B.Jenet, NeoChunLi and Luffy, among others.
+- The victim of a throw no longer stays frozen for the rest of the match against characters that throw through an invisible helper, such as Kira, Joker and Dee Jay.
+- A round always ends, even when a fighter never comes to rest: the winner's pose comes after 15 seconds at most, as in Ikemen GO.
+- The winner keeps its win pose instead of walking or attacking again.
+
 ## [0.55.0] - 2026-12-22
 
 ### Changed
