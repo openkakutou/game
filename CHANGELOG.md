@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.59.0] - 2026-12-22
+
 ### Added
 
 - 3D stages now move in the Windows, Mac, Linux and Android game as in Ikemen GO: 29 of the 32 stages of the real collection have animated parts (objects, flags, characters, water), which play from the start of each round and stand still during a pause or a super pause.
@@ -631,7 +633,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.58.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.59.0...HEAD
+[0.59.0]: https://github.com/openkakutou/game/compare/v0.58.0...v0.59.0
 [0.58.0]: https://github.com/openkakutou/game/compare/v0.57.0...v0.58.0
 [0.57.0]: https://github.com/openkakutou/game/compare/v0.56.0...v0.57.0
 [0.56.0]: https://github.com/openkakutou/game/compare/v0.55.1...v0.56.0
