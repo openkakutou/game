@@ -83,6 +83,9 @@ type gltf struct {
 	Textures    []gltfTexture    `json:"textures"`
 	Images      []gltfImage      `json:"images"`
 	Animations  []gltfAnimation  `json:"animations"`
+	Scenes      []gltfScene      `json:"scenes"`
+	Samplers    []gltfSampler    `json:"samplers"`
+	Scene       *int             `json:"scene"`
 	Extensions  struct {
 		Character *gltfCharacter `json:"OPENKAKUTOU_character"`
 		Variants  *struct {
@@ -131,6 +134,21 @@ type gltfNode struct {
 	Translation []float32 `json:"translation"`
 	Rotation    []float32 `json:"rotation"`
 	Scale       []float32 `json:"scale"`
+	Extras      struct {
+		Trans       string   `json:"trans"`
+		LayerNumber *float64 `json:"layerNumber"`
+	} `json:"extras"`
+}
+
+type gltfScene struct {
+	Nodes []int `json:"nodes"`
+}
+
+type gltfSampler struct {
+	MagFilter int `json:"magFilter"`
+	MinFilter int `json:"minFilter"`
+	WrapS     int `json:"wrapS"`
+	WrapT     int `json:"wrapT"`
 }
 
 type gltfSkin struct {
@@ -140,13 +158,15 @@ type gltfSkin struct {
 
 type gltfMesh struct {
 	Primitives []gltfPrimitive `json:"primitives"`
+	Weights    []float32       `json:"weights"`
 }
 
 type gltfPrimitive struct {
-	Attributes map[string]int `json:"attributes"`
-	Indices    *int           `json:"indices"`
-	Material   *int           `json:"material"`
-	Mode       *int           `json:"mode"`
+	Attributes map[string]int   `json:"attributes"`
+	Indices    *int             `json:"indices"`
+	Material   *int             `json:"material"`
+	Mode       *int             `json:"mode"`
+	Targets    []map[string]int `json:"targets"`
 	Extensions struct {
 		Variants *struct {
 			Mappings []struct {
@@ -158,17 +178,28 @@ type gltfPrimitive struct {
 }
 
 type gltfMaterial struct {
-	Name string `json:"name"`
-	PBR  *struct {
+	Name        string   `json:"name"`
+	AlphaMode   string   `json:"alphaMode"`
+	AlphaCutoff *float32 `json:"alphaCutoff"`
+	DoubleSided bool     `json:"doubleSided"`
+	PBR         *struct {
 		BaseColorFactor  []float32 `json:"baseColorFactor"`
 		BaseColorTexture *struct {
-			Index int `json:"index"`
+			Index      int `json:"index"`
+			Extensions struct {
+				Transform *struct {
+					Offset   []float32 `json:"offset"`
+					Rotation float32   `json:"rotation"`
+					Scale    []float32 `json:"scale"`
+				} `json:"KHR_texture_transform"`
+			} `json:"extensions"`
 		} `json:"baseColorTexture"`
 	} `json:"pbrMetallicRoughness"`
 }
 
 type gltfTexture struct {
-	Source *int `json:"source"`
+	Source  *int `json:"source"`
+	Sampler *int `json:"sampler"`
 }
 
 type gltfImage struct {

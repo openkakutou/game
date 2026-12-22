@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Stages made of a 3D model now show it behind the fighters, instead of a plain backdrop, in the Windows, Mac, Linux and Android game: 32 of the 58 stages of a real collection (Crimson Chapel, Permafrost, the Marvel vs Capcom 2 stages and others) are such stages. The camera follows the fighters and zooms as it does on any other stage. The models stand still for now, and the web version does not show them yet.
+
 ## [0.57.0] - 2026-12-22
 
 ### Added

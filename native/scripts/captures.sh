@@ -45,6 +45,26 @@ shot mannequin-p1-240 "$reference" 240 mannequin kfm -s stage0 -rounds 1
 shot mannequin-p1-clsn-240 "$reference" 240 mannequin kfm -s stage0 -rounds 1 -clsn
 shot mannequin-p2-clsn-240 "$reference" 240 kfm mannequin -s stage0 -rounds 1 -clsn
 shot fixture-clsn-240 "$fixture" 240 fighter rival -s arena -rounds 1 -clsn
+# A 3D stage (a small model of flat colours, testdata/stage3d, no art): the floor, the wall, a
+# textured and a masked quad, a mirrored and a back-facing single-sided quad, a skinned quad, then a
+# blended and an additive one over them. The fighters stand in front of it.
+cp testdata/stage3d/hall3d.def testdata/stage3d/hall3d.glb "$fixture/stages/"
+shot hall3d-240 "$fixture" 240 fighter rival -s hall3d -rounds 1
+# Probe pixels (960x720) of the capture, within 16 of the colour measured on the software renderer:
+# the mirrored single-sided quad is seen (magenta), the single-sided quad that faces away is not
+# (the wall shows where it would be), the additive quad adds up to yellow, the skinned quad follows its joint (orange, top right).
+colour() { # capture x y r g b
+  local rgb r g b wr="$4" wg="$5" wb="$6" d
+  rgb="$(convert "$out/$1.png" -format "%[fx:int(255*p{$2,$3}.r)] %[fx:int(255*p{$2,$3}.g)] %[fx:int(255*p{$2,$3}.b)]" info:)"
+  read -r r g b <<<"$rgb"
+  for d in "$((r - wr))" "$((g - wg))" "$((b - wb))"; do
+    [ "${d#-}" -le 16 ] || { echo "$1: pixel ($2,$3) is $r,$g,$b, want $wr,$wg,$wb (+-16)" >&2; exit 1; }
+  done
+}
+colour hall3d-240 100 280 243 90 230
+colour hall3d-240 20 280 210 161 136
+colour hall3d-240 800 300 255 255 138
+colour hall3d-240 790 60 255 194 90
 # The 3D body must be drawn: probe pixels of the captures (960x720) are the
 # mannequin's orange where its body is and the stage's blue where it is not,
 # on the right (first capture) and facing left (second, away from the Clsn outlines).

@@ -1,0 +1,25 @@
+[Info]
+name = Hall (3D)
+
+[BGDef]
+model = hall3d.glb
+
+[StageInfo]
+localcoord = 320,240
+
+[Camera]
+boundleft = -120
+boundright = 120
+boundhigh = -60
+boundlow = 0
+fov = 40
+near = 0.1
+far = 100
+
+[Model]
+offset = 0,-0.2,-3
+scale = 1,1,1
+
+[PlayerInfo]
+leftbound = -160
+rightbound = 160

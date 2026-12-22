@@ -59,7 +59,9 @@ type Window struct {
 	gl    pipeline
 	// body is the program of the 3D bodies; placement is the reused
 	// matrix uniform of the body being drawn.
-	body      bodyProgram
+	body bodyProgram
+	// stage is the program of a 3D stage's model.
+	stage     stageProgram
 	placement [16]float32
 	// shiftY is the vertical offset BeginShift applies, which Clip follows.
 	shiftY float32
@@ -111,6 +113,10 @@ func NewWindow(title string, w, h int32) (*Window, error) {
 	if err != nil {
 		return fail(fmt.Errorf("preparing the 3D bodies on %s: %w", gl.Dialect, err))
 	}
+	stage, err := newStageProgram()
+	if err != nil {
+		return fail(fmt.Errorf("preparing the 3D stages on %s: %w", gl.Dialect, err))
+	}
 	bits, err := sdl.GLGetAttribute(sdl.GL_DEPTH_SIZE)
 	if err != nil {
 		return fail(fmt.Errorf("reading the depth buffer size: %w", err))
@@ -122,7 +128,7 @@ func NewWindow(title string, w, h int32) (*Window, error) {
 	gl.Enable(gl.BLEND)
 	applyBlend(BlendNormal)
 	gl.ActiveTexture(gl.TEXTURE0)
-	open = &Window{win: win, ctx: ctx, W: w, H: h, gl: p, body: body, verts: make([]float32, 0, floatsPerVertex*6*4096)}
+	open = &Window{win: win, ctx: ctx, W: w, H: h, gl: p, body: body, stage: stage, verts: make([]float32, 0, floatsPerVertex*6*4096)}
 	return open, nil
 }
 

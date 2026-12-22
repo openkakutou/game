@@ -24,7 +24,10 @@ const (
 	FUNC_ADD              = gl.FUNC_ADD
 	FUNC_REVERSE_SUBTRACT = gl.FUNC_REVERSE_SUBTRACT
 	INFO_LOG_LENGTH       = gl.INFO_LOG_LENGTH
+	LESS                  = gl.LESS
 	LINEAR                = gl.LINEAR
+	MAX_TEXTURE_SIZE      = gl.MAX_TEXTURE_SIZE
+	MIRRORED_REPEAT       = gl.MIRRORED_REPEAT
 	LINK_STATUS           = gl.LINK_STATUS
 	NEAREST               = gl.NEAREST
 	ZERO                  = gl.ZERO
@@ -36,11 +39,13 @@ const (
 	RENDERER              = gl.RENDERER
 	REPEAT                = gl.REPEAT
 	RGBA                  = gl.RGBA
+	RGBA32F               = gl.RGBA32F
 	SCISSOR_TEST          = gl.SCISSOR_TEST
 	SRC_ALPHA             = gl.SRC_ALPHA
 	STATIC_DRAW           = gl.STATIC_DRAW
 	STREAM_DRAW           = gl.STREAM_DRAW
 	TEXTURE0              = gl.TEXTURE0
+	TEXTURE1              = gl.TEXTURE1
 	TEXTURE_2D            = gl.TEXTURE_2D
 	TEXTURE_MAG_FILTER    = gl.TEXTURE_MAG_FILTER
 	TEXTURE_MIN_FILTER    = gl.TEXTURE_MIN_FILTER
@@ -73,14 +78,18 @@ var (
 	DeleteTextures                = gl.DeleteTextures
 	DeleteVertexArrays            = gl.DeleteVertexArrays
 	Disable                       = gl.Disable
+	DepthFunc                     = gl.DepthFunc
+	DepthMask                     = gl.DepthMask
 	DrawArrays                    = gl.DrawArrays
 	DrawElementsWithOffset        = gl.DrawElementsWithOffset
 	Enable                        = gl.Enable
 	Finish                        = gl.Finish
 	EnableVertexAttribArray       = gl.EnableVertexAttribArray
 	GenBuffers                    = gl.GenBuffers
+	GenerateMipmap                = gl.GenerateMipmap
 	GenTextures                   = gl.GenTextures
 	GenVertexArrays               = gl.GenVertexArrays
+	GetIntegerv                   = gl.GetIntegerv
 	GetProgramInfoLog             = gl.GetProgramInfoLog
 	GetProgramiv                  = gl.GetProgramiv
 	GetShaderInfoLog              = gl.GetShaderInfoLog
@@ -107,6 +116,10 @@ var (
 	VertexAttribPointerWithOffset = gl.VertexAttribPointerWithOffset
 	Viewport                      = gl.Viewport
 )
+
+// StageTextureCap is the largest side a 3D stage's texture is uploaded at,
+// below the context's own GL_MAX_TEXTURE_SIZE: a desktop GPU takes the largest models' 5,772 px once halved.
+const StageTextureCap = 8192
 
 // Dialect is what the renderer calls this OpenGL flavour in messages.
 const Dialect = "OpenGL 3.3 (core profile)"

@@ -6,6 +6,7 @@ import (
 	"github.com/openkakutou/engine/v2"
 	"image/color"
 	"io/fs"
+	"log"
 	"path"
 	"time"
 
@@ -57,7 +58,11 @@ type Renderer struct {
 	win     *Window
 	sprites map[spriteKey]*Texture
 	// bodies are the fighters' 3D models, uploaded once per match.
-	bodies    map[*model3d.Model]*bodyModel
+	bodies map[*model3d.Model]*bodyModel
+	// stage is the match's 3D stage model, nil for a 2D stage or one whose
+	// model could not be read; stageView is its camera's definition.
+	stage     *stageModel
+	stageView model3d.StageView
 	loadedFor *game.Match
 	// faces are the fighters' lifebar portraits.
 	faces [lifebarview.Portraits]faceSprite
@@ -188,6 +193,7 @@ func (r *Renderer) loadSprites(f *game.Flow) {
 		r.lifebar.view.Reset()
 	}
 	r.loadStageSprites(f)
+	r.loadStageModel(f)
 	r.loadSparkSprites(f)
 	r.loadFaces(f)
 	for sheet := range match.MaxPlayers {
@@ -553,6 +559,51 @@ func openSprites(fsys fs.FS, name string) (*bytes.Reader, error) {
 	return bytes.NewReader(data), nil
 }
 
+// drawStageModel draws the stage's 3D model behind the fighters, or in front
+// of them (its layer 1), if it has one.
+func (r *Renderer) drawStageModel(f *game.Flow, front bool) {
+	if r.stage == nil {
+		return
+	}
+	m := f.Match
+	mul, add := [3]float32{1, 1, 1}, [3]float32{}
+	if m.StagePalFX.Active() {
+		mul, add = m.StagePalFX.Tint()
+	}
+	// Ikemen GO draws the model with its camera's position as it stands, the height not divided by the zoom the 2D layers take it with.
+	cam := model3d.StageCamera{X: float32(r.camX), Y: float32(m.CameraY() * game.ViewW / game.FighterSpace), Zoom: float32(m.CameraZoom()), Shake: float32(-m.Shake.Offset())}
+	r.win.StageModel(r.stage, cam, mul, add, front)
+}
+
+// loadStageModel reads and uploads the stage's 3D model, when it has one. A
+// model that cannot be read leaves the stage without it, logged: the match
+// goes on over the flat backdrop.
+func (r *Renderer) loadStageModel(f *game.Flow) {
+	if r.stage != nil {
+		deleteStage(r.stage)
+		r.stage = nil
+	}
+	name := game.StageModelPath(f.FS, f.StageDefPath, f.Stage)
+	if name == "" {
+		return
+	}
+	raw, err := fs.ReadFile(f.FS, name)
+	if err != nil {
+		log.Printf("%s: stage model not loaded: %v", f.StageDefPath, err)
+		return
+	}
+	parsed, err := model3d.ParseStage(raw)
+	if err != nil {
+		log.Printf("%s: stage model not loaded: %v", f.StageDefPath, err)
+		return
+	}
+	for _, note := range parsed.Notes {
+		log.Printf("%s: stage model: %s", f.StageDefPath, note)
+	}
+	r.stageView = game.StageView3D(f.Stage)
+	r.stage = r.win.uploadStage(parsed, r.stageView)
+}
+
 // loadStageSprites uploads every sprite the stage's layers can show, from the
 // stage's own sheet. A missing sheet or sprite just leaves its layers on the
 // placeholder tile.
@@ -689,7 +740,7 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 	zoom := zoomView{scale: m.CameraZoom(), ground: screenGround}
 	// The fighters' ground line, which the camera's height moves.
 	groundY := float32(game.CameraGround(screenGround, r.camY))
-	if len(f.Stage.Elements) == 0 { // a stage with no art keeps the flat backdrop
+	if len(f.Stage.Elements) == 0 && r.stage == nil { // a stage with no art keeps the flat backdrop
 		// The floor is where the fighters' feet stand, zoomed with them.
 		floorY := float32(game.FeetRow(screenGround, r.camY, zoom.scale))
 		w.Rect(0, 0, VW, floorY, skyBg)
@@ -704,6 +755,7 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 		c := m.Env.Color
 		w.Rect(0, 0, VW, VH, Color{float32(c[0]) / 255, float32(c[1]) / 255, float32(c[2]) / 255, 1})
 	} else {
+		r.drawStageModel(f, false)
 		r.drawLayers(f, r.behind, m.Ticks(), r.camX, r.camY, zoom)
 	}
 	if a := superDarkness(m.State); a > 0 && !env {
@@ -779,6 +831,7 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 	r.drawExplods(f, explodsFront, screenGround, r.camY, camX, zoom)
 	w.EndZoom()
 	if !env {
+		r.drawStageModel(f, true)
 		r.drawLayers(f, r.front, m.Ticks(), r.camX, r.camY, zoom)
 	}
 	w.BeginZoom(float32(zoom.scale), VW/2, float32(zoom.ground))
