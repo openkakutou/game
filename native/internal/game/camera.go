@@ -61,15 +61,6 @@ func ViewCamX(m *Match) float64 { return m.CameraX() * ViewW / FighterSpace }
 // the zoom then scales their picture about the ground line.
 func ViewCamY(m *Match) float64 { return m.CameraY() / m.CameraZoom() * ViewW / FighterSpace }
 
-// LayerZoom is how much the camera's zoom scales element e: its delta decides
-// how much of the zoom it follows, 1 for an element that does not move with
-// the camera (stage.go:578-590, no zoomdelta).
-func LayerZoom(e stage.BGElement, zoom float64) (x, y float64) {
-	x = math.Max(0, zoom+(1-zoom)*(1-math.Max(0, e.DeltaX)))
-	y = math.Max(0, zoom+(1-zoom)*(1-math.Max(0, e.DeltaY)))
-	return x, y
-}
-
 // ZoomPoint is v scaled by zoom about the point pivot.
 func ZoomPoint(v, pivot, zoom float64) float64 {
 	if zoom == 1 {

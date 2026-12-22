@@ -192,6 +192,41 @@ func (w *Window) quad(corners [4][2]float32, u0, v0, u1, v1 float32, c Color) {
 	w.vertex(corners[3][0], corners[3][1], u0, v1, c)
 }
 
+// trapezoid queues t over the quad shape gives (see SpriteLayerTrapezoid) as
+// Ikemen GO's sprite shader draws it: each row of the quad shows the texture's
+// whole width between the quad's edges, the way a floor in perspective is
+// drawn. A rectangle is one quad; a trapezoid is cut into rows a couple of
+// pixels high, each an affine quad of its own (a single pair of triangles
+// would shear the texture along its diagonal).
+func (w *Window) trapezoid(t *Texture, shape [6]float32, sh shade, blend Blend, c Color) {
+	x, width, bottomX, bottomWidth, y, height := shape[0], shape[1], shape[2], shape[3], shape[4], shape[5]
+	w.use(batchState{tex: t, shade: sh, blend: blend})
+	rows := 1
+	if x != bottomX || width != bottomWidth {
+		rows = min(maxTrapezoidRows, max(1, int(math.Ceil(math.Abs(float64(height))/trapezoidRowHeight))))
+	}
+	for row := range rows {
+		v0, v1 := float32(row)/float32(rows), float32(row+1)/float32(rows)
+		y0, y1 := y+height*v0, y+height*v1
+		left0, left1 := x+(bottomX-x)*v0, x+(bottomX-x)*v1
+		right0, right1 := x+width+(bottomX+bottomWidth-x-width)*v0, x+width+(bottomX+bottomWidth-x-width)*v1
+		w.quad([4][2]float32{{left0, y0}, {right0, y0}, {right1, y1}, {left1, y1}}, texelTieBias, v0, 1, v1-texelTieBias, c)
+	}
+}
+
+// texelTieBias moves the texture's left edge right and its bottom edge up by a
+// hair, as Ikemen GO does (render.go:388-398, issue 3583): a pixel whose centre
+// falls exactly between two texels takes the one to the right and above it,
+// where an unbiased rasterisation picks either at random, which shows as noise
+// on art drawn at a whole multiple of its size.
+const texelTieBias = 0.000002
+
+// A trapezoid is drawn in rows this high (view pixels), at most this many.
+const (
+	trapezoidRowHeight = 2
+	maxTrapezoidRows   = 128
+)
+
 // box is the corners of the axis-aligned rectangle x0, y0 to x1, y1.
 func box(x0, y0, x1, y1 float32) [4][2]float32 {
 	return [4][2]float32{{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}}

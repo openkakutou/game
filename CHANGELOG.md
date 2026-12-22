@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Stages made of a 3D model now show it behind the fighters, instead of a plain backdrop, in the Windows, Mac, Linux and Android game: 32 of the 58 stages of a real collection (Crimson Chapel, Permafrost, the Marvel vs Capcom 2 stages and others) are such stages. The camera follows the fighters and zooms as it does on any other stage. The models stand still for now, and the web version does not show them yet.
 
+### Fixed
+
+- Stages made of pictures now stand where Ikemen GO draws them, in the Windows, Mac, Linux and Android game: JB Jungle and XX'GARAGE'XX were drawn too low and missed the herbs and cars in front of the fighters, Otherworldly Forest repeated its trees up the sky, Dengeki Subway was almost three times too large, and the walls and floors of Training, which slope toward the middle of the screen, were missing. On the 26 stages without a 3D model, 91 to 100 % of the pixels outside the fighters and the lifebars are within a rounding of Ikemen GO's picture, still, with the camera moved and zoomed in (one stage, Nezumi, 90.6 %).
+
 ## [0.57.0] - 2026-12-22
 
 ### Added

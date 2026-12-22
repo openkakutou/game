@@ -641,28 +641,6 @@ func TestStageCamera_ZoomInStopsAtZoomIn(t *testing.T) {
 	}
 }
 
-// stage.go:578-590: an element's zoom is 1 - delta * (1 - camera zoom), so a
-// delta of 1 follows the camera's zoom, a delta of 0.5 half of it, 0 none.
-func TestLayerZoom_FollowsTheCameraZoomByDelta(t *testing.T) {
-	for _, c := range []struct {
-		name           string
-		deltaX, deltaY float64
-		wantX, wantY   float64
-	}{
-		{"an element that follows the camera", 1, 1, 0.8, 0.8},
-		{"half of the zoom by half a delta", 0.5, 0.25, 0.9, 0.95},
-		{"a fixed element is not scaled", 0, 0, 1, 1},
-		{"a foreground element scrolling faster zooms more", 2, 2, 0.6, 0.6},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			x, y := LayerZoom(stage.BGElement{DeltaX: c.deltaX, DeltaY: c.deltaY}, 0.8)
-			if !near(x, c.wantX) || !near(y, c.wantY) {
-				t.Fatalf("zoom %v,%v, want %v,%v", x, y, c.wantX, c.wantY)
-			}
-		})
-	}
-}
-
 func TestZoomPoint_ScalesAboutThePivotAndLeavesNoZoomExact(t *testing.T) {
 	if got := ZoomPoint(100, 160, 0.5); got != 130 {
 		t.Fatalf("100 scaled by 0.5 about 160 = %v, want 130", got)

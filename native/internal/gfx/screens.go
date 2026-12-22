@@ -46,10 +46,6 @@ const stageSheet = -1
 // decoded opaque, for the layers drawn with mask -1.
 const stageUnmaskedSheet = -4
 
-// layerPlaceholderSize is the tile drawn for a layer sprite that cannot be
-// loaded, the same 32 px tile as the web build.
-const layerPlaceholderSize = 32
-
 type spriteKey struct{ fighter, group, image int }
 
 // Renderer draws a game.Flow. It caches sprite textures per match so
@@ -69,9 +65,8 @@ type Renderer struct {
 	// ghosts is the buffer of the afterimage ghosts drawn.
 	ghosts []game.GhostDraw
 	// behind/front are the stage's layer indexes, split once per match.
-	behind, front []int
-	// stageAxis is each loaded stage sprite's axis, from the stage's sheet.
-	stageAxis map[spriteKey][2]int
+	// layers places the stage's 2D layers, tick after tick: one simulation per match.
+	layers *game.StageLayers
 	// fxAxis is each common fightfx sprite's axis.
 	fxAxis map[spriteKey][2]int
 	// camX and camY are the match camera in view pixels; the view mapping is
@@ -110,7 +105,7 @@ type Renderer struct {
 func NewRenderer(win *Window, pack *ui.Pack, load func(name string) *ui.Pack) *Renderer {
 	portraits := newPortraitCache()
 	r := &Renderer{
-		win: win, sprites: map[spriteKey]*Texture{}, bodies: map[*model3d.Model]*bodyModel{}, stageAxis: map[spriteKey][2]int{},
+		win: win, sprites: map[spriteKey]*Texture{}, bodies: map[*model3d.Model]*bodyModel{},
 		portraits: portraits, start: time.Now(), views: map[string]*packView{}, active: pack.Name(), load: load,
 	}
 	r.views[r.active] = newPackView(win, pack, portraits)
@@ -186,7 +181,7 @@ func (r *Renderer) loadSprites(f *game.Flow) {
 	clear(r.sprites)
 	r.loadBodies(f)
 	r.loadedFor = f.Match
-	r.behind, r.front = game.SplitLayers(f.Stage.Elements)
+	r.layers = game.NewStageLayers(f.Stage)
 	r.stageScale = game.StageScale(f.Stage, VW)
 	r.shift = game.StageGroundShift(f.Stage, r.stageScale, VH)
 	if r.lifebar != nil {
@@ -605,8 +600,8 @@ func (r *Renderer) loadStageModel(f *game.Flow) {
 }
 
 // loadStageSprites uploads every sprite the stage's layers can show, from the
-// stage's own sheet. A missing sheet or sprite just leaves its layers on the
-// placeholder tile.
+// stage's own sheet, and tells the layers its size and axis. A missing sheet or
+// a sprite that cannot be read leaves its layer undrawn, as in Ikemen GO.
 func (r *Renderer) loadStageSprites(f *game.Flow) {
 	path := game.StageSpritePath(f.FS, f.StageDefPath, f.Stage)
 	if path == "" {
@@ -616,14 +611,14 @@ func (r *Renderer) loadStageSprites(f *game.Flow) {
 	if err != nil {
 		return
 	}
-	clear(r.stageAxis)
 	groups, err := sff.Load(file)
 	if err != nil {
 		return
 	}
+	axes := map[stage.SpriteRef][2]int{}
 	for _, g := range groups {
 		for _, sp := range g.Sprites {
-			r.stageAxis[spriteKey{stageSheet, sp.Group, sp.Image}] = [2]int{sp.AxisX, sp.AxisY}
+			axes[stage.SpriteRef{Group: sp.Group, Image: sp.Image}] = [2]int{sp.AxisX, sp.AxisY}
 		}
 	}
 	load := func(ref stage.SpriteRef, masked bool) {
@@ -647,6 +642,8 @@ func (r *Renderer) loadStageSprites(f *game.Flow) {
 			return
 		}
 		r.sprites[k] = NewTexture(px, wd, ht)
+		axis := axes[ref]
+		r.layers.AddSprite(ref, wd, ht, axis[0], axis[1])
 	}
 	for _, e := range f.Stage.Elements {
 		masked := game.LayerBlendOf(f.Stage, e, 0).Masked
@@ -659,67 +656,55 @@ func (r *Renderer) loadStageSprites(f *game.Flow) {
 	}
 }
 
-// drawLayers draws the stage elements at idx (back-to-front) as they stand
-// ticks into the round with the camera at camX,camY view pixels, scaled from
-// the stage's localcoord to the view and tiled as the element asks, each with
-// the blend game.LayerBlendOf gives it. A pass draws every tile before the
-// next pass starts, so a layer's tiles stay in one batch.
-func (r *Renderer) drawLayers(f *game.Flow, idx []int, ticks int, camX, camY float64, zoom zoomView) {
+// drawLayers draws the stage elements at idx (back-to-front) where the stage
+// library's placement of this tick puts them (game.StageLayers.Step): tiled and
+// cut to the element's window, each with the blend game.LayerBlendOf gives it.
+// A pass draws every tile before the next pass starts, so a layer's tiles stay
+// in one batch.
+func (r *Renderer) drawLayers(f *game.Flow, idx []int, ticks int) {
+	mul, add := [3]float32{1, 1, 1}, [3]float32{}
+	if f.Match.StagePalFX.Active() {
+		mul, add = f.Match.StagePalFX.Tint()
+	}
 	for _, i := range idx {
-		e := f.Stage.Elements[i]
-		ref, ok := game.LayerSprite(f.Stage, e, ticks)
+		ref, p, ok := r.layers.Placement(i)
 		if !ok {
 			continue
 		}
-		blend := game.LayerBlendOf(f.Stage, e, ticks)
+		blend := game.LayerBlendOf(f.Stage, f.Stage.Elements[i], ticks)
 		sheet := stageSheet
 		if !blend.Masked {
 			sheet = stageUnmaskedSheet
 		}
-		k := spriteKey{sheet, ref.Group, ref.Image}
-		axis := r.stageAxis[spriteKey{stageSheet, ref.Group, ref.Image}]
-		ox, oy := game.LayerOrigin(e, axis[0], axis[1], camX, camY, r.stageScale, VW, r.shift)
-		zx, zy := game.LayerZoom(e, zoom.scale)
-		ox, oy = game.ZoomPoint(ox, VW/2, zx), game.ZoomPoint(oy, zoom.ground, zy)
-		t := r.sprites[k]
+		t := r.sprites[spriteKey{sheet, ref.Group, ref.Image}]
 		if t == nil {
-			r.win.Rect(float32(ox), float32(oy), layerPlaceholderSize, layerPlaceholderSize, grey)
 			continue
 		}
-		sclX, sclY := game.ElementScale(e, camY/r.stageScale)
-		wd, ht := float64(t.W)*r.stageScale*sclX*zx, float64(t.H)*r.stageScale*sclY*zy
-		stepX, stepY := wd+float64(e.TileSpacingX)*r.stageScale*zx, ht+float64(e.TileSpacingY)*r.stageScale*zy
-		run := tileRun{wd: wd, ht: ht, stepX: stepX, stepY: stepY}
-		run.x0, run.nx = game.TileRun(ox, stepX, VW, e.TileX)
-		run.y0, run.ny = game.TileRun(oy, stepY, VH, e.TileY)
-		mul, add := [3]float32{1, 1, 1}, [3]float32{}
-		if f.Match.StagePalFX.Active() {
-			mul, add = f.Match.StagePalFX.Tint()
+		clipped := p.ClipX != 0 || p.ClipY != 0 || p.ClipW != VW || p.ClipH != VH
+		if clipped {
+			r.win.Clip(float32(p.ClipX), float32(p.ClipY), float32(p.ClipW), float32(p.ClipH))
 		}
 		for _, pass := range blend.Passes[:blend.Count] {
-			r.drawRun(t, run, pass, mul, false)
+			r.drawTiles(t, p, pass, mul, false)
 			if pass.Shade == game.PassSprite && add != [3]float32{} {
-				r.drawRun(t, run, pass, add, true)
+				r.drawTiles(t, p, pass, add, true)
 			}
+		}
+		if clipped {
+			r.win.NoClip()
 		}
 	}
 }
 
-// tileRun is the tiles of one layer: nx by ny of wd x ht, stepX and stepY
-// apart, the first at x0, y0.
-type tileRun struct {
-	x0, y0, wd, ht, stepX, stepY float64
-	nx, ny                       int
-}
-
-// drawRun draws every tile of run as pass says, colour being the pass's
-// PalFX multiplication, or its addition when addPass.
-func (r *Renderer) drawRun(t *Texture, run tileRun, pass game.LayerPass, colour [3]float32, addPass bool) {
-	for ty := range run.ny {
-		for tx := range run.nx {
-			x := run.x0 + float64(tx)*run.stepX
-			y := run.y0 + float64(ty)*run.stepY
-			r.win.SpriteLayerPass(t, float32(x), float32(y), float32(run.wd), float32(run.ht), pass, colour, addPass)
+// drawTiles draws every copy of the placed sprite as pass says, colour being
+// the pass's PalFX multiplication, or its addition when addPass.
+func (r *Renderer) drawTiles(t *Texture, p *stage.BGPlacement, pass game.LayerPass, colour [3]float32, addPass bool) {
+	for ty := p.FirstY; ty < p.FirstY+p.CountY; ty++ {
+		y := p.Y + float64(ty)*p.StepY
+		for tx := p.FirstX; tx < p.FirstX+p.CountX; tx++ {
+			x := p.X + float64(tx)*p.StepX
+			bottomX := p.BottomX + float64(tx)*p.BottomStepX
+			r.win.SpriteLayerTrapezoid(t, [6]float32{float32(x), float32(p.Width), float32(bottomX), float32(p.BottomWidth), float32(y), float32(p.Height)}, pass, colour, addPass)
 		}
 	}
 }
@@ -737,6 +722,8 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 	screenGround := game.GroundLine(f.Stage, r.stageScale, r.shift, defaultGroundY)
 	r.camX, r.camY = game.ViewCamX(m), game.ViewCamY(m) // the match's camera, in view pixels, its height not yet zoomed
 	camX := float32(r.camX)
+	// The layers are placed for this tick's camera: the height already times the zoom.
+	r.layers.Step(m.Ticks(), r.camX, m.CameraY()*game.ViewW/game.FighterSpace, m.CameraZoom())
 	zoom := zoomView{scale: m.CameraZoom(), ground: screenGround}
 	// The fighters' ground line, which the camera's height moves.
 	groundY := float32(game.CameraGround(screenGround, r.camY))
@@ -756,7 +743,7 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 		w.Rect(0, 0, VW, VH, Color{float32(c[0]) / 255, float32(c[1]) / 255, float32(c[2]) / 255, 1})
 	} else {
 		r.drawStageModel(f, false)
-		r.drawLayers(f, r.behind, m.Ticks(), r.camX, r.camY, zoom)
+		r.drawLayers(f, r.layers.Behind(), m.Ticks())
 	}
 	if a := superDarkness(m.State); a > 0 && !env {
 		w.Rect(0, 0, VW, VH, Color{0, 0, 0, a})
@@ -832,7 +819,7 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 	w.EndZoom()
 	if !env {
 		r.drawStageModel(f, true)
-		r.drawLayers(f, r.front, m.Ticks(), r.camX, r.camY, zoom)
+		r.drawLayers(f, r.layers.Front(), m.Ticks())
 	}
 	w.BeginZoom(float32(zoom.scale), VW/2, float32(zoom.ground))
 	r.drawSparks(f, groundY, camX)

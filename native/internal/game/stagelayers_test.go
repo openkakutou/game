@@ -1,0 +1,190 @@
+package game
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/openkakutou/stage"
+)
+
+func layersStage(t *testing.T, def string) *stage.Stage {
+	t.Helper()
+	st, err := stage.Parse(strings.NewReader(def))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &st
+}
+
+const layersHead = `[StageInfo]
+localcoord = 320,240
+zoffset = 200
+[Camera]
+boundleft = -100
+boundright = 100
+`
+
+func TestStageLayersPlaceASpriteByItsAxisAndTheCamera(t *testing.T) {
+	st := layersStage(t, layersHead+`
+[BG fixed]
+type = normal
+spriteno = 0,0
+start = 0,0
+delta = 0,0
+[BG scrolling]
+type = normal
+spriteno = 0,0
+start = 0,0
+delta = 1,1
+`)
+	l := NewStageLayers(st)
+	l.AddSprite(stage.SpriteRef{Group: 0, Image: 0}, 40, 30, 20, 10)
+	l.Step(0, 0, 0, 1)
+	// The view's middle is 160: the sprite's axis (20, 10) lands on start (0, 0), so
+	// its top left is (160-20, 0-10) and its size is its own.
+	_, p, ok := l.Placement(0)
+	if !ok || p.X != 140 || p.Y != -10 || p.Width != 40 || p.Height != 30 {
+		t.Fatalf("fixed element: drawn %v, x %v y %v, %v x %v; want 140, -10, 40 x 30", ok, p.X, p.Y, p.Width, p.Height)
+	}
+	// A camera 10 right and 4 down moves a delta-1 element 10 left and 4 up.
+	l.Step(0, 10, 4, 1)
+	_, fixed, _ := l.Placement(0)
+	_, moved, _ := l.Placement(1)
+	if fixed.X != 140 || fixed.Y != -10 {
+		t.Errorf("a delta-0 element moved with the camera: %v, %v", fixed.X, fixed.Y)
+	}
+	if moved.X != 130 || moved.Y != -14 {
+		t.Errorf("delta-1 element at %v, %v, want 130, -14", moved.X, moved.Y)
+	}
+}
+
+func TestStageLayersDrawNothingForASpriteTheSheetCannotGive(t *testing.T) {
+	st := layersStage(t, layersHead+`
+[BG known]
+type = normal
+spriteno = 0,0
+start = 0,0
+[BG unknown]
+type = normal
+spriteno = 9,9
+start = 0,0
+[BG blank]
+type = normal
+spriteno = -1,0
+start = 0,0
+`)
+	l := NewStageLayers(st)
+	l.AddSprite(stage.SpriteRef{Group: 0, Image: 0}, 40, 30, 0, 0)
+	l.Step(0, 0, 0, 1)
+	for i, want := range []bool{true, false, false} {
+		if _, _, ok := l.Placement(i); ok != want {
+			t.Errorf("element %d drawn = %v, want %v", i, ok, want)
+		}
+	}
+}
+
+func TestStageLayersFollowTheAnimationAndTheControllers(t *testing.T) {
+	st := layersStage(t, layersHead+`
+[BG flame]
+type = anim
+actionno = 1
+start = 0,0
+id = 5
+[Begin Action 1]
+0,0, 0,0, 5
+0,1, 0,0, 5
+[BGCtrlDef hide]
+ctrlid = 5
+looptime = 100
+[BGCtrl off]
+type = Visible
+time = 12
+value = 0
+`)
+	l := NewStageLayers(st)
+	l.AddSprite(stage.SpriteRef{Group: 0, Image: 0}, 10, 10, 0, 0)
+	l.AddSprite(stage.SpriteRef{Group: 0, Image: 1}, 30, 20, 0, 0)
+	l.Step(2, 0, 0, 1)
+	if ref, p, ok := l.Placement(0); !ok || ref.Image != 0 || p.Width != 10 {
+		t.Errorf("tick 2: image %d width %v drawn %v, want the first frame, 10 wide", ref.Image, p.Width, ok)
+	}
+	l.Step(7, 0, 0, 1)
+	if ref, p, ok := l.Placement(0); !ok || ref.Image != 1 || p.Width != 30 || p.Height != 20 {
+		t.Errorf("tick 7: image %d, %v x %v, drawn %v, want the second frame, 30 x 20", ref.Image, p.Width, p.Height, ok)
+	}
+	l.Step(13, 0, 0, 1)
+	if _, _, ok := l.Placement(0); ok {
+		t.Error("tick 13: the visible controller did not hide the element")
+	}
+}
+
+func TestStageLayersSplitBehindAndInFrontOfTheFighters(t *testing.T) {
+	st := layersStage(t, layersHead+`
+[BG a]
+type = normal
+spriteno = 0,0
+layerno = 1
+[BG b]
+type = normal
+spriteno = 0,0
+layerno = 0
+[BG c]
+type = normal
+spriteno = 0,0
+layerno = -1
+`)
+	l := NewStageLayers(st)
+	if got := l.Behind(); len(got) != 2 || got[0] != 2 || got[1] != 1 {
+		t.Errorf("behind = %v, want [2 1] (layer -1 then 0)", got)
+	}
+	if got := l.Front(); len(got) != 1 || got[0] != 0 {
+		t.Errorf("front = %v, want [0]", got)
+	}
+}
+
+func TestStageLayersShowTheActionAnAnimControllerGivesAnyElement(t *testing.T) {
+	// A plain sprite element: an anim controller gives it the stage's action 2 from tick 3
+	// (Ikemen GO changeAnim, stage.go:536-550); an action the stage does not declare is ignored.
+	st := layersStage(t, layersHead+`
+[BG plain]
+type = normal
+spriteno = 0,0
+start = 0,0
+id = 7
+[BG other]
+type = normal
+spriteno = 0,0
+start = 0,0
+id = 8
+[Begin Action 2]
+0,1, 0,0, 4
+[BGCtrlDef swap]
+ctrlid = 7
+looptime = 100
+[BGCtrl a]
+type = Anim
+time = 3
+value = 2
+[BGCtrlDef missing]
+ctrlid = 8
+looptime = 100
+[BGCtrl b]
+type = Anim
+time = 3
+value = 9
+`)
+	l := NewStageLayers(st)
+	l.AddSprite(stage.SpriteRef{Group: 0, Image: 0}, 10, 10, 0, 0)
+	l.AddSprite(stage.SpriteRef{Group: 0, Image: 1}, 30, 20, 0, 0)
+	l.Step(1, 0, 0, 1)
+	if ref, _, _ := l.Placement(0); ref.Image != 0 {
+		t.Errorf("tick 1: image %d, want its own sprite 0", ref.Image)
+	}
+	l.Step(5, 0, 0, 1)
+	if ref, p, ok := l.Placement(0); !ok || ref.Image != 1 || p.Width != 30 {
+		t.Errorf("tick 5: image %d, width %v, drawn %v, want the action's sprite 1, 30 wide", ref.Image, p.Width, ok)
+	}
+	if ref, _, ok := l.Placement(1); !ok || ref.Image != 0 {
+		t.Errorf("an undeclared action: image %d drawn %v, want its own sprite 0", ref.Image, ok)
+	}
+}

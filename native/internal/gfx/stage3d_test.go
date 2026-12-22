@@ -58,3 +58,54 @@ func TestCapSideTakesTheLowerOfTheContextAndTheDialect(t *testing.T) {
 		t.Errorf("capSide(1024, 8192) = %d, want 1024", got)
 	}
 }
+
+// vertexAt returns the position and texture coordinates of vertex i of the batch.
+func vertexAt(w *Window, i int) (x, y, u, v float32) {
+	o := i * floatsPerVertex
+	return w.verts[o], w.verts[o+1], w.verts[o+2], w.verts[o+3]
+}
+
+func TestTrapezoidOfEqualEdgesIsOneQuad(t *testing.T) {
+	w := &Window{}
+	w.trapezoid(&Texture{}, [6]float32{10, 40, 10, 40, 20, 30}, shadeTexture, BlendNormal, Color{1, 1, 1, 1})
+	if got := len(w.verts) / floatsPerVertex; got != 6 {
+		t.Fatalf("%d vertices, want 6 (one quad)", got)
+	}
+	x, y, u, v := vertexAt(w, 2) // the bottom right corner
+	if x != 50 || y != 50 || u != 1 || v != 1-texelTieBias {
+		t.Errorf("bottom right = (%v, %v) uv (%v, %v), want (50, 50) uv (1, 1 less the tie bias)", x, y, u, v)
+	}
+}
+
+func TestTrapezoidRowsShowTheWholeTextureWidthBetweenTheEdges(t *testing.T) {
+	// Top edge 10..110 at y 0, bottom edge 35..85 at y 20: 10 rows of 2 pixels.
+	w := &Window{}
+	w.trapezoid(&Texture{}, [6]float32{10, 100, 35, 50, 0, 20}, shadeTexture, BlendNormal, Color{1, 1, 1, 1})
+	if got := len(w.verts) / floatsPerVertex; got != 60 {
+		t.Fatalf("%d vertices, want 60 (10 rows)", got)
+	}
+	// Row 5 starts half way down: its top edge runs from 10+25*0.5 = 22.5 to 110-25*0.5 = 97.5 with u from 0 to 1 and v 0.5.
+	x0, y0, u0, v0 := vertexAt(w, 5*6)
+	x1, y1, u1, v1 := vertexAt(w, 5*6+1)
+	if x0 != 22.5 || y0 != 10 || u0 != texelTieBias || v0 != 0.5 || x1 != 97.5 || y1 != 10 || u1 != 1 || v1 != 0.5 {
+		t.Errorf("row 5 top edge = (%v, %v) uv (%v, %v) to (%v, %v) uv (%v, %v)", x0, y0, u0, v0, x1, y1, u1, v1)
+	}
+	// Every row's left edge is on the line from (10, 0) to (35, 20), whatever the row.
+	for row := 0; row < 10; row++ {
+		x, y, _, _ := vertexAt(w, row*6)
+		if want := 10 + (35-10)*y/20; x != want {
+			t.Errorf("row %d: left edge at x %v for y %v, want %v", row, x, y, want)
+		}
+	}
+}
+
+func TestTrapezoidOfAMirroredSpriteRunsTheTextureTheOtherWay(t *testing.T) {
+	// A negative width starts the quad at x and goes left: u 0 is at x, u 1 at x-40.
+	w := &Window{}
+	w.trapezoid(&Texture{}, [6]float32{50, -40, 50, -40, 0, 10}, shadeTexture, BlendNormal, Color{1, 1, 1, 1})
+	x0, _, u0, _ := vertexAt(w, 0)
+	x1, _, u1, _ := vertexAt(w, 1)
+	if x0 != 50 || u0 != texelTieBias || x1 != 10 || u1 != 1 {
+		t.Errorf("top edge x %v (u %v) to %v (u %v), want 50 (0) to 10 (1)", x0, u0, x1, u1)
+	}
+}
