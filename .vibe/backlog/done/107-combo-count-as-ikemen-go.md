@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # Combo count as Ikemen GO
@@ -10,6 +10,6 @@ Found by item 051's full-match comparison (2026-12-01, Ikemen GO nightly 35d1f0d
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO compatibility, verified through Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] The game's combo count follows Ikemen GO's `comboCount` tick by tick, grounded in its source
-- [ ] The lifebar's combo counter still shows from 2 hits
-- [ ] The differential comparison reports `cb` equal on the recorded matches, or its first divergence is elsewhere, and the baselines are raised in the same change
+- [x] The game's combo count follows Ikemen GO's `comboCount` tick by tick, grounded in its source
+- [x] The lifebar's combo counter still shows from 2 hits
+- [x] The differential comparison reports `cb` equal on the recorded matches, or its first divergence is elsewhere, and the baselines are raised in the same change
