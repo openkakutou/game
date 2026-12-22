@@ -42,6 +42,18 @@ func TestSparks_AHitSparkIsShownUntilItsAnimationEnds(t *testing.T) {
 	}
 }
 
+// Ikemen GO draws a spark at its attacker's ratio times the HitDef's
+// sparkscale (char.go:11399), 1 by 1 without one (engine v2.93.0).
+func TestSparks_TheSparkscaleOfTheEventScalesTheSpark(t *testing.T) {
+	var s Sparks
+	scaled := sparkEvent("2", 0, 0)
+	scaled.Params = append(scaled.Params, evaluator.EventParam{Name: "sparkscale", Values: []float64{2, 0.5}})
+	s.Add([match.MaxPlayers][]evaluator.ControllerEvent{{scaled, sparkEvent("2", 0, 0)}}, [match.MaxPlayers]SparkSource{})
+	if len(s.Live) != 2 || s.Live[0].Scale != [2]float64{2, 0.5} || s.Live[1].Scale != [2]float64{1, 1} {
+		t.Errorf("sparks = %+v, want scales 2 0.5 and 1 1", s.Live)
+	}
+}
+
 func TestSparks_OwnSparksUseTheCharactersAnimationsAndUnknownOnesAreDropped(t *testing.T) {
 	var s Sparks
 	s.Add([match.MaxPlayers][]evaluator.ControllerEvent{nil, {sparkEvent("S2", 0, 0), sparkEvent("77", 0, 0), sparkEvent("x", 0, 0)}}, [match.MaxPlayers]SparkSource{})

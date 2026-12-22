@@ -3,6 +3,7 @@ package core
 import (
 	"encoding/json"
 	"github.com/openkakutou/engine/v2/evaluator"
+	"github.com/openkakutou/engine/v2/match"
 	"io/fs"
 	"math"
 	"os"
@@ -359,5 +360,50 @@ func TestSnapshot_ShowsAFighterOfAnotherLocalcoordInTheCommonSpace(t *testing.T)
 		if got.X != want[i].X || got.Y != want[i].Y || math.Abs(got.Scale[0]-want[i].Scale[0]) > 1e-6 || math.Abs(got.Scale[1]-want[i].Scale[1]) > 1e-6 {
 			t.Errorf("fighter %d = %+v, want %+v", i, got, want[i])
 		}
+	}
+}
+
+// The snapshot lists what the page draws in the order the game core decided
+// (game.Match.DrawOrder): the fighters, player 1's over player 2's.
+func TestSnapshot_ListsTheFightersInTheirDrawingOrder(t *testing.T) {
+	c, _ := matchOn(t, "stages/close.def")
+	var drawn []map[string]any
+	for _, d := range frame(t, c, `{}`).Match["drawn"].([]any) {
+		drawn = append(drawn, d.(map[string]any))
+	}
+	if len(drawn) != 2 || drawn[0]["fighter"] != 1.0 || drawn[1]["fighter"] != 0.0 {
+		t.Errorf("drawn = %v, want fighter 1 then fighter 0", drawn)
+	}
+}
+
+// A helper or a projectile is drawn like a fighter: its sheet, its place in
+// the common space, its size and the frame of its animation.
+func TestSnapshot_WritesAHelperOrProjectileLikeAFighterWithItsSizeAndFrame(t *testing.T) {
+	root := "../../testdata/reference"
+	kfm, err := game.LoadFighter(os.DirFS(root), "chars/kfm/kfm.def", "common")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := &stage.Stage{StageBoundaries: stage.StageBoundaries{Left: -300, Right: 300}}
+	st.PlayerStarts.Players[0] = stage.PlayerStart{X: -70, Facing: 1}
+	st.PlayerStarts.Players[1] = stage.PlayerStart{X: 70, Facing: -1}
+	m, err := game.NewMatch(kfm, kfm, st, game.Setup{Rounds: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &session{match: m, stage: st}
+	entry := s.appendDrawn(nil, game.Drawn{Kind: game.DrawProjectile, Slot: 1, Pos: match.Position{X: 12.5, Y: 3}, Facing: match.FacingLeft, Scale: [2]float64{1, 1.5}, Anim: 0})
+	var got struct {
+		Sheet  int
+		X, Y   float64
+		Scale  [2]float64
+		Facing int
+		Frame  *struct{ Group, Image int }
+	}
+	if err := json.Unmarshal(entry, &got); err != nil {
+		t.Fatalf("%s: %v", entry, err)
+	}
+	if got.Sheet != 1 || got.X != 12.5 || got.Y != 3 || got.Scale != [2]float64{1, 1.5} || got.Facing != -1 || got.Frame == nil {
+		t.Errorf("entry = %s", entry)
 	}
 }

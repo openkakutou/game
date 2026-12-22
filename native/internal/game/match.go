@@ -292,6 +292,9 @@ type Match struct {
 	// casterBuf and sprites are Casts' scratch: the bodies of a slot and each
 	// character's sprite index, kept so a frame allocates nothing.
 	casterBuf []caster
+	// runBuf and explodBuf are DrawOrder's scratch.
+	runBuf    []runChar
+	explodBuf []drawnExplod
 	sprites   map[*Fighter]*air.SpriteResolver
 	Bounds    stage.StageBoundaries
 	State     match.MatchState
@@ -862,25 +865,6 @@ func DrawScale(ctx *evaluator.Context) [2]float64 {
 	ratio := ctx.DrawScl()
 	xscale, yscale := ctx.Consts.Scales()
 	return [2]float64{ratio * xscale, ratio * yscale}
-}
-
-// ProjectileScale is the size a projectile is drawn at: its thrower's ratio,
-// times the thrower's size.xscale and size.yscale only when its
-// size.proj.doscale is set (char.go:7917-7918).
-// shortcut: the Projectile controller's projscale is not given by the engine, so
-// it is not applied; upgrade when Projectile carries it.
-func ProjectileScale(p engine.Projectile, doscale bool) [2]float64 {
-	ratio := p.LocalScl()
-	if !doscale {
-		return [2]float64{ratio, ratio}
-	}
-	return [2]float64{ratio * p.XScale, ratio * p.YScale}
-}
-
-// ProjectileScaleOf is ProjectileScale of a projectile thrown by slot's fighter.
-func (m *Match) ProjectileScaleOf(slot int, p engine.Projectile) [2]float64 {
-	doscale := m.program(slot).Constants.Lookup("size.proj.doscale").Int() != 0
-	return ProjectileScale(p, doscale)
 }
 
 // FighterSpot is where the fighter of slot stands in the common space, its

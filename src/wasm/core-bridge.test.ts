@@ -119,6 +119,19 @@ function layerArray(sprite: number[], passes: number[]): number[] {
   ];
 }
 
+/** A helper or projectile as the core writes it in `drawn`: drawn like a fighter, from the sheet whose sprites it uses. */
+function helperEntry(overrides: Record<string, unknown> = {}) {
+  return {
+    sheet: 1,
+    x: 12.5,
+    y: 3,
+    scale: [0.6, 0.7],
+    facing: -1,
+    frame: { group: 7, image: 1, x: 2, y: -4, flip: "H", blend: "" },
+    ...overrides,
+  };
+}
+
 function snapshotObject(
   overrides: Record<string, unknown> = {},
 ): Record<string, unknown> {
@@ -172,6 +185,7 @@ function snapshotObject(
         powerMax: 3000,
       },
     ],
+    drawn: [{ fighter: 1 }, helperEntry(), { fighter: 0 }],
     casts: [castArray()],
     cues: [{ slot: 1, group: 5, sample: 0, ...plainCue }],
     layers: {
@@ -825,6 +839,52 @@ describe("frame", () => {
     ];
     for (const casts of malformed) {
       core.frame.mockReturnValue(withCasts(casts));
+      const refused = await frame(frameRequest, loadOptions);
+      expect(refused.ok).toBe(false);
+    }
+  });
+
+  it("returns what is drawn in the order the core decided, a helper like a fighter, and refuses a malformed entry", async () => {
+    const withDrawn = (drawn: unknown) => {
+      const match = snapshotObject(hudValues);
+      match.drawn = drawn;
+      return JSON.stringify(frameObject({ match }));
+    };
+    core.frame.mockReturnValue(withDrawn(undefined));
+    const none = await frame(frameRequest, loadOptions);
+    expect(none.ok).toBe(false);
+
+    core.frame.mockReturnValue(
+      JSON.stringify(frameObject({ match: snapshotObject(hudValues) })),
+    );
+    const result = await frame(frameRequest, loadOptions);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data.match?.drawn).toEqual([
+      { fighter: 1 },
+      {
+        sheet: 1,
+        x: 12.5,
+        y: 3,
+        scale: [0.6, 0.7],
+        facing: -1,
+        frame: { group: 7, image: 1, x: 2, y: -4, flip: "H", blend: "" },
+      },
+      { fighter: 0 },
+    ]);
+
+    const malformed = [
+      [{ fighter: 9 }],
+      [{ fighter: 0.5 }],
+      [helperEntry({ scale: [0, 1] })],
+      [helperEntry({ facing: 0 })],
+      [helperEntry({ x: "1" })],
+      [helperEntry({ sheet: -1 })],
+      [helperEntry({ frame: { group: 1 } })],
+      ["fighter"],
+    ];
+    for (const drawn of malformed) {
+      core.frame.mockReturnValue(withDrawn(drawn));
       const refused = await frame(frameRequest, loadOptions);
       expect(refused.ok).toBe(false);
     }

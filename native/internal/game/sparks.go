@@ -16,13 +16,15 @@ import (
 // attacker's own when Own (the S prefix), at a world position, Age ticks
 // after it appeared. X and Y are in the attacker's space, Scl the ratio that
 // brings them to the common one and DrawScl the ratio its sprite is drawn
-// with (engine docs/localcoord.md).
+// with (engine docs/localcoord.md) times Scale, the HitDef's sparkscale
+// (char.go:11399).
 type HitSpark struct {
 	Anim         int
 	Own          bool
 	Slot         int
 	X, Y         float64
 	Scl, DrawScl float64
+	Scale        [2]float64
 	Facing       match.Facing
 	Age          int
 }
@@ -51,9 +53,18 @@ func (s *Sparks) Add(events [match.MaxPlayers][]evaluator.ControllerEvent, sourc
 			if !ok || len(x) != 1 || len(y) != 1 {
 				continue
 			}
-			s.Live = append(s.Live, HitSpark{Anim: anim, Own: own, Slot: slot, X: x[0], Y: y[0], Scl: sources[slot].Scl, DrawScl: sources[slot].DrawScl, Facing: sources[slot].Facing})
+			s.Live = append(s.Live, HitSpark{Anim: anim, Own: own, Slot: slot, X: x[0], Y: y[0], Scl: sources[slot].Scl, DrawScl: sources[slot].DrawScl, Scale: sparkScale(e), Facing: sources[slot].Facing})
 		}
 	}
+}
+
+// sparkScale is the event's sparkscale, 1 by 1 when it has none.
+func sparkScale(e evaluator.ControllerEvent) [2]float64 {
+	values := e.Param("sparkscale").Values
+	if len(values) != 2 {
+		return [2]float64{1, 1}
+	}
+	return [2]float64{values[0], values[1]}
 }
 
 // Step ages every spark a tick and drops those whose animation is over or

@@ -54,6 +54,8 @@ type session struct {
 	cues []game.Cue
 	// casts is the buffer of the shadows and reflections of the snapshot.
 	casts []game.Cast
+	// drawn is the buffer of what the snapshot says to draw, in order.
+	drawn []game.Drawn
 	// roundTimerTicks and roundsToWin (by side) are what the HUD needs once per
 	// match.
 	roundTimerTicks int

@@ -175,6 +175,16 @@ func TestParseReplay_RefusesAFileOfTheFormatBeforeTheRoundFlow(t *testing.T) {
 	}
 }
 
+// Engine v2.92.0 and v2.93.0 changed how a fight plays (numbers rounded as
+// Ikemen GO does, the order of the pushes, a helper's own size): a file saved
+// with v2.91.0 would play another match.
+func TestParseReplay_RefusesAFileSavedBeforeEngine292(t *testing.T) {
+	_, err := ParseReplay([]byte(testReplayOfFormat(8)))
+	if err == nil || err.Error() != "formatVersion 8, want 9" {
+		t.Errorf("err = %v, want formatVersion 8, want 9", err)
+	}
+}
+
 func TestReplays_ABrokenFileIsSkippedWithANotice(t *testing.T) {
 	var notices []string
 	r := NewReplays()

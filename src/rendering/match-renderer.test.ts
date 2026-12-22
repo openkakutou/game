@@ -61,7 +61,7 @@ function stage(overrides: Partial<StageSummary["bgDef"]> = {}): StageSummary {
 }
 
 function match(overrides: Partial<FlowMatch> = {}): FlowMatch {
-  return {
+  const snapshot: FlowMatch = {
     roundTimerTicks: 5940,
     roundsToWin: [2, 2],
     stageScale: 1,
@@ -122,8 +122,16 @@ function match(overrides: Partial<FlowMatch> = {}): FlowMatch {
     ],
     cues: [],
     layers: { behind: [], front: [] },
+    drawn: [],
     ...overrides,
   };
+  // The core lists what is on the field: by default each fighter, in slot order.
+  if (overrides.drawn === undefined) {
+    snapshot.drawn = snapshot.fighters
+      .filter((fighter) => !fighter.standby)
+      .map((fighter) => ({ fighter: fighter.slot }));
+  }
+  return snapshot;
 }
 
 /** The flags of a fighter's own sound. */
@@ -806,6 +814,62 @@ describe("drawing a frame", () => {
     );
 
     expect(ctx.calls.filter(([name]) => name === "fillRect")).toEqual([]);
+  });
+
+  it("draws a helper where the core puts it in the order, at the size the core gives, from its sheet", async () => {
+    const h = harness({
+      resolveSprites: vi.fn(async (_sheet: string, requests) =>
+        requests.map(() => ({
+          ok: true as const,
+          pixels: new Uint8Array(40 * 80 * 4),
+          width: 40,
+          height: 80,
+        })),
+      ),
+      loadCharacter: vi.fn(async () => ({
+        ok: true as const,
+        character: character([], [[7, 1]]),
+      })),
+    });
+    const helper = {
+      sheet: 1,
+      x: 30,
+      y: 10,
+      scale: [0.5, 0.25] as [number, number],
+      facing: -1 as const,
+      frame: {
+        group: 7,
+        image: 1,
+        x: 0,
+        y: 0,
+        flip: "" as const,
+        blend: "" as const,
+      },
+    };
+
+    await drawn(
+      h,
+      viewOf({
+        match: match({
+          camX: 100,
+          groundY: 185,
+          drawn: [{ fighter: 1 }, helper, { fighter: 0 }],
+        }),
+      }),
+    );
+
+    const plan = plansOf(h)[0];
+    // The camera looks at 100: fighter 1 at 70, the helper at 30, fighter 0 at -70, in the core's order.
+    expect(plan.map((command) => command.canvasX)).toEqual([130, 90, -10]);
+    expect(plan[1]).toMatchObject({
+      canvasY: 175,
+      scale: { x: 0.5, y: 0.25 },
+      flipH: true,
+    });
+    const resolveSprites = h.options.resolveSprites as ReturnType<typeof vi.fn>;
+    expect(
+      resolveSprites.mock.calls.flatMap(([, refs]) => refs),
+    ).toContainEqual([7, 1]);
   });
 
   it("draws a fighter thrown by the other from the thrower's sprite and sheet, not its own", async () => {

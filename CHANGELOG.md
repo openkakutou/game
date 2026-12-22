@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Fighters and their helpers now cast the shadow and the reflection the stage asks for, in the Windows, Mac, Linux, Android and web games, as Ikemen GO draws them: under every fighter and over the stage's backgrounds, longer or shorter as the stage says, fading as a fighter jumps, white or black as the stage's version of MUGEN decides (Church Beach), and overlapping shadows darken twice. Shadows and reflections of effects (explods, projectiles) and the settings a character's own code gives them (ModifyShadow, ModifyReflection) are not drawn yet.
+- Effects are drawn over and under one another as in Ikemen GO, in the Windows, Mac, Linux and Android game: fighters, helpers, projectiles and effects follow their sprite priority and, among equals, their age (Felicia's power gauge has its red bar over its frame again). The web version now draws helpers and projectiles, in the same order.
+- A projectile is drawn at the size its `projscale` asks, a helper at the size its own `size` asks and a hit spark at its `sparkscale`.
+- Replays saved by the previous version are refused: the fight's rules changed.
+- Numbers a character computes are rounded as in Ikemen GO, so a speed or a distance no longer drifts a hair off and changes a fight after a while; a move written twice in the commands, for the press and for the release of a button, comes out once; a fighter held in a corner no longer gives way when pushed; the fighter that acts second sees the first one already stopped by the edge of the screen; effects timed on `GameTime` start on the right tick; characters written before Mugen 1.0 no longer have a whole distance cut to the one below; a helper with a size of its own hits, is hit and is pushed at that size; the `random` of Explod and ModifyExplod moves the effect as in Ikemen GO.
 
 ## [0.59.0] - 2026-12-22
 

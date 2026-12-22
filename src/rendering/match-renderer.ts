@@ -14,6 +14,7 @@ import {
 import type {
   AudioVolumes,
   Cast,
+  FighterFrame,
   FighterSnapshot,
   FlowMatch,
   MatchDefs,
@@ -323,6 +324,52 @@ export function createMatchRenderer(
     return match.fighters.filter((fighter) => !fighter.standby);
   }
 
+  /** What is drawn over the shadows as the plan takes it, in the order the core decided: a fighter, or a helper or projectile drawn like one. */
+  function drawnFighters(
+    match: FlowMatch,
+    poses: ReadonlyMap<number, unknown>,
+  ): FighterRenderInput[] {
+    return match.drawn.flatMap((entry): FighterRenderInput[] => {
+      if ("sheet" in entry) {
+        return [
+          {
+            position: { x: entry.x, y: entry.y },
+            facing: entry.facing,
+            frame: entry.frame,
+            scale: entry.scale,
+            sheet: entry.sheet,
+          },
+        ];
+      }
+      const fighter = match.fighters.find((f) => f.slot === entry.fighter);
+      if (fighter === undefined) return [];
+      return [
+        {
+          position: { x: fighter.x, y: fighter.y },
+          facing: fighter.facing,
+          frame: fighter.frame,
+          scale: fighter.scale,
+          sheet: spriteSheetOf(match, fighter),
+          model: poses.has(fighter.slot) ? { slot: fighter.slot } : undefined,
+        },
+      ];
+    });
+  }
+
+  /** What the core says to draw over the shadows, each with the sheet its sprite is from and the frame it shows, in drawing order. */
+  function drawnSprites(
+    match: FlowMatch,
+  ): { sheet: number; frame: FighterFrame | null }[] {
+    return match.drawn.flatMap((entry) => {
+      if ("sheet" in entry) {
+        return [{ sheet: entry.sheet, frame: entry.frame }];
+      }
+      const fighter = match.fighters.find((f) => f.slot === entry.fighter);
+      if (fighter === undefined) return [];
+      return [{ sheet: spriteSheetOf(match, fighter), frame: fighter.frame }];
+    });
+  }
+
   async function resolveFighterSprites(
     prepared: PreparedMatch,
     match: FlowMatch,
@@ -337,9 +384,8 @@ export function createMatchRenderer(
           resolveSprites,
         );
       }),
-      ...fieldFighters(match).map((fighter) => {
-        const { frame } = fighter;
-        const character = prepared.characters[spriteSheetOf(match, fighter)];
+      ...drawnSprites(match).map(({ sheet, frame }) => {
+        const character = prepared.characters[sheet];
         if (
           character === undefined ||
           frame === null ||
@@ -474,16 +520,7 @@ export function createMatchRenderer(
     const poses = await poseFighters(prepared, match);
     // A raised camera (negative) lowers the fighters' ground line, as the native game's CameraGround.
     const groundY = match.groundY - match.camY;
-    const fighters: FighterRenderInput[] = fieldFighters(match).map(
-      (fighter) => ({
-        position: { x: fighter.x, y: fighter.y },
-        facing: fighter.facing,
-        frame: fighter.frame,
-        scale: fighter.scale,
-        sheet: spriteSheetOf(match, fighter),
-        model: poses.has(fighter.slot) ? { slot: fighter.slot } : undefined,
-      }),
-    );
+    const fighters = drawnFighters(match, poses);
     const plan = buildFighterDrawPlan({
       fighters,
       fighterSpriteMetaByKey: prepared.characters.map((c) => c?.spriteMeta),

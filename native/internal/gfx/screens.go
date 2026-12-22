@@ -64,6 +64,8 @@ type Renderer struct {
 	faces [lifebarview.Portraits]faceSprite
 	// casts is the buffer of the shadows and reflections drawn.
 	casts []game.Cast
+	// order is the buffer of what the match draws, in order (Match.DrawOrder).
+	order []game.Drawn
 	// ghosts is the buffer of the afterimage ghosts drawn.
 	ghosts []game.GhostDraw
 	// behind/front are the stage's layer indexes, split once per match.
@@ -304,49 +306,48 @@ func (r *Renderer) loadSparkSprites(f *game.Flow) {
 	}
 }
 
-// drawSparks draws the match's hit sparks over the stage, common ones from
-// the fightfx sheet, own ones from their character's.
-func (r *Renderer) drawSparks(f *game.Flow, groundY, camX float32) {
+// drawSpark draws the hit spark sp over the stage: a common one from the
+// fightfx sheet, an own one from its attacker's, at the attacker's ratio times
+// the HitDef's sparkscale.
+func (r *Renderer) drawSpark(f *game.Flow, sp game.HitSpark, groundY, camX float32) {
 	m := f.Match
-	for _, sp := range m.Sparks.Live {
-		anims, sheet := m.CommonAnimations(), commonFXSheet
-		if sp.Own {
-			fighter := m.Fighter(sp.Slot)
-			if fighter == nil {
-				continue
-			}
-			anims, sheet = fighter.Char.Animations, m.SheetOf(sp.Slot)
+	anims, sheet := m.CommonAnimations(), commonFXSheet
+	if sp.Own {
+		fighter := m.Fighter(sp.Slot)
+		if fighter == nil {
+			return
 		}
-		fr, ok := game.CurrentFrame(anims, sp.Anim, sp.Age)
-		if !ok || fr.IsBlank() {
-			continue
-		}
-		k := spriteKey{sheet, fr.Group, fr.Image}
-		t := r.sprites[k]
-		if t == nil {
-			continue
-		}
-		axis, ok := r.fxAxis[k]
-		if sp.Own {
-			meta, found := spriteMeta(m.Fighter(sp.Slot), fr)
-			axis, ok = [2]int{meta.AxisX, meta.AxisY}, found
-		}
-		if !ok {
-			continue
-		}
-		mirror := game.MirrorOf(sp.Facing, fr.Flip)
-		at := game.CommonPosition(match.Position{X: sp.X, Y: sp.Y}, sp.Scl)
-		sx := VW/2 + float32(at.X) - camX
-		sy := fighterScreenY(groundY, float32(at.Y))
-		ratio := float32(sp.DrawScl)
-		ox := game.SpriteOffsetX(fr.X, t.W, axis[0], sp.Facing, mirror)
-		oy := game.SpriteOffsetY(fr.Y, t.H, axis[1], mirror)
-		blend := BlendNormal
-		if game.AdditiveBlend(string(fr.Blend)) {
-			blend = BlendAdd
-		}
-		r.win.SpriteBlended(t, sx+ox*ratio, sy+oy*ratio, float32(t.W)*ratio, float32(t.H)*ratio, mirror, blend, 1)
+		anims, sheet = fighter.Char.Animations, m.SheetOf(sp.Slot)
 	}
+	fr, ok := game.CurrentFrame(anims, sp.Anim, sp.Age)
+	if !ok || fr.IsBlank() {
+		return
+	}
+	k := spriteKey{sheet, fr.Group, fr.Image}
+	t := r.sprites[k]
+	if t == nil {
+		return
+	}
+	axis, ok := r.fxAxis[k]
+	if sp.Own {
+		meta, found := spriteMeta(m.Fighter(sp.Slot), fr)
+		axis, ok = [2]int{meta.AxisX, meta.AxisY}, found
+	}
+	if !ok {
+		return
+	}
+	mirror := game.MirrorOf(sp.Facing, fr.Flip)
+	at := game.CommonPosition(match.Position{X: sp.X, Y: sp.Y}, sp.Scl)
+	sx := VW/2 + float32(at.X) - camX
+	sy := fighterScreenY(groundY, float32(at.Y))
+	kx, ky := float32(sp.DrawScl*sp.Scale[0]), float32(sp.DrawScl*sp.Scale[1])
+	ox := game.SpriteOffsetX(fr.X, t.W, axis[0], sp.Facing, mirror)
+	oy := game.SpriteOffsetY(fr.Y, t.H, axis[1], mirror)
+	blend := BlendNormal
+	if game.AdditiveBlend(string(fr.Blend)) {
+		blend = BlendAdd
+	}
+	r.win.SpriteBlended(t, sx+ox*kx, sy+oy*ky, float32(t.W)*kx, float32(t.H)*ky, mirror, blend, 1)
 }
 
 // drawCasts draws the fighters' and helpers' reflections, then their
@@ -368,24 +369,6 @@ func (r *Renderer) drawCasts(f *game.Flow, groundY, camX float32) {
 			continue
 		}
 		r.win.SpriteReflection(t, corners, c.Additive, c.Mul, c.Add, float32(c.Weight))
-	}
-}
-
-// drawProjectiles draws each fighter's live helpers and projectiles with that
-// fighter's own animations and sprites.
-func (r *Renderer) drawProjectiles(f *game.Flow, groundY, camX float32) {
-	for slot := range match.MaxPlayers {
-		if !f.Match.OnField(slot) {
-			continue
-		}
-		for _, h := range f.Match.Helpers(slot) {
-			c := &h.Context
-			r.drawOwnAnim(f, slot, c.Anim, c.AnimElapsed, angleDrawn(c.Position, c.Facing, c), groundY, camX)
-		}
-		for _, p := range f.Match.Projectiles(slot) {
-			at := unscaled(game.CommonPosition(p.Position, p.LocalScl()), p.Facing, f.Match.ProjectileScaleOf(slot, p))
-			r.drawOwnAnim(f, slot, p.Anim, p.AnimTime, at, groundY, camX)
-		}
 	}
 }
 
@@ -429,63 +412,58 @@ func superDarkness(s match.MatchState) float32 {
 	return 0
 }
 
-// explodLayer picks which explods a drawExplods call draws.
-type explodLayer int
-
-const (
-	explodsBehind explodLayer = iota // sprpriority below 0: behind the fighters
-	explodsFront                     // the others, over the fighters
-	explodsOnTop                     // ontop: over everything but the HUD
-)
-
-func (l explodLayer) has(e engine.Explod) bool {
-	switch {
-	case e.OnTop:
-		return l == explodsOnTop
-	case e.SprPriority < 0:
-		return l == explodsBehind
+// drawExplod draws the explod e of slot: a common one from the fightfx sheet,
+// the others with its side's sprites, over ground (camera at 0) moved by the
+// camera's height camY as its space asks.
+// shortcut: vfacing (upside down) is not drawn.
+func (r *Renderer) drawExplod(f *game.Flow, slot int, e engine.Explod, ground, camY float64, camX float32, zoom zoomView) {
+	camera := f.Match.EngineCamera()
+	// A screen-space explod is placed on the screen, out of the zoom and
+	// unmoved by the camera, in its order among the others.
+	groundRow, cameraX, zoomed := game.ExplodFrame(e.Space, ground, float64(camX), camY)
+	groundY, explodX := float32(groundRow), float32(cameraX)
+	if !zoomed {
+		r.win.EndZoom()
 	}
-	return l == explodsFront
+	// A stage explod is placed with the camera after this tick's step, as
+	// Ikemen GO places it; a screen one stays at its Position.
+	pos := e.Position
+	if zoomed {
+		pos = e.PlacedAt(camera)
+	}
+	// Its place and its size are in its owner's space.
+	scl := e.LocalScl()
+	at := placed{pos: game.CommonPosition(pos, scl), facing: e.Facing, scale: [2]float64{e.Scale[0] * scl, e.Scale[1] * scl}, trans: e.Trans, alpha: e.Alpha}
+	if e.Common {
+		r.drawCommonAnim(f, e.Anim, e.AnimTime, at, groundY, explodX)
+	} else {
+		r.drawOwnAnim(f, slot, e.Anim, e.AnimTime, at, groundY, explodX)
+	}
+	if !zoomed {
+		r.win.BeginZoom(float32(zoom.scale), VW/2, float32(zoom.ground))
+	}
 }
 
-// drawExplods draws the explods of layer: common ones from the fightfx
-// sheet, the others with their side's sprites, over ground (camera at 0)
-// moved by the camera's height camY as each explod's space asks.
-// shortcut: vfacing (upside down) is not drawn.
-func (r *Renderer) drawExplods(f *game.Flow, layer explodLayer, ground, camY float64, camX float32, zoom zoomView) {
-	camera := f.Match.EngineCamera()
-	for slot := range match.MaxPlayers {
-		if !f.Match.OnField(slot) {
+// drawPass draws the things of one pass of the match's drawing order
+// (Match.DrawOrder), the bottom of the picture first.
+func (r *Renderer) drawPass(f *game.Flow, pass game.DrawPass, screenGround float64, groundY, camX float32, zoom zoomView) {
+	m := f.Match
+	for _, d := range r.order {
+		if d.Pass != pass {
 			continue
 		}
-		for _, e := range f.Match.Explods(slot) {
-			if !layer.has(e) {
-				continue
-			}
-			// A screen-space explod is placed on the screen, out of the zoom and
-			// unmoved by the camera, in its order among the others.
-			groundRow, cameraX, zoomed := game.ExplodFrame(e.Space, ground, float64(camX), camY)
-			groundY, explodX := float32(groundRow), float32(cameraX)
-			if !zoomed {
-				r.win.EndZoom()
-			}
-			// A stage explod is placed with the camera after this tick's step, as
-			// Ikemen GO places it; a screen one stays at its Position.
-			pos := e.Position
-			if zoomed {
-				pos = e.PlacedAt(camera)
-			}
-			// Its place and its size are in its owner's space.
-			scl := e.LocalScl()
-			at := placed{pos: game.CommonPosition(pos, scl), facing: e.Facing, scale: [2]float64{e.Scale[0] * scl, e.Scale[1] * scl}, trans: e.Trans, alpha: e.Alpha}
-			if e.Common {
-				r.drawCommonAnim(f, e.Anim, e.AnimTime, at, groundY, explodX)
-			} else {
-				r.drawOwnAnim(f, slot, e.Anim, e.AnimTime, at, groundY, explodX)
-			}
-			if !zoomed {
-				r.win.BeginZoom(float32(zoom.scale), VW/2, float32(zoom.ground))
-			}
+		switch d.Kind {
+		case game.DrawFighter:
+			r.drawFighter(f, d.Slot, groundY, camX, zoom)
+		case game.DrawHelper:
+			c := &m.Helpers(d.Slot)[d.Index].Context
+			r.drawOwnAnim(f, d.Slot, c.Anim, c.AnimElapsed, angleDrawn(c.Position, c.Facing, c), groundY, camX)
+		case game.DrawProjectile:
+			r.drawOwnAnim(f, d.Slot, d.Anim, d.AnimTime, unscaled(d.Pos, d.Facing, d.Scale), groundY, camX)
+		case game.DrawExplod:
+			r.drawExplod(f, d.Slot, m.Explods(d.Slot)[d.Index], screenGround, r.camY, camX, zoom)
+		case game.DrawSpark:
+			r.drawSpark(f, m.Sparks.Live[d.Index], groundY, camX)
 		}
 	}
 }
@@ -794,84 +772,86 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 	// What stands on the stage is scaled by the camera's zoom, about the
 	// view's middle and the ground line the camera's height does not move.
 	w.BeginZoom(float32(zoom.scale), VW/2, float32(zoom.ground))
+	// What Ikemen GO draws before the shadows is drawn under them
+	// (system.go:3751).
+	r.order = m.DrawOrder(r.order)
+	r.drawPass(f, game.PassUnder, screenGround, groundY, camX, zoom)
 	// The shadows and reflections lie on the stage under every fighter
 	// (system.go:3762-3769).
 	r.drawCasts(f, groundY, camX)
-	r.drawExplods(f, explodsBehind, screenGround, r.camY, camX, zoom)
-	for i := range match.MaxPlayers {
-		if !m.OnField(i) {
-			continue
-		}
-		fs := m.FighterState(i)
-		r.drawGhosts(f, i, groundY, camX)
-		sx, sy := fighterAt(m, i, groundY, camX)
-		body := m.BodyOf(i)
-		switch bodyDrawn(body.Kind, r.bodies[body.Model] != nil) {
-		case drawModel:
-			w.Body(r.bodies[body.Model], m.BodyPlacement(i, body, float64(groundY), float64(camX), zoom.ground), body.Skin)
-			continue
-		case drawPlaceholder:
-			r.drawPlaceholder(i, sx, sy)
-			continue
-		}
-		// A thrown fighter may show its thrower's animation, drawn with the
-		// thrower's sprites.
-		anim := m.Anim[i]
-		owner := m.Fighter(anim.Owner)
-		fr, hasFrame := m.AnimFrame(anim)
-		var t *Texture
-		var sp sff.Sprite
-		hasSprite := false
-		if hasFrame && !fr.IsBlank() && owner != nil {
-			t = r.sprites[spriteKey{m.SheetOf(anim.Owner), fr.Group, fr.Image}]
-			if t != nil {
-				sp, hasSprite = spriteMeta(owner, fr)
-			}
-		}
-		switch fighterDrawn(hasFrame && fr.IsBlank(), hasSprite) {
-		case drawSprite:
-			mirror := game.MirrorOf(fs.Facing, fr.Flip)
-			ox := game.SpriteOffsetX(fr.X, sp.Width, sp.AxisX, fs.Facing, mirror)
-			oy := game.SpriteOffsetY(fr.Y, t.H, sp.AxisY, mirror)
-			trans, transAlpha := m.Trans(i)
-			blend, alpha := game.SpriteBlend(trans, transAlpha, string(fr.Blend))
-			at := angleDrawn(fs.Position, fs.Facing, m.FighterContext(i))
-			kx, ky := float32(at.scale[0]), float32(at.scale[1])
-			x, y := sx+ox*kx, sy+oy*ky
-			wd, ht := float32(t.W)*kx, float32(t.H)*ky
-			switch {
-			case at.angle != 0:
-				// shortcut: a rotated fighter is drawn without its PalFX tint.
-				w.SpriteRotated(t, x, y, wd, ht, mirror, blend, alpha, sx, sy, float32(at.angle))
-			case m.PalFX[i].Active():
-				mul, add := m.PalFX[i].Tint()
-				w.SpriteTintedSized(t, x, y, wd, ht, mirror, blend == BlendAdd, mul, add)
-			case m.AllPalFX:
-				mul, add := m.StagePalFX.Tint()
-				w.SpriteTintedSized(t, x, y, wd, ht, mirror, blend == BlendAdd, mul, add)
-			default:
-				w.SpriteBlended(t, x, y, wd, ht, mirror, blend, alpha)
-			}
-		case drawPlaceholder: // no sprite available: a placeholder body keeps the fighter visible
-			r.drawPlaceholder(i, sx, sy)
-		}
-	}
-	r.drawProjectiles(f, groundY, camX)
-	r.drawExplods(f, explodsFront, screenGround, r.camY, camX, zoom)
+	r.drawPass(f, game.PassMain, screenGround, groundY, camX, zoom)
 	w.EndZoom()
 	if !env {
 		r.drawStageModel(f, true)
 		r.drawLayers(f, r.layers.Front())
 	}
 	w.BeginZoom(float32(zoom.scale), VW/2, float32(zoom.ground))
-	r.drawSparks(f, groundY, camX)
-	r.drawExplods(f, explodsOnTop, screenGround, r.camY, camX, zoom)
+	r.drawPass(f, game.PassTop, screenGround, groundY, camX, zoom)
 	if f.ClsnDisplay {
 		r.drawClsn(m, groundY, camX)
 	}
 	w.EndZoom()
 	w.EndShift()
 	r.drawHUD(f)
+}
+
+// drawFighter draws the fighter of slot i, its afterimage ghosts behind it.
+func (r *Renderer) drawFighter(f *game.Flow, i int, groundY, camX float32, zoom zoomView) {
+	m := f.Match
+	w := r.win
+	fs := m.FighterState(i)
+	r.drawGhosts(f, i, groundY, camX)
+	sx, sy := fighterAt(m, i, groundY, camX)
+	body := m.BodyOf(i)
+	switch bodyDrawn(body.Kind, r.bodies[body.Model] != nil) {
+	case drawModel:
+		w.Body(r.bodies[body.Model], m.BodyPlacement(i, body, float64(groundY), float64(camX), zoom.ground), body.Skin)
+		return
+	case drawPlaceholder:
+		r.drawPlaceholder(i, sx, sy)
+		return
+	}
+	// A thrown fighter may show its thrower's animation, drawn with the
+	// thrower's sprites.
+	anim := m.Anim[i]
+	owner := m.Fighter(anim.Owner)
+	fr, hasFrame := m.AnimFrame(anim)
+	var t *Texture
+	var sp sff.Sprite
+	hasSprite := false
+	if hasFrame && !fr.IsBlank() && owner != nil {
+		t = r.sprites[spriteKey{m.SheetOf(anim.Owner), fr.Group, fr.Image}]
+		if t != nil {
+			sp, hasSprite = spriteMeta(owner, fr)
+		}
+	}
+	switch fighterDrawn(hasFrame && fr.IsBlank(), hasSprite) {
+	case drawSprite:
+		mirror := game.MirrorOf(fs.Facing, fr.Flip)
+		ox := game.SpriteOffsetX(fr.X, sp.Width, sp.AxisX, fs.Facing, mirror)
+		oy := game.SpriteOffsetY(fr.Y, t.H, sp.AxisY, mirror)
+		trans, transAlpha := m.Trans(i)
+		blend, alpha := game.SpriteBlend(trans, transAlpha, string(fr.Blend))
+		at := angleDrawn(fs.Position, fs.Facing, m.FighterContext(i))
+		kx, ky := float32(at.scale[0]), float32(at.scale[1])
+		x, y := sx+ox*kx, sy+oy*ky
+		wd, ht := float32(t.W)*kx, float32(t.H)*ky
+		switch {
+		case at.angle != 0:
+			// shortcut: a rotated fighter is drawn without its PalFX tint.
+			w.SpriteRotated(t, x, y, wd, ht, mirror, blend, alpha, sx, sy, float32(at.angle))
+		case m.PalFX[i].Active():
+			mul, add := m.PalFX[i].Tint()
+			w.SpriteTintedSized(t, x, y, wd, ht, mirror, blend == BlendAdd, mul, add)
+		case m.AllPalFX:
+			mul, add := m.StagePalFX.Tint()
+			w.SpriteTintedSized(t, x, y, wd, ht, mirror, blend == BlendAdd, mul, add)
+		default:
+			w.SpriteBlended(t, x, y, wd, ht, mirror, blend, alpha)
+		}
+	case drawPlaceholder: // no sprite available: a placeholder body keeps the fighter visible
+		r.drawPlaceholder(i, sx, sy)
+	}
 }
 
 // fighterAt is the view position of the feet of the fighter in slot: an

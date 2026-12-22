@@ -10,6 +10,8 @@ import type {
   Cast,
   CoreResult,
   DrawOp,
+  DrawnSnapshot,
+  ExtraSprite,
   FighterSnapshot,
   FlowFrame,
   FlowMatch,
@@ -394,6 +396,23 @@ function parseFighter(value: unknown, index: number): FighterSnapshot | string {
   return value as unknown as FighterSnapshot;
 }
 
+/** One thing of the drawing order as the core writes it (`appendDrawn`), or the reason it is not valid. */
+function parseDrawn(value: unknown): DrawnSnapshot | string {
+  const reason = "a drawn thing of the match snapshot is not valid";
+  if (!isRecord(value)) return reason;
+  if ("fighter" in value) {
+    return isSlot(value.fighter)
+      ? { fighter: value.fighter as number }
+      : reason;
+  }
+  if (!isSlot(value.sheet)) return reason;
+  if (!isFiniteNumber(value.x) || !isFiniteNumber(value.y)) return reason;
+  if (value.facing !== 1 && value.facing !== -1) return reason;
+  if (!isScale(value.scale)) return reason;
+  if (!isFighterFrame(value.frame)) return reason;
+  return value as unknown as ExtraSprite;
+}
+
 const LAYER_SHADES = ["sprite", "black", "grey"] as const;
 const LAYER_BLENDS = ["normal", "add", "sub"] as const;
 const MAX_LAYER_PASSES = 2;
@@ -616,6 +635,15 @@ function parseSnapshot(
       error: "match snapshot does not start with the fighters of slots 0 and 1",
     };
   }
+  if (!Array.isArray(reply.drawn)) {
+    return { ok: false, error: "match snapshot has no drawn list" };
+  }
+  const drawn: DrawnSnapshot[] = [];
+  for (const raw of reply.drawn) {
+    const entry = parseDrawn(raw);
+    if (typeof entry === "string") return { ok: false, error: entry };
+    drawn.push(entry);
+  }
   if (!Array.isArray(reply.casts)) {
     return { ok: false, error: "match snapshot has no casts list" };
   }
@@ -657,6 +685,7 @@ function parseSnapshot(
       camY: reply.camY as number,
       zoom: reply.zoom as number,
       fighters,
+      drawn,
       casts,
       cues,
       layers: { behind, front },

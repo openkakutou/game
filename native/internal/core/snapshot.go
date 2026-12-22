@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"strconv"
 
+	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/round"
 	"github.com/openkakutou/game/native/internal/game"
@@ -83,7 +84,9 @@ func (s *session) appendSnapshot(b []byte, id int, hud bool) []byte {
 		first = false
 		b = s.appendFighter(b, slot)
 	}
-	b = append(b, `],"casts":`...)
+	b = append(b, `],"drawn":`...)
+	b = s.appendDrawnList(b)
+	b = append(b, `,"casts":`...)
 	b = s.appendCasts(b)
 	b = append(b, `,"cues":[`...)
 	s.cues = m.DrainCues(s.cues)
@@ -108,6 +111,62 @@ func (s *session) appendSnapshot(b []byte, id int, hud bool) []byte {
 	b = append(b, `,"front":`...)
 	b = s.appendLayers(b, true)
 	return append(b, `}}`...)
+}
+
+// appendDrawnList writes what the page draws over the shadows, in the order
+// the game core decides for both builds (game.Match.DrawOrder): the fighters,
+// each as {"fighter":slot}, and the helpers and projectiles, each drawn like a
+// fighter (appendDrawn).
+// shortcut: the web draws no explod and no hit spark, which need the common
+// fightfx sheet, a blend and a palette effect it does not have (item 098), and
+// what is drawn before the shadows is drawn with the rest.
+func (s *session) appendDrawnList(b []byte) []byte {
+	s.drawn = s.match.DrawOrder(s.drawn)
+	b = append(b, '[')
+	first := true
+	for _, d := range s.drawn {
+		if d.Pass == game.PassTop || d.Kind == game.DrawExplod || d.Kind == game.DrawSpark {
+			continue
+		}
+		if !first {
+			b = append(b, ',')
+		}
+		first = false
+		b = s.appendDrawn(b, d)
+	}
+	return append(b, ']')
+}
+
+// appendDrawn writes one thing drawn: {"fighter":slot}, or for a helper or a
+// projectile the sheet whose sprites draw it, where it stands in the common
+// space ("x" and "y"), the size its sprite is drawn at ("scale"), the way it
+// faces and the frame its animation shows now (null when the sheet has no such
+// animation).
+func (s *session) appendDrawn(b []byte, d game.Drawn) []byte {
+	if d.Kind == game.DrawFighter {
+		b = append(b, `{"fighter":`...)
+		b = strconv.AppendInt(b, int64(d.Slot), 10)
+		return append(b, '}')
+	}
+	facing := 1
+	if d.Facing == match.FacingLeft {
+		facing = -1
+	}
+	b = append(b, `{"sheet":`...)
+	b = strconv.AppendInt(b, int64(s.match.SheetOf(d.Slot)), 10)
+	b = append(b, `,"x":`...)
+	b = appendFloat(b, d.Pos.X)
+	b = append(b, `,"y":`...)
+	b = appendFloat(b, d.Pos.Y)
+	b = append(b, `,"scale":[`...)
+	b = appendFloat(b, d.Scale[0])
+	b = append(b, ',')
+	b = appendFloat(b, d.Scale[1])
+	b = append(b, ']')
+	b = appendInt(b, "facing", facing)
+	fr, ok := s.match.AnimFrame(game.Anim{No: d.Anim, Time: d.AnimTime, Owner: d.Slot})
+	b = appendFrame(b, fr, ok)
+	return append(b, '}')
 }
 
 // appendCasts writes the shadows and reflections of the fighters in drawing
@@ -308,6 +367,11 @@ func (s *session) appendFighter(b []byte, i int) []byte {
 // null when the owner has no such animation.
 func (s *session) appendAnimFrame(b []byte, i int) []byte {
 	fr, ok := s.match.AnimFrame(s.match.Anim[i])
+	return appendFrame(b, fr, ok)
+}
+
+// appendFrame writes `,"frame":{...}` for fr, or null when ok is false.
+func appendFrame(b []byte, fr air.Frame, ok bool) []byte {
 	b = append(b, `,"frame":`...)
 	if !ok {
 		return append(b, `null`...)

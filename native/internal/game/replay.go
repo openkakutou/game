@@ -37,8 +37,10 @@ const MaxReplays = 10
 // for v2.90.0 and v2.91.0 (characters of another localcoord fight at their
 // size, a button skips the intros, old characters keep their own rules, the
 // fighters act in Ikemen GO's order, the camera moves before the fighters are
-// clamped).
-const ReplayFormat = 8
+// clamped), 9 for v2.92.0 and v2.93.0 (numbers rounded as Ikemen GO rounds
+// them, the pushes at a corner, the order the fighters read the edge in, a
+// helper's own size).
+const ReplayFormat = 9
 
 // replayStemLayout is the UTC date-time a replay's name starts with, which
 // sorts in time order whatever the time zone.

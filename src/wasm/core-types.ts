@@ -103,6 +103,24 @@ export interface FighterSnapshot {
 }
 
 /**
+ * What the match draws over the shadows, one thing after the other, bottom of
+ * the picture first, in the order the game core decided for both builds
+ * (`game.Match.DrawOrder`): a fighter, by its slot, or a helper or projectile,
+ * drawn like a fighter.
+ */
+export type DrawnSnapshot = { fighter: number } | ExtraSprite;
+
+/** A helper's or a projectile's sprite: the sheet it is drawn from, where it stands in the space the camera is in, the size it is drawn at, its facing and the frame its animation shows (null when the sheet has no such animation). */
+export interface ExtraSprite {
+  sheet: number;
+  x: number;
+  y: number;
+  scale: [number, number];
+  facing: Facing;
+  frame: FighterFrame | null;
+}
+
+/**
  * A shadow or a reflection of a fighter's sprite, placed by the game core
  * (`game.Cast`, from the stage's [Shadow] and [Reflection]): the sprite of
  * `sheet` and where its corners land, in the camera's space (x) and down from
@@ -172,6 +190,8 @@ export interface MatchSnapshot {
   zoom: number;
   /** Every fighter on the field, by slot: 2 to 8, the first two being slots 0 and 1 (the sides' first members, which the HUD reads). */
   fighters: FighterSnapshot[];
+  /** What is drawn over the shadows, in drawing order: the fighters, the helpers and the projectiles. The explods and hit sparks are not in it: the web does not draw them yet. */
+  drawn: DrawnSnapshot[];
   /** The fighters' shadows and reflections, in the order they are drawn: reflections first, each over what is behind it, under the fighters. */
   casts: Cast[];
   cues: SoundCue[];

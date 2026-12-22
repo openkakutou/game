@@ -131,15 +131,3 @@ func TestDrawScale_IsTheCharactersSizeScaleTimesItsLocalcoordRatio(t *testing.T)
 		t.Errorf("640-wide without a size scale: %v, want 0.5 0.5", got)
 	}
 }
-
-// char.go:7917-7918: a projectile takes the thrower's size scale only with
-// size.proj.doscale.
-func TestProjectileScale_FollowsDoscale(t *testing.T) {
-	p := engine.Projectile{Scl: 0.5, XScale: 2, YScale: 3}
-	if got := ProjectileScale(p, false); got != [2]float64{0.5, 0.5} {
-		t.Errorf("no doscale: %v, want 0.5 0.5", got)
-	}
-	if got := ProjectileScale(p, true); got != [2]float64{1, 1.5} {
-		t.Errorf("doscale: %v, want 1 1.5", got)
-	}
-}
