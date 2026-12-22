@@ -29,6 +29,7 @@ ctrl = 0
 
 [State 0]
 type = VelSet
+trigger1 = 1
 x = 0
 y = 0
 

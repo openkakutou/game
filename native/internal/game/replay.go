@@ -32,8 +32,9 @@ const MaxReplays = 10
 // when the fight's rules change, since an older file would play another
 // match: 2 for engine v2.84.2 (the round flow), 3 for v2.85.0 (hits, guard),
 // 4 for v2.85.2 (old triggers, helpers' targets, round end), 5 for v2.86.0, 6
-// for the camera's zoom (the screen edges the fighters meet follow it).
-const ReplayFormat = 6
+// for the camera's zoom (the screen edges the fighters meet follow it), 7 for
+// v2.89.0 with character v0.34.0 (the first of two same settings counts).
+const ReplayFormat = 7
 
 // replayStemLayout is the UTC date-time a replay's name starts with, which
 // sorts in time order whatever the time zone.

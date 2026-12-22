@@ -11,8 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Stages made of a 3D model now show it behind the fighters, instead of a plain backdrop, in the Windows, Mac, Linux and Android game: 32 of the 58 stages of a real collection (Crimson Chapel, Permafrost, the Marvel vs Capcom 2 stages and others) are such stages. The camera follows the fighters and zooms as it does on any other stage. The models stand still for now, and the web version does not show them yet.
 
+### Changed
+
+- A character with a fault that Ikemen GO refuses is refused when it loads, with a message that names the state and the fault. In a real collection this refuses four more characters, as Ikemen GO does: Etna, Tifa (Tifa-original), Eri Hasumi and Yui Kutuna, for a `! =` written with a space.
+- When a character's file writes the same setting twice, the first one counts, as in Ikemen GO; the last one did. Some moves of Popeye, Robin, Hancock, Shazam, Ryo (XIII) and others play differently, as they do there.
+- Replays saved by an earlier version no longer play.
+
 ### Fixed
 
+- Pictures that a character's sprite sheet uses more than once are drawn: a plain box stood in their place. 77 characters of a real collection had such pictures, 9,414 in all (Ash, Krillin, Gotenks, Piccolo, Bowser, B. Jenet and others).
 - Stages made of pictures now stand where Ikemen GO draws them, in the Windows, Mac, Linux and Android game and in the web version (where a real stage only showed in the lower right quarter of the screen): JB Jungle and XX'GARAGE'XX were drawn too low and missed the herbs and cars in front of the fighters, Otherworldly Forest repeated its trees up the sky, Dengeki Subway was almost three times too large, and the walls and floors of Training, which slope toward the middle of the screen, were missing. On the 26 stages without a 3D model, 91 to 100 % of the pixels outside the fighters and the lifebars are within a rounding of Ikemen GO's picture, still, with the camera moved and zoomed in (one stage, Nezumi, 90.6 %). A stage layer that swaps its picture during the fight now takes the fade or glow of the new picture.
 
 ## [0.57.0] - 2026-12-22
