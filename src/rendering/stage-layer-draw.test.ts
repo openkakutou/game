@@ -54,7 +54,7 @@ describe("drawStageLayer", () => {
       return {
         width: 0,
         height: 0,
-        getContext: () => ({ putImageData: () => {} }),
+        getContext: () => ({ putImageData: () => {}, drawImage: () => {} }),
       } as never;
     });
   }
@@ -81,6 +81,13 @@ describe("drawStageLayer", () => {
       drawImage: record("drawImage"),
       fillRect: record("fillRect"),
       getTransform: () => ({ a: scale }),
+      createPattern: (tile: { width: number; height: number }) => {
+        log.push(["createPattern", tile.width, tile.height]);
+        return {
+          setTransform: (m: Record<string, number>) =>
+            log.push(["patternTransform", m.a, m.d, m.e, m.f]),
+        };
+      },
       globalAlpha: 1,
       globalCompositeOperation: "source-over",
       fillStyle: "",
@@ -105,6 +112,9 @@ describe("drawStageLayer", () => {
   it("draws a tiled layer's copies row by row, each a step further", () => {
     withFakeCanvas();
     const { log, context } = recordingContext();
+    // Copy by copy: the fill of a pattern is another test's.
+    (context as unknown as { createPattern?: unknown }).createPattern =
+      undefined;
 
     // Copies -1 to 1 across (3 of them), 0 to 1 down, 50 across and 40 down apart.
     drawStageLayer(
@@ -204,14 +214,15 @@ describe("drawStageLayer", () => {
     expect(log).toContainEqual(["scale", 1, -1]);
   });
 
-  it("draws a parallax trapezoid in rows two pixels high, each as wide as the quad is at its middle", () => {
+  it("draws a parallax trapezoid in bands, each as wide as the quad is at its middle, one per canvas row here", () => {
     withFakeCanvas();
     const { log, context } = recordingContext();
 
-    // The top edge spans 0 to 48, the bottom edge 12 to 36, over 6 pixels: three rows.
-    // The left edge is at 12 * v and the right at 48 - 12 * v down the quad (v from 0 to 1),
-    // so a row's middle, at v = 1/6, 1/2 and 5/6, spans 2 to 46, 6 to 42 and 10 to 38.
-    // Each row shows 2 of the sprite's 6 rows, from the whole of its width.
+    // The top edge spans 0 to 48, the bottom edge 12 to 36, over 6 pixels. The
+    // edges move 12 pixels over 6 rows, so each of the 6 sprite rows is a band
+    // (a band's edges would otherwise move by more than half a pixel). The left
+    // edge is at 12 * v and the right at 48 - 12 * v down the quad, so the
+    // middles, at v = 1/12, 3/12 ... 11/12, span 1 to 47, 3 to 45 ... 11 to 37.
     drawStageLayer(
       context,
       layer({ x: 0, width: 48, bottomX: 12, bottomWidth: 24, y: 0, height: 6 }),
@@ -220,9 +231,12 @@ describe("drawStageLayer", () => {
     );
 
     expect(draws(log)).toEqual([
-      ["image", 0, 0, 40, 2, 2, 0, 44, 2],
-      ["image", 0, 2, 40, 2, 6, 2, 36, 2],
-      ["image", 0, 4, 40, 2, 10, 4, 28, 2],
+      ["image", 0, 0, 40, 1, 1, 0, 46, 1],
+      ["image", 0, 1, 40, 1, 3, 1, 42, 1],
+      ["image", 0, 2, 40, 1, 5, 2, 38, 1],
+      ["image", 0, 3, 40, 1, 7, 3, 34, 1],
+      ["image", 0, 4, 40, 1, 9, 4, 30, 1],
+      ["image", 0, 5, 40, 1, 11, 5, 26, 1],
     ]);
   });
 
@@ -276,5 +290,76 @@ describe("drawStageLayer", () => {
       ["fillRect", 10, 20, 101, 41],
       ["fillRect", 10, 20, 101, 41],
     ]);
+  });
+
+  describe("a tiled layer of rectangles", () => {
+    /** 3 x 2 copies of the 40 x 6 sprite, 10 x 10 canvas pixels each at 3 pixels per view pixel, a step of 12 apart: 4 by 4 copies would be a fill too. */
+    const tiled = (overrides: Partial<StageLayer> = {}) =>
+      layer({
+        x: 1.1,
+        y: 2.2,
+        width: 40,
+        height: 6,
+        bottomX: 1.1,
+        bottomWidth: 40,
+        stepX: 40,
+        bottomStepX: 40,
+        stepY: 6,
+        countX: 3,
+        countY: 2,
+        ...overrides,
+      });
+
+    it("fills the copies' extent once with a pattern of the sprite, instead of drawing each copy", () => {
+      withFakeCanvas();
+      const { log, context } = recordingContext(3);
+
+      drawStageLayer(context, tiled(), sprite, view);
+
+      expect(draws(log)).toEqual([]);
+      // The first copy's corner on the canvas pixel nearest 1.1 * 3 and 2.2 * 3; its size is the sprite's drawn 1 to 1.
+      expect(log).toContainEqual(["patternTransform", 1, 1, 1, 7 / 3]);
+      // From the first corner to the last copy's far edge: x 1 to 121, y 7/3 to 14 + 7/3 (2 copies of 6).
+      expect(log).toContainEqual(["fillRect", 1, 7 / 3, 120, 12]);
+    });
+
+    it("repeats the sprite and its gap when the copies are apart, at the sprite's own resolution", () => {
+      withFakeCanvas();
+      const { log, context } = recordingContext(3);
+
+      // 40 wide copies 50 apart: the tile is the sprite and 10 more, 50 sprite pixels wide.
+      drawStageLayer(
+        context,
+        tiled({ stepX: 50, bottomStepX: 50 }),
+        sprite,
+        view,
+      );
+
+      expect(log).toContainEqual(["createPattern", 50, 6]);
+      expect(draws(log)).toEqual([]);
+    });
+
+    it("draws the copies one by one when the gap is not whole sprite pixels, the copies are mirrored or overlap, or are not whole canvas pixels", () => {
+      for (const odd of [
+        { stepX: 41.5, bottomStepX: 41.5 },
+        { width: -40, bottomWidth: -40 },
+        { stepX: 30, bottomStepX: 30 },
+        {
+          x: 1.1,
+          width: 40.1,
+          bottomWidth: 40.1,
+          stepX: 40.1,
+          bottomStepX: 40.1,
+        },
+      ]) {
+        withFakeCanvas();
+        const { log, context } = recordingContext(3);
+
+        drawStageLayer(context, tiled(odd), sprite, view);
+
+        expect(log.some((entry) => entry[0] === "createPattern")).toBe(false);
+        expect(draws(log).length).toBeGreaterThan(0);
+      }
+    });
   });
 });
