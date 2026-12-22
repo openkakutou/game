@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The fighters start each round where the stage says, at its start zoom: 24 of 58 stages of a real collection ask for another place than the one always used so far.
 - On stages that ask for a vertical tension, the camera frames a jump as Ikemen GO does.
+- The camera is Ikemen GO's on every frame of five recorded matches, up from most of them: it no longer runs one tick ahead when the fighters push each other.
+- Hit effects and super effects are placed as in Ikemen GO: one fixed to the screen stays there while the camera moves and zooms, one attached to a fighter stays on its side when the fighter turns.
+- Felicia can be played: a match against her asked for a hundred times too much computing.
 
 ## [0.56.0] - 2026-12-22
 

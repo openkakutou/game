@@ -593,11 +593,11 @@ func TestTeamMatch_TheCameraFollowsTheHighestFighterOnTheField(t *testing.T) {
 	m.cam = NewStageCamera(verticalStage(nil, 0, -150, 0), 50, 1, 320)
 	m.camState = m.cam.Start(CameraState{})
 	for slot := range match.MaxPlayers {
-		m.fighterState(slot).Position.Y = 0
+		setY(m, slot, 0)
 	}
-	m.fighterState(waiting).Position.Y = 200
+	setY(m, waiting, 200)
 	m.runtime(waiting).Context.MoveCamera = [2]bool{true, true}
-	m.fighterState(3).Position.Y = 50
+	setY(m, 3, 50)
 
 	m.followCamera()
 
@@ -616,7 +616,7 @@ func TestFlow_AHeldSlowMotionFrameMovesTheCameraButNothingElse(t *testing.T) {
 	m := f.Match
 	m.cam = NewStageCamera(verticalStage(nil, 0, -150, 0), 50, 1, 320)
 	m.camState = m.cam.Start(CameraState{})
-	m.fighterState(0).Position.Y = 100
+	setY(m, 0, 100)
 	m.slowLeft, m.slowAcc = 10, 0
 	ticks := m.Ticks()
 

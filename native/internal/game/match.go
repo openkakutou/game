@@ -639,7 +639,7 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 		return fmt.Errorf("match is already over")
 	}
 	m.tick++
-	cfg := engine.TickConfig{Bounds: &m.Bounds, Screen: m.Screen(), Tick: m.tick, ComboWindow: engine.DefaultComboWindow}
+	cfg := engine.TickConfig{Bounds: &m.Bounds, Screen: m.Screen(), Camera: m.EngineCamera(), Tick: m.tick, ComboWindow: engine.DefaultComboWindow}
 	sounds, err := m.advance(&in, cfg)
 	if err != nil {
 		return err
@@ -852,8 +852,27 @@ func (m *Match) Ghosts(slot int, dst []GhostDraw) []GhostDraw {
 // HoldFrame is a frame the KO slow motion holds: nothing steps, but Ikemen GO's
 // camera acts on every displayed frame (system.go:2950, 4174).
 // shortcut: the fighters are not interpolated between two ticks as Ikemen GO's
-// interPos is (char.go:13004-13016), the camera follows where they stand.
+// interPos is (char.go:13004-13016), the camera keeps following the position
+// the engine gave at the last tick.
 func (m *Match) HoldFrame() { m.followCamera() }
+
+// EngineCamera is the camera the fighters see this tick, as Ikemen GO's sys.cam
+// holds it after the last action: its position and zoom, the screen row of the
+// ground, and aspectcorrection, which CameraPos Y adds to the height
+// (bytecode.go:2539). The ground is the stage's alignment alone until the first
+// step has set zoff (camera.go:276-284).
+func (m *Match) EngineCamera() evaluator.Camera {
+	ground := m.cam.ground
+	if !m.camState.Stepped {
+		ground = m.cam.shift
+	}
+	return evaluator.Camera{
+		Pos:         [2]float64{m.camState.X, m.camState.Y},
+		Zoom:        m.camState.Scale,
+		GroundLevel: ground,
+		YCorrection: -m.cam.shift,
+	}
+}
 
 // followCamera moves the camera toward the fighters it follows. The first
 // follow after a round start snaps to them (camera.go:211, 485, 549, 622); a
@@ -911,14 +930,16 @@ func (m *Match) cameraVelocity(slot int) float64 {
 // cameraTargets are what the fighters the camera follows give it: the
 // leftmost and rightmost of those a ScreenBound has not taken off it (Ikemen
 // GO CSF_movecamera_x, char.go:12826) and the highest and lowest of those
-// whose movecamera y is on (char.go:12863-12866).
+// whose movecamera y is on (char.go:12863-12866), where the engine says each
+// stands for the camera: its interpolated position (char.go:13004-13016), the
+// one of the tick before for a fighter that was pushed.
 func (m *Match) cameraTargets() CameraTargets {
 	var t CameraTargets
 	for i := range match.MaxPlayers {
 		if !m.Present(i) {
 			continue
 		}
-		pos := m.FighterState(i).Position
+		pos := m.runtime(i).Context.InterPos
 		if m.followsCamera(i, 0) {
 			vel := m.cameraVelocity(i)
 			if !t.HasX || pos.X < t.Leftest {

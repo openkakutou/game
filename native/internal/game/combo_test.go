@@ -206,7 +206,8 @@ func TestMatch_ComboCountStartsAgainWithTheRound(t *testing.T) {
 // char.go:12826: the camera follows only the fighters whose movecamera x is on.
 func TestMatch_CameraFollowsOnlyMoveCameraFighters(t *testing.T) {
 	m := &Match{}
-	m.State.Fighters[0].Position.X, m.State.Fighters[1].Position.X = -50, 80
+	setX(m, 0, -50)
+	setX(m, 1, 80)
 	m.runtimes[0].Context.MoveCamera = [2]bool{true, true}
 	m.runtimes[1].Context.MoveCamera = [2]bool{false, true}
 	if got := m.cameraTargets(); !got.HasX || got.Leftest != -50 || got.Rightest != -50 {

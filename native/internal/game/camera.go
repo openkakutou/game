@@ -634,24 +634,28 @@ func FeetRow(ground, camY, zoom float64) float64 {
 	return ZoomPoint(CameraGround(ground, camY), ground, zoom)
 }
 
-// ExplodOnScreen reports whether an explod of posType is in screen space,
-// where the camera's height does not move it: the postypes placed by the
-// screen's edge (char.go:1996-2003, 2468).
-// shortcut: an explod's own space parameter wins over its postype
-// (char.go:1996), which the engine does not report.
-func ExplodOnScreen(posType string) bool {
-	switch posType {
-	case "left", "right", "front", "back":
-		return true
+// ExplodFrame is what an explod of space is drawn against: the view row of its
+// ground and the camera's x, and whether the camera's zoom scales it. A stage
+// explod stands on the ground the camera's height moves and follows the
+// camera and its zoom; a screen one is placed on the screen, unmoved by the
+// camera and not zoomed (Ikemen GO draws it at camera scale 1, anim.go:1579-1582):
+// its x counts from the view's centre and its y up from the ground line with the
+// camera at 0, as the engine gives them (Explod.Space).
+func ExplodFrame(space string, ground, camX, camY float64) (groundRow, cameraX float64, zoomed bool) {
+	if space == "screen" {
+		return ground, 0, false
 	}
-	return false
+	return CameraGround(ground, camY), camX, true
 }
 
-// ExplodGround is the view row of the ground an explod of posType is drawn
-// over, ground being the row with the camera at 0 and camY its height.
-func ExplodGround(posType string, ground, camY float64) float64 {
-	if ExplodOnScreen(posType) {
-		return ground
+// ExplodViewPos is the view position of an explod's origin at position x, y (y
+// up) with the camera at camX, camY (before the zoom) zoomed by zoom, the ground
+// line at row ground: where the renderer draws it.
+func ExplodViewPos(space string, x, y, ground, camX, camY, zoom float64) (vx, vy float64) {
+	groundRow, cameraX, zoomed := ExplodFrame(space, ground, camX, camY)
+	vx, vy = ViewW/2+x-cameraX, groundRow-y
+	if zoomed {
+		vx, vy = ZoomPoint(vx, ViewW/2, zoom), ZoomPoint(vy, ground, zoom)
 	}
-	return CameraGround(ground, camY)
+	return vx, vy
 }

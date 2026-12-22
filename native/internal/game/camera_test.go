@@ -28,6 +28,19 @@ func cameraHeight(m *Match) CameraState {
 	return CameraState{Y: s.Y, Free: s.Free, Highest: s.Highest}
 }
 
+// setX and setY put the fighter of slot at x or y (up) where the engine says it
+// stands and where the camera sees it (the interpolated position, which the
+// engine keeps in the context).
+func setX(m *Match, slot int, x float64) {
+	m.fighterState(slot).Position.X = x
+	m.runtime(slot).Context.InterPos.X = x
+}
+
+func setY(m *Match, slot int, y float64) {
+	m.fighterState(slot).Position.Y = y
+	m.runtime(slot).Context.InterPos.Y = y
+}
+
 func near(a, b float64) bool { return math.Abs(a-b) < 1e-6 }
 
 // followX is the camera's x after one step from x at zoom 1 with the
@@ -328,7 +341,7 @@ func heightMatch(stage *stage.Stage, heights [2]float64) *Match {
 	m := &Match{cam: NewStageCamera(stage, 50, 1, 320)}
 	m.camState = m.cam.Start(CameraState{})
 	for i, h := range heights {
-		m.State.Fighters[i].Position.Y = h
+		setY(m, i, h)
 		m.runtimes[i].Context.MoveCamera = [2]bool{true, true}
 	}
 	return m
@@ -357,7 +370,7 @@ func TestMatch_CameraIgnoresAFighterWithMoveCameraYOff(t *testing.T) {
 		t.Fatalf("camera y = %v, want -2.31525 (the lower fighter alone)", got)
 	}
 	m.runtimes[0].Context.MoveCamera[1] = false
-	m.State.Fighters[0].Position.Y = 200
+	setY(m, 0, 200)
 	m.followCamera()
 	// Nobody followed: the last highest, -30, goes on pulling it.
 	if got := m.CameraY(); got >= -2.31525 {
@@ -377,17 +390,6 @@ func TestMatch_CameraHeightStartsAgainWithTheRound(t *testing.T) {
 	}
 }
 
-// char.go:1996-2003, 2468 and anim.go:1580-1587: an explod placed by the
-// screen's edge (postype left, right, front or back) is in screen space, which
-// the camera's height does not move; p1, p2 and none are in the stage's.
-func TestExplodOnScreen_OnlyTheScreenEdgePosTypesAreFixedToTheScreen(t *testing.T) {
-	for posType, want := range map[string]bool{"left": true, "right": true, "front": true, "back": true, "p1": false, "p2": false, "": false} {
-		if got := ExplodOnScreen(posType); got != want {
-			t.Errorf("postype %q: on the screen = %v, want %v", posType, got, want)
-		}
-	}
-}
-
 // char.go:186: a camera 20 view pixels up (-20) puts the ground 20 rows lower.
 func TestCameraGround_ALowerCameraRaisesTheGroundAndARaisedOneLowersIt(t *testing.T) {
 	if got := CameraGround(185, -20); got != 205 {
@@ -398,13 +400,48 @@ func TestCameraGround_ALowerCameraRaisesTheGroundAndARaisedOneLowersIt(t *testin
 	}
 }
 
-// An explod in screen space keeps the ground it was placed over, any other
-// follows the camera's height (char.go:1996-2003, anim.go:1580-1587).
-func TestExplodGround_ScreenSpaceKeepsTheGroundTheOthersFollowTheCamera(t *testing.T) {
-	for posType, want := range map[string]float64{"left": 220, "right": 220, "front": 220, "back": 220, "p1": 240, "p2": 240, "": 240} {
-		if got := ExplodGround(posType, 220, -20); got != want {
-			t.Errorf("postype %q over ground 220, camera -20: %v, want %v", posType, got, want)
+// anim.go:1579-1587, engine Explod.Space: a screen-space explod is placed on the
+// view, unmoved by the camera and not zoomed, whatever its postype (left, right,
+// front and back stand for the left or right edge, p1 for a space parameter of
+// screen): x counts from the view's centre, y up from the ground line 190. With
+// the ground level 190 the engine gives an edge explod y = 190 - posy.
+func TestExplodViewPos_AScreenExplodStaysWhereItIsPlacedAtAnyZoom(t *testing.T) {
+	for _, c := range []struct {
+		name         string
+		x, y         float64
+		wantX, wantY float64
+	}{
+		{"left, pos x 20 y 50", -160 + 20, 190 - 50, 20, 50},
+		{"right, pos x -20 y 50", 160 - 20, 190 - 50, 300, 50},
+		{"p1 with space screen, pos x 30 y 50", -160 + 30, 190 - 50, 30, 50},
+	} {
+		for _, zoom := range []float64{1, 0.5} {
+			// The camera is at x 40 and raised 20 view pixels: neither moves it.
+			x, y := ExplodViewPos("screen", c.x, c.y, 190, 40, -20, zoom)
+			if x != c.wantX || y != c.wantY {
+				t.Errorf("%s at zoom %v: view %v,%v, want %v,%v", c.name, zoom, x, y, c.wantX, c.wantY)
+			}
 		}
+	}
+}
+
+// A stage explod follows the camera's x and height and is zoomed about the view's
+// middle and the ground line: a p1 explod at x 100, 10 up with the camera at x 40,
+// raised 20 (the ground at row 210), zoom 0.5, is at view x 160 + 0.5 * (220 - 160) = 190, y 190 + 0.5 * (200 - 190) = 195. One placed from
+// the left edge by the engine in the stage (camera left -280 + 20 / 0.5 = -240) lands
+// 20 from the edge, as it would at zoom 1.
+func TestExplodViewPos_AStageExplodFollowsTheCameraAndItsZoom(t *testing.T) {
+	x, y := ExplodViewPos("stage", 100, 10, 190, 40, -20, 0.5)
+	if x != 190 || y != 195 {
+		t.Errorf("p1 explod at %v,%v, want 190,195", x, y)
+	}
+	x, _ = ExplodViewPos("stage", -240, 0, 190, 40, -20, 0.5)
+	if x != 20 {
+		t.Errorf("left-edge explod in the stage at %v, want 20", x)
+	}
+	x, y = ExplodViewPos("stage", 100, 10, 190, 40, -20, 1)
+	if x != 220 || y != 200 {
+		t.Errorf("p1 explod at zoom 1 at %v,%v, want 220,200", x, y)
 	}
 }
 
@@ -447,14 +484,14 @@ func TestMatch_RoundStartLeavesTheSnapToTheFirstFollow(t *testing.T) {
 		t.Fatalf("at the round start: camera x %v, y %+v, want 0 and {-40 -40 -100}", m.CameraX(), cameraHeight(m))
 	}
 	for slot := range match.MaxPlayers {
-		m.fighterState(slot).Position.Y = 0
+		setY(m, slot, 0)
 	}
-	m.fighterState(0).Position.Y = 150
+	setY(m, 0, 150)
 	m.followCamera()
 	if cameraHeight(m) != (CameraState{Y: -30, Free: -30, Highest: -150}) {
 		t.Fatalf("first follow: %+v, want the snap {-30 -30 -150}", cameraHeight(m))
 	}
-	m.fighterState(0).Position.Y = 0
+	setY(m, 0, 0)
 	m.followCamera()
 	// highest 0: target 0, free -25.5, -21.675, -18.42375, the camera on it.
 	if got := m.CameraY(); !near(got, -18.42375) {
@@ -470,7 +507,7 @@ func TestTraining_ResetPositionsLeavesTheSnapToTheNextFollow(t *testing.T) {
 	if err := m.ResetPositions(); err != nil {
 		t.Fatal(err)
 	}
-	m.fighterState(0).Position.Y = 100
+	setY(m, 0, 100)
 	m.followCamera()
 	if cameraHeight(m) != (CameraState{Y: -20, Free: -20, Highest: -100}) {
 		t.Fatalf("camera after a reset and a first follow = %+v, want the snap {-20 -20 -100}", cameraHeight(m))
@@ -731,7 +768,8 @@ func TestMatch_ACameraWithoutZoomRoundsItsXToAQuarter(t *testing.T) {
 			st.CameraBounds.Left, st.CameraBounds.Right = -500, 500
 			st.BGdef.ZoomOut = c.zoom
 			m := heightMatch(st, [2]float64{0, 0})
-			m.State.Fighters[0].Position.X, m.State.Fighters[1].Position.X = 200, 211.3
+			setX(m, 0, 200)
+			setX(m, 1, 211.3)
 			m.camSnap = true
 
 			m.followCamera()
@@ -883,5 +921,44 @@ func TestStageCamera_AutoCenterAimsAtTheMiddleOfTheFighters(t *testing.T) {
 				t.Fatalf("x = %v, want %v", got.X, c.want)
 			}
 		})
+	}
+}
+
+// char.go:12864-12865: the camera follows the interpolated position the engine
+// keeps for each fighter (a pushed fighter's is its old one), not where it
+// stands: a fighter at 100 up that the camera still sees at 30 gives -30, so
+// verticalfollow .2 aims at -6 (three passes: -0.9, -1.665, -2.31525).
+func TestMatch_CameraFollowsTheEnginesInterpolatedPosition(t *testing.T) {
+	m := heightMatch(verticalStage(nil, 0, -150, 0), [2]float64{100, 100})
+	setY(m, 0, 100)
+	m.runtime(0).Context.InterPos.Y = 30
+	m.runtime(1).Context.InterPos.Y = 30
+
+	m.followCamera()
+
+	if got := m.CameraY(); !near(got, -2.31525) {
+		t.Fatalf("camera y = %v, want -2.31525 (following height 30, not 100)", got)
+	}
+}
+
+// bytecode.go:2539, camera.go:336-338: the engine's camera is the match's position
+// and zoom, the screen row of the ground (the stage's alignment alone, 60 on a
+// 1280x720 stage, until the first step has set zoff, then with its zoffset 600 *
+// 0.25 = 150) and aspectcorrection, -60.
+func TestMatch_TheEngineSeesTheCameraWithItsGroundAndAspectCorrection(t *testing.T) {
+	st := trainingStage()
+	st.BGdef.ZOffset, st.BGdef.ResolvedZOffset = 600, 600
+	m := &Match{cam: NewStageCamera(st, 400, 0.25, 320)}
+	m.camState = CameraState{X: 30, Y: -8, Scale: 0.8}
+
+	before := m.EngineCamera()
+	m.camState.Stepped = true
+	after := m.EngineCamera()
+
+	if before.GroundLevel != 60 || after.GroundLevel != 210 {
+		t.Errorf("ground level %v then %v, want 60 then 210", before.GroundLevel, after.GroundLevel)
+	}
+	if after.Pos != [2]float64{30, -8} || after.Zoom != 0.8 || after.YCorrection != -60 {
+		t.Errorf("camera %+v, want pos 30,-8 zoom 0.8 correction -60", after)
 	}
 }

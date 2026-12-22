@@ -417,6 +417,7 @@ func (l explodLayer) has(e engine.Explod) bool {
 // moved by the camera's height camY as each explod's space asks.
 // shortcut: vfacing (upside down) is not drawn.
 func (r *Renderer) drawExplods(f *game.Flow, layer explodLayer, ground, camY float64, camX float32, zoom zoomView) {
+	camera := f.Match.EngineCamera()
 	for slot := range match.MaxPlayers {
 		if !f.Match.OnField(slot) {
 			continue
@@ -425,19 +426,25 @@ func (r *Renderer) drawExplods(f *game.Flow, layer explodLayer, ground, camY flo
 			if !layer.has(e) {
 				continue
 			}
-			groundY := float32(game.ExplodGround(e.PosType, ground, camY))
-			// An explod placed by the screen's edge is drawn at the camera's
-			// scale 1 (anim.go:1579-1582): out of the zoom, in its order.
-			onScreen := game.ExplodOnScreen(e.PosType)
-			if onScreen {
+			// A screen-space explod is placed on the screen, out of the zoom and
+			// unmoved by the camera, in its order among the others.
+			groundRow, cameraX, zoomed := game.ExplodFrame(e.Space, ground, float64(camX), camY)
+			groundY, explodX := float32(groundRow), float32(cameraX)
+			if !zoomed {
 				r.win.EndZoom()
 			}
-			if e.Common {
-				r.drawCommonAnim(f, e.Anim, e.AnimTime, placed{pos: e.Position, facing: e.Facing, scale: e.Scale, trans: e.Trans, alpha: e.Alpha}, groundY, camX)
-			} else {
-				r.drawOwnAnim(f, slot, e.Anim, e.AnimTime, placed{pos: e.Position, facing: e.Facing, scale: e.Scale, trans: e.Trans, alpha: e.Alpha}, groundY, camX)
+			// A stage explod is placed with the camera after this tick's step, as
+			// Ikemen GO places it; a screen one stays at its Position.
+			pos := e.Position
+			if zoomed {
+				pos = e.PlacedAt(camera)
 			}
-			if onScreen {
+			if e.Common {
+				r.drawCommonAnim(f, e.Anim, e.AnimTime, placed{pos: pos, facing: e.Facing, scale: e.Scale, trans: e.Trans, alpha: e.Alpha}, groundY, explodX)
+			} else {
+				r.drawOwnAnim(f, slot, e.Anim, e.AnimTime, placed{pos: pos, facing: e.Facing, scale: e.Scale, trans: e.Trans, alpha: e.Alpha}, groundY, explodX)
+			}
+			if !zoomed {
 				r.win.BeginZoom(float32(zoom.scale), VW/2, float32(zoom.ground))
 			}
 		}

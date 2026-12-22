@@ -94,29 +94,18 @@ of Ikemen GO and the game, frame by frame: see `docs/fidelity-videos.md`.
 - Not compared yet: the stage elements (position, animation element, BGCtrl;
   Ikemen GO does not expose their visibility), sounds, helpers, projectiles
   and explods, and screenshots (backlog items 105 and 108).
-- The recorded traces (nightly `35d1f0d`) match for their first 423 ticks
-  (kfm-mirror) and 207 ticks (kfm_zss-mirror); the engine alone matches all of
-  kfm-mirror's 1015 frames. In kfm-mirror the game diverges first at tick 424
-  on the camera's height (item 106), and 998 of its 1015 frames match (the
-  combo count matches on every frame: it counts each hit as one, where Ikemen
-  GO adds the HitDef's `numhits`, which this recording never sets: engine item
-  096). The camera's height is Ikemen GO's on every frame but the 17 of ticks
-  424 to 440, where the error of three pushed ticks fades: the fighters are
-  pushed apart (P1's x moves at 423 to 425), and Ikemen GO at ticks 424 to 426 follows the
-  jumping fighter's height of the tick before, a pushed fighter's interpolated
-  position being its old one (`char.go:13004-13010`, `14673`). The engine does
-  not report which fighters were pushed, so the game's camera follows the
-  height of the tick itself:
-
-  | tick | P2 height | camera y, Ikemen GO | camera y, game |
-  |---|---|---|---|
-  | 423 | -16.36 | -1.6607 | -1.6607 |
-  | 424 | -23.88 | -2.2825 | -2.8628 |
-
-  `TestStageCamera_StepGivesIkemenGOsCameraHeightOnEveryRecordedFrame` shows
-  the camera reproduces all 1015 recorded frames given the heights Ikemen GO
-  followed. kfm_zss-mirror stops at tick 208, where Ikemen GO holds the round
-  for the character's dialogue (engine item 097).
+- The recorded traces (nightly `35d1f0d`) match on every frame of kfm-mirror
+  (1015) and for the first 207 ticks of kfm_zss-mirror, which stops at tick 208
+  where Ikemen GO holds the round for the character's dialogue (engine item
+  097). The camera follows the position the engine gives each fighter
+  (`InterPos`, the interpolated position Ikemen GO's camera reads, a pushed
+  fighter's being its old one, `char.go:13004-13010`, `14673`) and the game
+  gives the engine its camera each tick (`TickConfig.Camera`), as Ikemen GO's
+  characters see it. The combo count matches on every frame: it counts each hit
+  as one, where Ikemen GO adds the HitDef's `numhits`, which this recording
+  never sets (engine item 096).
+  `TestStageCamera_StepGivesIkemenGOsCameraHeightOnEveryRecordedFrame` still
+  feeds the camera the heights Ikemen GO followed.
 - The camera's `heightScale` (screen rows per view row, which decides when
   its eased height lands on its target, `camera.go:491`) is 3: the 720 rows of
   the 1280x720 window Ikemen GO renders in (`docs/fidelity-videos.md`) over its
@@ -132,21 +121,25 @@ of Ikemen GO and the game, frame by frame: see `docs/fidelity-videos.md`.
   (`zoomout` .8, `tensionlow` 20, `tensionhigh` 90, the keys of
   Dengeki_Subway) and `zoomin-mirror` (`zoomin` .8, `zoomout` .5, tension
   keys of Training, localcoord 1280x720). The camera's `x`, `y` and zoom are
-  Ikemen GO's on every frame but those where the fighters are in contact
-  (below): 126, 87 and 87 of 1424 (largest gaps 4.7 on `y` at the first
-  frames of a jump, 1.2 on `x`, 0.00001 on the zoom).
+  Ikemen GO's on every frame (1424 of 1424 each; the zoom within 0.0001).
 - The fighters start where the stage says (backlog item 130): `pNstartx` and
   `pNstarty` times the stage's scale to the fighters' space (`char.go:7743-7758`),
   `pNfacing`, for every slot of a team (a Turns member at its side's first), in
   each round, each training reset and each team match. Nothing is forced:
   `starts-mirror` records Ikemen GO on a stage written for it (players at -120
   and 40, `startx` 20, `startzoom` .9 held 30 ticks by `zoomindelay`, then
-  zooming in at `zoominspeed` .5, `tension` 0) and the game is identical to tick
-  729 (the jump in contact, as in `zoomout-mirror`), 1385 of 1424 frames matching.
-  Run with their own `.def` unmodified, the real stages give: Dengeki_Subway and
-  Training 1284 identical frames of 1424 (tick 1285), Otherworldly Forest 722
-  (tick 723, a jump in contact; 283 before `tension = 0` was followed), Crimson
-  Chapel 730 (tick 731, the same lag; a gap of 0.0008 of zoom on ticks 690-697).
+  zooming in at `zoominspeed` .5, `tension` 0) and the game is identical on all
+  1424 frames. Run with their own `.def` unmodified, the real stages give 1424
+  identical frames for Dengeki_Subway, Training, Crimson Chapel (a stage whose
+  shift is 30: its `cam.y` is on 200 frames not 0, and equals Ikemen GO's
+  `cameraPosY`, which has no `aspectcorrection` added) and XXNEZUMIXX (localcoord
+  425, `startzoom` .84). Otherworldly Forest differs on 7 frames, ticks 835 to
+  841, by 0.34 at most: at 835 the fighters land (height 1.56 to 0) and are
+  pushed apart, Ikemen GO's camera sees the landed height 0 (the game with it
+  gives `y` -7.1875, Ikemen GO's), the engine's `InterPos` the 1.56 of the tick
+  before (`y` -7.5246). Kung Fu Man lands with a PosSet, which sets Ikemen GO's
+  `interPos` at once (`char.go:7778-7783`, `bytecode.go:6382-6384`): the engine's
+  PosSet does not move `InterPos`.
 - Ikemen GO leaves `pNfacing` of players 1 and 2 at 0 when the stage omits it
   (`stage.go:1083, 1351-1356`): recorded on a test stage, such a fighter is taken
   for facing right (an `R` walks it "forward") but never moves along x and never
@@ -166,23 +159,14 @@ of Ikemen GO and the game, frame by frame: see `docs/fidelity-videos.md`.
   triggers of `playerinfo.pNstartx` and the like (they read 0,
   `evaluator/triggers.go:383-388`); a Turns member is placed by the game, as the
   team runner takes a start per member.
-- A fighter pressed against the other one (the two walk into each other, or
-  one jumps in contact) is "pushed": Ikemen GO's camera follows its position of
-  the tick before (`char.go:13004-13010`), the engine does not report which
-  fighters were pushed. The camera's difference in
-  `tensionlow-mirror` and `zoomin-mirror` (ticks 1285 to 1371, Ikemen GO's `x`
-  is the game's of the tick before) and, with a jump in contact, of
-  `zoomout-mirror` (from tick 730) are that same lag: attributed by their
-  shape and by the fighters' contact on those ticks, not proven frame by frame.
-  On Crimson Chapel (not committed), Ikemen GO's camera zooms in a little
-  faster than the game's for the eight ticks 690-697, with the fighters
-  pressed together on a stage whose tension is wide (0.0008 of zoom): not
-  explained.
 - The 3D bodies of the fighters (`model` frames) are not zoomed.
-- An explod's own `space` parameter wins over its postype for whether the
-  camera's height moves it (`char.go:1996-2003`); the engine does not report
-  it, so the game decides by the postype alone.
+- An explod's space (`Explod.Space`, the engine's, from its `space` parameter or
+  its postype, `char.go:1996-2003`) decides how it is drawn: a screen-space one
+  is placed on the view, unmoved by the camera and not zoomed
+  (`anim.go:1579-1582`), a stage one follows the camera and its zoom. Not
+  compared in the differential (no explod is exposed).
 - During the KO slow motion the game's camera acts on every displayed frame,
-  as Ikemen GO's does (`system.go:2950`), but on the fighters where they stand,
-  where Ikemen GO interpolates them between two ticks (`char.go:13004-13016`).
+  as Ikemen GO's does (`system.go:2950`), but on the position the engine gave each
+  fighter at the last tick, where Ikemen GO interpolates it between two ticks
+  (`char.go:13004-13016`).
   The differential plays no slow motion.

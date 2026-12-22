@@ -512,19 +512,20 @@ func TestRunGame_CameraHeightIsIkemenGOsUntilTheFightersArePushed(t *testing.T) 
 	}
 }
 
-// The camera's x, y and zoom on the stages that zoom (docs/differential.md):
-// Ikemen GO's on every frame but those where the fighters are pressed against
-// each other (a pushed fighter's camera lags a tick, the engine does not
-// report which were pushed). want is how many frames differ, firstOff the
-// first of them; the zoom is Ikemen GO's on all of them within 0.0001.
-func TestRunGame_ZoomCameraIsIkemenGOsOnEveryFrameButThoseWithFightersInContact(t *testing.T) {
+// The camera's x, y and zoom on the stages that zoom (docs/differential.md) are
+// Ikemen GO's on every frame, the pushed fighters' lag included: the camera
+// follows the position the engine gives each fighter (InterPos). The zoom
+// differs by 0.0001 at most; zoomed is how many frames Ikemen GO is zoomed
+// out on at least, so that the match proves something.
+func TestRunGame_ZoomCameraIsIkemenGOsOnEveryRecordedFrame(t *testing.T) {
 	for _, c := range []struct {
-		match          string
-		firstOff, want int
+		match  string
+		zoomed int
 	}{
-		{"zoomout-mirror", 730, 126},
-		{"tensionlow-mirror", 1285, 87},
-		{"zoomin-mirror", 1285, 87},
+		{"zoomout-mirror", 500},
+		{"tensionlow-mirror", 500},
+		{"zoomin-mirror", 1000},
+		{"starts-mirror", 60},
 	} {
 		t.Run(c.match, func(t *testing.T) {
 			m, err := enginediff.LoadMatch(filepath.Join(matchesDir, c.match))
@@ -536,26 +537,17 @@ func TestRunGame_ZoomCameraIsIkemenGOsOnEveryFrameButThoseWithFightersInContact(
 			if err != nil {
 				t.Fatal(err)
 			}
-			off, first, zoomed := 0, 0, 0
+			zoomed := 0
 			for i, want := range recorded {
 				got := frames[i].Camera
-				if math.Abs(got.Zoom-want.Camera.Zoom) > 1e-4 {
-					t.Fatalf("tick %d: zoom %v, Ikemen GO %v", want.Tick, got.Zoom, want.Camera.Zoom)
+				if math.Abs(got.Zoom-want.Camera.Zoom) > 1e-4 || math.Abs(got.X-want.Camera.X) > floatTolerance || math.Abs(got.Y-want.Camera.Y) > floatTolerance {
+					t.Fatalf("tick %d: camera %+v, Ikemen GO %+v", want.Tick, got, want.Camera)
 				}
 				if want.Camera.Zoom != 1 {
 					zoomed++
 				}
-				if math.Abs(got.X-want.Camera.X) > floatTolerance || math.Abs(got.Y-want.Camera.Y) > floatTolerance {
-					off++
-					if first == 0 {
-						first = want.Tick
-					}
-				}
 			}
-			if off != c.want || first != c.firstOff {
-				t.Errorf("camera off on %d frames from tick %d, want %d from %d", off, first, c.want, c.firstOff)
-			}
-			if zoomed < 500 {
+			if zoomed < c.zoomed {
 				t.Errorf("Ikemen GO zoomed on only %d frames: the match proves little", zoomed)
 			}
 		})

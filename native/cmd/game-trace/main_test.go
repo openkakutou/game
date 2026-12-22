@@ -18,16 +18,19 @@ import (
 )
 
 const (
-	matchDir     = "../../testdata/differential/kfm-mirror"
+	matchDir = "../../testdata/differential/kfm-mirror"
+	// divergingDir is a recorded match the game does not match to the end (it
+	// stops at tick 208, engine item 097), for the tests of a divergence.
+	divergingDir = "../../testdata/differential/kfm_zss-mirror"
 	referenceDir = "../../testdata/reference"
 )
 
-// copyMatch copies the recorded kfm mirror to a temporary folder.
+// copyMatch copies the recorded kfm_zss mirror, which diverges, to a temporary folder.
 func copyMatch(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	for _, name := range []string{"match.json", "inputs.txt", "ikemen.jsonl", "baseline.json"} {
-		raw, err := os.ReadFile(filepath.Join(matchDir, name))
+		raw, err := os.ReadFile(filepath.Join(divergingDir, name))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -241,18 +244,18 @@ func TestVideoText_WritesTheFrameTextsAndTheCaptions(t *testing.T) {
 
 	var stdout strings.Builder
 
-	err := run([]string{"video-text", "-match", matchDir, "-content", referenceDir, "-ikemen", ikemen, "-frames", "999", "-dir", out}, &stdout)
+	err := run([]string{"video-text", "-match", divergingDir, "-content", referenceDir, "-ikemen", ikemen, "-frames", "999", "-dir", out}, &stdout)
 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stdout.String() != "identical=423\n" {
-		t.Errorf("output %q, want identical=423", stdout.String())
+	if stdout.String() != "identical=207\n" {
+		t.Errorf("output %q, want identical=207", stdout.String())
 	}
 	for name, want := range map[string]string{
-		"same.txt":     "frames 1-423 identical",
-		"diverged.txt": "diverged at frame 424",
-		"captions.txt": "- chars/kfm/kfm.def: author Elecbyte;",
+		"same.txt":     "frames 1-207 identical",
+		"diverged.txt": "diverged at frame 208",
+		"captions.txt": "- chars/kfm_zss/kfm_zss.def: author",
 	} {
 		raw, err := os.ReadFile(filepath.Join(out, name))
 		if err != nil || !strings.Contains(string(raw), want) {
