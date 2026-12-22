@@ -9,12 +9,14 @@ import {
   loadStage as defaultLoadStage,
   modelMesh as defaultModelMesh,
   resolveSprites as defaultResolveSprites,
+  resolveUnmaskedSprites as defaultResolveUnmaskedSprites,
 } from "../wasm/core-bridge.ts";
 import type {
   AudioVolumes,
   FighterSnapshot,
   FlowMatch,
   MatchDefs,
+  StageLayer,
 } from "../wasm/core-types.ts";
 import type { SpriteRef, StageSummary } from "../wasm/stage-types.ts";
 import type { CharacterSummary, Sound, Sprite } from "../wasm/types.ts";
@@ -27,6 +29,7 @@ import type { CharacterSummary, Sound, Sprite } from "../wasm/types.ts";
 // match (pause, result) are the frame's draw list, painted by `draw-list.ts`.
 // See `.vibe/decisions/004-match-rendering-architecture.md` for the drawing
 // decisions and `.vibe/decisions/034-web-screens-follow-the-core-flow.md`.
+import { drawLayerPasses } from "./layer-blend-draw.ts";
 import {
   type ModelPainter,
   createModelPainter as defaultCreateModelPainter,
@@ -74,6 +77,8 @@ export interface MatchRendererOptions {
   loadStage?: typeof defaultLoadStage;
   /** Decodes sprites of a mounted sheet, for fighters and stage alike. */
   resolveSprites?: ResolveSpritesFn;
+  /** Decodes the sprites of a stage's layers drawn with mask -1: opaque, palette index 0 in its own colour. */
+  resolveUnmaskedSprites?: ResolveSpritesFn;
   /** Draws the plan; `drawModel` paints a `model` command where its turn comes. */
   drawScene?: (
     ctx: CanvasRenderingContext2D,
@@ -130,6 +135,8 @@ interface PreparedMatch {
   stage: StageSummary;
   stageSheet: string;
   stageCache: ReturnType<typeof createSpritePixelCache>;
+  /** The stage's sprites of the layers with mask -1. */
+  stageUnmaskedCache: ReturnType<typeof createSpritePixelCache>;
   audio: MatchAudio;
   hud: Hud;
   /** Why the model of a sheet could not be had, by sheet: what a sheet without model also has. */
@@ -157,6 +164,8 @@ export function createMatchRenderer(
   const loadCharacter = options.loadCharacter ?? defaultLoadCharacter;
   const loadStage = options.loadStage ?? defaultLoadStage;
   const resolveSprites = options.resolveSprites ?? defaultResolveSprites;
+  const resolveUnmaskedSprites =
+    options.resolveUnmaskedSprites ?? defaultResolveUnmaskedSprites;
   const drawScene = options.drawScene ?? createCanvasSceneDrawer();
   const modelMesh = options.modelMesh ?? defaultModelMesh;
   const fighterPose = options.fighterPose ?? defaultFighterPose;
@@ -218,6 +227,7 @@ export function createMatchRenderer(
         resolveStageAssetPath(defs.stage, stage.bgDef.spriteFile),
       ),
       stageCache: createSpritePixelCache(),
+      stageUnmaskedCache: createSpritePixelCache(),
       audio: createAudio(),
       hud: makeHud({
         bestOf: 2 * Math.max(match.roundsToWin[0], match.roundsToWin[1]) - 1,
@@ -338,21 +348,27 @@ export function createMatchRenderer(
     );
   }
 
-  // One resolve call per frame, for the sprites of the stage's sheet not
-  // decoded yet: the normal and parallax elements' own, and what each animated
-  // element shows in this snapshot's `layers`.
+  // One resolve call per frame and decoding, for the sprites of the stage's
+  // sheet not decoded yet: the normal and parallax elements' own, and what each
+  // animated element shows in this snapshot's `layers`. A layer drawn with
+  // mask -1 is decoded opaque, in a cache of its own.
   async function resolveStageSprites(
     prepared: PreparedMatch,
     match: FlowMatch,
   ): Promise<Map<number, SpriteRef | null>> {
-    const requests: [number, number][] = [];
+    const masked: [number, number][] = [];
+    const unmasked: [number, number][] = [];
     const animSprites = new Map<number, SpriteRef | null>();
     prepared.stage.elements.forEach((element, index) => {
+      const layer = match.layers[index];
+      let requests = masked;
+      if (layer?.masked === false) requests = unmasked;
       if (element.type === "normal" || element.type === "parallax") {
         requests.push([element.sprite.group, element.sprite.image]);
       }
       if (element.type === "anim") {
-        const [group, image] = match.layers[index] ?? [-1, -1];
+        const group = layer?.group ?? -1;
+        const image = layer?.image ?? -1;
         if (group < 0 || image < 0) {
           animSprites.set(index, null);
           return;
@@ -361,11 +377,18 @@ export function createMatchRenderer(
         requests.push([group, image]);
       }
     });
-    await prepared.stageCache.resolveMissing(
-      prepared.stageSheet,
-      requests,
-      resolveSprites,
-    );
+    await Promise.all([
+      prepared.stageCache.resolveMissing(
+        prepared.stageSheet,
+        masked,
+        resolveSprites,
+      ),
+      prepared.stageUnmaskedCache.resolveMissing(
+        prepared.stageSheet,
+        unmasked,
+        resolveUnmaskedSprites,
+      ),
+    ]);
     return animSprites;
   }
 
@@ -447,6 +470,8 @@ export function createMatchRenderer(
       fighterSpriteMetaByKey: prepared.characters.map((c) => c?.spriteMeta),
       fighterPixelsByKey: prepared.characters.map((c) => c?.cache.resolved),
       stagePixelsByKey: prepared.stageCache.resolved,
+      stageUnmaskedPixelsByKey: prepared.stageUnmaskedCache.resolved,
+      stageLayers: match.layers,
       groundY,
       viewWidth: NATIVE_VIEW_WIDTH,
       fighterCameraX: match.camX,
@@ -464,6 +489,7 @@ export function createMatchRenderer(
       options.view.height / NATIVE_VIEW_HEIGHT,
     );
     ctx.imageSmoothingEnabled = false;
+    if (subtracts(match.layers)) paintOpaqueBase(ctx);
     if (prepared.stage.elements.length === 0) {
       // The floor is where the fighters' feet stand, zoomed with them.
       paintBackdrop(ctx, zoomAbout(groundY, match.groundY, match.zoom));
@@ -502,6 +528,12 @@ export function createMatchRenderer(
     ctx.restore();
   }
 
+  /** A subtraction reads what is behind the layer: the match is drawn over an opaque base. */
+  function paintOpaqueBase(ctx: CanvasRenderingContext2D): void {
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, NATIVE_VIEW_WIDTH, NATIVE_VIEW_HEIGHT);
+  }
+
   /** A stage with no art keeps a flat sky above the ground line and a floor below it, like the native game. */
   function paintBackdrop(ctx: CanvasRenderingContext2D, groundY: number): void {
     ctx.fillStyle = SKY_COLOR;
@@ -518,6 +550,13 @@ export function createMatchRenderer(
     },
     end,
   };
+}
+
+/** Whether a layer takes something off what is behind it. */
+function subtracts(layers: readonly StageLayer[]): boolean {
+  return layers.some((layer) =>
+    layer.passes.some((pass) => pass.blend === "sub"),
+  );
 }
 
 /** One character's own sprite metadata, keyed by `(group, image)` — never merged with another character's, since sprite numbering is only unique within one `.sff` sheet. */
@@ -593,7 +632,16 @@ export function createCanvasSceneDrawer(): (
 
       if (cmd.kind === "sprite") {
         const sprite = getOrBakeSpriteCanvas(cmd);
-        if (sprite) ctx.drawImage(sprite, drawX, drawY);
+        if (sprite && cmd.pixels && cmd.passes) {
+          const target = {
+            pixels: cmd.pixels,
+            width: cmd.width,
+            height: cmd.height,
+          };
+          drawLayerPasses(ctx, target, cmd.passes, drawX, drawY, sprite);
+        } else if (sprite) {
+          ctx.drawImage(sprite, drawX, drawY);
+        }
       } else {
         ctx.fillStyle = "rgba(255, 0, 200, 0.65)";
         ctx.fillRect(drawX, drawY, cmd.width, cmd.height);

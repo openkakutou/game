@@ -34,9 +34,10 @@
 //	                      its skin matrices (12 per joint), every frame
 //	resolveSprites(sheet, refs)  refs is [[group, image], ...]; returns an array of
 //	                      {pixels: Uint8Array|null, width, height, error: string|null}
+//	resolveUnmaskedSprites(sheet, refs)  the same for a stage layer drawn with mask -1: opaque, palette index 0 in its own colour
 //
 // Every function returns a JSON string, {"ok":true,...} or
-// {"ok":false,"error":{"reason"}}, and never throws, except resolveSprites,
+// {"ok":false,"error":{"reason"}}, and never throws, except resolveSprites, resolveUnmaskedSprites,
 // packFile, packSound, portrait, lifebarFace, lifebarGlyph, storyboardSprite, storyboardGlyph, storyboardMusic, modelMesh and fighterPose: their bytes are not JSON, so they return the objects
 // above (a bad call is an error string, or one entry with an error). See package core.
 package main
@@ -257,14 +258,22 @@ func refsFromJS(v js.Value) ([][2]int, bool) {
 }
 
 func resolveSprites(_ js.Value, args []js.Value) any {
+	return resolveSpritesWith("resolveSprites", c.ResolveSprites, args)
+}
+
+func resolveUnmaskedSprites(_ js.Value, args []js.Value) any {
+	return resolveSpritesWith("resolveUnmaskedSprites", c.ResolveUnmaskedSprites, args)
+}
+
+func resolveSpritesWith(name string, resolve func(string, [][2]int) []core.SpritePixels, args []js.Value) any {
 	if len(args) != 2 || args[0].Type() != js.TypeString {
-		return spriteFailure("resolveSprites(sheet, refs) takes a string and an array of [group, image] pairs")
+		return spriteFailure(name + "(sheet, refs) takes a string and an array of [group, image] pairs")
 	}
 	refs, ok := refsFromJS(args[1])
 	if !ok {
-		return spriteFailure("resolveSprites(sheet, refs): refs must be an array of [group, image] number pairs")
+		return spriteFailure(name + "(sheet, refs): refs must be an array of [group, image] number pairs")
 	}
-	sprites := c.ResolveSprites(args[0].String(), refs)
+	sprites := resolve(args[0].String(), refs)
 	out := make([]any, len(sprites))
 	for i, sp := range sprites {
 		out[i] = spriteToJS(sp)
@@ -274,25 +283,26 @@ func resolveSprites(_ js.Value, args []js.Value) any {
 
 func main() {
 	js.Global().Set("OpenKakutouCore", js.ValueOf(map[string]any{
-		"mount":            js.FuncOf(mount),
-		"loadCharacter":    js.FuncOf(stringCall("loadCharacter", c.LoadCharacter)),
-		"characterName":    js.FuncOf(stringCall("characterName", c.CharacterName)),
-		"missingFiles":     js.FuncOf(stringCall("missingFiles", c.MissingFiles)),
-		"loadStage":        js.FuncOf(stringCall("loadStage", c.LoadStage)),
-		"resolveSprites":   js.FuncOf(resolveSprites),
-		"modelMesh":        js.FuncOf(modelMesh),
-		"fighterPose":      js.FuncOf(fighterPose),
-		"startFlow":        js.FuncOf(startFlow),
-		"frame":            js.FuncOf(frame),
-		"packFile":         js.FuncOf(packFile),
-		"packSound":        js.FuncOf(packSound),
-		"portrait":         js.FuncOf(portrait),
-		"lifebarFace":      js.FuncOf(lifebarFace),
-		"lifebarGlyph":     js.FuncOf(lifebarGlyph),
-		"storyboardSprite": js.FuncOf(storyboardSprite),
-		"storyboardGlyph":  js.FuncOf(storyboardGlyph),
-		"storyboardSound":  js.FuncOf(storyboardSound),
-		"storyboardMusic":  js.FuncOf(storyboardMusic),
+		"mount":                  js.FuncOf(mount),
+		"loadCharacter":          js.FuncOf(stringCall("loadCharacter", c.LoadCharacter)),
+		"characterName":          js.FuncOf(stringCall("characterName", c.CharacterName)),
+		"missingFiles":           js.FuncOf(stringCall("missingFiles", c.MissingFiles)),
+		"loadStage":              js.FuncOf(stringCall("loadStage", c.LoadStage)),
+		"resolveSprites":         js.FuncOf(resolveSprites),
+		"resolveUnmaskedSprites": js.FuncOf(resolveUnmaskedSprites),
+		"modelMesh":              js.FuncOf(modelMesh),
+		"fighterPose":            js.FuncOf(fighterPose),
+		"startFlow":              js.FuncOf(startFlow),
+		"frame":                  js.FuncOf(frame),
+		"packFile":               js.FuncOf(packFile),
+		"packSound":              js.FuncOf(packSound),
+		"portrait":               js.FuncOf(portrait),
+		"lifebarFace":            js.FuncOf(lifebarFace),
+		"lifebarGlyph":           js.FuncOf(lifebarGlyph),
+		"storyboardSprite":       js.FuncOf(storyboardSprite),
+		"storyboardGlyph":        js.FuncOf(storyboardGlyph),
+		"storyboardSound":        js.FuncOf(storyboardSound),
+		"storyboardMusic":        js.FuncOf(storyboardMusic),
 	}))
 	select {}
 }

@@ -108,17 +108,34 @@ func (s *session) appendSnapshot(b []byte, id int, hud bool) []byte {
 	return append(b, `]}`...)
 }
 
-// appendLayer writes the [group,image] element e shows, [-1,-1] when it shows
-// nothing (the stage library's blank sprite).
+// appendLayer writes element e's layer: [group, image] it shows ([-1, -1] when
+// it shows nothing, the stage library's blank sprite), 1 when palette index 0
+// is transparent, then a [shade, blend, weight] triple per drawing pass
+// (game.LayerBlend).
 func appendLayer(b []byte, st *stage.Stage, e stage.BGElement, ticks int) []byte {
 	ref, ok := game.LayerSprite(st, e, ticks)
 	if !ok {
 		ref = stage.SpriteRef{Group: -1, Image: -1}
 	}
+	blend := game.LayerBlendOf(st, e, ticks)
 	b = append(b, '[')
 	b = strconv.AppendInt(b, int64(ref.Group), 10)
 	b = append(b, ',')
 	b = strconv.AppendInt(b, int64(ref.Image), 10)
+	b = append(b, ',')
+	masked := 0
+	if blend.Masked {
+		masked = 1
+	}
+	b = strconv.AppendInt(b, int64(masked), 10)
+	for _, pass := range blend.Passes[:blend.Count] {
+		b = append(b, ',')
+		b = strconv.AppendInt(b, int64(pass.Shade), 10)
+		b = append(b, ',')
+		b = strconv.AppendInt(b, int64(pass.Blend), 10)
+		b = append(b, ',')
+		b = strconv.AppendFloat(b, float64(pass.Weight), 'g', -1, 32)
+	}
 	return append(b, ']')
 }
 

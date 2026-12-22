@@ -23,6 +23,7 @@ import {
   portrait,
   resetCoreBridgeForTests,
   resolveSprites,
+  resolveUnmaskedSprites,
   startFlow,
 } from "./core-bridge.ts";
 import type { CoreFile } from "./core-bridge.ts";
@@ -372,7 +373,12 @@ describe("the real game core's screen flow through the bridge", () => {
       shown = await play({}, 16.7);
     }
     expect(shown.match?.tick).toBe(12);
-    expect(shown.match?.layers[2]).toEqual([2, 1]);
+    expect(shown.match?.layers[2]).toEqual({
+      group: 2,
+      image: 1,
+      masked: true,
+      passes: [{ shade: "sprite", blend: "normal", weight: 1 }],
+    });
   });
 });
 
@@ -498,6 +504,22 @@ describe("the real game core's drawing data through the bridge", () => {
     expect([...torch.pixels.slice(0, 3)]).toEqual([240, 130, 30]);
     expect([sky.width, sky.height]).toEqual([320, 160]);
     expect([...sky.pixels.slice(0, 3)]).toEqual([90, 150, 230]);
+  });
+
+  it("decodes a stage sprite opaque for a layer with mask -1, the same size as the plain decoding", async () => {
+    const [torch, missing] = await resolveUnmaskedSprites(
+      "stages/stage0.sff",
+      [
+        [2, 0],
+        [9, 9],
+      ],
+      realCore,
+    );
+
+    expect(missing?.ok).toBe(false);
+    if (!torch?.ok) throw new Error("the torch sprite did not decode");
+    expect([torch.width, torch.height]).toEqual([12, 20]);
+    expect([...torch.pixels.slice(0, 4)]).toEqual([240, 130, 30, 255]);
   });
 
   it("makes every request an error naming the sheet when it was never mounted", async () => {

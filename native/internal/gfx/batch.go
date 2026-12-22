@@ -23,9 +23,13 @@ const (
 	// shadeGlyph is the vertex colour, its alpha multiplied by the texture's
 	// single channel (a glyph atlas page).
 	shadeGlyph
-	// shadeAddPass is the vertex colour with the texture's alpha: a PalFX
-	// add colour painted through the sprite's shape.
+	// shadeAddPass is the vertex colour, its alpha multiplied by the
+	// texture's: a PalFX add colour, or a layer's black, painted through the
+	// sprite's shape.
 	shadeAddPass
+	// shadeGrey is the mean of the texture's three channels times the vertex
+	// colour, with the texture's alpha times the vertex colour's.
+	shadeGrey
 )
 
 const vertexShader = gl.ShaderHeader + `layout(location = 0) in vec2 pos;
@@ -53,8 +57,12 @@ void main() {
 		frag = texture(tex, vUV) * vColor;
 	} else if (mode == 2) {
 		frag = vec4(vColor.rgb, vColor.a * texture(tex, vUV).r);
+	} else if (mode == 3) {
+		frag = vec4(vColor.rgb, vColor.a * texture(tex, vUV).a);
 	} else {
-		frag = vec4(vColor.rgb, texture(tex, vUV).a);
+		vec4 texel = texture(tex, vUV);
+		float grey = (texel.r + texel.g + texel.b) / 3.0;
+		frag = vec4(vec3(grey) * vColor.rgb, texel.a * vColor.a);
 	}
 }
 ` + "\x00"
@@ -222,18 +230,20 @@ func (w *Window) Flush() {
 	w.verts = w.verts[:0]
 }
 
-// applyBlend sets how the next draws mix with what is behind them.
+// applyBlend sets how the next draws mix with what is behind them. The window's
+// own alpha is left at 1 whatever is drawn: a subtraction would lower it, and
+// a capture or a compositor would show holes there.
 func applyBlend(b Blend) {
 	switch b {
 	case BlendAdd:
 		gl.BlendEquation(gl.FUNC_ADD)
-		gl.BlendFunc(gl.SRC_ALPHA, gl.ONE)
+		gl.BlendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ZERO, gl.ONE)
 	case BlendSub:
 		gl.BlendEquation(gl.FUNC_REVERSE_SUBTRACT)
-		gl.BlendFunc(gl.SRC_ALPHA, gl.ONE)
+		gl.BlendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ZERO, gl.ONE)
 	default:
 		gl.BlendEquation(gl.FUNC_ADD)
-		gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+		gl.BlendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE)
 	}
 }
 

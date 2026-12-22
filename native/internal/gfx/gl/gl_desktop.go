@@ -27,6 +27,7 @@ const (
 	LINEAR                = gl.LINEAR
 	LINK_STATUS           = gl.LINK_STATUS
 	NEAREST               = gl.NEAREST
+	ZERO                  = gl.ZERO
 	ONE                   = gl.ONE
 	ONE_MINUS_SRC_ALPHA   = gl.ONE_MINUS_SRC_ALPHA
 	PACK_ALIGNMENT        = gl.PACK_ALIGNMENT
@@ -60,7 +61,7 @@ var (
 	BindTexture                   = gl.BindTexture
 	BindVertexArray               = gl.BindVertexArray
 	BlendEquation                 = gl.BlendEquation
-	BlendFunc                     = gl.BlendFunc
+	BlendFuncSeparate             = gl.BlendFuncSeparate
 	BufferData                    = gl.BufferData
 	Clear                         = gl.Clear
 	ClearColor                    = gl.ClearColor

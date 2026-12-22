@@ -594,6 +594,75 @@ describe("buildMatchDrawPlan", () => {
   });
 });
 
+describe("buildMatchDrawPlan with blended stage layers", () => {
+  const masked = {
+    pixels: new Uint8Array([1, 2, 3, 0]),
+    width: 1,
+    height: 1,
+  };
+  const opaque = {
+    pixels: new Uint8Array([7, 8, 9, 255]),
+    width: 1,
+    height: 1,
+  };
+  const plain = { shade: "sprite", blend: "normal", weight: 1 } as const;
+  const fog = [
+    { shade: "black", blend: "normal", weight: 0.5 },
+    { shade: "sprite", blend: "add", weight: 1 },
+  ] as const;
+
+  function plan(
+    layers: BuildMatchDrawPlanInput["stageLayers"],
+  ): ImageCommand[] {
+    return buildMatchDrawPlan({
+      elements: [
+        element({ name: "sky", layerNo: 0 }),
+        element({ name: "fog", layerNo: 1 }),
+      ],
+      resolvedAnimSpriteByElementIndex: new Map(),
+      fighters: [],
+      fighterSpriteMetaByKey: [],
+      fighterPixelsByKey: [],
+      stagePixelsByKey: new Map([[spriteKey(0, 0), masked]]),
+      stageUnmaskedPixelsByKey: new Map([[spriteKey(0, 0), opaque]]),
+      stageLayers: layers,
+      groundY: 0,
+      viewWidth: 400,
+      fighterCameraX: 0,
+      localCoordWidth: 400,
+      cameraX: 0,
+      cameraY: 0,
+    }) as ImageCommand[];
+  }
+
+  it("carries a layer's passes on its command and draws a plain layer with none", () => {
+    const [sky, fogged] = plan([
+      { group: 0, image: 0, masked: true, passes: [plain] },
+      { group: 0, image: 0, masked: true, passes: [...fog] },
+    ]);
+
+    expect(sky?.passes).toBeUndefined();
+    expect(fogged?.passes).toEqual(fog);
+  });
+
+  it("takes the pixels of a layer drawn with mask -1 from the opaque decoding", () => {
+    const [sky, fogged] = plan([
+      { group: 0, image: 0, masked: false, passes: [plain] },
+      { group: 0, image: 0, masked: true, passes: [plain] },
+    ]);
+
+    expect(sky?.pixels).toBe(opaque.pixels);
+    expect(fogged?.pixels).toBe(masked.pixels);
+  });
+
+  it("draws every layer masked and plain when the core sends none", () => {
+    const [sky] = plan(undefined);
+
+    expect(sky?.pixels).toBe(masked.pixels);
+    expect(sky?.passes).toBeUndefined();
+  });
+});
+
 describe("buildMatchDrawPlan with 3D fighters", () => {
   const threeD = frame({
     group: -1,

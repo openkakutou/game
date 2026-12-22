@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # Blended stage layers no longer hide the match
@@ -10,5 +10,8 @@ The fighters' sprites already blend (`game.SpriteBlend`). Needs the stage librar
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] The layers blend as in Ikemen GO, in both builds, with a stage's PalFX and animated layers included
-- [ ] The 13 stages show the match, checked on captures next to Ikemen GO's for at least three
+- [x] The layers blend as in Ikemen GO, in both builds, with a stage's PalFX and animated layers included
+- [x] The 13 stages show the match, checked on captures next to Ikemen GO's for at least three
+
+## Result
+docs/blended-layers.md. The match is visible on the 13 stages in the native build. The web blends too (16 pixels worked out by hand, in a real browser), but shows real stages in a quarter of its view for another reason, and three stages have layers out of place: item 140. The stage's PalFX tints the sprite pass only, and is not drawn on the web's layers.

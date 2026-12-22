@@ -111,6 +111,25 @@ type SpritePixels struct {
 // sheet is read from the mounted bytes on every call (the decoder seeks to the
 // sprite, nothing is parsed up front), so mounting it again takes effect at once.
 func (c *Core) ResolveSprites(sheet string, refs [][2]int) []SpritePixels {
+	fighter := c.fighterOfSheet(sheet)
+	return c.resolveSprites(sheet, refs, func(r *bytes.Reader, ref [2]int) ([]color.RGBA, int, int, error) {
+		if fighter != nil {
+			return fighter.ResolveSprite(r, ref[0], ref[1])
+		}
+		return sff.ResolveSpritePixels(r, ref[0], ref[1], nil)
+	})
+}
+
+// ResolveUnmaskedSprites is ResolveSprites for a stage's layers drawn with
+// mask -1: every pixel opaque, palette index 0 in its own colour
+// (game.UnmaskedSpritePixels).
+func (c *Core) ResolveUnmaskedSprites(sheet string, refs [][2]int) []SpritePixels {
+	return c.resolveSprites(sheet, refs, func(r *bytes.Reader, ref [2]int) ([]color.RGBA, int, int, error) {
+		return game.UnmaskedSpritePixels(r, ref[0], ref[1])
+	})
+}
+
+func (c *Core) resolveSprites(sheet string, refs [][2]int, decode func(*bytes.Reader, [2]int) ([]color.RGBA, int, int, error)) []SpritePixels {
 	out := make([]SpritePixels, len(refs))
 	file, ok := c.files[sheet]
 	if !ok {
@@ -120,16 +139,8 @@ func (c *Core) ResolveSprites(sheet string, refs [][2]int) []SpritePixels {
 		return out
 	}
 	r := bytes.NewReader(file.Data)
-	fighter := c.fighterOfSheet(sheet)
 	for i, ref := range refs {
-		var pixels []color.RGBA
-		var w, h int
-		var err error
-		if fighter != nil {
-			pixels, w, h, err = fighter.ResolveSprite(r, ref[0], ref[1])
-		} else {
-			pixels, w, h, err = sff.ResolveSpritePixels(r, ref[0], ref[1], nil)
-		}
+		pixels, w, h, err := decode(r, ref)
 		if err != nil {
 			out[i].Err = err.Error()
 			continue

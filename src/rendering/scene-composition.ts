@@ -1,4 +1,9 @@
-import type { Facing, FighterFrame } from "../wasm/core-types.ts";
+import type {
+  Facing,
+  FighterFrame,
+  LayerPass,
+  StageLayer,
+} from "../wasm/core-types.ts";
 // Pure composition logic for the match scene: coordinate mapping, draw
 // order, sprite placement, and placeholder fallback. No DOM, no canvas, no
 // WASM calls — each concern independently testable, mirroring
@@ -53,6 +58,8 @@ export interface ImageCommand {
   flipV: boolean;
   /** How much the camera's zoom scales the picture, about the axis point; absent when it does not. */
   scale?: { x: number; y: number };
+  /** How a stage layer's sprite is drawn when the core gives it more than one plain pass: its passes in order. Absent for a plain sprite. */
+  passes?: readonly LayerPass[];
 }
 
 /**
@@ -278,7 +285,9 @@ function fighterCommand(
  * put), as the native game's `LayerOrigin` does for a view as wide as the
  * stage's local coordinates; `cameraY` is down positive. The native game also
  * grows a layer's y scale with `scaledelta` and the camera's height; this does
- * not draw scale at all, so it applies no `scaledelta`.
+ * not draw scale at all, so it applies no `scaledelta`. `passes` are the
+ * core's drawing passes of the layer: a sprite command carries them unless
+ * they are the plain one.
  */
 export function buildStageElementDrawCommand(
   element: BGElement,
@@ -288,6 +297,7 @@ export function buildStageElementDrawCommand(
   cameraX: number,
   cameraY: number,
   zoom: CameraZoom = NO_ZOOM,
+  passes?: readonly LayerPass[],
 ): ImageCommand | null {
   let spriteRef: SpriteRef;
   if (element.type === "normal" || element.type === "parallax") {
@@ -346,7 +356,21 @@ export function buildStageElementDrawCommand(
     };
   }
   if (scale !== undefined) command.scale = scale;
+  if (command.kind === "sprite" && passes !== undefined && !isPlain(passes)) {
+    command.passes = passes;
+  }
   return command;
+}
+
+/** One pass of the sprite over what is behind it: how every layer with no transparency is drawn. */
+function isPlain(passes: readonly LayerPass[]): boolean {
+  const [only] = passes;
+  return (
+    passes.length === 1 &&
+    only?.shade === "sprite" &&
+    only.blend === "normal" &&
+    only.weight === 1
+  );
 }
 
 /** One fighter's render-relevant state for the current tick. */
@@ -382,6 +406,10 @@ export interface BuildMatchDrawPlanInput {
     | undefined
   )[];
   stagePixelsByKey: ReadonlyMap<string, ResolvedSpritePixels>;
+  /** What the core says of each element at this tick (the snapshot's `layers`), by index in `elements`: a layer drawn with mask -1 takes its pixels from `stageUnmaskedPixelsByKey`, and its passes go on the command. Absent: every element is masked and plain. */
+  stageLayers?: readonly StageLayer[];
+  /** The stage's sprites decoded opaque, for the layers with mask -1. */
+  stageUnmaskedPixelsByKey?: ReadonlyMap<string, ResolvedSpritePixels>;
   /** The row of the fighters' ground in the view, as the camera's height leaves it. */
   groundY: number;
   /** The view's width, in the pixels the fighters and `fighterCameraX` are in. */
@@ -431,14 +459,23 @@ export function buildMatchDrawPlan(
       elementIndex === undefined
         ? null
         : (input.resolvedAnimSpriteByElementIndex.get(elementIndex) ?? null);
+    const layer =
+      elementIndex === undefined
+        ? undefined
+        : input.stageLayers?.[elementIndex];
+    let pixelsByKey = input.stagePixelsByKey;
+    if (layer?.masked === false && input.stageUnmaskedPixelsByKey) {
+      pixelsByKey = input.stageUnmaskedPixelsByKey;
+    }
     return buildStageElementDrawCommand(
       element,
       resolvedSprite,
-      input.stagePixelsByKey,
+      pixelsByKey,
       input.localCoordWidth,
       input.cameraX,
       input.cameraY,
       stageZoom,
+      layer?.passes,
     );
   };
 

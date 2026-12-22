@@ -17,9 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Stage layers that fade, glow or darken the picture no longer hide the match: Otherworldly Forest was a plain purple screen, and JB Jungle, Church Beach and ten other stages had a colour grading or a fog drawn solid in front of the fighters. They are mixed with what is behind them as Ikemen GO does. Some layers are still out of place on JB Jungle, XX'GARAGE'XX and Otherworldly Forest, and the web still shows real stages in a part of its view only.
 - The fighters start each round where the stage says, at its start zoom: 24 of 58 stages of a real collection ask for another place than the one always used so far.
 - On stages that ask for a vertical tension, the camera frames a jump as Ikemen GO does.
-- The camera is Ikemen GO's on every frame of five recorded matches, up from most of them: it no longer runs one tick ahead when the fighters push each other.
+- The camera is Ikemen GO's on every frame of five recorded matches: it no longer runs one tick ahead when the fighters push each other.
 - Hit effects and super effects are placed as in Ikemen GO: one fixed to the screen stays there while the camera moves and zooms, one attached to a fighter stays on its side when the fighter turns.
 - Felicia can be played: a match against her asked for a hundred times too much computing.
 

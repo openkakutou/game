@@ -14,6 +14,7 @@ import type {
   FlowMatch,
   FlowRequest,
   FrameRequest,
+  LayerPass,
   LifebarFrame,
   MatchDefs,
   MatchSnapshot,
@@ -24,6 +25,7 @@ import type {
   RoundOutcome,
   SavedFile,
   SoundCue,
+  StageLayer,
   StoryboardFrame,
   StoryboardMusicCommand,
   StoryboardSoundCue,
@@ -101,6 +103,10 @@ interface OpenKakutouCoreGlobal {
   missingFiles(def: string): string;
   loadStage(def: string): string;
   resolveSprites(
+    sheet: string,
+    refs: [number, number][],
+  ): RawSpritePixelResult[] | null;
+  resolveUnmaskedSprites(
     sheet: string,
     refs: [number, number][],
   ): RawSpritePixelResult[] | null;
@@ -374,13 +380,45 @@ function parseFighter(value: unknown, index: number): FighterSnapshot | string {
   return value as unknown as FighterSnapshot;
 }
 
-function isLayer(value: unknown): value is [number, number] {
-  return (
-    Array.isArray(value) &&
-    value.length === 2 &&
-    Number.isInteger(value[0]) &&
-    Number.isInteger(value[1])
-  );
+const LAYER_SHADES = ["sprite", "black", "grey"] as const;
+const LAYER_BLENDS = ["normal", "add", "sub"] as const;
+const MAX_LAYER_PASSES = 2;
+
+/**
+ * A stage layer as the core writes it: `[group, image, masked, ...passes]`,
+ * masked 0 or 1 and each pass `[shade, blend, weight]` (shade 0 sprite, 1
+ * black, 2 grey; blend 0 normal, 1 add, 2 subtract; weight 0 to 1), at most two.
+ * The reason it is not one, otherwise.
+ */
+function parseLayer(value: unknown): StageLayer | string {
+  const reason = "a layer of the match snapshot is not a valid stage layer";
+  if (!Array.isArray(value) || value.length < 3) return reason;
+  const [group, image, masked, ...rest] = value as unknown[];
+  if (!Number.isInteger(group) || !Number.isInteger(image)) return reason;
+  if (masked !== 0 && masked !== 1) return reason;
+  if (rest.length % 3 !== 0 || rest.length > 3 * MAX_LAYER_PASSES) {
+    return reason;
+  }
+  const passes: LayerPass[] = [];
+  for (let i = 0; i < rest.length; i += 3) {
+    if (!Number.isInteger(rest[i]) || !Number.isInteger(rest[i + 1])) {
+      return reason;
+    }
+    const shade = LAYER_SHADES[rest[i] as number];
+    const blend = LAYER_BLENDS[rest[i + 1] as number];
+    const weight = rest[i + 2];
+    if (shade === undefined || blend === undefined) return reason;
+    if (typeof weight !== "number" || !(weight >= 0 && weight <= 1)) {
+      return reason;
+    }
+    passes.push({ shade, blend, weight });
+  }
+  return {
+    group: group as number,
+    image: image as number,
+    masked: masked === 1,
+    passes,
+  };
 }
 
 function parseCue(value: unknown): SoundCue | string {
@@ -478,15 +516,11 @@ function parseSnapshot(
   if (!Array.isArray(reply.layers)) {
     return { ok: false, error: "match snapshot has no layers list" };
   }
-  const layers: [number, number][] = [];
+  const layers: StageLayer[] = [];
   for (const raw of reply.layers) {
-    if (!isLayer(raw)) {
-      return {
-        ok: false,
-        error: "a layer of the match snapshot is not a [group, image] pair",
-      };
-    }
-    layers.push([raw[0], raw[1]]);
+    const layer = parseLayer(raw);
+    if (typeof layer === "string") return { ok: false, error: layer };
+    layers.push(layer);
   }
   return {
     ok: true,
@@ -1497,16 +1531,37 @@ function spritePixelResult(
  * error for that request only; a failed call, or a reply that does not
  * answer every request, is the same error for all of them.
  */
-export async function resolveSprites(
+export function resolveSprites(
   sheet: string,
   requests: readonly (readonly [number, number])[],
   options: CoreWasmBridgeOptions = {},
+): Promise<SpritePixelResult[]> {
+  return resolveSpritesCall("resolveSprites", sheet, requests, options);
+}
+
+/**
+ * `resolveSprites` for a stage layer drawn with mask -1: every pixel opaque,
+ * palette index 0 in its own colour.
+ */
+export function resolveUnmaskedSprites(
+  sheet: string,
+  requests: readonly (readonly [number, number])[],
+  options: CoreWasmBridgeOptions = {},
+): Promise<SpritePixelResult[]> {
+  return resolveSpritesCall("resolveUnmaskedSprites", sheet, requests, options);
+}
+
+async function resolveSpritesCall(
+  call: "resolveSprites" | "resolveUnmaskedSprites",
+  sheet: string,
+  requests: readonly (readonly [number, number])[],
+  options: CoreWasmBridgeOptions,
 ): Promise<SpritePixelResult[]> {
   const ready = await ensureGoRuntimeReadyOrError(options);
   if (!ready.ok) return everyRequestFails(requests.length, ready.error);
   let raw: RawSpritePixelResult[] | null;
   try {
-    raw = getCore().resolveSprites(
+    raw = getCore()[call](
       sheet,
       requests.map(([group, image]) => [group, image]),
     );
@@ -1514,14 +1569,14 @@ export async function resolveSprites(
     const message = err instanceof Error ? err.message : String(err);
     return everyRequestFails(
       requests.length,
-      `game core resolveSprites failed: ${message}`,
+      `game core ${call} failed: ${message}`,
     );
   }
   if (raw === null || raw.length !== requests.length) {
     return everyRequestFails(
       requests.length,
-      "game core resolveSprites did not answer every request",
+      `game core ${call} did not answer every request`,
     );
   }
-  return raw.map((one) => spritePixelResult(one, "resolveSprites"));
+  return raw.map((one) => spritePixelResult(one, call));
 }

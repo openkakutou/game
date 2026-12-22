@@ -65,6 +65,17 @@ const noSheet = core.resolveSprites("stages/ghost.sff", [[0, 0]]);
 assert.equal(noSheet[0].error, "no file stages/ghost.sff mounted");
 assert.equal(core.resolveSprites(1, [])[0].pixels, null);
 assert.equal(core.resolveSprites("stages/stage0.sff", [[0]])[0].pixels, null);
+const opaque = core.resolveUnmaskedSprites("stages/stage0.sff", [
+  [2, 0],
+  [9, 9],
+]);
+assert.equal(opaque[0].width, 12);
+assert.ok(opaque[0].pixels.every((value, i) => i % 4 !== 3 || value === 255));
+assert.match(opaque[1].error, /group 9, image 9/);
+assert.equal(
+  core.resolveUnmaskedSprites("stages/stage0.sff", [[0]])[0].pixels,
+  null,
+);
 assert.equal(JSON.parse(core.loadCharacter()).ok, false);
 
 // The screen flow: the title, then the main menu without Quit.

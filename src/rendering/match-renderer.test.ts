@@ -139,6 +139,9 @@ const defs: MatchDefs = {
   mates: [],
 };
 
+/** A layer drawn plainly: the sprite over what is behind it. */
+const plainPass = { shade: "sprite", blend: "normal", weight: 1 } as const;
+
 function viewOf(overrides: Partial<MatchView> = {}): MatchView {
   return {
     match: match(),
@@ -244,6 +247,15 @@ function harness(overrides: Partial<MatchRendererOptions> = {}): Harness {
         height,
       }));
     }),
+    // A stage sprite decoded opaque is 12x20 too.
+    resolveUnmaskedSprites: vi.fn(async (_sheet: string, requests) =>
+      requests.map(() => ({
+        ok: true as const,
+        pixels: new Uint8Array(12 * 20 * 4).fill(255),
+        width: 12,
+        height: 20,
+      })),
+    ),
     drawScene,
     createAudio: vi.fn(() => {
       const audio = fakeAudio();
@@ -623,6 +635,103 @@ describe("drawing a frame", () => {
     // The stage is 1280 units wide (320 / 0.25) and the camera 400 stage units in.
     const layer = plansOf(h)[0].find((c) => c.space === "stage");
     expect(layer?.canvasX).toBe(640 - 400);
+  });
+
+  describe("a stage with blended layers", () => {
+    const fogPasses = [
+      { shade: "black", blend: "normal", weight: 0.5 },
+      { shade: "sprite", blend: "sub", weight: 1 },
+    ] as const;
+
+    /** Two layers of the stage: the sky (0,0) and a fog (1,0). */
+    function fogStage() {
+      const withLayers = stage();
+      const layer = (name: string, image: number, layerNo: number) =>
+        ({
+          name,
+          type: "normal",
+          sprite: { group: 0, image },
+          startX: 0,
+          startY: 0,
+          deltaX: 1,
+          layerNo,
+        }) as never;
+      withLayers.elements = [layer("sky", 0, 0), layer("fog", 1, 1)];
+      return harness({
+        loadStage: vi.fn(async () => ({
+          ok: true as const,
+          stage: withLayers,
+        })),
+      });
+    }
+
+    const snapshot = (skyMasked: boolean) =>
+      viewOf({
+        match: match({
+          layers: [
+            { group: 0, image: 0, masked: skyMasked, passes: [plainPass] },
+            { group: 0, image: 1, masked: true, passes: [...fogPasses] },
+          ],
+        }),
+      });
+
+    it("decodes the sprite of a layer with mask -1 opaque and the others plainly", async () => {
+      const h = fogStage();
+
+      await drawn(h, snapshot(false));
+
+      const plain = h.options.resolveSprites as ReturnType<typeof vi.fn>;
+      const opaque = h.options.resolveUnmaskedSprites as ReturnType<
+        typeof vi.fn
+      >;
+      const stageCalls = (fn: ReturnType<typeof vi.fn>) =>
+        fn.mock.calls
+          .filter(([sheet]) => sheet === "stages/s/sheet.sff")
+          .flatMap(([, refs]) => refs);
+      expect(stageCalls(plain)).toEqual([[0, 1]]);
+      expect(stageCalls(opaque)).toEqual([[0, 0]]);
+    });
+
+    it("puts the core's passes on the layer's command", async () => {
+      const h = fogStage();
+
+      await drawn(h, snapshot(true));
+
+      const [sky, fog] = plansOf(h)[0].filter((c) => c.space === "stage");
+      expect(sky?.passes).toBeUndefined();
+      expect(fog?.passes).toEqual(fogPasses);
+    });
+
+    it("draws over an opaque black when a layer subtracts, which reads what is behind it", async () => {
+      const h = fogStage();
+
+      await drawn(h, snapshot(true));
+
+      expect(ctx.calls.filter(([name]) => name === "fillRect")).toEqual([
+        ["fillRect", 0, 0, 320, 240, "#000"],
+      ]);
+    });
+
+    it("leaves the canvas as it is when no layer subtracts", async () => {
+      const h = fogStage();
+      const view = viewOf({
+        match: match({
+          layers: [
+            { group: 0, image: 0, masked: true, passes: [plainPass] },
+            {
+              group: 0,
+              image: 1,
+              masked: true,
+              passes: [{ shade: "sprite", blend: "add", weight: 1 }],
+            },
+          ],
+        }),
+      });
+
+      await drawn(h, view);
+
+      expect(ctx.calls.filter(([name]) => name === "fillRect")).toEqual([]);
+    });
   });
 
   it("lowers the ground row by the height the camera is raised, which the core gives in view pixels", async () => {
@@ -1218,6 +1327,7 @@ describe("the canvas scene drawer", () => {
       translate: record("translate"),
       scale: record("scale"),
       drawImage: record("drawImage"),
+      fillRect: record("fillRect"),
     };
     return { calls, context: context as unknown as CanvasRenderingContext2D };
   }
@@ -1280,6 +1390,20 @@ describe("the canvas scene drawer", () => {
       ["scale", -1, 1],
       ["drawImage", baked[0], -10, -30],
       ["restore"],
+    ]);
+  });
+
+  it("draws a sprite that has passes through them: a subtraction is an inversion, the sprite, an inversion", () => {
+    const baked = withFakeCanvases();
+    const { calls, context } = recordingContext();
+    const passes = [{ shade: "sprite", blend: "sub", weight: 1 }] as const;
+
+    createCanvasSceneDrawer()(context, [sprite({ passes })], noFit);
+
+    expect(calls.slice(3, 6)).toEqual([
+      ["fillRect", -10, -30, 40, 80],
+      ["drawImage", baked[0], -10, -30],
+      ["fillRect", -10, -30, 40, 80],
     ]);
   });
 

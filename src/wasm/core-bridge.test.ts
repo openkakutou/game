@@ -18,6 +18,7 @@ import {
   portrait,
   resetCoreBridgeForTests,
   resolveSprites,
+  resolveUnmaskedSprites,
   startFlow,
   storyboardGlyph,
   storyboardMusic,
@@ -55,6 +56,7 @@ interface FakeCore {
   missingFiles: ReturnType<typeof vi.fn>;
   loadStage: ReturnType<typeof vi.fn>;
   resolveSprites: ReturnType<typeof vi.fn>;
+  resolveUnmaskedSprites: ReturnType<typeof vi.fn>;
   storyboardSprite: ReturnType<typeof vi.fn>;
   storyboardGlyph: ReturnType<typeof vi.fn>;
   storyboardSound: ReturnType<typeof vi.fn>;
@@ -78,6 +80,7 @@ function installFakeCore(): FakeCore {
     missingFiles: vi.fn(),
     loadStage: vi.fn(),
     resolveSprites: vi.fn(),
+    resolveUnmaskedSprites: vi.fn(),
     storyboardSprite: vi.fn(),
     storyboardGlyph: vi.fn(),
     storyboardSound: vi.fn(),
@@ -153,9 +156,10 @@ function snapshotObject(
       },
     ],
     cues: [{ slot: 1, group: 5, sample: 0, ...plainCue }],
+    // A blank layer, then a masked one of two passes: black at 0.5, the sprite added.
     layers: [
-      [-1, -1],
-      [2, 1],
+      [-1, -1, 0, 0, 0, 1],
+      [2, 1, 1, 1, 0, 0.5, 0, 1, 1],
     ],
     ...overrides,
   };
@@ -378,8 +382,21 @@ describe("frame", () => {
     expect(result.data.match?.barsHidden).toBe(false);
     expect(result.data.match?.matchGen).toBe(1);
     expect(result.data.match?.layers).toEqual([
-      [-1, -1],
-      [2, 1],
+      {
+        group: -1,
+        image: -1,
+        masked: false,
+        passes: [{ shade: "sprite", blend: "normal", weight: 1 }],
+      },
+      {
+        group: 2,
+        image: 1,
+        masked: true,
+        passes: [
+          { shade: "black", blend: "normal", weight: 0.5 },
+          { shade: "sprite", blend: "add", weight: 1 },
+        ],
+      },
     ]);
   });
 
@@ -489,9 +506,22 @@ describe("frame", () => {
     ["the match identity is missing", { matchGen: undefined }],
     ["the winner is not a side or -1", { winner: 5 }],
     ["the layers are missing", { layers: undefined }],
-    ["a layer is not a pair", { layers: [[1]] }],
-    ["a layer holds a non-integer", { layers: [[1.5, 0]] }],
-    ["a layer holds a string", { layers: [["2", 0]] }],
+    ["a layer has no mask flag", { layers: [[1, 0]] }],
+    ["a layer holds a non-integer", { layers: [[1.5, 0, 1, 0, 0, 1]] }],
+    ["a layer holds a string", { layers: [["2", 0, 1, 0, 0, 1]] }],
+    ["a layer's mask flag is not 0 or 1", { layers: [[1, 0, 2, 0, 0, 1]] }],
+    ["a layer has a pass cut short", { layers: [[1, 0, 1, 0, 0]] }],
+    [
+      "a layer has three passes",
+      { layers: [[1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 2, 1]] },
+    ],
+    ["a pass has an unknown shade", { layers: [[1, 0, 1, 3, 0, 1]] }],
+    ["a pass has an unknown blend", { layers: [[1, 0, 1, 0, 3, 1]] }],
+    ["a pass's shade is a string", { layers: [[1, 0, 1, "1", 0, 1]] }],
+    ["a pass's blend is a string", { layers: [[1, 0, 1, 0, "length", 1]] }],
+    ["a pass weighs more than 1", { layers: [[1, 0, 1, 0, 0, 1.5]] }],
+    ["a pass weighs less than 0", { layers: [[1, 0, 1, 0, 0, -0.1]] }],
+    ["a pass's weight is a string", { layers: [[1, 0, 1, 0, 0, "1"]] }],
     ["the HUD round timer is missing", { roundTimerTicks: undefined }],
     ["the rounds to win are missing", { roundsToWin: undefined }],
     ["the rounds to win are one number", { roundsToWin: 2 }],
@@ -1212,9 +1242,9 @@ describe("frame, on the replies the core writes", () => {
       stageShift: 0,
       groundY: 220,
       layers: [
-        [0, 0],
-        [1, 0],
-        [2, 0],
+        { group: 0, image: 0, masked: false, passes: [plainPass] },
+        { group: 1, image: 0, masked: false, passes: [plainPass] },
+        { group: 2, image: 0, masked: true, passes: [plainPass] },
       ],
     });
     expect(match.match?.fighters[0]).toMatchObject({ x: -70, facing: 1 });
@@ -2031,6 +2061,57 @@ describe("loadStage", () => {
     const result = await loadStage("s", loadOptions);
 
     expect(result.ok).toBe(false);
+  });
+});
+
+/** A layer drawn plainly: the sprite over what is behind it. */
+const plainPass = { shade: "sprite", blend: "normal", weight: 1 };
+
+describe("resolveUnmaskedSprites", () => {
+  it("asks the core's opaque decoding, not the plain one, and returns one result per request", async () => {
+    const pixels = new Uint8Array([7, 8, 9, 255]);
+    core.resolveUnmaskedSprites.mockReturnValue([
+      { pixels, width: 1, height: 1, error: null },
+      { pixels: null, width: 0, height: 0, error: "no sprite 9,9" },
+    ]);
+
+    const results = await resolveUnmaskedSprites(
+      "stages/s.sff",
+      [
+        [0, 0],
+        [9, 9],
+      ],
+      loadOptions,
+    );
+
+    expect(core.resolveUnmaskedSprites).toHaveBeenCalledWith("stages/s.sff", [
+      [0, 0],
+      [9, 9],
+    ]);
+    expect(core.resolveSprites).not.toHaveBeenCalled();
+    expect(results).toEqual([
+      { ok: true, pixels, width: 1, height: 1 },
+      { ok: false, error: "no sprite 9,9" },
+    ]);
+  });
+
+  it("makes every request an error naming its call when the core throws", async () => {
+    core.resolveUnmaskedSprites.mockImplementation(() => {
+      throw new Error("runtime exited");
+    });
+
+    const results = await resolveUnmaskedSprites(
+      "a.sff",
+      [[0, 0]],
+      loadOptions,
+    );
+
+    expect(results).toEqual([
+      {
+        ok: false,
+        error: "game core resolveUnmaskedSprites failed: runtime exited",
+      },
+    ]);
   });
 });
 

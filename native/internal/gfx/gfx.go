@@ -323,6 +323,31 @@ func (w *Window) SpriteTintedSized(t *Texture, x, y, wd, ht float32, mirror game
 	}
 }
 
+// SpriteLayerPass queues one drawing pass of a stage layer's sprite stretched
+// to wd x ht at x, y: the sprite's colours times colour (a PalFX's
+// multiplication), its black shape or its grey, mixed as the pass says at the
+// pass's weight. With addPass it paints colour (a PalFX's addition) through
+// the sprite's shape instead, mixed the same way except a plain pass adds.
+func (w *Window) SpriteLayerPass(t *Texture, x, y, wd, ht float32, pass game.LayerPass, colour [3]float32, addPass bool) {
+	corners := box(x, y, x+wd, y+ht)
+	if addPass {
+		blend := pass.Blend
+		if blend == BlendNormal {
+			blend = BlendAdd
+		}
+		w.sprite(t, corners, game.Mirror{}, shadeAddPass, blend, Color{colour[0], colour[1], colour[2], pass.Weight})
+		return
+	}
+	switch pass.Shade {
+	case game.PassBlack:
+		w.sprite(t, corners, game.Mirror{}, shadeTexture, pass.Blend, Color{0, 0, 0, pass.Weight})
+	case game.PassGrey:
+		w.sprite(t, corners, game.Mirror{}, shadeGrey, pass.Blend, Color{1, 1, 1, pass.Weight})
+	default:
+		w.sprite(t, corners, game.Mirror{}, shadeTexture, pass.Blend, Color{colour[0], colour[1], colour[2], pass.Weight})
+	}
+}
+
 // Blend is how a sprite mixes with what is behind it.
 type Blend = game.Blend
 

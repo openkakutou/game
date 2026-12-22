@@ -141,8 +141,23 @@ export interface MatchSnapshot {
   /** Every fighter on the field, by slot: 2 to 8, the first two being slots 0 and 1 (the sides' first members, which the HUD reads). */
   fighters: FighterSnapshot[];
   cues: SoundCue[];
-  /** The sprite `[group, image]` each stage element shows, one per element in the stage's `.def` order; `[-1, -1]` is nothing to draw. Only animated elements change from tick to tick. */
-  layers: [number, number][];
+  /** What each stage element shows and how it is drawn, one per element in the stage's `.def` order; group and image -1 are nothing to draw. Only animated elements change from tick to tick. */
+  layers: StageLayer[];
+}
+
+/** One drawing pass of a stage layer: which colours of its sprite, how they mix with what is behind, and the weight they multiply the sprite's alpha by (0 to 1). */
+export interface LayerPass {
+  shade: "sprite" | "black" | "grey";
+  blend: "normal" | "add" | "sub";
+  weight: number;
+}
+
+/** A stage element at a tick: the sprite it shows, whether palette index 0 is transparent (when not, its pixels come from `resolveUnmaskedSprites`), and its passes in drawing order. */
+export interface StageLayer {
+  group: number;
+  image: number;
+  masked: boolean;
+  passes: LayerPass[];
 }
 
 /** A match shown by a frame: the state to draw plus the values the HUD needs once. */

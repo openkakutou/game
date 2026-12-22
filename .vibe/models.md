@@ -82,7 +82,7 @@ Defined in: `src/wasm/stage-types.ts`; mirrors the core's `loadStage` reply (`na
 | camX | number | Where the camera looks (middle of the view), in view pixels |
 | fighters | `FighterSnapshot[]` (2 to 8) | `{slot, side, sheet, standby, x, y, facing (1 / -1), animOwner, frame, stateNo, health, power, lifeMax, powerMax}`; `animOwner` is the slot whose sprites the fighter shows (its opponent's when thrown); `sheet` is the member (`2*member+side`) whose character it is, `standby` a Tag partner not drawn; `frame` is the `.air` frame it shows (`FighterFrame`: group, image, x, y, flip, blend), picked by the core's `Match.AnimFrame` (decision 036), or null when the owner has no such animation; `lifeMax`/`powerMax` are the character's full-bar caps; y is up, 0 the ground |
 | cues | `SoundCue[]` | Fighter sounds of the frame: `{slot, group, sample, channel, common, stop, lowPriority, lifebar}` |
-| layers | `[number, number][]` | The sprite `[group, image]` each stage element shows, in `.def` order; `[-1, -1]` draws nothing (`.vibe/decisions/032`) |
+| layers | `StageLayer[]` | What each stage element shows, in `.def` order: `{group, image, masked, passes}`; group and image -1 draw nothing (`.vibe/decisions/032`). `passes` are up to two `{shade: sprite/black/grey, blend: normal/add/sub, weight}` (`docs/blended-layers.md`); an unmasked layer's pixels come from `resolveUnmaskedSprites` |
 | roundTimerTicks, roundsToWin | number | `FlowMatch` only: the HUD's once-per-match values |
 | stageScale, stageShift, groundY | number | `FlowMatch` only: how the match fits the native 320x240 view (view pixels per stage unit, how far down the stage is drawn, the fighters' ground row) |
 | paused | boolean | `FlowMatch` only: the flow is paused, the sound holds |

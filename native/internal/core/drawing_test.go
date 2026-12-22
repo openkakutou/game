@@ -7,6 +7,7 @@ import (
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/sff"
 	"image/color"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -523,5 +524,89 @@ func TestResolveSprites_DrawsAFighterSheetWithItsPaletteAndAStageSheetWithItsOwn
 	stage := c.ResolveSprites("stages/stage0.sff", [][2]int{{2, 0}})[0]
 	if stage.Pixels[0] != 240 || stage.Pixels[1] != 130 || stage.Pixels[2] != 30 {
 		t.Errorf("stage first pixel = %v, want its own 240,130,30", stage.Pixels[:4])
+	}
+}
+
+// A layer is [group, image, masked, then a [shade, blend, weight] triple per
+// drawing pass]: shade 0 sprite, 1 black, 2 grey; blend 0 normal, 1 add, 2
+// subtract (game.PassShade, game.Blend).
+func TestSnapshot_CarriesEachLayersMaskAndDrawingPasses(t *testing.T) {
+	c := loaded(t)
+	c.Mount("stages/blended.def", []byte(`[Info]
+name = Blended
+[BGDef]
+spr = stage0.sff
+[StageInfo]
+localcoord = 320,240
+[PlayerInfo]
+leftbound = -6
+rightbound = 6
+[BG plain]
+type = normal
+spriteno = 0,0
+[BG masked]
+type = normal
+spriteno = 1,0
+mask = 1
+[BG fog]
+type = normal
+spriteno = 3,4
+trans = add
+alpha = 128,128
+[BG grade]
+type = normal
+spriteno = 0,0
+trans = subadd
+[BG fade]
+type = anim
+actionno = 5
+[Begin Action 5]
+2,0, 0,0, 10, , S
+`))
+	_, f := matchOnMounted(t, c, "stages/blended.def")
+	// alpha 128,128 adds up to 256: the destination is 127.
+	want := [][]float64{
+		{0, 0, 0, 0, 0, 1},
+		{1, 0, 1, 0, 0, 1},
+		{3, 4, 1, 1, 0, 128.0 / 255, 0, 1, 128.0 / 255},
+		{0, 0, 1, 2, 2, 1, 0, 1, 1},
+		{2, 0, 1, 0, 2, 1},
+	}
+	layers := f.Match["layers"].([]any)
+	if len(layers) != len(want) {
+		t.Fatalf("layers = %v, want %d of them", layers, len(want))
+	}
+	for i, raw := range layers {
+		got := raw.([]any)
+		if len(got) != len(want[i]) {
+			t.Errorf("layer %d = %v, want %v", i, got, want[i])
+			continue
+		}
+		for j := range got {
+			if math.Abs(got[j].(float64)-want[i][j]) > 1e-6 {
+				t.Errorf("layer %d = %v, want %v", i, got, want[i])
+				break
+			}
+		}
+	}
+}
+
+func TestResolveUnmaskedSprites_GivesTheSheetsOpaquePixels(t *testing.T) {
+	c := loaded(t)
+	plain := c.ResolveSprites("stages/stage0.sff", [][2]int{{2, 0}})[0]
+	got := c.ResolveUnmaskedSprites("stages/stage0.sff", [][2]int{{2, 0}, {9, 9}})
+	if got[0].Err != "" || got[0].Width != plain.Width || got[0].Height != plain.Height {
+		t.Fatalf("sprite (2,0) = %+v, want %dx%d", got[0], plain.Width, plain.Height)
+	}
+	for i := 3; i < len(got[0].Pixels); i += 4 {
+		if got[0].Pixels[i] != 255 {
+			t.Fatalf("pixel %d has alpha %d, want 255", i/4, got[0].Pixels[i])
+		}
+	}
+	if got[1].Err == "" {
+		t.Error("a sprite the sheet lacks gave no error")
+	}
+	if got := c.ResolveUnmaskedSprites("stages/ghost.sff", [][2]int{{0, 0}}); got[0].Err == "" {
+		t.Error("a sheet that is not mounted gave no error")
 	}
 }

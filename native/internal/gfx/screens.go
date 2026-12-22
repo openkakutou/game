@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"github.com/openkakutou/engine/v2"
+	"image/color"
 	"io/fs"
 	"path"
 	"time"
@@ -39,6 +40,10 @@ const defaultGroundY = game.DefaultGround
 // stageSheet is the spriteKey.fighter value of the stage's own sprite sheet;
 // a (group, image) pair is only unique within one sheet.
 const stageSheet = -1
+
+// stageUnmaskedSheet is the spriteKey.fighter value of the stage's sprites
+// decoded opaque, for the layers drawn with mask -1.
+const stageUnmaskedSheet = -4
 
 // layerPlaceholderSize is the tile drawn for a layer sprite that cannot be
 // loaded, the same 32 px tile as the web build.
@@ -570,22 +575,34 @@ func (r *Renderer) loadStageSprites(f *game.Flow) {
 			r.stageAxis[spriteKey{stageSheet, sp.Group, sp.Image}] = [2]int{sp.AxisX, sp.AxisY}
 		}
 	}
-	load := func(ref stage.SpriteRef) {
-		k := spriteKey{stageSheet, ref.Group, ref.Image}
+	load := func(ref stage.SpriteRef, masked bool) {
+		sheet := stageSheet
+		if !masked {
+			sheet = stageUnmaskedSheet
+		}
+		k := spriteKey{sheet, ref.Group, ref.Image}
 		if ref.IsBlank() || r.sprites[k] != nil {
 			return
 		}
-		px, wd, ht, err := sff.ResolveSpritePixels(file, ref.Group, ref.Image, nil)
+		var px []color.RGBA
+		var wd, ht int
+		var err error
+		if masked {
+			px, wd, ht, err = sff.ResolveSpritePixels(file, ref.Group, ref.Image, nil)
+		} else {
+			px, wd, ht, err = game.UnmaskedSpritePixels(file, ref.Group, ref.Image)
+		}
 		if err != nil || wd == 0 || ht == 0 {
 			return
 		}
 		r.sprites[k] = NewTexture(px, wd, ht)
 	}
 	for _, e := range f.Stage.Elements {
-		load(e.Sprite)
+		masked := game.LayerBlendOf(f.Stage, e, 0).Masked
+		load(e.Sprite, masked)
 		if e.Type == stage.BGElementAnim {
 			for _, fr := range f.Stage.Animations[e.ActionNumber].Frames {
-				load(fr.Sprite)
+				load(fr.Sprite, masked)
 			}
 		}
 	}
@@ -593,7 +610,9 @@ func (r *Renderer) loadStageSprites(f *game.Flow) {
 
 // drawLayers draws the stage elements at idx (back-to-front) as they stand
 // ticks into the round with the camera at camX,camY view pixels, scaled from
-// the stage's localcoord to the view and tiled as the element asks.
+// the stage's localcoord to the view and tiled as the element asks, each with
+// the blend game.LayerBlendOf gives it. A pass draws every tile before the
+// next pass starts, so a layer's tiles stay in one batch.
 func (r *Renderer) drawLayers(f *game.Flow, idx []int, ticks int, camX, camY float64, zoom zoomView) {
 	for _, i := range idx {
 		e := f.Stage.Elements[i]
@@ -601,8 +620,13 @@ func (r *Renderer) drawLayers(f *game.Flow, idx []int, ticks int, camX, camY flo
 		if !ok {
 			continue
 		}
-		k := spriteKey{stageSheet, ref.Group, ref.Image}
-		axis := r.stageAxis[k]
+		blend := game.LayerBlendOf(f.Stage, e, ticks)
+		sheet := stageSheet
+		if !blend.Masked {
+			sheet = stageUnmaskedSheet
+		}
+		k := spriteKey{sheet, ref.Group, ref.Image}
+		axis := r.stageAxis[spriteKey{stageSheet, ref.Group, ref.Image}]
 		ox, oy := game.LayerOrigin(e, axis[0], axis[1], camX, camY, r.stageScale, VW, r.shift)
 		zx, zy := game.LayerZoom(e, zoom.scale)
 		ox, oy = game.ZoomPoint(ox, VW/2, zx), game.ZoomPoint(oy, zoom.ground, zy)
@@ -614,19 +638,37 @@ func (r *Renderer) drawLayers(f *game.Flow, idx []int, ticks int, camX, camY flo
 		sclX, sclY := game.ElementScale(e, camY/r.stageScale)
 		wd, ht := float64(t.W)*r.stageScale*sclX*zx, float64(t.H)*r.stageScale*sclY*zy
 		stepX, stepY := wd+float64(e.TileSpacingX)*r.stageScale*zx, ht+float64(e.TileSpacingY)*r.stageScale*zy
-		x0, nx := game.TileRun(ox, stepX, VW, e.TileX)
-		y0, ny := game.TileRun(oy, stepY, VH, e.TileY)
-		for ty := range ny {
-			for tx := range nx {
-				x := x0 + float64(tx)*stepX
-				y := y0 + float64(ty)*stepY
-				if f.Match.StagePalFX.Active() {
-					mul, add := f.Match.StagePalFX.Tint()
-					r.win.SpriteTintedSized(t, float32(x), float32(y), float32(wd), float32(ht), game.Mirror{}, false, mul, add)
-					continue
-				}
-				r.win.SpriteSized(t, float32(x), float32(y), float32(wd), float32(ht), game.Mirror{})
+		run := tileRun{wd: wd, ht: ht, stepX: stepX, stepY: stepY}
+		run.x0, run.nx = game.TileRun(ox, stepX, VW, e.TileX)
+		run.y0, run.ny = game.TileRun(oy, stepY, VH, e.TileY)
+		mul, add := [3]float32{1, 1, 1}, [3]float32{}
+		if f.Match.StagePalFX.Active() {
+			mul, add = f.Match.StagePalFX.Tint()
+		}
+		for _, pass := range blend.Passes[:blend.Count] {
+			r.drawRun(t, run, pass, mul, false)
+			if pass.Shade == game.PassSprite && add != [3]float32{} {
+				r.drawRun(t, run, pass, add, true)
 			}
+		}
+	}
+}
+
+// tileRun is the tiles of one layer: nx by ny of wd x ht, stepX and stepY
+// apart, the first at x0, y0.
+type tileRun struct {
+	x0, y0, wd, ht, stepX, stepY float64
+	nx, ny                       int
+}
+
+// drawRun draws every tile of run as pass says, colour being the pass's
+// PalFX multiplication, or its addition when addPass.
+func (r *Renderer) drawRun(t *Texture, run tileRun, pass game.LayerPass, colour [3]float32, addPass bool) {
+	for ty := range run.ny {
+		for tx := range run.nx {
+			x := run.x0 + float64(tx)*run.stepX
+			y := run.y0 + float64(ty)*run.stepY
+			r.win.SpriteLayerPass(t, float32(x), float32(y), float32(run.wd), float32(run.ht), pass, colour, addPass)
 		}
 	}
 }
