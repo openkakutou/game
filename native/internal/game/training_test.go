@@ -10,6 +10,7 @@ import (
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/game/native/internal/mode"
+	"github.com/openkakutou/stage"
 )
 
 // trainingFlow plays the built-in Training mode over the fixture content up
@@ -369,5 +370,30 @@ func TestPause_ResetPositionsDuringARoundEndBannerChangesNothing(t *testing.T) {
 	}
 	if f.Screen != ScreenMatch || f.Match.State.Round != round+1 {
 		t.Errorf("screen = %v (%q), round = %d; want round %d to start", f.Screen, f.Message, f.Match.State.Round, round+1)
+	}
+}
+
+// char.go:7743: a reset puts the fighters back where the stage starts them, in
+// the air when the stage says so (starty is negative up).
+func TestTraining_ResetPositionsPutsTheFightersOnTheStagesStarts(t *testing.T) {
+	a, b := loadPair(t)
+	st := closeStage()
+	st.PlayerStarts.Players[0] = stage.PlayerStart{X: -50, Y: 0, Facing: 1}
+	st.PlayerStarts.Players[1] = stage.PlayerStart{X: 30, Y: -20, Facing: -1}
+	m, err := NewMatch(a, b, st, Setup{Rounds: 1, Training: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.State.Fighters[0].Position.X = 3
+
+	if err := m.ResetPositions(); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := m.State.Fighters[0].Position; got.X != -50 || got.Y != 0 {
+		t.Errorf("player 1 at %+v, want x -50", got)
+	}
+	if got := m.State.Fighters[1].Position; got.X != 30 || got.Y != 20 {
+		t.Errorf("player 2 at %+v, want x 30 and 20 up", got)
 	}
 }

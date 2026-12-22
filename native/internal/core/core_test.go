@@ -40,13 +40,13 @@ func loaded(t *testing.T) *Core {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The fixture characters cannot walk, so matches are played on a stage
-	// narrow enough to start the fighters within reach of each other.
+	// The fixture characters cannot walk, so matches are played on a stage that
+	// starts the fighters within reach of each other.
 	arena, err := os.ReadFile(filepath.Join(content, "stages", "arena.def"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	close := strings.NewReplacer("leftbound = -160", "leftbound = -6", "rightbound = 160", "rightbound = 6")
+	close := strings.NewReplacer("leftbound = -160", "p1startx = -6\np1facing = 1\np2startx = 6\np2facing = -1\nleftbound = -6", "rightbound = 160", "rightbound = 6")
 	c.Mount("stages/close.def", []byte(close.Replace(string(arena))))
 	return c
 }
@@ -259,6 +259,9 @@ func TestSnapshot_ListsEveryFighterOfATeamMatchWithItsSlotAndSide(t *testing.T) 
 		t.Fatal(err)
 	}
 	st := &stage.Stage{StageBoundaries: stage.StageBoundaries{Left: -300, Right: 300}}
+	st.PlayerStarts.Players[0] = stage.PlayerStart{X: -70, Facing: 1}
+	st.PlayerStarts.Players[1] = stage.PlayerStart{X: 70, Facing: -1}
+	st.PlayerStarts.Players[2] = stage.PlayerStart{X: -95, Facing: 1}
 	team := game.Team{Mode: mode.TeamSimul, Size: 2}
 	sides := [2]game.TeamSide{{Team: team, Fighters: []*game.Fighter{kfm, kfm}}, {Team: game.Team{Mode: mode.TeamSingle, Size: 1}, Fighters: []*game.Fighter{kfm}}}
 	m, err := game.NewTeamMatch(sides, st, game.Setup{Rounds: 1})

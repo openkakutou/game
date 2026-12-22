@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The fighters start each round where the stage says, at its start zoom: 24 of 58 stages of a real collection ask for another place than the one always used so far.
 - On stages that ask for a vertical tension, the camera frames a jump as Ikemen GO does.
 
 ## [0.56.0] - 2026-12-22

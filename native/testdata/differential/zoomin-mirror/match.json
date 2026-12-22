@@ -3,8 +3,8 @@
   "p2": "chars/kfm/kfm.def",
   "stage": "stages/zoomin.def",
   "seed": 1234,
-  "p1x": -70,
-  "p2x": 70,
+  "p1x": -280,
+  "p2x": 280,
   "leftbound": -1000,
   "rightbound": 1000,
   "timings": { "startWaitTime": 30, "ctrlTime": 50, "overTime": 300 }

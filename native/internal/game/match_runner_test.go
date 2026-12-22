@@ -32,7 +32,7 @@ func TestMatch_PlaysTheSameFramesAsABareEngineRoundRunner(t *testing.T) {
 		t.Fatal(err)
 	}
 	bounds := ResolveBounds(wideStage())
-	starts := StartingFighters(bounds)
+	starts := StartingFighters(wideStage())
 	starts[0].Health, starts[1].Health = DefaultHealth, DefaultHealth
 	runner, err := engine.NewRoundRunner([2]engine.FighterProgram{p1.Program, p2.Program}, starts, 99*TickRateHz, round.DefaultTimings, 1234)
 	if err != nil {
@@ -196,7 +196,7 @@ func TestMatch_Round3StartsAsResetRoundGivesIt(t *testing.T) {
 	if err := m.reset(3); err != nil {
 		t.Fatal(err)
 	}
-	starts := StartingFighters(ResolveBounds(wideStage()))
+	starts := StartingFighters(wideStage())
 	starts[0].Health, starts[1].Health = DefaultHealth, DefaultHealth
 	want, err := round.ResetRound(3, 99*TickRateHz, starts[0], starts[1])
 	if err != nil {

@@ -29,7 +29,6 @@ const (
 	TickRateHz        = 60
 	DefaultHealth     = 1000
 	FallbackHalfWidth = 200
-	StartingOffset    = 70
 	UnlimitedTimer    = 999_999
 	// TrainingRefillTicks is how long a training fighter must go without a
 	// hit to get its life back: 1 second.
@@ -282,22 +281,11 @@ func ResolveBounds(s *stage.Stage) stage.StageBoundaries {
 	return own
 }
 
-// StartingFighters places both fighters symmetrically facing each other,
-// clamping the standard offset to narrow stages.
-func StartingFighters(b stage.StageBoundaries) [2]match.FighterState {
-	offset := float64(StartingOffset)
-	if maxOff := float64(b.Right-b.Left) / 2; maxOff < offset {
-		offset = maxOff
-	}
-	return [2]match.FighterState{
-		match.SideP1: {Side: match.SideP1, Position: match.Position{X: -offset}, Facing: match.FacingRight, Health: DefaultHealth},
-		match.SideP2: {Side: match.SideP2, Position: match.Position{X: offset}, Facing: match.FacingLeft, Health: DefaultHealth},
-	}
-}
-
 // Match is one in-progress best-of-N match.
 type Match struct {
-	Setup    Setup
+	Setup Setup
+	// stage is the match's stage: where its fighters start a round.
+	stage    *stage.Stage
 	Bounds   stage.StageBoundaries
 	State    match.MatchState
 	Progress round.Progress
@@ -400,7 +388,7 @@ func newMatch(st *stage.Stage, setup Setup) (*Match, error) {
 	// (Ikemen GO scales a stage's values by its localscl): the camera, the
 	// screen edges and the stage bounds are taken into it.
 	k := FighterScale(st)
-	m := &Match{Setup: setup, Bounds: scaleBounds(ResolveBounds(st), k), Progress: progress}
+	m := &Match{Setup: setup, stage: st, Bounds: scaleBounds(ResolveBounds(st), k), Progress: progress}
 	m.winsNeeded = [2]int{progress.RoundsToWin(), progress.RoundsToWin()}
 	m.State.RandSeed = setup.Seed
 	m.cam = NewStageCamera(st, CameraTension(st), k, mugenLocalWidth)
@@ -426,7 +414,7 @@ func NewMatch(p1, p2 *Fighter, st *stage.Stage, setup Setup) (*Match, error) {
 	if err != nil {
 		return nil, err
 	}
-	start := StartingFighters(m.Bounds)
+	start := StartingFighters(st)
 	m.starting[match.SideP1], m.starting[match.SideP2] = start[match.SideP1], start[match.SideP2]
 	for i, f := range []*Fighter{p1, p2} {
 		m.members[i] = []*Fighter{f}

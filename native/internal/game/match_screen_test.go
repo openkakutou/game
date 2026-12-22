@@ -11,7 +11,7 @@ import (
 // wideStage lets the fighters walk 1000 units each way, and the camera not
 // at all: the screen, 320 wide around 0, holds them.
 func wideStage() *stage.Stage {
-	return &stage.Stage{StageBoundaries: stage.StageBoundaries{Left: -1000, Right: 1000}}
+	return &stage.Stage{StageBoundaries: stage.StageBoundaries{Left: -1000, Right: 1000}, PlayerStarts: defaultStarts()}
 }
 
 func kfmPair(t *testing.T) (*Fighter, *Fighter) {
@@ -67,6 +67,7 @@ func TestMatch_TheCameraFollowsTheFightersWithinItsBounds(t *testing.T) {
 	p1, p2 := kfmPair(t)
 	st := wideStage()
 	st.CameraBounds.Left, st.CameraBounds.Right = -500, 500
+	st.BGdef.Tension = 50 // the library's default, which a hand-built stage lacks
 	m, err := NewMatch(p1, p2, st, Setup{Rounds: 1})
 	if err != nil {
 		t.Fatal(err)

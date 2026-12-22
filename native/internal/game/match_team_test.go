@@ -542,16 +542,18 @@ func TestNewTeamMatch_ANilMemberIsRefusedByName(t *testing.T) {
 	}
 }
 
-func TestNewTeamMatch_APartnerStartsWithinTheStageBounds(t *testing.T) {
+// char.go:7743-7758 puts no bound on a start: a partner 25 behind the leader
+// starts at +-95 on a stage bounded at +-80, where the first tick's bounds move
+// it in.
+func TestNewTeamMatch_APartnerStartsWhereTheStageSaysEvenPastTheBounds(t *testing.T) {
 	f := teamMatchFlow(t, [2]Team{simul2, simul2}, false)
-	narrow := &stage.Stage{StageBoundaries: stage.StageBoundaries{Left: -80, Right: 80}}
+	narrow := &stage.Stage{StageBoundaries: stage.StageBoundaries{Left: -80, Right: 80}, PlayerStarts: defaultStarts()}
 	sides := [2]TeamSide{{Team: simul2, Fighters: f.Match.members[0]}, {Team: simul2, Fighters: f.Match.members[1]}}
 	m, err := NewTeamMatch(sides, narrow, f.Match.Setup)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// the leaders at +-70; the partners 25 behind would be at +-95, past the +-80 edges
-	for slot, want := range map[int]float64{0: -70, 1: 70, 2: -80, 3: 80} {
+	for slot, want := range map[int]float64{0: -70, 1: 70, 2: -95, 3: 95} {
 		if got := m.FighterState(slot).Position.X; got != want {
 			t.Errorf("slot %d starts at x %v, want %v", slot, got, want)
 		}

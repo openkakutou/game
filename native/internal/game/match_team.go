@@ -13,12 +13,6 @@ import (
 	"github.com/openkakutou/stage"
 )
 
-// PartnerSpacing is how far a team member stands from the one before it at a
-// round's start, Ikemen GO's default partnerspacing (stage.go:1162).
-// shortcut: a stage's own partnerspacing and pNstartx are not read, upgrade
-// when the stage library parses them.
-const PartnerSpacing = 25
-
 // SlotOf is the slot of member (from 0) of side: slots 0 and 1 are the two
 // leaders, 2 and 3 the second members. A sheet, the index of a member among
 // the match's characters, has the same numbering.
@@ -126,18 +120,16 @@ func (m *Match) playedByPerson(side, member int) bool {
 	return member == 0 && m.Setup.AILevel[side] == 0
 }
 
-// memberStart is where a member starts a round: a side's first member at its
-// usual start, the others PartnerSpacing apart behind it, kept within the
-// stage; a Turns member always at the first's, it enters in its place.
+// memberStart is where a member starts a round: on the stage's start of its
+// own slot (a partner PartnerSpacing behind the one before it, unless the stage
+// says otherwise); a Turns member always at its side's first, it enters in its
+// place.
 func (m *Match) memberStart(side, member int, f *Fighter) match.FighterState {
-	start := StartingFighters(m.Bounds)[side]
-	if m.teams[side].Mode != mode.TeamTurns {
-		behind := float64(member * PartnerSpacing)
-		if side == int(match.SideP1) {
-			behind = -behind
-		}
-		start.Position.X = min(max(start.Position.X+behind, float64(m.Bounds.Left)), float64(m.Bounds.Right))
+	slot := SlotOf(side, member)
+	if m.teams[side].Mode == mode.TeamTurns {
+		slot = SlotOf(side, 0)
 	}
+	start := StartingFighter(m.stage, slot)
 	start.Health = lifeOf(f)
 	return start
 }

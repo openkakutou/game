@@ -128,14 +128,68 @@ func TestResolveBounds(t *testing.T) {
 	}
 }
 
-func TestStartingFighters_SymmetricFacingAndClampedOnNarrowStage(t *testing.T) {
-	f := StartingFighters(stage.StageBoundaries{Left: -160, Right: 160})
-	if f[0].Position.X != -70 || f[1].Position.X != 70 || f[0].Facing != match.FacingRight || f[1].Facing != match.FacingLeft || f[0].Health != 1000 {
-		t.Errorf("unexpected start: %+v", f)
+// defaultStarts are the starts the stage library gives a stage whose
+// [PlayerInfo] writes none: players 1 and 2 at -70 and 70 (facing left of the
+// centre left to the library's 0, see startFacing), partners 25 further out.
+func defaultStarts() stage.PlayerStarts {
+	p := stage.PlayerStarts{PartnerSpacing: 25}
+	p.Players[0].X, p.Players[1].X = -70, 70
+	p.Players[2], p.Players[3] = stage.PlayerStart{X: -95, Facing: 1}, stage.PlayerStart{X: 95, Facing: -1}
+	return p
+}
+
+// char.go:7743-7758: a round starts a fighter at its stage's pNstartx and
+// pNstarty times the stage's localscl (320 over its localcoord width), facing
+// pNfacing. The engine's y is up where the stage's is down.
+func TestStartingFighters_FollowTheStagesPlayerStarts(t *testing.T) {
+	st := &stage.Stage{BGdef: stage.BGdef{LocalCoordWidth: 1280}}
+	st.PlayerStarts.Players[0] = stage.PlayerStart{X: -320, Y: 0, Facing: 1}
+	st.PlayerStarts.Players[1] = stage.PlayerStart{X: 200, Y: -20, Facing: -1}
+
+	f := StartingFighters(st)
+
+	// 1280 wide: a stage unit is a quarter of a fighter unit.
+	if f[0].Position.X != -80 || f[0].Position.Y != 0 || f[0].Facing != match.FacingRight {
+		t.Errorf("player 1 starts %+v, want x -80 facing right", f[0])
 	}
-	n := StartingFighters(stage.StageBoundaries{Left: -6, Right: 6})
-	if n[0].Position.X != -6 || n[1].Position.X != 6 {
-		t.Errorf("narrow stage not clamped: %+v", n)
+	if f[1].Position.X != 50 || f[1].Position.Y != 5 || f[1].Facing != match.FacingLeft {
+		t.Errorf("player 2 starts %+v, want x 50, 5 up, facing left", f[1])
+	}
+	if f[0].Health != DefaultHealth || f[0].Side != match.SideP1 || f[1].Side != match.SideP2 {
+		t.Errorf("unexpected sides or life: %+v", f)
+	}
+}
+
+// Recorded in Ikemen GO on a test stage that wrote no p1facing and p2facing: the
+// fighters stay at their start whatever they are told to do (facing 0 scales
+// every move along x by 0). The engine has no facing 0: the fighters face their
+// side's usual way, which the first fixture of a bare stage relies on.
+func TestStartingFighters_ALeftOutFacingIsTheSidesUsualOne(t *testing.T) {
+	st := &stage.Stage{}
+	st.PlayerStarts = defaultStarts()
+
+	f := StartingFighters(st)
+
+	if f[0].Facing != match.FacingRight || f[1].Facing != match.FacingLeft {
+		t.Errorf("facings %v %v, want right and left", f[0].Facing, f[1].Facing)
+	}
+}
+
+// stage.go:1348-1356: a partner starts partnerspacing past the player two places
+// before it, which the library resolved; the slot of a member is 2 * member + side.
+func TestMatch_ATeamMemberStartsAtItsSlotsPlace(t *testing.T) {
+	st := &stage.Stage{}
+	st.PlayerStarts = defaultStarts()
+	m := &Match{stage: st, teams: [2]Team{simul2, {Mode: mode.TeamTurns}}}
+
+	second := m.memberStart(0, 1, &Fighter{})
+	turns := m.memberStart(1, 1, &Fighter{})
+
+	if second.Position.X != -95 || second.Facing != match.FacingRight {
+		t.Errorf("simul partner starts %+v, want x -95 facing right", second)
+	}
+	if turns.Position.X != 70 || turns.Facing != match.FacingLeft {
+		t.Errorf("turns member starts %+v, want its side's first, x 70", turns)
 	}
 }
 
@@ -153,7 +207,10 @@ func loadPair(t *testing.T) (*Fighter, *Fighter) {
 }
 
 func closeStage() *stage.Stage {
-	return &stage.Stage{StageBoundaries: stage.StageBoundaries{Left: -6, Right: 6}}
+	st := &stage.Stage{StageBoundaries: stage.StageBoundaries{Left: -6, Right: 6}}
+	st.PlayerStarts.Players[0] = stage.PlayerStart{X: -6, Facing: 1}
+	st.PlayerStarts.Players[1] = stage.PlayerStart{X: 6, Facing: -1}
+	return st
 }
 
 // tapA presses "a" on even ticks and releases it on odd ones: engine reads a

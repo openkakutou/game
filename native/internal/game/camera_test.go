@@ -135,14 +135,15 @@ func TestStageCamera_StopsAtTheStageBound(t *testing.T) {
 	}
 }
 
-func TestCameraTension_UsesTheStagesAndFallsBackToIkemenGOsDefault(t *testing.T) {
-	if got := CameraTension(trainingStage()); got != DefaultCameraTension {
-		t.Fatalf("tension without [Camera] = %d, want %d", got, DefaultCameraTension)
-	}
+// camera.go:85, stage.go:1384: the library gives 50 for an absent key; a written
+// 0 is followed, and a negative one is 0 (camera.go:340, Max(0, tension*localscl)).
+func TestCameraTension_FollowsAWrittenZero(t *testing.T) {
 	st := trainingStage()
-	st.BGdef.Tension = trainingTension
-	if got := CameraTension(st); got != trainingTension {
-		t.Fatalf("tension = %d, want %d", got, trainingTension)
+	for _, c := range []struct{ written, want int }{{trainingTension, trainingTension}, {0, 0}, {-30, 0}, {50, 50}} {
+		st.BGdef.Tension = c.written
+		if got := CameraTension(st); got != c.want {
+			t.Errorf("tension %d reads %d, want %d", c.written, got, c.want)
+		}
 	}
 }
 
@@ -751,5 +752,136 @@ func TestFeetRow_IsTheCameraMovedGroundZoomedAboutTheGroundLine(t *testing.T) {
 	}
 	if got := FeetRow(220, -20, 1); got != 240 {
 		t.Fatalf("feet row without zoom = %v, want 240", got)
+	}
+}
+
+// zoomingStage is a 320x240 stage that starts zoomed out to 0.9 and zooms
+// between 0.8 and 1, tension 50, wide bounds.
+func zoomingStage() *stage.Stage {
+	start := 0.9
+	return &stage.Stage{
+		BGdef:        stage.BGdef{LocalCoordWidth: 320, LocalCoordHeight: 240, StartZoom: &start, ZoomOut: 0.8, ZoomIn: 1},
+		CameraBounds: stage.CameraBounds{Left: -600, Right: 600, High: -150},
+	}
+}
+
+var bothAt70 = CameraTargets{Leftest: -70, Rightest: 70, HasX: true}
+
+// camera.go:200, 405-440: a round starts at the stage's startzoom, and the
+// zoom in goes from it: 0.9 on a view 355.6 wide whose edges (+-177.8) move
+// toward +-160 by 5% twice over and 0.1 a pass: 177.78 -> 174.957, a scale of
+// 320 / 349.914 (hand-run, three passes).
+func TestStageCamera_StartsAtItsStartZoomAndZoomsInFromIt(t *testing.T) {
+	cam := NewStageCamera(zoomingStage(), 50, 1, 320)
+	s := cam.Start(CameraState{})
+	if s.Scale != 0.9 {
+		t.Fatalf("start scale %v, want 0.9", s.Scale)
+	}
+
+	got := cam.Step(s, bothAt70, false)
+
+	if math.Abs(got.Scale-0.9145105677570563) > 1e-9 || got.X != 0 {
+		t.Fatalf("scale %v x %v, want 0.91451 and 0", got.Scale, got.X)
+	}
+}
+
+// camera.go:626-701: a zoominspeed of 0.5 holds the zoom half way between the
+// old scale 0.9 and the new 0.91451: 0.90725, the edges widening to match.
+func TestStageCamera_ZoomInSpeedGoesHalfWayToTheNewScale(t *testing.T) {
+	st := zoomingStage()
+	half := 0.5
+	st.BGdef.ZoomInSpeed = &half
+	cam := NewStageCamera(st, 50, 1, 320)
+
+	got := cam.Step(cam.Start(CameraState{}), bothAt70, false)
+
+	if math.Abs(got.Scale-0.9072552838785283) > 1e-9 {
+		t.Fatalf("scale %v, want 0.90726", got.Scale)
+	}
+}
+
+// camera.go:442-452: the zoom in waits zoomindelay ticks, one less each tick.
+func TestStageCamera_ZoomInWaitsForItsDelay(t *testing.T) {
+	st := zoomingStage()
+	delay := 3.0
+	st.BGdef.ZoomInDelay = &delay
+	cam := NewStageCamera(st, 50, 1, 320)
+	s := cam.Start(CameraState{})
+	if s.ZoomWait != 3 {
+		t.Fatalf("wait at the start %v, want 3", s.ZoomWait)
+	}
+
+	got := cam.Step(s, bothAt70, false)
+
+	if got.Scale != 0.9 || got.ZoomWait != 2 {
+		t.Fatalf("scale %v wait %v, want 0.9 and 2", got.Scale, got.ZoomWait)
+	}
+}
+
+// camera.go:552-583: tensionvel 2 doubles the edges' easing: the same three
+// passes with 10% and 0.2 give 172.418 from 177.78.
+func TestStageCamera_TensionVelScalesTheEdgesEasing(t *testing.T) {
+	st := zoomingStage()
+	two := 2.0
+	st.BGdef.TensionVel = &two
+	cam := NewStageCamera(st, 50, 1, 320)
+
+	got := cam.Step(cam.Start(CameraState{}), bothAt70, false)
+
+	if math.Abs(got.Scale-320/(2*172.418)) > 1e-9 {
+		t.Fatalf("scale %v, want %v", got.Scale, 320/(2*172.418))
+	}
+}
+
+// camera.go:705-712: with a boundhighzoomdelta of 1 the top bound follows the
+// zoom: -100 - (200 / 0.5) + 200 / 0.8 ... the bound at scale 0.8 is -250, so a
+// height of -400 stops there and is scaled: -200.
+func TestStageCamera_BoundHighZoomDeltaMovesTheTopBoundWithTheZoom(t *testing.T) {
+	st := verticalStage(nil, 0, -100, 0)
+	one := 1.0
+	st.BGdef.BoundHighZoomDelta = &one
+	st.BGdef.ZoomOut = 0.5
+	cam := NewStageCamera(st, 50, 1, 320)
+
+	if got := cam.boundY(-400, 0.8, 200); !near(got, -200) {
+		t.Fatalf("bounded height %v, want -200", got)
+	}
+}
+
+// camera.go:468: verticalfollow grows with the zoom by verticalfollowzoomdelta:
+// 0.2 + (0.8 - 0.5) * 0.5 = 0.35, so highest -100 gives -35, scaled by 0.8.
+func TestStageCamera_VerticalFollowZoomDeltaAddsToTheFollow(t *testing.T) {
+	st := verticalStage(nil, 0, -150, 0)
+	st.BGdef.ZoomOut, st.BGdef.ZoomIn = 0.5, 0.8
+	st.BGdef.VerticalFollowZoomDelta = 0.5
+	cam := NewStageCamera(st, 50, 1, 320)
+
+	got := cam.Step(CameraState{Scale: 1}, CameraTargets{Leftest: -10, Rightest: 10, Highest: -100, Lowest: -100, HasX: true, HasY: true}, true)
+
+	if !near(got.Y, -28) {
+		t.Fatalf("y = %v, want -28", got.Y)
+	}
+}
+
+// camera.go:378-382: autocenter aims the view at the middle of the fighters:
+// 100 and 150 give a centre of 125; without it the right edge 160 is within the
+// tension 50 of 150 and moves to 200, the view -120 to 200, centred at 40.
+func TestStageCamera_AutoCenterAimsAtTheMiddleOfTheFighters(t *testing.T) {
+	for name, c := range map[string]struct {
+		auto bool
+		want float64
+	}{"with autocenter": {true, 125}, "without it": {false, 40}} {
+		t.Run(name, func(t *testing.T) {
+			st := verticalStage(nil, 0, -150, 0)
+			st.CameraBounds.Left, st.CameraBounds.Right = -500, 500
+			st.BGdef.AutoCenter = c.auto
+			cam := NewStageCamera(st, 50, 1, 320)
+
+			got := cam.Step(CameraState{Scale: 1}, CameraTargets{Leftest: 100, Rightest: 150, HasX: true}, true)
+
+			if !near(got.X, c.want) {
+				t.Fatalf("x = %v, want %v", got.X, c.want)
+			}
+		})
 	}
 }

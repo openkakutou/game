@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # Fighters start where the stage says, at its start zoom
@@ -11,7 +11,10 @@ The game always starts the fighters 70 units on each side of the centre. Ikemen 
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] Each round, training reset and team match starts the fighters where Ikemen GO does on that stage, facing included
-- [ ] The first frame's camera is Ikemen GO's on a stage with `startzoom`
-- [ ] A written `tension = 0` is followed
-- [ ] A recording on a stage with other start positions matches
+- [x] Each round, training reset and team match starts the fighters where Ikemen GO does on that stage, facing included
+- [x] The first frame's camera is Ikemen GO's on a stage with `startzoom`
+- [x] A written `tension = 0` is followed
+- [x] A recording on a stage with other start positions matches
+
+## Result
+`starts-mirror`, recorded in Ikemen GO with nothing forced, matches on 1385 frames of 1424, the others being the pushed fighters of engine#106. Checked by unit tests only, not by a recording: `starty`, partners, Turns members, `zoomoutspeed`, `boundhighzoomdelta`, `verticalfollowzoomdelta`, `tensionvel`, `autocenter`. Not done: `zoomanchor`, the wider bounds `autozoom` gives. A stage that writes no `p1facing` gives a fighter its side's usual facing, where Ikemen GO's cannot move; no stage of the collection does.

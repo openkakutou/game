@@ -6,16 +6,11 @@ import (
 	"github.com/openkakutou/stage"
 )
 
-// DefaultCameraTension is Ikemen GO's [Camera] tension default (camera.go:85).
-const DefaultCameraTension = 50
-
-// CameraTension is the stage's [Camera] tension in stage units. A stage
-// without a [Camera] section reads 0 and gets Ikemen GO's default.
+// CameraTension is the stage's [Camera] tension in stage units, as the stage
+// library gives it: Ikemen GO's default 50 when the key is absent, and a
+// written 0 (or a negative value, which Ikemen GO reads as 0) is followed.
 func CameraTension(st *stage.Stage) int {
-	if st.BGdef.Tension <= 0 {
-		return DefaultCameraTension
-	}
-	return st.BGdef.Tension
+	return max(0, st.BGdef.Tension)
 }
 
 // ElementScale is the scale element e is drawn at with the camera camY
@@ -160,6 +155,16 @@ type StageCamera struct {
 	// zoomIn and zoomOut are the camera's scale range, zoomIn raised to
 	// zoomOut (camera.go:135).
 	zoomIn, zoomOut float64
+	// startZoom is the zoom at a round's start; zoomInDelay the ticks the zoom
+	// in waits, zoomInSpeed and zoomOutSpeed damp it (a value under 0 or from 1
+	// up applies none, camera.go:626-640); boundHighZoomDelta says how the
+	// top bound follows the zoom (camera.go:712).
+	startZoom, zoomInDelay, zoomInSpeed, zoomOutSpeed, boundHighZoomDelta float64
+	// verticalFollowZoomDelta adds to verticalfollow as the zoom grows
+	// (camera.go:468); tensionVel scales the edges' easing (clamped to 0-20,
+	// camera.go:133); autoCenter keeps the fighters centred (camera.go:378).
+	verticalFollowZoomDelta, tensionVel float64
+	autoCenter                          bool
 	// screenLeft and screenRight are the fighters' margins to the screen's
 	// edges (stage.screenleft and screenright).
 	screenLeft, screenRight float64
@@ -191,6 +196,8 @@ type StageCamera struct {
 type CameraState struct {
 	X, Y, Scale, Free                  float64
 	Leftest, Rightest, Highest, Lowest float64
+	// ZoomWait is the ticks left before the zoom in goes on (zoomindelaytime).
+	ZoomWait float64
 	// Stepped is whether the camera has stepped once: Ikemen GO sets its
 	// ground level's zoffset in that first step's Update, so the first
 	// step's ground is the stage's alignment alone. Rounds keep it.
@@ -211,11 +218,20 @@ type CameraTargets struct {
 // NewStageCamera is st's camera, tension in stage units, scale the fighter
 // units per stage unit and viewW the view's width.
 func NewStageCamera(st *stage.Stage, tension int, scale, viewW float64) StageCamera {
-	zoomOut := st.BGdef.ZoomOut
+	zoom := stage.ResolveCameraZoom(st.BGdef)
+	zoomOut := zoom.ZoomOut
 	if zoomOut <= 0 {
 		zoomOut = 1
 	}
-	zoomIn := max(st.BGdef.ZoomIn, zoomOut)
+	zoomIn := max(zoom.ZoomIn, zoomOut)
+	startZoom := zoom.StartZoom
+	if startZoom <= 0 {
+		startZoom = 1
+	}
+	tensionVel := 1.0
+	if st.BGdef.TensionVel != nil {
+		tensionVel = math.Max(math.Min(*st.BGdef.TensionVel, 20), 0)
+	}
 	half := viewW / 2
 	follow := stage.DefaultVerticalFollow
 	if st.BGdef.VerticalFollow != nil {
@@ -230,7 +246,9 @@ func NewStageCamera(st *stage.Stage, tension int, scale, viewW float64) StageCam
 		// minLeft/maxRight (camera.go:193-194).
 		minLeft: float64(st.CameraBounds.Left)*scale - half/zoomOut, maxRight: float64(st.CameraBounds.Right)*scale + half/zoomOut,
 		boundLeft: float64(st.CameraBounds.Left) * scale, boundRight: float64(st.CameraBounds.Right) * scale,
-		zoomIn: zoomIn, zoomOut: zoomOut,
+		zoomIn: zoomIn, zoomOut: zoomOut, startZoom: startZoom,
+		zoomInDelay: zoom.InDelay, zoomInSpeed: zoom.InSpeed, zoomOutSpeed: zoom.OutSpeed, boundHighZoomDelta: zoom.BoundHighZoomDelta,
+		verticalFollowZoomDelta: st.BGdef.VerticalFollowZoomDelta, tensionVel: tensionVel, autoCenter: st.BGdef.AutoCenter,
 		screenLeft: margins[0] * scale, screenRight: margins[1] * scale,
 		verticalFollow: follow, floorTension: float64(st.BGdef.FloorTension) * scale, boundHigh: high * scale, boundLow: low * scale,
 		yScrollSpeed: stage.DefaultYScrollSpeed, lowestCap: st.BGdef.LowestCap,
@@ -255,9 +273,9 @@ func NewStageCamera(st *stage.Stage, tension int, scale, viewW float64) StageCam
 func (c StageCamera) Zooms() bool { return c.zoomIn != 1 || c.zoomOut != 1 }
 
 // Start is the camera at a round's start: the stage's [Camera] startx and
-// starty at scale 1, keeping the fighters' last extremes of prev.
+// starty at its startzoom, keeping the fighters' last extremes of prev.
 func (c StageCamera) Start(prev CameraState) CameraState {
-	prev.X, prev.Y, prev.Free, prev.Scale = c.startX, c.startY, c.startY, 1
+	prev.X, prev.Y, prev.Free, prev.Scale, prev.ZoomWait = c.startX, c.startY, c.startY, c.startZoom, c.zoomInDelay
 	return prev
 }
 
@@ -302,7 +320,12 @@ func (c StageCamera) Step(s CameraState, t CameraTargets, snap bool) CameraState
 	half := c.halfWidth
 	oldLeft, oldRight := s.X-half/s.Scale, s.X+half/s.Scale
 	oldY := s.Y / s.Scale
-	targetLeft, targetRight := c.followEdges(oldLeft, oldRight, s)
+	targetLeft, targetRight := oldLeft, oldRight
+	if c.autoCenter {
+		targetLeft = math.Min(math.Max((s.Leftest+s.Rightest)/2-half/s.Scale, c.minLeft), c.maxRight-2*half/s.Scale)
+		targetRight = targetLeft + 2*half/s.Scale
+	}
+	targetLeft, targetRight = c.followEdges(oldLeft, oldRight, targetLeft, targetRight, s)
 	targetLeft, targetRight = c.zoomOutEdges(targetLeft, targetRight, s)
 
 	maxScale := c.zoomIn
@@ -310,7 +333,7 @@ func (c StageCamera) Step(s CameraState, t CameraTargets, snap bool) CameraState
 		span := (lowest + c.tensionLow) - (s.Highest - c.tensionHigh)
 		maxScale = math.Min(math.Max(cameraViewHeight/span, c.zoomOut), maxScale)
 	}
-	targetLeft, targetRight = c.zoomInEdges(targetLeft, targetRight, s, maxScale)
+	targetLeft, targetRight = c.zoomInEdges(targetLeft, targetRight, &s, maxScale)
 	targetX := (targetLeft + targetRight) / 2
 	targetScale := math.Min(half*2/(targetRight-targetLeft), maxScale)
 
@@ -322,7 +345,7 @@ func (c StageCamera) Step(s CameraState, t CameraTargets, snap bool) CameraState
 		targetLeft, targetRight = targetX-half/targetScale, targetX+half/targetScale
 		free, newY = c.followHeightByTension(s, ground, targetScale, snap)
 	} else {
-		free, newY = c.followHeight(s, oldY, snap)
+		free, newY = c.followHeight(s, oldY, (targetScale-c.zoomOut)*math.Max(c.verticalFollowZoomDelta, 0), snap)
 	}
 
 	newLeft, newRight := targetLeft, targetRight
@@ -330,16 +353,16 @@ func (c StageCamera) Step(s CameraState, t CameraTargets, snap bool) CameraState
 		newLeft, newRight = c.easeEdges(oldLeft, oldRight, targetLeft, targetRight, t.LeftVel, t.RightVel)
 	}
 	newScale := math.Min(half*2/(newRight-newLeft), c.zoomIn)
+	newLeft, newRight, newScale = c.slowZoom(newLeft, newRight, newScale, oldLeft, oldRight, s)
 	newY = c.scrollSlowly(newY, s.Y)
-	newY = math.Min(math.Max(newY, c.boundHigh), c.boundLow) * newScale
+	newY = c.boundY(newY, newScale, ground)
 	s.X, s.Y, s.Scale, s.Free, s.Stepped = (newLeft+newRight)/2, newY, newScale, free, true
 	return s
 }
 
 // followEdges is the view's target edges: moved once a fighter comes within
 // tension of an edge, within the stage (camera.go:385-396).
-func (c StageCamera) followEdges(oldLeft, oldRight float64, s CameraState) (left, right float64) {
-	left, right = oldLeft, oldRight
+func (c StageCamera) followEdges(oldLeft, oldRight, left, right float64, s CameraState) (float64, float64) {
 	if s.Leftest < left+c.tension {
 		diff := left - math.Max(s.Leftest-c.tension, c.minLeft)
 		left = math.Max(s.Leftest-c.tension, c.minLeft)
@@ -391,10 +414,15 @@ func (c StageCamera) zoomOutEdges(left, right float64, s CameraState) (float64, 
 }
 
 // zoomInEdges narrows the edges toward the fighters, as far as maxScale
-// allows (camera.go:442-480, with no zoomin delay).
-func (c StageCamera) zoomInEdges(left, right float64, s CameraState, maxScale float64) (float64, float64) {
+// allows, once the zoom in delay is over (camera.go:442-480).
+func (c StageCamera) zoomInEdges(left, right float64, s *CameraState, maxScale float64) (float64, float64) {
 	half := c.halfWidth
 	if half*2/(right-left) >= maxScale {
+		s.ZoomWait = c.zoomInDelay
+		return left, right
+	}
+	if s.ZoomWait > 0 {
+		s.ZoomWait--
 		return left, right
 	}
 	diffLeft := math.Max(s.Leftest-c.tension-left, 0)
@@ -409,13 +437,77 @@ func (c StageCamera) zoomInEdges(left, right float64, s CameraState, maxScale fl
 	if half*2/((right+diffRight)-(left+diffLeft)) > s.Scale {
 		return left + diffLeft, right + diffRight
 	}
+	s.ZoomWait = c.zoomInDelay
 	return left, right
+}
+
+// slowZoom damps a change of zoom by zoominspeed or zoomoutspeed: the new
+// scale is only that share of the way from the old one, the edges widening
+// or narrowing to match, then kept on the fighters' screen margins and within
+// the stage (camera.go:626-701).
+func (c StageCamera) slowZoom(newLeft, newRight, newScale, oldLeft, oldRight float64, s CameraState) (float64, float64, float64) {
+	const minBoundDiff, minScaleDiff = 5e-5, 5e-4
+	speed := c.zoomOutSpeed
+	if newScale > s.Scale {
+		speed = c.zoomInSpeed
+	}
+	if speed < 0 || speed >= 1 {
+		return newLeft, newRight, newScale
+	}
+	scaleDiff := newScale - s.Scale
+	leftDiff, rightDiff := math.Abs(newLeft-oldLeft), math.Abs(newRight-oldRight)
+	if math.Abs(scaleDiff) < minScaleDiff || (leftDiff < minBoundDiff && rightDiff < minBoundDiff) {
+		return newLeft, newRight, newScale
+	}
+	adjusted := s.Scale + speed*scaleDiff
+	width := newRight - newLeft
+	widthDiff := width*newScale/adjusted - width
+	total := leftDiff + rightDiff
+	left := newLeft - widthDiff*leftDiff/total
+	right := newRight + widthDiff*rightDiff/total
+
+	// keepScreenEdge
+	screenLeftest := s.Leftest - c.screenLeft
+	if left > screenLeftest {
+		right += screenLeftest - left
+		left = screenLeftest
+	}
+	screenRightest := s.Rightest + c.screenRight
+	if right < screenRightest {
+		left += screenRightest - right
+		right = screenRightest
+	}
+	// keepStageEdge
+	if left < c.minLeft {
+		right += c.minLeft - left
+		left = c.minLeft
+	}
+	if right > c.maxRight {
+		left += c.maxRight - right
+		right = c.maxRight
+	}
+	// hardLimit
+	left = math.Max(left, c.minLeft)
+	right = math.Min(right, c.maxRight)
+	scale := math.Max(math.Min(c.halfWidth*2/(right-left), c.zoomIn), c.zoomOut)
+	return left, right, scale
+}
+
+// boundY keeps the height within the stage's bounds, times the zoom; with a
+// boundhighzoomdelta the top bound follows the zoom (camera.go:705-717).
+func (c StageCamera) boundY(y, scale, ground float64) float64 {
+	if c.boundHighZoomDelta > 0 {
+		topBound := c.boundHigh - ground/c.zoomOut
+		high := c.boundHigh + ((topBound+ground/scale)-c.boundHigh)/c.boundHighZoomDelta
+		return math.Min(math.Max(y, high), c.boundLow) * scale
+	}
+	return math.Min(math.Max(y, c.boundHigh), c.boundLow) * scale
 }
 
 // followHeight is the height that follows the highest fighter by
 // verticalfollow, and the free value it eases toward (camera.go:482-503).
-func (c StageCamera) followHeight(s CameraState, oldY float64, snap bool) (free, y float64) {
-	follow := math.Max(c.verticalFollow, 0)
+func (c StageCamera) followHeight(s CameraState, oldY, zoomFollow float64, snap bool) (free, y float64) {
+	follow := math.Max(c.verticalFollow, 0) + zoomFollow
 	target := (s.Highest + c.floorTension) * follow
 	if snap {
 		return target, target
@@ -472,11 +564,11 @@ func (c StageCamera) scrollSlowly(y, old float64) float64 {
 // twice over, a tenth of a pixel at least, and never slower than the
 // fighters the edges follow (leftVel, rightVel, camera.go:561-580).
 func (c StageCamera) easeEdges(oldLeft, oldRight, targetLeft, targetRight, leftVel, rightVel float64) (left, right float64) {
-	step := c.halfWidth * 2 / 3200
+	step := c.halfWidth * 2 / 3200 * c.tensionVel
 	left, right = oldLeft, oldRight
 	for range 3 {
-		left += (targetLeft - left) * 0.05
-		right += (targetRight - right) * 0.05
+		left += (targetLeft - left) * 0.05 * c.tensionVel
+		right += (targetRight - right) * 0.05 * c.tensionVel
 		left = easeStep(left, targetLeft, step)
 		left = keepUp(left, oldLeft, targetLeft, leftVel, rightVel)
 		right = easeStep(right, targetRight, step)

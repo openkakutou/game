@@ -135,18 +135,37 @@ of Ikemen GO and the game, frame by frame: see `docs/fidelity-videos.md`.
   Ikemen GO's on every frame but those where the fighters are in contact
   (below): 126, 87 and 87 of 1424 (largest gaps 4.7 on `y` at the first
   frames of a jump, 1.2 on `x`, 0.00001 on the zoom).
-- Not read by the game's camera, for the stage library does not read them
-  (v0.23.0): `startzoom`, `zoomanchor`, `zoomindelay`, `zoominspeed`,
-  `zoomoutspeed`, `boundhighzoomdelta`, `verticalfollowzoomdelta`,
-  `tensionvel`, `autocenter`, `ztension` and the 3D keys (`zboundtop`,
-  `zboundbot`, `fov`...). Read by the library but not applied: `autozoom`
-  (no stage of the collection writes it), `cuthigh` and `cutlow` (no stage of
-  the collection is taller than the 4:3 view, so nothing is cropped). The
-  stage library gives no way to tell a `tension = 0` from a stage with no
-  `[Camera]` section, so a written 0 reads as Ikemen GO's default 50
-  (Otherworldly Forest, the only stage of the collection that writes it). A BG
-  element's `yscaledelta`, `window` and `windowdelta` are not read either, and
-  a stage's `scaledelta` x is not applied with the camera's x.
+- The fighters start where the stage says (backlog item 130): `pNstartx` and
+  `pNstarty` times the stage's scale to the fighters' space (`char.go:7743-7758`),
+  `pNfacing`, for every slot of a team (a Turns member at its side's first), in
+  each round, each training reset and each team match. Nothing is forced:
+  `starts-mirror` records Ikemen GO on a stage written for it (players at -120
+  and 40, `startx` 20, `startzoom` .9 held 30 ticks by `zoomindelay`, then
+  zooming in at `zoominspeed` .5, `tension` 0) and the game is identical to tick
+  729 (the jump in contact, as in `zoomout-mirror`), 1385 of 1424 frames matching.
+  Run with their own `.def` unmodified, the real stages give: Dengeki_Subway and
+  Training 1284 identical frames of 1424 (tick 1285), Otherworldly Forest 722
+  (tick 723, a jump in contact; 283 before `tension = 0` was followed), Crimson
+  Chapel 730 (tick 731, the same lag; a gap of 0.0008 of zoom on ticks 690-697).
+- Ikemen GO leaves `pNfacing` of players 1 and 2 at 0 when the stage omits it
+  (`stage.go:1083, 1351-1356`): recorded on a test stage, such a fighter is taken
+  for facing right (an `R` walks it "forward") but never moves along x and never
+  turns. The engine has no facing 0, so the game gives such a fighter its side's
+  usual facing. All 58 stages of the collection write both `p1facing` and
+  `p2facing`.
+- Not read by the game's camera: `zoomanchor` (the zoom keeping the bottom of
+  the screen fixed moves the ground line, `camera.go:276-284`), what `autozoom`
+  also changes in `Camera.Reset` (the zoom range from the bounds, the extra
+  `boundhigh`, `camera.go:158-191`; the zoom speeds, delay and `zoomout` it
+  implies are applied), `ztension` and the 3D keys (`zboundtop`, `zboundbot`,
+  `fov`...), `cuthigh` and `cutlow` (no stage of the collection is taller than
+  the 4:3 view, so nothing is cropped). A BG element's `yscaledelta`, `window`
+  and `windowdelta` are not read, and a stage's `scaledelta` x is not applied
+  with the camera's x.
+- What the engine does not give for the starts: a facing 0; the `StageVar`
+  triggers of `playerinfo.pNstartx` and the like (they read 0,
+  `evaluator/triggers.go:383-388`); a Turns member is placed by the game, as the
+  team runner takes a start per member.
 - A fighter pressed against the other one (the two walk into each other, or
   one jumps in contact) is "pushed": Ikemen GO's camera follows its position of
   the tick before (`char.go:13004-13010`), the engine does not report which

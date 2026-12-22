@@ -1,0 +1,82 @@
+; A test stage for the game's camera: only its camera and start keys differ from
+; the training stage's art, which it reuses (stage0.sff). Written for the
+; differential matches that record Ikemen GO's camera zoom.
+[Info]
+name = "Start positions"
+displayname = "Start positions"
+mugenversion = 1.1
+author = "OpenKakutou test stage"
+
+[Camera]
+startx = 20
+starty = 0
+boundleft = -300
+boundright = 300
+boundhigh = -100
+boundlow = 0
+verticalfollow = .8
+floortension = 40
+tension = 0
+startzoom = .9
+zoomout = .8
+zoomindelay = 30
+zoominspeed = .5
+
+[PlayerInfo]
+p1startx = -120
+p1starty = 0
+p1facing = 1
+p2startx = 40
+p2starty = 0
+p2facing = -1
+leftbound = -1000
+rightbound = 1000
+
+[Bound]
+screenleft = 15
+screenright = 15
+
+[StageInfo]
+zoffset = 190
+autoturn = 1
+resetBG = 1
+localcoord = 320, 240
+xscale = 1
+yscale = 1
+
+[Shadow]
+intensity = 96
+color = 0,0,0
+yscale = .3
+fade.range = 0,0
+
+[Reflection]
+intensity = 0
+
+[Music]
+bgmusic =
+
+[BGdef]
+spr = stage0.sff
+debugbg = 0
+
+[BG 0]
+type = normal
+spriteno = 0, 0
+layerno = 0
+start = 0, 0
+delta = 1, 1
+trans = none
+mask = 0
+tile = 1, 0
+tilespacing = 0,0
+
+[BG 1]
+type = normal
+spriteno = 0, 1
+start = 0, 185
+delta = 1, 1
+mask = 0
+velocity = 0, 0
+tile = 1, 0
+tilespacing = 0, 0
