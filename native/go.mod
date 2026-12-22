@@ -6,7 +6,7 @@ require (
 	github.com/go-gl/gl v0.0.0-20260331235117-4566fea9a276
 	github.com/golang/freetype v0.0.0-20170609003504-e2365dfdc4a0
 	github.com/openkakutou/character v0.31.0
-	github.com/openkakutou/engine/v2 v2.86.0
+	github.com/openkakutou/engine/v2 v2.87.0
 	github.com/openkakutou/fnt v0.3.0
 	github.com/openkakutou/lifebar v0.9.0
 	github.com/openkakutou/screenpack v0.10.0
@@ -24,5 +24,3 @@ require (
 	golang.org/x/text v0.44.0 // indirect
 	gopkg.in/ini.v1 v1.67.0 // indirect
 )
-
-replace github.com/openkakutou/engine/v2 => /home/neolao/workspace/kakutou/engine
