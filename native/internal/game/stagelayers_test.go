@@ -188,3 +188,65 @@ value = 9
 		t.Errorf("an undeclared action: image %d drawn %v, want its own sprite 0", ref.Image, ok)
 	}
 }
+
+func TestStageLayersBlendWithTheActionAnAnimControllerGivesAnElement(t *testing.T) {
+	// Element 0 is a plain sprite, opaque; an anim controller gives it action 2 from
+	// tick 3, whose frame is drawn AS128D64 with palette index 0 transparent.
+	// Element 1 is an animated element on action 1 (plain), moved to action 2 at tick 3.
+	// Element 2 keeps its own "trans = sub": a trans word decides the blend, the action's
+	// frame transparency is ignored (Ikemen GO anim.go:971-990).
+	st := layersStage(t, layersHead+`
+[BG plain]
+type = normal
+spriteno = 0,0
+id = 7
+[BG flame]
+type = anim
+actionno = 1
+id = 7
+[BG sub]
+type = normal
+spriteno = 0,0
+trans = sub
+id = 7
+[Begin Action 1]
+0,0, 0,0, 4
+[Begin Action 2]
+0,1, 0,0, 4, , AS128D64
+[BGCtrlDef swap]
+ctrlid = 7
+looptime = 100
+[BGCtrl a]
+type = Anim
+time = 3
+value = 2
+`)
+	l := NewStageLayers(st)
+	l.AddSprite(stage.SpriteRef{Group: 0, Image: 0}, 10, 10, 0, 0)
+	l.AddSprite(stage.SpriteRef{Group: 0, Image: 1}, 10, 10, 0, 0)
+	own := LayerBlend{Count: 1, Passes: [2]LayerPass{{PassSprite, BlendNormal, 1}}}
+	action := LayerBlend{
+		Count:  2,
+		Passes: [2]LayerPass{{PassBlack, BlendNormal, 191.0 / 255}, {PassSprite, BlendAdd, 128.0 / 255}},
+		Masked: true,
+	}
+	subtract := LayerBlend{Count: 1, Passes: [2]LayerPass{{PassSprite, BlendSub, 1}}, Masked: true}
+
+	l.Step(1, 0, 0, 1)
+	if got := l.Blend(0); got != own {
+		t.Errorf("tick 1, plain element: %+v, want its own %+v", got, own)
+	}
+	if got := l.Blend(1); got != (LayerBlend{Count: 1, Passes: own.Passes, Masked: true}) {
+		t.Errorf("tick 1, animated element: %+v, want its action 1's plain frame", got)
+	}
+	l.Step(5, 0, 0, 1)
+	if got := l.Blend(0); got != action {
+		t.Errorf("tick 5, plain element given action 2: %+v, want the action's %+v", got, action)
+	}
+	if got := l.Blend(1); got != action {
+		t.Errorf("tick 5, animated element moved to action 2: %+v, want the action's %+v", got, action)
+	}
+	if got := l.Blend(2); got != subtract {
+		t.Errorf("tick 5, element with trans = sub: %+v, want its own %+v", got, subtract)
+	}
+}

@@ -21,6 +21,10 @@ type StageLayers struct {
 	// and where.
 	refs   []stage.SpriteRef
 	frames []stage.BGSprite
+	// anims and plays are the action each element plays at the tick (its own,
+	// or the one an anim controller gave it), which sets its blend.
+	anims  []stage.BGAnimation
+	plays  []bool
 	states []stage.BGLayerState
 	placed []stage.BGPlacement
 	behind []int
@@ -34,6 +38,7 @@ func NewStageLayers(st *stage.Stage) *StageLayers {
 	l := &StageLayers{
 		st: st, sim: stage.NewBGCtrlSimulation(*st), sprites: map[stage.SpriteRef]stage.BGSprite{},
 		refs: make([]stage.SpriteRef, n), frames: make([]stage.BGSprite, n), placed: make([]stage.BGPlacement, n),
+		anims: make([]stage.BGAnimation, n), plays: make([]bool, n),
 	}
 	l.behind, l.front = SplitLayers(st.Elements)
 	return l
@@ -48,6 +53,11 @@ func (l *StageLayers) AddSprite(ref stage.SpriteRef, width, height, axisX, axisY
 // the fighters, each back to front.
 func (l *StageLayers) Behind() []int { return l.behind }
 func (l *StageLayers) Front() []int  { return l.front }
+
+// StepMatch places every element for the match's tick and camera.
+func (l *StageLayers) StepMatch(m *Match) {
+	l.Step(m.Ticks(), ViewCamX(m), m.CameraY()*ViewW/FighterSpace, m.CameraZoom())
+}
 
 // Step places every element for the tick, with the match's camera: x and y in
 // view pixels (the height already multiplied by the zoom) and the zoom.
@@ -71,6 +81,7 @@ func (l *StageLayers) spriteOf(i int) (stage.SpriteRef, stage.BGSprite) {
 	// An anim controller gives any element an action of the stage; one the
 	// stage does not declare is ignored (Ikemen GO changeAnim, stage.go:536-550).
 	action, anim, shows := e.ActionNumber, stage.BGAnimation{}, e.Type == stage.BGElementAnim
+	l.anims[i], l.plays[i] = anim, false
 	if l.states[i].AnimAction >= 0 {
 		if given, declared := l.st.Animations[l.states[i].AnimAction]; declared {
 			action, anim, shows = l.states[i].AnimAction, given, true
@@ -85,6 +96,7 @@ func (l *StageLayers) spriteOf(i int) (stage.SpriteRef, stage.BGSprite) {
 				return ref, stage.BGSprite{}
 			}
 		}
+		l.anims[i], l.plays[i] = anim, true
 		frame = stage.ResolveBGAnimFrame(anim, l.states[i].AnimElapsed)
 		ref = frame.Sprite
 	case e.Type != stage.BGElementNormal && e.Type != stage.BGElementParallax:
@@ -102,4 +114,15 @@ func (l *StageLayers) spriteOf(i int) (stage.SpriteRef, stage.BGSprite) {
 // shows; ok is false when nothing of it is drawn.
 func (l *StageLayers) Placement(i int) (ref stage.SpriteRef, p *stage.BGPlacement, ok bool) {
 	return l.refs[i], &l.placed[i], l.placed[i].Drawn
+}
+
+// Blend is how element i is drawn at the last Step: the blend of the action it
+// plays, the one an anim controller gave it included, at the tick that action
+// has reached (Ikemen GO draws the element's current animation, anim.go:971-990).
+func (l *StageLayers) Blend(i int) LayerBlend {
+	e := l.st.Elements[i]
+	if l.plays[i] {
+		e.Type, e.NoAction = stage.BGElementAnim, false
+	}
+	return LayerBlendOf(e, l.anims[i], l.states[i].AnimElapsed)
 }

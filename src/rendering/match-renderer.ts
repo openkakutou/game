@@ -17,11 +17,12 @@ import type {
   FlowMatch,
   MatchDefs,
   StageLayer,
+  StageLayers,
 } from "../wasm/core-types.ts";
-import type { SpriteRef, StageSummary } from "../wasm/stage-types.ts";
+import type { StageSummary } from "../wasm/stage-types.ts";
 import type { CharacterSummary, Sound, Sprite } from "../wasm/types.ts";
 // The match scene on the canvas: draws the match the core's frame carries --
-// the stage layers and both fighters -- and keeps the HUD, the music and the
+// the stage layers the core places and both fighters -- and keeps the HUD, the music and the
 // sounds of the match going. The match itself (rounds, results, pause, the
 // CPU, the camera) is the core's, played by the game's screen flow; this is
 // the drawing on top of the frame's snapshot, with the sprites resolved
@@ -29,7 +30,6 @@ import type { CharacterSummary, Sound, Sprite } from "../wasm/types.ts";
 // match (pause, result) are the frame's draw list, painted by `draw-list.ts`.
 // See `.vibe/decisions/004-match-rendering-architecture.md` for the drawing
 // decisions and `.vibe/decisions/034-web-screens-follow-the-core-flow.md`.
-import { drawLayerPasses } from "./layer-blend-draw.ts";
 import {
   type ModelPainter,
   createModelPainter as defaultCreateModelPainter,
@@ -37,15 +37,17 @@ import {
 import {
   type DrawCommand,
   type FighterRenderInput,
-  type ImageCommand,
   type ModelCommand,
-  buildMatchDrawPlan,
+  buildFighterDrawPlan,
+  spriteKey,
   zoomAbout,
 } from "./scene-composition.ts";
+import { spriteCanvas } from "./sprite-canvas.ts";
 import {
   type ResolveSpritesFn,
   createSpritePixelCache,
 } from "./sprite-pixel-cache.ts";
+import { drawStageLayer } from "./stage-layer-draw.ts";
 
 /** The virtual view the match is laid out in, as the native renderer's (`game.ViewW`, `game.ViewH`): the core sends the camera, the ground row and the stage's fit in it, and the canvas shows it scaled. */
 const NATIVE_VIEW_WIDTH = 320;
@@ -79,13 +81,14 @@ export interface MatchRendererOptions {
   resolveSprites?: ResolveSpritesFn;
   /** Decodes the sprites of a stage's layers drawn with mask -1: opaque, palette index 0 in its own colour. */
   resolveUnmaskedSprites?: ResolveSpritesFn;
-  /** Draws the plan; `drawModel` paints a `model` command where its turn comes. */
+  /** Draws the fighters' plan; `drawModel` paints a `model` command where its turn comes. */
   drawScene?: (
     ctx: CanvasRenderingContext2D,
     commands: DrawCommand[],
-    stageFit: StageFit,
     drawModel: (command: ModelCommand) => void,
   ) => void;
+  /** Draws one stage layer where the core placed it. */
+  drawLayer?: typeof drawStageLayer;
   /** The 3D model of a sheet, fetched once when a match is prepared. */
   modelMesh?: typeof defaultModelMesh;
   /** The pose of a fighter's 3D body, asked in each frame it shows one. */
@@ -95,12 +98,6 @@ export interface MatchRendererOptions {
   onProblem?: (message: string) => void;
   createAudio?: () => MatchAudio;
   createHud?: typeof createHud;
-}
-
-/** How the stage's units fit the view: the scale, and how far down it is drawn. */
-export interface StageFit {
-  scale: number;
-  shift: number;
 }
 
 /** One frame's match, with its files and the volumes. */
@@ -167,6 +164,7 @@ export function createMatchRenderer(
   const resolveUnmaskedSprites =
     options.resolveUnmaskedSprites ?? defaultResolveUnmaskedSprites;
   const drawScene = options.drawScene ?? createCanvasSceneDrawer();
+  const drawLayer = options.drawLayer ?? drawStageLayer;
   const modelMesh = options.modelMesh ?? defaultModelMesh;
   const fighterPose = options.fighterPose ?? defaultFighterPose;
   const onProblem =
@@ -349,34 +347,18 @@ export function createMatchRenderer(
   }
 
   // One resolve call per frame and decoding, for the sprites of the stage's
-  // sheet not decoded yet: the normal and parallax elements' own, and what each
-  // animated element shows in this snapshot's `layers`. A layer drawn with
-  // mask -1 is decoded opaque, in a cache of its own.
+  // sheet not decoded yet: those of the layers the core draws in this snapshot.
+  // A layer drawn with mask -1 is decoded opaque, in a cache of its own.
   async function resolveStageSprites(
     prepared: PreparedMatch,
-    match: FlowMatch,
-  ): Promise<Map<number, SpriteRef | null>> {
+    layers: StageLayers,
+  ): Promise<void> {
     const masked: [number, number][] = [];
     const unmasked: [number, number][] = [];
-    const animSprites = new Map<number, SpriteRef | null>();
-    prepared.stage.elements.forEach((element, index) => {
-      const layer = match.layers[index];
-      let requests = masked;
-      if (layer?.masked === false) requests = unmasked;
-      if (element.type === "normal" || element.type === "parallax") {
-        requests.push([element.sprite.group, element.sprite.image]);
-      }
-      if (element.type === "anim") {
-        const group = layer?.group ?? -1;
-        const image = layer?.image ?? -1;
-        if (group < 0 || image < 0) {
-          animSprites.set(index, null);
-          return;
-        }
-        animSprites.set(index, { group, image });
-        requests.push([group, image]);
-      }
-    });
+    for (const layer of [...layers.behind, ...layers.front]) {
+      const requests = layer.masked ? masked : unmasked;
+      requests.push([layer.group, layer.image]);
+    }
     await Promise.all([
       prepared.stageCache.resolveMissing(
         prepared.stageSheet,
@@ -389,7 +371,24 @@ export function createMatchRenderer(
         resolveUnmaskedSprites,
       ),
     ]);
-    return animSprites;
+  }
+
+  /** Draws the layers in order, each with its sprite when it could be decoded. */
+  function drawLayers(
+    ctx: CanvasRenderingContext2D,
+    prepared: PreparedMatch,
+    layers: readonly StageLayer[],
+  ): void {
+    for (const layer of layers) {
+      let cache = prepared.stageUnmaskedCache;
+      if (layer.masked) cache = prepared.stageCache;
+      const sprite = cache.resolved.get(spriteKey(layer.group, layer.image));
+      if (sprite === undefined) continue;
+      drawLayer(ctx, layer, sprite, {
+        width: NATIVE_VIEW_WIDTH,
+        height: NATIVE_VIEW_HEIGHT,
+      });
+    }
   }
 
   function playCues(prepared: PreparedMatch, match: FlowMatch): void {
@@ -450,7 +449,7 @@ export function createMatchRenderer(
   ): Promise<void> {
     const { match } = view;
     await resolveFighterSprites(prepared, match);
-    const animSprites = await resolveStageSprites(prepared, match);
+    await resolveStageSprites(prepared, match.layers);
     const poses = await poseFighters(prepared, match);
     // A raised camera (negative) lowers the fighters' ground line, as the native game's CameraGround.
     const groundY = match.groundY - match.camY;
@@ -463,25 +462,15 @@ export function createMatchRenderer(
         model: poses.has(fighter.slot) ? { slot: fighter.slot } : undefined,
       }),
     );
-    const plan = buildMatchDrawPlan({
-      elements: prepared.stage.elements,
-      resolvedAnimSpriteByElementIndex: animSprites,
+    const plan = buildFighterDrawPlan({
       fighters,
       fighterSpriteMetaByKey: prepared.characters.map((c) => c?.spriteMeta),
       fighterPixelsByKey: prepared.characters.map((c) => c?.cache.resolved),
-      stagePixelsByKey: prepared.stageCache.resolved,
-      stageUnmaskedPixelsByKey: prepared.stageUnmaskedCache.resolved,
-      stageLayers: match.layers,
       groundY,
       viewWidth: NATIVE_VIEW_WIDTH,
-      fighterCameraX: match.camX,
-      // The stage fills the view across: its width in its own units, and the camera in them.
-      localCoordWidth: NATIVE_VIEW_WIDTH / match.stageScale,
-      cameraX: match.camX / match.stageScale,
-      cameraY: match.camY / match.stageScale,
+      cameraX: match.camX,
       // The camera's zoom scales about the ground line the camera's height does not move.
       zoom: { scale: match.zoom, groundY: match.groundY },
-      stageFit: { scale: match.stageScale, shift: match.stageShift },
     });
     ctx.save();
     ctx.scale(
@@ -494,12 +483,9 @@ export function createMatchRenderer(
       // The floor is where the fighters' feet stand, zoomed with them.
       paintBackdrop(ctx, zoomAbout(groundY, match.groundY, match.zoom));
     }
-    drawScene(
-      ctx,
-      plan,
-      { scale: match.stageScale, shift: match.stageShift },
-      (command) => paintModel(ctx, command, poses),
-    );
+    drawLayers(ctx, prepared, match.layers.behind);
+    drawScene(ctx, plan, (command) => paintModel(ctx, command, poses));
+    drawLayers(ctx, prepared, match.layers.front);
     ctx.restore();
     prepared.hud.setBarsHidden(view.lifebarShown || match.barsHidden);
     prepared.hud.update(match);
@@ -553,8 +539,8 @@ export function createMatchRenderer(
 }
 
 /** Whether a layer takes something off what is behind it. */
-function subtracts(layers: readonly StageLayer[]): boolean {
-  return layers.some((layer) =>
+function subtracts(layers: StageLayers): boolean {
+  return [...layers.behind, ...layers.front].some((layer) =>
     layer.passes.some((pass) => pass.blend === "sub"),
   );
 }
@@ -588,39 +574,15 @@ function buildSpriteMetaByKey(
 export function createCanvasSceneDrawer(): (
   ctx: CanvasRenderingContext2D,
   commands: DrawCommand[],
-  stageFit: StageFit,
   drawModel?: (command: ModelCommand) => void,
 ) => void {
-  const blitCache = new WeakMap<Uint8Array, HTMLCanvasElement>();
-
-  function getOrBakeSpriteCanvas(cmd: ImageCommand): HTMLCanvasElement | null {
-    if (!cmd.pixels) return null;
-    const cached = blitCache.get(cmd.pixels);
-    if (cached) return cached;
-
-    const off = document.createElement("canvas");
-    off.width = cmd.width;
-    off.height = cmd.height;
-    const offCtx = off.getContext("2d");
-    if (!offCtx) return null;
-    const clamped = new Uint8ClampedArray(cmd.pixels);
-    offCtx.putImageData(new ImageData(clamped, cmd.width, cmd.height), 0, 0);
-    blitCache.set(cmd.pixels, off);
-    return off;
-  }
-
-  return (ctx, commands, stageFit, drawModel) => {
+  return (ctx, commands, drawModel) => {
     for (const cmd of commands) {
       if (cmd.kind === "model") {
         drawModel?.(cmd);
         continue;
       }
       ctx.save();
-      // A stage command is in the stage's own units, the fighters' in view pixels.
-      if (cmd.space === "stage") {
-        ctx.translate(0, stageFit.shift);
-        ctx.scale(stageFit.scale, stageFit.scale);
-      }
       ctx.translate(cmd.canvasX, cmd.canvasY);
       // The camera's zoom, about the axis point.
       if (cmd.scale) ctx.scale(cmd.scale.x, cmd.scale.y);
@@ -631,17 +593,10 @@ export function createCanvasSceneDrawer(): (
       const drawY = 0 - cmd.axisY;
 
       if (cmd.kind === "sprite") {
-        const sprite = getOrBakeSpriteCanvas(cmd);
-        if (sprite && cmd.pixels && cmd.passes) {
-          const target = {
-            pixels: cmd.pixels,
-            width: cmd.width,
-            height: cmd.height,
-          };
-          drawLayerPasses(ctx, target, cmd.passes, drawX, drawY, sprite);
-        } else if (sprite) {
-          ctx.drawImage(sprite, drawX, drawY);
-        }
+        const sprite = cmd.pixels
+          ? spriteCanvas(cmd.pixels, cmd.width, cmd.height)
+          : null;
+        if (sprite) ctx.drawImage(sprite, drawX, drawY);
       } else {
         ctx.fillStyle = "rgba(255, 0, 200, 0.65)";
         ctx.fillRect(drawX, drawY, cmd.width, cmd.height);

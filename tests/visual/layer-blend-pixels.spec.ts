@@ -210,9 +210,9 @@ for (const c of cases) {
         ctx,
         { pixels, width: 1, height: 1 },
         input.passes,
-        0,
-        0,
+        { x: 0, y: 0, width: 1, height: 1 },
         spriteCanvas,
+        (source: HTMLCanvasElement) => ctx.drawImage(source, 0, 0),
       );
       return Array.from(ctx.getImageData(0, 0, 1, 1).data);
     }, c);

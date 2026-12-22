@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { FlowMatch, MatchDefs } from "../wasm/core-types.ts";
+import type { FlowMatch, MatchDefs, StageLayer } from "../wasm/core-types.ts";
 import type { StageSummary } from "../wasm/stage-types.ts";
 import type { CharacterSummary } from "../wasm/types.ts";
 import {
@@ -118,7 +118,7 @@ function match(overrides: Partial<FlowMatch> = {}): FlowMatch {
       },
     ],
     cues: [],
-    layers: [],
+    layers: { behind: [], front: [] },
     ...overrides,
   };
 }
@@ -141,6 +141,35 @@ const defs: MatchDefs = {
 
 /** A layer drawn plainly: the sprite over what is behind it. */
 const plainPass = { shade: "sprite", blend: "normal", weight: 1 } as const;
+
+/** A layer of the stage's sprite (group, image) as the core places it: 12 x 20, drawn once. */
+function layerOf(
+  group: number,
+  image: number,
+  overrides: Partial<StageLayer> = {},
+): StageLayer {
+  return {
+    group,
+    image,
+    masked: true,
+    x: 100,
+    y: 50,
+    width: 12,
+    height: 20,
+    bottomX: 100,
+    bottomWidth: 12,
+    firstX: 0,
+    countX: 1,
+    stepX: 12,
+    bottomStepX: 12,
+    firstY: 0,
+    countY: 1,
+    stepY: 20,
+    clip: { x: 0, y: 0, width: 320, height: 240 },
+    passes: [plainPass],
+    ...overrides,
+  };
+}
 
 function viewOf(overrides: Partial<MatchView> = {}): MatchView {
   return {
@@ -198,6 +227,7 @@ interface Harness {
   huds: ReturnType<typeof fakeHud>[];
   audios: ReturnType<typeof fakeAudio>[];
   drawScene: ReturnType<typeof vi.fn>;
+  drawLayer: ReturnType<typeof vi.fn>;
   onError: ReturnType<typeof vi.fn>;
   fetchBytes: ReturnType<typeof vi.fn>;
   loadStage: ReturnType<typeof vi.fn>;
@@ -209,6 +239,7 @@ function harness(overrides: Partial<MatchRendererOptions> = {}): Harness {
   const huds: Harness["huds"] = [];
   const audios: Harness["audios"] = [];
   const drawScene = vi.fn();
+  const drawLayer = vi.fn();
   const onError = vi.fn();
   const fetchBytes = vi.fn(async () => new Uint8Array([1, 2, 3]));
   const loadStage = vi.fn(async () => ({ ok: true as const, stage: stage() }));
@@ -257,6 +288,7 @@ function harness(overrides: Partial<MatchRendererOptions> = {}): Harness {
       })),
     ),
     drawScene,
+    drawLayer,
     createAudio: vi.fn(() => {
       const audio = fakeAudio();
       audios.push(audio);
@@ -271,6 +303,7 @@ function harness(overrides: Partial<MatchRendererOptions> = {}): Harness {
     huds,
     audios,
     drawScene,
+    drawLayer,
     onError,
     fetchBytes,
     loadStage,
@@ -540,17 +573,6 @@ describe("drawing a frame", () => {
     expect(ctx.imageSmoothingEnabled).toBe(false);
   });
 
-  it("draws the stage with the scale and shift the snapshot gives, not ones of its own", async () => {
-    const h = harness();
-
-    await drawn(
-      h,
-      viewOf({ match: match({ stageScale: 0.25, stageShift: 60 }) }),
-    );
-
-    expect(h.drawScene.mock.calls[0][2]).toEqual({ scale: 0.25, shift: 60 });
-  });
-
   it("places the fighters from the camera, which the core gives in view pixels, on the snapshot's ground row", async () => {
     const h = harness();
 
@@ -558,154 +580,143 @@ describe("drawing a frame", () => {
 
     // A 320 unit wide view: fighter 1 stands at -70 and the camera looks at 100.
     const [first, second] = plansOf(h)[0];
-    expect(first.space).toBe("fighter");
     expect(first.canvasX).toBe(160 + (-70 - 100));
     expect(second.canvasX).toBe(160 + (70 - 100));
     expect(first.canvasY).toBe(185);
   });
 
-  it("draws a zoomed-out snapshot's fighters closer to the middle and smaller, and its layers by their delta", async () => {
-    const withLayers = stage();
-    withLayers.elements = [
-      {
-        name: "near",
-        type: "normal",
-        sprite: { group: 0, image: 0 },
-        startX: 0,
-        startY: 10,
-        deltaX: 1,
-        deltaY: 1,
-        layerNo: 0,
-      } as never,
-      {
-        name: "sky",
-        type: "normal",
-        sprite: { group: 0, image: 0 },
-        startX: 0,
-        startY: 10,
-        deltaX: 0,
-        deltaY: 0,
-        layerNo: 0,
-      } as never,
-    ];
-    const h = harness({
-      loadStage: vi.fn(async () => ({ ok: true as const, stage: withLayers })),
-    });
+  it("draws a zoomed-out snapshot's fighters closer to the middle and smaller", async () => {
+    const h = harness();
 
     await drawn(
       h,
       viewOf({ match: match({ zoom: 0.5, groundY: 200, camY: -20 }) }),
     );
 
-    const plan = plansOf(h)[0];
-    const [near, sky] = plan.filter((c) => c.space === "stage");
-    const [first, second] = plan.filter((c) => c.space === "fighter");
+    const [first, second] = plansOf(h)[0];
     // Fighters at -70 and 70: 160 + 0.5 * -70 and 160 + 0.5 * 70, on the ground row 200 + 0.5 * 20 (the camera 20 up lowers it first).
     expect(first.canvasX).toBe(125);
     expect(second.canvasX).toBe(195);
     expect(first.canvasY).toBe(210);
     expect(first.scale).toEqual({ x: 0.5, y: 0.5 });
-    // A layer that follows the camera scales by half, one that does not stays.
-    expect(near.scale).toEqual({ x: 0.5, y: 0.5 });
-    // startY 10 less the camera's -20 is 30, about the ground line at 200.
-    expect(near.canvasY).toBe(200 + 0.5 * (30 - 200));
-    expect(sky.scale).toEqual({ x: 1, y: 1 });
-    expect(sky.canvasY).toBe(10);
   });
 
-  it("scrolls the stage layers by the camera in stage units, whatever the stage's own width", async () => {
-    const withLayer = stage();
-    withLayer.elements = [
-      {
-        name: "sky",
-        type: "normal",
-        sprite: { group: 0, image: 0 },
-        startX: 0,
-        startY: 0,
-        deltaX: 1,
-        layerNo: 0,
-      } as never,
-    ];
-    const h = harness({
-      loadStage: vi.fn(async () => ({ ok: true as const, stage: withLayer })),
-    });
-
-    await drawn(h, viewOf({ match: match({ stageScale: 0.25, camX: 100 }) }));
-
-    // The stage is 1280 units wide (320 / 0.25) and the camera 400 stage units in.
-    const layer = plansOf(h)[0].find((c) => c.space === "stage");
-    expect(layer?.canvasX).toBe(640 - 400);
-  });
-
-  describe("a stage with blended layers", () => {
+  describe("a stage with layers", () => {
     const fogPasses = [
       { shade: "black", blend: "normal", weight: 0.5 },
       { shade: "sprite", blend: "sub", weight: 1 },
     ] as const;
 
-    /** Two layers of the stage: the sky (0,0) and a fog (1,0). */
-    function fogStage() {
-      const withLayers = stage();
-      const layer = (name: string, image: number, layerNo: number) =>
-        ({
-          name,
-          type: "normal",
-          sprite: { group: 0, image },
-          startX: 0,
-          startY: 0,
-          deltaX: 1,
-          layerNo,
-        }) as never;
-      withLayers.elements = [layer("sky", 0, 0), layer("fog", 1, 1)];
+    /** A stage with art: its elements are the core's business, the renderer only needs some. */
+    function artStage() {
+      const withArt = stage();
+      withArt.elements = [{ name: "sky" } as never];
       return harness({
-        loadStage: vi.fn(async () => ({
-          ok: true as const,
-          stage: withLayers,
-        })),
+        loadStage: vi.fn(async () => ({ ok: true as const, stage: withArt })),
       });
     }
 
-    const snapshot = (skyMasked: boolean) =>
-      viewOf({
+    const stageCalls = (fn: ReturnType<typeof vi.fn>) =>
+      fn.mock.calls
+        .filter(([sheet]) => sheet === "stages/s/sheet.sff")
+        .flatMap(([, refs]) => refs);
+
+    it("draws the layers behind the fighters, then the fighters, then the layers in front, each as the core placed it", async () => {
+      const h = artStage();
+      const sky = layerOf(0, 0, { x: 1 });
+      const fence = layerOf(0, 1, { x: 2 });
+      const view = viewOf({
+        match: match({ layers: { behind: [sky], front: [fence] } }),
+      });
+
+      await drawn(h, view);
+
+      expect(h.drawLayer.mock.calls.map(([, layer]) => layer)).toEqual([
+        sky,
+        fence,
+      ]);
+      const [skyOrder, fenceOrder] = h.drawLayer.mock.invocationCallOrder;
+      const [sceneOrder] = h.drawScene.mock.invocationCallOrder;
+      expect(skyOrder).toBeLessThan(sceneOrder as number);
+      expect(sceneOrder).toBeLessThan(fenceOrder as number);
+    });
+
+    it("draws a layer with its decoded sprite, on the 320 x 240 view", async () => {
+      const h = artStage();
+      const view = viewOf({
+        match: match({ layers: { behind: [layerOf(0, 0)], front: [] } }),
+      });
+
+      await drawn(h, view);
+
+      const [, , decoded, area] = h.drawLayer.mock.calls[0] ?? [];
+      expect(decoded).toMatchObject({ width: 12, height: 20 });
+      expect(area).toEqual({ width: 320, height: 240 });
+    });
+
+    it("decodes the sprite of a layer with mask -1 opaque and the others plainly", async () => {
+      const h = artStage();
+      const view = viewOf({
         match: match({
-          layers: [
-            { group: 0, image: 0, masked: skyMasked, passes: [plainPass] },
-            { group: 0, image: 1, masked: true, passes: [...fogPasses] },
-          ],
+          layers: {
+            behind: [layerOf(0, 0, { masked: false })],
+            front: [layerOf(0, 1)],
+          },
         }),
       });
 
-    it("decodes the sprite of a layer with mask -1 opaque and the others plainly", async () => {
-      const h = fogStage();
-
-      await drawn(h, snapshot(false));
+      await drawn(h, view);
 
       const plain = h.options.resolveSprites as ReturnType<typeof vi.fn>;
       const opaque = h.options.resolveUnmaskedSprites as ReturnType<
         typeof vi.fn
       >;
-      const stageCalls = (fn: ReturnType<typeof vi.fn>) =>
-        fn.mock.calls
-          .filter(([sheet]) => sheet === "stages/s/sheet.sff")
-          .flatMap(([, refs]) => refs);
       expect(stageCalls(plain)).toEqual([[0, 1]]);
       expect(stageCalls(opaque)).toEqual([[0, 0]]);
     });
 
-    it("puts the core's passes on the layer's command", async () => {
-      const h = fogStage();
+    it("draws nothing for a layer whose sprite cannot be decoded, and the others still", async () => {
+      const h = artStage();
+      h.options.resolveSprites = vi.fn(
+        async (
+          sheet: string,
+          requests: readonly (readonly [number, number])[],
+        ) =>
+          requests.map(([group]) =>
+            sheet === "stages/s/sheet.sff" && group === 9
+              ? { ok: false as const, error: "no such sprite" }
+              : {
+                  ok: true as const,
+                  pixels: new Uint8Array(40 * 80 * 4),
+                  width: 40,
+                  height: 80,
+                },
+          ),
+      );
+      const kept = layerOf(0, 0);
+      const view = viewOf({
+        match: match({
+          layers: { behind: [layerOf(9, 9), kept], front: [] },
+        }),
+      });
 
-      await drawn(h, snapshot(true));
+      await drawn(h, view);
 
-      const [sky, fog] = plansOf(h)[0].filter((c) => c.space === "stage");
-      expect(sky?.passes).toBeUndefined();
-      expect(fog?.passes).toEqual(fogPasses);
+      expect(h.drawLayer.mock.calls.map(([, layer]) => layer)).toEqual([kept]);
     });
 
     it("draws over an opaque black when a layer subtracts, which reads what is behind it", async () => {
-      const h = fogStage();
+      const h = artStage();
+      const view = viewOf({
+        match: match({
+          layers: {
+            behind: [layerOf(0, 0)],
+            front: [layerOf(0, 1, { passes: [...fogPasses] })],
+          },
+        }),
+      });
 
-      await drawn(h, snapshot(true));
+      await drawn(h, view);
 
       expect(ctx.calls.filter(([name]) => name === "fillRect")).toEqual([
         ["fillRect", 0, 0, 320, 240, "#000"],
@@ -713,18 +724,17 @@ describe("drawing a frame", () => {
     });
 
     it("leaves the canvas as it is when no layer subtracts", async () => {
-      const h = fogStage();
+      const h = artStage();
       const view = viewOf({
         match: match({
-          layers: [
-            { group: 0, image: 0, masked: true, passes: [plainPass] },
-            {
-              group: 0,
-              image: 1,
-              masked: true,
-              passes: [{ shade: "sprite", blend: "add", weight: 1 }],
-            },
-          ],
+          layers: {
+            behind: [layerOf(0, 0)],
+            front: [
+              layerOf(0, 1, {
+                passes: [{ shade: "sprite", blend: "add", weight: 1 }],
+              }),
+            ],
+          },
         }),
       });
 
@@ -747,31 +757,6 @@ describe("drawing a frame", () => {
       ["fillRect", 0, 0, 320, 205, "rgb(50, 70, 110)"],
       ["fillRect", 0, 205, 320, 35, "rgb(70, 60, 50)"],
     ]);
-  });
-
-  it("scrolls the stage layers down by the camera's height in stage units, by their deltaY", async () => {
-    const withLayer = stage();
-    withLayer.elements = [
-      {
-        name: "sky",
-        type: "normal",
-        sprite: { group: 0, image: 0 },
-        startX: 0,
-        startY: 10,
-        deltaX: 1,
-        deltaY: 0.5,
-        layerNo: 0,
-      } as never,
-    ];
-    const h = harness({
-      loadStage: vi.fn(async () => ({ ok: true as const, stage: withLayer })),
-    });
-
-    await drawn(h, viewOf({ match: match({ stageScale: 0.25, camY: -20 }) }));
-
-    // The camera is 20 view pixels up: 80 stage units at 0.25, half of it for the layer.
-    const layer = plansOf(h)[0].find((c) => c.space === "stage");
-    expect(layer?.canvasY).toBe(10 + 40);
   });
 
   it("draws the flat sky and floor backdrop of a stage with no art, split at the snapshot's ground row", async () => {
@@ -1335,7 +1320,6 @@ describe("the canvas scene drawer", () => {
   function sprite(overrides: Partial<ImageCommand> = {}): ImageCommand {
     return {
       kind: "sprite",
-      space: "fighter",
       canvasX: 100,
       canvasY: 50,
       axisX: 10,
@@ -1374,14 +1358,12 @@ describe("the canvas scene drawer", () => {
     return baked;
   }
 
-  const noFit = { scale: 1, shift: 0 };
-
   it("lands the axis pixel of a sprite on the command's point, mirrored around that axis when facing left", () => {
     const baked = withFakeCanvases();
     const draw = createCanvasSceneDrawer();
     const { calls, context } = recordingContext();
 
-    draw(context, [sprite({ flipH: true })], noFit);
+    draw(context, [sprite({ flipH: true })]);
 
     // Mirrored by scale(-1, 1) at (100, 50): the pixel at x = 10 is drawn from -10, so it stays on 100.
     expect(calls).toEqual([
@@ -1393,25 +1375,11 @@ describe("the canvas scene drawer", () => {
     ]);
   });
 
-  it("draws a sprite that has passes through them: a subtraction is an inversion, the sprite, an inversion", () => {
-    const baked = withFakeCanvases();
-    const { calls, context } = recordingContext();
-    const passes = [{ shade: "sprite", blend: "sub", weight: 1 }] as const;
-
-    createCanvasSceneDrawer()(context, [sprite({ passes })], noFit);
-
-    expect(calls.slice(3, 6)).toEqual([
-      ["fillRect", -10, -30, 40, 80],
-      ["drawImage", baked[0], -10, -30],
-      ["fillRect", -10, -30, 40, 80],
-    ]);
-  });
-
   it("mirrors a sprite turned upside down around its axis row the same way", () => {
     const baked = withFakeCanvases();
     const { calls, context } = recordingContext();
 
-    createCanvasSceneDrawer()(context, [sprite({ flipV: true })], noFit);
+    createCanvasSceneDrawer()(context, [sprite({ flipV: true })]);
 
     expect(calls[2]).toEqual(["scale", 1, -1]);
     expect(calls[3]).toEqual(["drawImage", baked[0], -10, -30]);
@@ -1428,7 +1396,6 @@ describe("the canvas scene drawer", () => {
     createCanvasSceneDrawer()(
       context,
       [sprite(), model, sprite({ pixels: new Uint8Array(40 * 80 * 4) })],
-      noFit,
       (command) => log.push(`model ${command.model.sheet}`),
     );
 
@@ -1443,11 +1410,11 @@ describe("the canvas scene drawer", () => {
     logged.drawImage = () => log.push("sprite");
     const model: DrawCommand = { kind: "model", model: { slot: 1, sheet: 7 } };
 
-    createCanvasSceneDrawer()(
-      context,
-      [sprite(), model, sprite({ pixels: new Uint8Array(40 * 80 * 4) })],
-      noFit,
-    );
+    createCanvasSceneDrawer()(context, [
+      sprite(),
+      model,
+      sprite({ pixels: new Uint8Array(40 * 80 * 4) }),
+    ]);
 
     expect(log).toEqual(["sprite", "sprite"]);
   });
@@ -1456,47 +1423,13 @@ describe("the canvas scene drawer", () => {
     const baked = withFakeCanvases();
     const { calls, context } = recordingContext();
 
-    createCanvasSceneDrawer()(context, [sprite()], noFit);
+    createCanvasSceneDrawer()(context, [sprite()]);
 
     expect(calls).toEqual([
       ["save"],
       ["translate", 100, 50],
       ["scale", 1, 1],
       ["drawImage", baked[0], -10, -30],
-      ["restore"],
-    ]);
-  });
-
-  it("puts a stage command through the stage's fit and a fighter command through none", () => {
-    const baked = withFakeCanvases();
-    const { calls, context } = recordingContext();
-    const layer = sprite({
-      space: "stage",
-      canvasX: 640,
-      canvasY: 20,
-      axisX: 0,
-      axisY: 0,
-    });
-
-    createCanvasSceneDrawer()(context, [layer, sprite({ flipH: true })], {
-      scale: 0.25,
-      shift: 60,
-    });
-
-    expect(calls).toEqual([
-      // The stage layer: down by the shift, scaled by the stage's scale, then placed in stage units.
-      ["save"],
-      ["translate", 0, 60],
-      ["scale", 0.25, 0.25],
-      ["translate", 640, 20],
-      ["scale", 1, 1],
-      ["drawImage", baked[0], 0, 0],
-      ["restore"],
-      // The fighter: in view pixels, mirrored around its axis.
-      ["save"],
-      ["translate", 100, 50],
-      ["scale", -1, 1],
-      ["drawImage", baked[1], -10, -30],
       ["restore"],
     ]);
   });
@@ -1587,7 +1520,7 @@ describe("a 3D fighter", () => {
     // The scene drawer paints the 3D bodies when its turn comes, in order.
     const order: string[] = [];
     h.drawScene.mockImplementation(
-      (_ctx, commands: DrawCommand[], _fit, drawModel) => {
+      (_ctx, commands: DrawCommand[], drawModel) => {
         for (const c of commands) {
           order.push(c.kind);
           if (c.kind === "model") drawModel(c);

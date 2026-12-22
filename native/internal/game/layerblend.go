@@ -31,7 +31,8 @@ type LayerBlend struct {
 	Masked bool
 }
 
-// LayerBlendOf is the blend of element e ticks into the round, as Ikemen GO's
+// LayerBlendOf is the blend of element e, elapsed ticks into the action anim
+// it plays (the zero action for an element that shows one sprite), as Ikemen GO's
 // renderWithBlending draws it (render.go:1036-1162 @ 54d4148a). With A the
 // sprite's alpha, C its colour, B what is behind it, s = src/255 and
 // d = dst/255:
@@ -43,12 +44,8 @@ type LayerBlend struct {
 // each pass drawn only when its weight is not 0.
 // shortcut: a PalFX does not tint the black and grey passes, and an
 // action's "Interpolate Blend" is not read; upgrade when a stage needs them.
-func LayerBlendOf(st *stage.Stage, e stage.BGElement, ticks int) LayerBlend {
-	var anim stage.BGAnimation
-	if e.Type == stage.BGElementAnim {
-		anim = st.Animations[e.ActionNumber]
-	}
-	blend := stage.ResolveBGBlend(e, anim, ticks)
+func LayerBlendOf(e stage.BGElement, anim stage.BGAnimation, elapsed int) LayerBlend {
+	blend := stage.ResolveBGBlend(e, anim, elapsed)
 	src := float32(blend.Src) / 255
 	dst := float32(blend.Dst) / 255
 	out := LayerBlend{Masked: blend.Masked}

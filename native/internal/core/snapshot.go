@@ -1,11 +1,14 @@
 package core
 
 import (
+	"bytes"
+	"io/fs"
 	"strconv"
 
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/round"
 	"github.com/openkakutou/game/native/internal/game"
+	"github.com/openkakutou/sff"
 	"github.com/openkakutou/stage"
 )
 
@@ -98,41 +101,103 @@ func (s *session) appendSnapshot(b []byte, id int, hud bool) []byte {
 		b = appendBool(b, "lifebar", cue.Lifebar)
 		b = append(b, '}')
 	}
-	b = append(b, `],"layers":[`...)
-	for i, e := range s.stage.Elements {
-		if i > 0 {
-			b = append(b, ',')
-		}
-		b = appendLayer(b, s.stage, e, m.Ticks())
-	}
-	return append(b, `]}`...)
+	b = append(b, `],"layers":{"behind":`...)
+	b = s.appendLayers(b, false)
+	b = append(b, `,"front":`...)
+	b = s.appendLayers(b, true)
+	return append(b, `}}`...)
 }
 
-// appendLayer writes element e's layer: [group, image] it shows ([-1, -1] when
-// it shows nothing, the stage library's blank sprite), 1 when palette index 0
-// is transparent, then a [shade, blend, weight] triple per drawing pass
-// (game.LayerBlend).
-func appendLayer(b []byte, st *stage.Stage, e stage.BGElement, ticks int) []byte {
-	ref, ok := game.LayerSprite(st, e, ticks)
-	if !ok {
-		ref = stage.SpriteRef{Group: -1, Image: -1}
+// newStageLayers places the elements of the flow's stage, whose sprites are
+// the ones its sheet holds: a stage with no readable sheet draws no layer, as
+// in the native game.
+func newStageLayers(f *game.Flow) *game.StageLayers {
+	layers := game.NewStageLayers(f.Stage)
+	path := game.StageSpritePath(f.FS, f.StageDefPath, f.Stage)
+	if path == "" {
+		return layers
 	}
-	blend := game.LayerBlendOf(st, e, ticks)
+	data, err := fs.ReadFile(f.FS, path)
+	if err != nil {
+		return layers
+	}
+	groups, err := sff.Load(bytes.NewReader(data))
+	if err != nil {
+		return layers
+	}
+	for _, g := range groups {
+		for _, sp := range g.Sprites {
+			layers.AddSprite(stage.SpriteRef{Group: sp.Group, Image: sp.Image}, sp.Width, sp.Height, sp.AxisX, sp.AxisY)
+		}
+	}
+	return layers
+}
+
+// appendLayers writes the stage layers drawn behind the fighters, or in front
+// of them, back to front, as the stage library places them at the match's tick
+// (game.StageLayers): only the layers that are drawn. A layer is the array
+// [group, image, masked, x, y, width, height, bottomX, bottomWidth, firstX,
+// countX, stepX, bottomStepX, firstY, countY, stepY, clipX, clipY, clipW,
+// clipH], then a [shade, blend, weight] triple per drawing pass. The sprite is
+// the group and image of the stage's sheet and masked is 1 when palette index 0
+// is transparent; shade is 0 sprite, 1 black, 2 grey and blend 0 normal, 1 add,
+// 2 subtract (game.PassShade, game.Blend). The sprite is drawn countX times
+// across and countY down from its first copy, one step further each; a negative
+// width or height mirrors it, and a bottom edge that is not the top's makes a
+// trapezoid (stage.BGPlacement).
+func (s *session) appendLayers(b []byte, front bool) []byte {
 	b = append(b, '[')
-	b = strconv.AppendInt(b, int64(ref.Group), 10)
-	b = append(b, ',')
-	b = strconv.AppendInt(b, int64(ref.Image), 10)
-	b = append(b, ',')
+	if s.layers == nil {
+		return append(b, ']')
+	}
+	indexes := s.layers.Behind()
+	if front {
+		indexes = s.layers.Front()
+	}
+	first := true
+	for _, i := range indexes {
+		ref, p, ok := s.layers.Placement(i)
+		blend := s.layers.Blend(i)
+		if !ok || blend.Count == 0 {
+			continue
+		}
+		if !first {
+			b = append(b, ',')
+		}
+		first = false
+		b = appendLayer(b, ref, p, blend)
+	}
+	return append(b, ']')
+}
+
+func appendLayer(b []byte, ref stage.SpriteRef, p *stage.BGPlacement, blend game.LayerBlend) []byte {
 	masked := 0
 	if blend.Masked {
 		masked = 1
 	}
-	b = strconv.AppendInt(b, int64(masked), 10)
+	b = append(b, '[')
+	b = strconv.AppendInt(b, int64(ref.Group), 10)
+	b = appendCount(b, ref.Image)
+	b = appendCount(b, masked)
+	for _, v := range [...]float64{p.X, p.Y, p.Width, p.Height, p.BottomX, p.BottomWidth} {
+		b = append(b, ',')
+		b = appendFloat(b, v)
+	}
+	b = appendCount(b, p.FirstX)
+	b = appendCount(b, p.CountX)
+	b = append(b, ',')
+	b = appendFloat(b, p.StepX)
+	b = append(b, ',')
+	b = appendFloat(b, p.BottomStepX)
+	b = appendCount(b, p.FirstY)
+	b = appendCount(b, p.CountY)
+	for _, v := range [...]float64{p.StepY, p.ClipX, p.ClipY, p.ClipW, p.ClipH} {
+		b = append(b, ',')
+		b = appendFloat(b, v)
+	}
 	for _, pass := range blend.Passes[:blend.Count] {
-		b = append(b, ',')
-		b = strconv.AppendInt(b, int64(pass.Shade), 10)
-		b = append(b, ',')
-		b = strconv.AppendInt(b, int64(pass.Blend), 10)
+		b = appendCount(b, int(pass.Shade))
+		b = appendCount(b, int(pass.Blend))
 		b = append(b, ',')
 		b = strconv.AppendFloat(b, float64(pass.Weight), 'g', -1, 32)
 	}

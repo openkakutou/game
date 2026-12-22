@@ -1,5 +1,5 @@
 ---
-status: in_progress
+status: done
 depends_on: [140]
 ---
 # A stage's drawing scale, and parallax layers
@@ -11,4 +11,7 @@ Seen next to Ikemen GO on 2026-12-22 (captures of item 129):
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] Both stages look as in Ikemen GO on side-by-side captures, in both builds, still and with the camera moving and zooming
+- [x] Both stages look as in Ikemen GO on side-by-side captures, in both builds, still and with the camera moving and zooming
+
+## Result
+Done with item 140: Dengeki_Subway at its scale, the walls and floors of Training in perspective, in both builds.

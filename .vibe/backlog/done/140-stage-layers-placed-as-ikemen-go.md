@@ -1,5 +1,5 @@
 ---
-status: in_progress
+status: done
 depends_on: [134]
 ---
 # Stage layers are where Ikemen GO draws them
@@ -15,6 +15,9 @@ The placement is to be written once, in the stage library (stage#040), from Ikem
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] Each cause is known, with its line in Ikemen GO
-- [ ] The 26 stages without a 3D model look like Ikemen GO's on stills, still, moved and zoomed, or each difference is explained
-- [ ] The web shows a real stage over its whole view
+- [x] Each cause is known, with its line in Ikemen GO
+- [x] The 26 stages without a 3D model look like Ikemen GO's on stills, still, moved and zoomed, or each difference is explained
+- [x] The web shows a real stage over its whole view
+
+## Result
+The stage library places the layers in both builds (decision 052). Causes: `hires`, a single `tile` value, `xscale`/`yscale`, parallax layers (stage#040), and in the native build a pixel falling exactly between two texels (a tie bias, as Ikemen GO's). Native, 26 stages: 90.6 to 100 % of the pixels within 8/255 on stills; the web compared by eye and by strips with the native build. Speed on the web: item 143.

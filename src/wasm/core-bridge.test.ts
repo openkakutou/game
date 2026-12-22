@@ -104,6 +104,21 @@ const plainCue = {
   lifebar: false,
 };
 
+/**
+ * A layer as the core writes it: its sprite as [group, image, masked], the 17
+ * numbers of its placement (a 40 x 30 sprite drawn once at 10, 20, not tiled,
+ * not cut: its first copy, its repetition, its window of the 320 x 240 view),
+ * then its passes as [shade, blend, weight] triples.
+ */
+function layerArray(sprite: number[], passes: number[]): number[] {
+  return [
+    ...sprite,
+    ...[10, 20, 40, 30, 10, 40],
+    ...[0, 1, 40, 40, 0, 1, 30, 0, 0, 320, 240],
+    ...passes,
+  ];
+}
+
 function snapshotObject(
   overrides: Record<string, unknown> = {},
 ): Record<string, unknown> {
@@ -156,11 +171,10 @@ function snapshotObject(
       },
     ],
     cues: [{ slot: 1, group: 5, sample: 0, ...plainCue }],
-    // A blank layer, then a masked one of two passes: black at 0.5, the sprite added.
-    layers: [
-      [-1, -1, 0, 0, 0, 1],
-      [2, 1, 1, 1, 0, 0.5, 0, 1, 1],
-    ],
+    layers: {
+      behind: [layerArray([1, 0, 0], [0, 0, 1])],
+      front: [layerArray([2, 1, 1], [1, 0, 0.5, 0, 1, 1])],
+    },
     ...overrides,
   };
 }
@@ -272,6 +286,50 @@ beforeEach(() => {
   core = installFakeCore();
 });
 
+const sprite = [1, 0, 1];
+const placement = [
+  10, 20, 40, 30, 10, 40, 0, 1, 40, 40, 0, 1, 30, 0, 0, 320, 240,
+];
+const plain = [0, 0, 1];
+/** Layers the core never writes, each with the one thing wrong. */
+const invalidLayers: [string, unknown][] = [
+  ["a layer has no mask flag", [1, 0]],
+  ["a layer holds a non-integer group", [1.5, 0, 1, ...placement, ...plain]],
+  ["a layer holds a string", ["2", 0, 1, ...placement, ...plain]],
+  ["a layer's mask flag is not 0 or 1", [1, 0, 2, ...placement, ...plain]],
+  [
+    "a layer's width is not finite",
+    [...sprite, 10, 20, null, ...placement.slice(3), ...plain],
+  ],
+  [
+    "a layer repeats a non-whole number of times",
+    [...sprite, ...placement.slice(0, 7), 1.5, ...placement.slice(8), ...plain],
+  ],
+  [
+    "a layer repeats a negative number of times",
+    [...sprite, ...placement.slice(0, 7), -1, ...placement.slice(8), ...plain],
+  ],
+  ["a layer has a pass cut short", [...sprite, ...placement, 0, 0]],
+  [
+    "a layer has three passes",
+    [...sprite, ...placement, 0, 0, 1, 0, 1, 1, 0, 2, 1],
+  ],
+  ["a pass has an unknown shade", [...sprite, ...placement, 3, 0, 1]],
+  ["a pass has an unknown blend", [...sprite, ...placement, 0, 3, 1]],
+  ["a pass's shade is a string", [...sprite, ...placement, "1", 0, 1]],
+  ["a pass's blend is a string", [...sprite, ...placement, 0, "length", 1]],
+  ["a pass weighs more than 1", [...sprite, ...placement, 0, 0, 1.5]],
+  ["a pass weighs less than 0", [...sprite, ...placement, 0, 0, -0.1]],
+  ["a pass's weight is a string", [...sprite, ...placement, 0, 0, "1"]],
+];
+
+/** The frames those layers make, as the table of invalid snapshots has them. */
+const invalidLayerCases: [string, Record<string, unknown>][] =
+  invalidLayers.map(([name, layer]) => [
+    name,
+    { layers: { behind: [], front: [layer] } },
+  ]);
+
 describe("startFlow", () => {
   it("sends the roster, the stages and the view size as JSON", async () => {
     const result = await startFlow(flowRequest, loadOptions);
@@ -381,23 +439,41 @@ describe("frame", () => {
     expect(result.data.match?.demo).toBe(false);
     expect(result.data.match?.barsHidden).toBe(false);
     expect(result.data.match?.matchGen).toBe(1);
-    expect(result.data.match?.layers).toEqual([
-      {
-        group: -1,
-        image: -1,
-        masked: false,
-        passes: [{ shade: "sprite", blend: "normal", weight: 1 }],
-      },
-      {
-        group: 2,
-        image: 1,
-        masked: true,
-        passes: [
-          { shade: "black", blend: "normal", weight: 0.5 },
-          { shade: "sprite", blend: "add", weight: 1 },
-        ],
-      },
-    ]);
+    expect(result.data.match?.layers).toEqual({
+      behind: [
+        {
+          group: 1,
+          image: 0,
+          masked: false,
+          x: 10,
+          y: 20,
+          width: 40,
+          height: 30,
+          bottomX: 10,
+          bottomWidth: 40,
+          firstX: 0,
+          countX: 1,
+          stepX: 40,
+          bottomStepX: 40,
+          firstY: 0,
+          countY: 1,
+          stepY: 30,
+          clip: { x: 0, y: 0, width: 320, height: 240 },
+          passes: [{ shade: "sprite", blend: "normal", weight: 1 }],
+        },
+      ],
+      front: [
+        expect.objectContaining({
+          group: 2,
+          image: 1,
+          masked: true,
+          passes: [
+            { shade: "black", blend: "normal", weight: 0.5 },
+            { shade: "sprite", blend: "add", weight: 1 },
+          ],
+        }),
+      ],
+    });
   });
 
   it("reports an ended round with its outcome, winner and the match result", async () => {
@@ -506,22 +582,11 @@ describe("frame", () => {
     ["the match identity is missing", { matchGen: undefined }],
     ["the winner is not a side or -1", { winner: 5 }],
     ["the layers are missing", { layers: undefined }],
-    ["a layer has no mask flag", { layers: [[1, 0]] }],
-    ["a layer holds a non-integer", { layers: [[1.5, 0, 1, 0, 0, 1]] }],
-    ["a layer holds a string", { layers: [["2", 0, 1, 0, 0, 1]] }],
-    ["a layer's mask flag is not 0 or 1", { layers: [[1, 0, 2, 0, 0, 1]] }],
-    ["a layer has a pass cut short", { layers: [[1, 0, 1, 0, 0]] }],
-    [
-      "a layer has three passes",
-      { layers: [[1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 2, 1]] },
-    ],
-    ["a pass has an unknown shade", { layers: [[1, 0, 1, 3, 0, 1]] }],
-    ["a pass has an unknown blend", { layers: [[1, 0, 1, 0, 3, 1]] }],
-    ["a pass's shade is a string", { layers: [[1, 0, 1, "1", 0, 1]] }],
-    ["a pass's blend is a string", { layers: [[1, 0, 1, 0, "length", 1]] }],
-    ["a pass weighs more than 1", { layers: [[1, 0, 1, 0, 0, 1.5]] }],
-    ["a pass weighs less than 0", { layers: [[1, 0, 1, 0, 0, -0.1]] }],
-    ["a pass's weight is a string", { layers: [[1, 0, 1, 0, 0, "1"]] }],
+    ["the layers are a list", { layers: [] }],
+    ["the layers behind are missing", { layers: { front: [] } }],
+    ["the layers in front are missing", { layers: { behind: [] } }],
+    ["a layer is cut short", { layers: { behind: [[1, 0, 1]], front: [] } }],
+    ...invalidLayerCases,
     ["the HUD round timer is missing", { roundTimerTicks: undefined }],
     ["the rounds to win are missing", { roundsToWin: undefined }],
     ["the rounds to win are one number", { roundsToWin: 2 }],
@@ -1241,11 +1306,24 @@ describe("frame, on the replies the core writes", () => {
       stageScale: 1,
       stageShift: 0,
       groundY: 220,
-      layers: [
-        { group: 0, image: 0, masked: false, passes: [plainPass] },
-        { group: 1, image: 0, masked: false, passes: [plainPass] },
-        { group: 2, image: 0, masked: true, passes: [plainPass] },
-      ],
+      layers: {
+        behind: [
+          {
+            group: 0,
+            image: 0,
+            masked: false,
+            width: 320,
+            height: 160,
+            countX: 1,
+            countY: 1,
+            clip: { x: 0, y: 0, width: 320, height: 240 },
+            passes: [plainPass],
+          },
+          { group: 1, image: 0, masked: false, passes: [plainPass] },
+          { group: 2, image: 0, masked: true, passes: [plainPass] },
+        ],
+        front: [],
+      },
     });
     expect(match.match?.fighters[0]).toMatchObject({ x: -70, facing: 1 });
     expect(match.match?.fighters[1]).toMatchObject({ x: 70, facing: -1 });

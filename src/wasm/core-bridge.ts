@@ -384,18 +384,55 @@ const LAYER_SHADES = ["sprite", "black", "grey"] as const;
 const LAYER_BLENDS = ["normal", "add", "sub"] as const;
 const MAX_LAYER_PASSES = 2;
 
+/** The numbers before a layer's passes: see `StageLayer` and the core's `appendLayers`. */
+const LAYER_NUMBERS = 20;
+type LayerNumbers = [
+  ...[number, number, number, number, number, number, number, number, number],
+  ...[number, number, number, number, number, number, number],
+  ...[number, number, number, number],
+];
+
 /**
- * A stage layer as the core writes it: `[group, image, masked, ...passes]`,
- * masked 0 or 1 and each pass `[shade, blend, weight]` (shade 0 sprite, 1
- * black, 2 grey; blend 0 normal, 1 add, 2 subtract; weight 0 to 1), at most two.
- * The reason it is not one, otherwise.
+ * A stage layer as the core writes it: `[group, image, masked, x, y, width,
+ * height, bottomX, bottomWidth, firstX, countX, stepX, bottomStepX, firstY,
+ * countY, stepY, clipX, clipY, clipW, clipH, ...passes]`, masked 0 or 1 and
+ * each pass `[shade, blend, weight]` (shade 0 sprite, 1 black, 2 grey; blend 0
+ * normal, 1 add, 2 subtract; weight 0 to 1), at most two. The reason it is not
+ * one, otherwise.
  */
 function parseLayer(value: unknown): StageLayer | string {
   const reason = "a layer of the match snapshot is not a valid stage layer";
-  if (!Array.isArray(value) || value.length < 3) return reason;
-  const [group, image, masked, ...rest] = value as unknown[];
-  if (!Number.isInteger(group) || !Number.isInteger(image)) return reason;
+  if (!Array.isArray(value) || value.length < LAYER_NUMBERS) return reason;
+  const numbers = value.slice(0, LAYER_NUMBERS) as unknown[];
+  const rest = value.slice(LAYER_NUMBERS) as unknown[];
+  if (!numbers.every(Number.isFinite)) return reason;
+  const [
+    group,
+    image,
+    masked,
+    x,
+    y,
+    width,
+    height,
+    bottomX,
+    bottomWidth,
+    firstX,
+    countX,
+    stepX,
+    bottomStepX,
+    firstY,
+    countY,
+    stepY,
+    clipX,
+    clipY,
+    clipWidth,
+    clipHeight,
+  ] = numbers as LayerNumbers;
+  for (const whole of [group, image, firstX, countX, firstY, countY]) {
+    if (!Number.isInteger(whole)) return reason;
+  }
   if (masked !== 0 && masked !== 1) return reason;
+  if (countX < 0 || countY < 0) return reason;
   if (rest.length % 3 !== 0 || rest.length > 3 * MAX_LAYER_PASSES) {
     return reason;
   }
@@ -414,11 +451,37 @@ function parseLayer(value: unknown): StageLayer | string {
     passes.push({ shade, blend, weight });
   }
   return {
-    group: group as number,
-    image: image as number,
+    group,
+    image,
     masked: masked === 1,
+    x,
+    y,
+    width,
+    height,
+    bottomX,
+    bottomWidth,
+    firstX,
+    countX,
+    stepX,
+    bottomStepX,
+    firstY,
+    countY,
+    stepY,
+    clip: { x: clipX, y: clipY, width: clipWidth, height: clipHeight },
     passes,
   };
+}
+
+/** The layers of one side of the fighters as the core writes them, or the reason they are not valid. */
+function parseLayerList(value: unknown): StageLayer[] | string {
+  if (!Array.isArray(value)) return "match snapshot has no layers list";
+  const layers: StageLayer[] = [];
+  for (const raw of value) {
+    const layer = parseLayer(raw);
+    if (typeof layer === "string") return layer;
+    layers.push(layer);
+  }
+  return layers;
 }
 
 function parseCue(value: unknown): SoundCue | string {
@@ -513,15 +576,13 @@ function parseSnapshot(
     if (typeof cue === "string") return { ok: false, error: cue };
     cues.push(cue);
   }
-  if (!Array.isArray(reply.layers)) {
-    return { ok: false, error: "match snapshot has no layers list" };
+  if (!isRecord(reply.layers)) {
+    return { ok: false, error: "match snapshot has no layers" };
   }
-  const layers: StageLayer[] = [];
-  for (const raw of reply.layers) {
-    const layer = parseLayer(raw);
-    if (typeof layer === "string") return { ok: false, error: layer };
-    layers.push(layer);
-  }
+  const behind = parseLayerList(reply.layers.behind);
+  if (typeof behind === "string") return { ok: false, error: behind };
+  const front = parseLayerList(reply.layers.front);
+  if (typeof front === "string") return { ok: false, error: front };
   return {
     ok: true,
     data: {
@@ -539,7 +600,7 @@ function parseSnapshot(
       zoom: reply.zoom as number,
       fighters,
       cues,
-      layers,
+      layers: { behind, front },
     },
   };
 }

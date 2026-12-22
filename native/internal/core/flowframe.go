@@ -135,8 +135,10 @@ func (s *flowSession) followMatch() *session {
 	f, m := s.flow, &s.match
 	if m.match != f.Match {
 		m.gen++
+		m.layers = newStageLayers(f)
 	}
 	m.match, m.stage = f.Match, f.Stage
+	m.layers.StepMatch(f.Match)
 	m.scale = game.StageScale(f.Stage, game.ViewW)
 	m.shift = game.StageGroundShift(f.Stage, m.scale, game.ViewH)
 	m.ground = game.GroundLine(f.Stage, m.scale, m.shift, game.DefaultGround)

@@ -316,12 +316,26 @@ func TestResolveSprites_GivesEachSpriteItsOwnBuffer(t *testing.T) {
 	}
 }
 
+// drawnLayers are the layers the snapshot draws, behind the fighters then in
+// front of them, each as its array of numbers.
+func drawnLayers(t *testing.T, match map[string]any) [][]float64 {
+	t.Helper()
+	lists := match["layers"].(map[string]any)
+	var out [][]float64
+	for _, key := range []string{"behind", "front"} {
+		for _, raw := range lists[key].([]any) {
+			out = append(out, nums(raw.([]any)))
+		}
+	}
+	return out
+}
+
+// layersOf are the [group, image] of the drawn layers.
 func layersOf(t *testing.T, match map[string]any) [][2]int {
 	t.Helper()
 	var pairs [][2]int
-	for _, p := range match["layers"].([]any) {
-		pair := p.([]any)
-		pairs = append(pairs, [2]int{int(pair[0].(float64)), int(pair[1].(float64))})
+	for _, layer := range drawnLayers(t, match) {
+		pairs = append(pairs, [2]int{int(layer[0]), int(layer[1])})
 	}
 	return pairs
 }
@@ -343,7 +357,7 @@ func TestSnapshot_CarriesOneLayerSpritePerStageElementFollowingTheTicks(t *testi
 	}
 }
 
-func TestSnapshot_WritesTheBlankSentinelForNothingToDraw(t *testing.T) {
+func TestSnapshot_LeavesOutTheLayersWithNothingToDraw(t *testing.T) {
 	c := loaded(t)
 	c.Mount("stages/blank.def", []byte(`[Info]
 name = Blank
@@ -365,14 +379,14 @@ type = anim
 actionno = 5
 [BG shown]
 type = normal
-spriteno = 3,4
+spriteno = 1,0
 [Begin Action 5]
 -1,0, 0,0, 10
 `))
 	_, f := matchOnMounted(t, c, "stages/blank.def")
-	want := [][2]int{{-1, -1}, {-1, -1}, {-1, -1}, {3, 4}}
-	if got := layersOf(t, f.Match); len(got) != 4 || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] || got[3] != want[3] {
-		t.Errorf("layers = %v, want %v", got, want)
+	// A blank sprite, an action the stage lacks and an action whose frame is blank draw nothing.
+	if got := layersOf(t, f.Match); len(got) != 1 || got[0] != [2]int{1, 0} {
+		t.Errorf("layers = %v, want only (1, 0)", got)
 	}
 }
 
@@ -380,8 +394,8 @@ func TestSnapshot_LayersOfAStageWithNoElementAreEmpty(t *testing.T) {
 	c := loaded(t)
 	c.Mount("stages/bare.def", []byte("[Info]\nname = Bare\n[PlayerInfo]\nleftbound = -6\nrightbound = 6\n"))
 	_, f := matchOnMounted(t, c, "stages/bare.def")
-	if got, ok := f.Match["layers"].([]any); !ok || len(got) != 0 {
-		t.Errorf("layers = %v, want []", f.Match["layers"])
+	if got := drawnLayers(t, f.Match); len(got) != 0 {
+		t.Errorf("layers = %v, want none", got)
 	}
 }
 
@@ -527,9 +541,102 @@ func TestResolveSprites_DrawsAFighterSheetWithItsPaletteAndAStageSheetWithItsOwn
 	}
 }
 
-// A layer is [group, image, masked, then a [shade, blend, weight] triple per
-// drawing pass]: shade 0 sprite, 1 black, 2 grey; blend 0 normal, 1 add, 2
-// subtract (game.PassShade, game.Blend).
+// The indexes in a layer's array of numbers (see appendLayers).
+const (
+	layerX, layerY, layerWidth, layerHeight        = 3, 4, 5, 6
+	layerBottomX, layerBottomWidth                 = 7, 8
+	layerFirstX, layerCountX, layerStepX           = 9, 10, 11
+	layerFirstY, layerCountY, layerStepY           = 13, 14, 15
+	layerClipX, layerClipY, layerClipW, layerClipH = 16, 17, 18, 19
+	layerPassesFrom                                = 20
+)
+
+// The stage library places each layer (its own tests pin Ikemen GO's
+// formulas): the snapshot carries what it gives, the sprite's axis, its
+// tiles, its window and its trapezoid included. The sheet's sprite (1, 0) is
+// 64 x 24 with its axis at its top left corner.
+func TestSnapshot_CarriesWhereEachLayerIsDrawn(t *testing.T) {
+	c := loaded(t)
+	c.Mount("stages/placed.def", []byte(`[Info]
+name = Placed
+[BGDef]
+spr = stage0.sff
+[StageInfo]
+localcoord = 320,240
+[PlayerInfo]
+leftbound = -6
+rightbound = 6
+[BG fixed]
+type = normal
+spriteno = 1,0
+start = 10,20
+delta = 0,0
+[BG tiled]
+type = normal
+spriteno = 1,0
+start = 0,100
+delta = 0,0
+tile = 1,0
+tilespacing = 6,0
+[BG window]
+type = normal
+spriteno = 1,0
+start = 0,0
+delta = 0,0
+window = 10,20,110,60
+[BG floor]
+type = parallax
+spriteno = 1,0
+start = 0,150
+delta = 0,0
+width = 100,40
+[BG mirrored]
+type = anim
+actionno = 5
+start = 0,0
+delta = 0,0
+[Begin Action 5]
+1,0, 0,0, 10, H
+`))
+	_, f := matchOnMounted(t, c, "stages/placed.def")
+	layers := drawnLayers(t, f.Match)
+	if len(layers) != 5 {
+		t.Fatalf("%d layers drawn, want 5: %v", len(layers), layers)
+	}
+	// The view's middle is 160: the sprite's axis lands on start.
+	fixed := layers[0]
+	equalNums(t, []float64{fixed[layerX], fixed[layerY], fixed[layerWidth], fixed[layerHeight], fixed[layerCountX], fixed[layerCountY]}, 170, 20, 64, 24, 1, 1)
+	equalNums(t, []float64{fixed[layerClipX], fixed[layerClipY], fixed[layerClipW], fixed[layerClipH]}, 0, 0, 320, 240)
+	if fixed[layerBottomX] != fixed[layerX] || fixed[layerBottomWidth] != fixed[layerWidth] {
+		t.Errorf("a plain layer is a rectangle, got bottom x %v width %v", fixed[layerBottomX], fixed[layerBottomWidth])
+	}
+	// A tiled layer repeats across the view, each copy a sprite and its spacing further, and covers it.
+	tiled := layers[1]
+	if tiled[layerStepX] != 70 || tiled[layerCountY] != 1 {
+		t.Errorf("tiled: step %v, %v rows, want a step of 70 and one row", tiled[layerStepX], tiled[layerCountY])
+	}
+	left := tiled[layerX] + tiled[layerFirstX]*tiled[layerStepX]
+	right := tiled[layerX] + (tiled[layerFirstX]+tiled[layerCountX]-1)*tiled[layerStepX] + tiled[layerWidth]
+	if left > 0 || right < 320 {
+		t.Errorf("tiled copies cover x %v to %v, want the whole view 0 to 320", left, right)
+	}
+	// A window cuts the layer to the rectangle from (10, 20) to (110, 60), both corners included (Ikemen GO's x2-x1+1).
+	window := layers[2]
+	equalNums(t, []float64{window[layerClipX], window[layerClipY], window[layerClipW], window[layerClipH]}, 10, 20, 101, 41)
+	// A parallax layer is a trapezoid: its bottom edge is the floor's width, its top the sprite's.
+	floor := layers[3]
+	if floor[layerBottomWidth] == floor[layerWidth] || floor[layerWidth] <= 0 || floor[layerBottomWidth] <= 0 {
+		t.Errorf("parallax: top width %v, bottom width %v, want two different widths", floor[layerWidth], floor[layerBottomWidth])
+	}
+	// A frame flipped horizontally is a negative width.
+	if mirrored := layers[4]; mirrored[layerWidth] != -64 {
+		t.Errorf("mirrored width = %v, want -64", mirrored[layerWidth])
+	}
+}
+
+// A layer is [group, image, masked, its placement (see appendLayers), then a
+// [shade, blend, weight] triple per drawing pass]: shade 0 sprite, 1 black, 2
+// grey; blend 0 normal, 1 add, 2 subtract (game.PassShade, game.Blend).
 func TestSnapshot_CarriesEachLayersMaskAndDrawingPasses(t *testing.T) {
 	c := loaded(t)
 	c.Mount("stages/blended.def", []byte(`[Info]
@@ -550,7 +657,7 @@ spriteno = 1,0
 mask = 1
 [BG fog]
 type = normal
-spriteno = 3,4
+spriteno = 1,0
 trans = add
 alpha = 128,128
 [BG grade]
@@ -568,22 +675,22 @@ actionno = 5
 	want := [][]float64{
 		{0, 0, 0, 0, 0, 1},
 		{1, 0, 1, 0, 0, 1},
-		{3, 4, 1, 1, 0, 128.0 / 255, 0, 1, 128.0 / 255},
+		{1, 0, 1, 1, 0, 128.0 / 255, 0, 1, 128.0 / 255},
 		{0, 0, 1, 2, 2, 1, 0, 1, 1},
 		{2, 0, 1, 0, 2, 1},
 	}
-	layers := f.Match["layers"].([]any)
+	layers := drawnLayers(t, f.Match)
 	if len(layers) != len(want) {
 		t.Fatalf("layers = %v, want %d of them", layers, len(want))
 	}
-	for i, raw := range layers {
-		got := raw.([]any)
+	for i, all := range layers {
+		got := append(append([]float64{}, all[:3]...), all[layerPassesFrom:]...)
 		if len(got) != len(want[i]) {
 			t.Errorf("layer %d = %v, want %v", i, got, want[i])
 			continue
 		}
 		for j := range got {
-			if math.Abs(got[j].(float64)-want[i][j]) > 1e-6 {
+			if math.Abs(got[j]-want[i][j]) > 1e-6 {
 				t.Errorf("layer %d = %v, want %v", i, got, want[i])
 				break
 			}

@@ -141,8 +141,8 @@ export interface MatchSnapshot {
   /** Every fighter on the field, by slot: 2 to 8, the first two being slots 0 and 1 (the sides' first members, which the HUD reads). */
   fighters: FighterSnapshot[];
   cues: SoundCue[];
-  /** What each stage element shows and how it is drawn, one per element in the stage's `.def` order; group and image -1 are nothing to draw. Only animated elements change from tick to tick. */
-  layers: StageLayer[];
+  /** The stage's layers to draw at this tick, placed by the game core (`game.StageLayers`, from the stage library). */
+  layers: StageLayers;
 }
 
 /** One drawing pass of a stage layer: which colours of its sprite, how they mix with what is behind, and the weight they multiply the sprite's alpha by (0 to 1). */
@@ -152,11 +152,42 @@ export interface LayerPass {
   weight: number;
 }
 
-/** A stage element at a tick: the sprite it shows, whether palette index 0 is transparent (when not, its pixels come from `resolveUnmaskedSprites`), and its passes in drawing order. */
+/** The stage layers drawn at a tick, each back to front: those behind the fighters and those in front of them. A layer that draws nothing at this tick is not in the lists. */
+export interface StageLayers {
+  behind: StageLayer[];
+  front: StageLayer[];
+}
+
+/**
+ * A stage layer at a tick, in the 320 x 240 view's pixels, as the stage
+ * library places it: the sprite of the stage's sheet, whether palette index 0
+ * is transparent (when not, its pixels come from `resolveUnmaskedSprites`),
+ * where its first copy is, how it is repeated, the window it is cut to and its
+ * drawing passes in order. A copy spans `width` and `height` from `x`, `y`
+ * (negative: the sprite is mirrored); its bottom edge spans `bottomWidth` from
+ * `bottomX`, which differs from the top edge's for a parallax layer. Copy
+ * `(i, j)`, `firstX <= i < firstX + countX` and `firstY <= j < firstY + countY`,
+ * is `i * stepX` (its bottom edge, `i * bottomStepX`) to the right and `j *
+ * stepY` below the first.
+ */
 export interface StageLayer {
   group: number;
   image: number;
   masked: boolean;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  bottomX: number;
+  bottomWidth: number;
+  firstX: number;
+  countX: number;
+  stepX: number;
+  bottomStepX: number;
+  firstY: number;
+  countY: number;
+  stepY: number;
+  clip: { x: number; y: number; width: number; height: number };
   passes: LayerPass[];
 }
 

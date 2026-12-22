@@ -368,17 +368,21 @@ describe("the real game core's screen flow through the bridge", () => {
 
     // arena.def: sky and cloud are static, the torch plays action 200:
     // sprite 2,0 for 10 ticks, then 2,1 for 5 ticks, looping.
-    expect(shown.match?.layers).toHaveLength(3);
+    expect(shown.match?.layers.behind).toHaveLength(3);
     for (let i = 0; i < 200 && (shown.match?.tick ?? 0) < 12; i++) {
       shown = await play({}, 16.7);
     }
     expect(shown.match?.tick).toBe(12);
-    expect(shown.match?.layers[2]).toEqual({
+    // The torch follows the camera (delta 1), so its 12 x 20 sprite is drawn at the camera's zoom.
+    const zoom = shown.match?.zoom ?? 0;
+    expect(shown.match?.layers.behind[2]).toMatchObject({
       group: 2,
       image: 1,
       masked: true,
       passes: [{ shade: "sprite", blend: "normal", weight: 1 }],
     });
+    expect(shown.match?.layers.behind[2]?.width).toBeCloseTo(12 * zoom, 9);
+    expect(shown.match?.layers.behind[2]?.height).toBeCloseTo(20 * zoom, 9);
   });
 });
 

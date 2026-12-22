@@ -12,13 +12,13 @@
 // level per pass):
 //  - a normal pass is the sprite, or its black shape, source-over at its weight;
 //  - an add pass is the sprite, `lighter`, at its weight;
-//  - a sub pass is 1 - ((1 - B) + X): invert the sprite's rectangle with
+//  - a sub pass is 1 - ((1 - B) + X): invert the layer's area with
 //    `difference` and white, draw X `lighter`, invert back. Inverting twice
-//    gives B back where nothing was drawn, so the rectangle only has to cover
-//    the sprite. The canvas behind must be opaque.
-// shortcut: the rectangle's edge pixels, when it does not fall on whole
-// pixels (a scaled stage), are inverted partly and come back off by a few
-// levels; upgrade by drawing the subtraction on a canvas of its own.
+//    gives B back where nothing was drawn, so the area only has to cover
+//    the layer's copies. The canvas behind must be opaque.
+// shortcut: the area's edge pixels, when it does not fall on whole pixels
+// (the layer's window), are inverted partly and come back off by a few levels;
+// upgrade by drawing the subtraction on a canvas of its own.
 import type { LayerPass } from "../wasm/core-types.ts";
 
 /** The pixels a pass draws. */
@@ -81,56 +81,59 @@ function shadeCanvas(
   return canvas;
 }
 
+/** The rectangle of the context's own space that a layer's copies are drawn in. */
+export interface PassArea {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 /**
- * Draws `target` with its top left at `x`, `y` of the context's own space,
- * one drawing per pass; `sprite` is the target's own colours as a canvas.
+ * Draws a layer's sprite once per pass, in the context's own space. `paint`
+ * draws every copy of the layer from the canvas it is given: `sprite`, the
+ * target's own colours as a canvas, or a baked shade of it. `area` covers the
+ * copies, for the subtraction's inversions.
  */
 export function drawLayerPasses(
   ctx: CanvasRenderingContext2D,
   target: PassTarget,
   passes: readonly LayerPass[],
-  x: number,
-  y: number,
+  area: PassArea,
   sprite: HTMLCanvasElement,
+  paint: (source: HTMLCanvasElement) => void,
 ): void {
   for (const pass of passes) {
     let source: HTMLCanvasElement | null = sprite;
     if (pass.shade !== "sprite") source = shadeCanvas(target, pass.shade);
     if (source === null) continue;
     if (pass.blend === "sub") {
-      invertRectangle(ctx, x, y, target);
-      drawSource(ctx, source, x, y, "lighter", pass.weight);
-      invertRectangle(ctx, x, y, target);
+      invertArea(ctx, area);
+      setComposite(ctx, "lighter", pass.weight);
+      paint(source);
+      invertArea(ctx, area);
       continue;
     }
     let operation: GlobalCompositeOperation = "source-over";
     if (pass.blend === "add") operation = "lighter";
-    drawSource(ctx, source, x, y, operation, pass.weight);
+    setComposite(ctx, operation, pass.weight);
+    paint(source);
   }
 }
 
-function drawSource(
+function setComposite(
   ctx: CanvasRenderingContext2D,
-  source: HTMLCanvasElement,
-  x: number,
-  y: number,
   operation: GlobalCompositeOperation,
   weight: number,
 ): void {
   ctx.globalCompositeOperation = operation;
   ctx.globalAlpha = weight;
-  ctx.drawImage(source, x, y);
 }
 
-/** What is behind the sprite's rectangle, B, becomes 1 - B. */
-function invertRectangle(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  target: PassTarget,
-): void {
+/** What is behind the area, B, becomes 1 - B. */
+function invertArea(ctx: CanvasRenderingContext2D, area: PassArea): void {
   ctx.globalCompositeOperation = "difference";
   ctx.globalAlpha = 1;
   ctx.fillStyle = "#fff";
-  ctx.fillRect(x, y, target.width, target.height);
+  ctx.fillRect(area.x, area.y, area.width, area.height);
 }

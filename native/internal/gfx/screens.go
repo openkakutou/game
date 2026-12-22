@@ -646,7 +646,14 @@ func (r *Renderer) loadStageSprites(f *game.Flow) {
 		r.layers.AddSprite(ref, wd, ht, axis[0], axis[1])
 	}
 	for _, e := range f.Stage.Elements {
-		masked := game.LayerBlendOf(f.Stage, e, 0).Masked
+		// shortcut: the sheet an element's sprites are loaded in is the one its own
+		// action asks for; an anim controller giving it an action with another mask
+		// draws nothing for it. Upgrade by loading the other kind on demand.
+		var own stage.BGAnimation
+		if e.Type == stage.BGElementAnim {
+			own = f.Stage.Animations[e.ActionNumber]
+		}
+		masked := game.LayerBlendOf(e, own, 0).Masked
 		load(e.Sprite, masked)
 		if e.Type == stage.BGElementAnim {
 			for _, fr := range f.Stage.Animations[e.ActionNumber].Frames {
@@ -658,10 +665,11 @@ func (r *Renderer) loadStageSprites(f *game.Flow) {
 
 // drawLayers draws the stage elements at idx (back-to-front) where the stage
 // library's placement of this tick puts them (game.StageLayers.Step): tiled and
-// cut to the element's window, each with the blend game.LayerBlendOf gives it.
+// cut to the element's window, each with the blend StageLayers.Blend gives it (the
+// action it plays, one an anim controller gave it included).
 // A pass draws every tile before the next pass starts, so a layer's tiles stay
 // in one batch.
-func (r *Renderer) drawLayers(f *game.Flow, idx []int, ticks int) {
+func (r *Renderer) drawLayers(f *game.Flow, idx []int) {
 	mul, add := [3]float32{1, 1, 1}, [3]float32{}
 	if f.Match.StagePalFX.Active() {
 		mul, add = f.Match.StagePalFX.Tint()
@@ -671,7 +679,7 @@ func (r *Renderer) drawLayers(f *game.Flow, idx []int, ticks int) {
 		if !ok {
 			continue
 		}
-		blend := game.LayerBlendOf(f.Stage, f.Stage.Elements[i], ticks)
+		blend := r.layers.Blend(i)
 		sheet := stageSheet
 		if !blend.Masked {
 			sheet = stageUnmaskedSheet
@@ -723,7 +731,7 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 	r.camX, r.camY = game.ViewCamX(m), game.ViewCamY(m) // the match's camera, in view pixels, its height not yet zoomed
 	camX := float32(r.camX)
 	// The layers are placed for this tick's camera: the height already times the zoom.
-	r.layers.Step(m.Ticks(), r.camX, m.CameraY()*game.ViewW/game.FighterSpace, m.CameraZoom())
+	r.layers.StepMatch(m)
 	zoom := zoomView{scale: m.CameraZoom(), ground: screenGround}
 	// The fighters' ground line, which the camera's height moves.
 	groundY := float32(game.CameraGround(screenGround, r.camY))
@@ -743,7 +751,7 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 		w.Rect(0, 0, VW, VH, Color{float32(c[0]) / 255, float32(c[1]) / 255, float32(c[2]) / 255, 1})
 	} else {
 		r.drawStageModel(f, false)
-		r.drawLayers(f, r.layers.Behind(), m.Ticks())
+		r.drawLayers(f, r.layers.Behind())
 	}
 	if a := superDarkness(m.State); a > 0 && !env {
 		w.Rect(0, 0, VW, VH, Color{0, 0, 0, a})
@@ -819,7 +827,7 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 	w.EndZoom()
 	if !env {
 		r.drawStageModel(f, true)
-		r.drawLayers(f, r.layers.Front(), m.Ticks())
+		r.drawLayers(f, r.layers.Front())
 	}
 	w.BeginZoom(float32(zoom.scale), VW/2, float32(zoom.ground))
 	r.drawSparks(f, groundY, camX)

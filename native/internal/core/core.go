@@ -34,6 +34,9 @@ type session struct {
 	match *game.Match
 	// stage is the match's stage; its elements give the layers.
 	stage *stage.Stage
+	// layers places the stage's elements for the snapshot's tick; nil before a
+	// match.
+	layers *game.StageLayers
 	// The fit of the match in the native 320x240 view, by the native
 	// renderer's own functions: the stage scale, the shift that bottom-aligns
 	// the stage, the row of the ground, and the camera in view pixels (its height before the zoom) and its zoom.

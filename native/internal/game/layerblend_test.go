@@ -94,8 +94,7 @@ func TestLayerBlendOf_GivesTheDrawingPassesOfEachBlend(t *testing.T) {
 		},
 	}
 	for _, c := range cases {
-		st := &stage.Stage{Animations: map[int]stage.BGAnimation{7: c.anim}}
-		got := LayerBlendOf(st, c.el, 0)
+		got := LayerBlendOf(c.el, c.anim, 0)
 		if got.Masked != c.masked {
 			t.Errorf("%s: masked = %v, want %v", c.name, got.Masked, c.masked)
 		}
@@ -113,15 +112,15 @@ func TestLayerBlendOf_GivesTheDrawingPassesOfEachBlend(t *testing.T) {
 }
 
 func TestLayerBlendOf_FollowsTheFrameShownAtTheTick(t *testing.T) {
-	st := &stage.Stage{Animations: map[int]stage.BGAnimation{7: {Frames: []stage.BGAnimFrame{
+	anim := stage.BGAnimation{Frames: []stage.BGAnimFrame{
 		{Time: 10, Blend: ""},
 		{Time: 10, Blend: "S"},
-	}}}}
+	}}
 	el := stage.BGElement{Type: stage.BGElementAnim, ActionNumber: 7}
-	if got := layerPassesOf(LayerBlendOf(st, el, 5)); len(got) != 1 || got[0] != (LayerPass{PassSprite, BlendNormal, 1}) {
+	if got := layerPassesOf(LayerBlendOf(el, anim, 5)); len(got) != 1 || got[0] != (LayerPass{PassSprite, BlendNormal, 1}) {
 		t.Errorf("tick 5 = %v, want one plain pass", got)
 	}
-	if got := layerPassesOf(LayerBlendOf(st, el, 12)); len(got) != 1 || got[0] != (LayerPass{PassSprite, BlendSub, 1}) {
+	if got := layerPassesOf(LayerBlendOf(el, anim, 12)); len(got) != 1 || got[0] != (LayerPass{PassSprite, BlendSub, 1}) {
 		t.Errorf("tick 12 = %v, want one subtracting pass", got)
 	}
 }

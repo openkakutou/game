@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Stages made of pictures now stand where Ikemen GO draws them, in the Windows, Mac, Linux and Android game: JB Jungle and XX'GARAGE'XX were drawn too low and missed the herbs and cars in front of the fighters, Otherworldly Forest repeated its trees up the sky, Dengeki Subway was almost three times too large, and the walls and floors of Training, which slope toward the middle of the screen, were missing. On the 26 stages without a 3D model, 91 to 100 % of the pixels outside the fighters and the lifebars are within a rounding of Ikemen GO's picture, still, with the camera moved and zoomed in (one stage, Nezumi, 90.6 %).
+- Stages made of pictures now stand where Ikemen GO draws them, in the Windows, Mac, Linux and Android game and in the web version (where a real stage only showed in the lower right quarter of the screen): JB Jungle and XX'GARAGE'XX were drawn too low and missed the herbs and cars in front of the fighters, Otherworldly Forest repeated its trees up the sky, Dengeki Subway was almost three times too large, and the walls and floors of Training, which slope toward the middle of the screen, were missing. On the 26 stages without a 3D model, 91 to 100 % of the pixels outside the fighters and the lifebars are within a rounding of Ikemen GO's picture, still, with the camera moved and zoomed in (one stage, Nezumi, 90.6 %). A stage layer that swaps its picture during the fight now takes the fade or glow of the new picture.
 
 ## [0.57.0] - 2026-12-22
 

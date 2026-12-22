@@ -59,7 +59,7 @@ describe("drawLayerPasses", () => {
     return baked;
   }
 
-  /** A context that records what is drawn and the state each call is made in. */
+  /** A context that records the inversions it fills and what `paint` draws, with the state each is made in. */
   function recordingContext() {
     const log: unknown[][] = [];
     const state = {
@@ -68,16 +68,6 @@ describe("drawLayerPasses", () => {
       fillStyle: "",
     };
     const context = {
-      drawImage: (canvas: unknown, x: number, y: number) => {
-        log.push([
-          "draw",
-          canvas,
-          x,
-          y,
-          state.globalCompositeOperation,
-          state.globalAlpha,
-        ]);
-      },
       fillRect: (x: number, y: number, w: number, h: number) => {
         log.push([
           "fill",
@@ -109,8 +99,22 @@ describe("drawLayerPasses", () => {
         state.fillStyle = value;
       },
     };
-    return { log, context: context as unknown as CanvasRenderingContext2D };
+    const paint = (source: HTMLCanvasElement) => {
+      log.push([
+        "paint",
+        source,
+        state.globalCompositeOperation,
+        state.globalAlpha,
+      ]);
+    };
+    return {
+      log,
+      paint,
+      context: context as unknown as CanvasRenderingContext2D,
+    };
   }
+
+  const area = { x: 5, y: 6, width: 3, height: 2 };
 
   const target = () => ({
     pixels: new Uint8Array([10, 20, 30, 200]),
@@ -121,88 +125,81 @@ describe("drawLayerPasses", () => {
 
   it("draws a plain pass as the sprite, source-over at its weight", () => {
     withFakeCanvases();
-    const { log, context } = recordingContext();
+    const { log, paint, context } = recordingContext();
     const passes: LayerPass[] = [
       { shade: "sprite", blend: "normal", weight: 1 },
     ];
 
-    drawLayerPasses(context, target(), passes, 5, 6, spriteCanvas);
+    drawLayerPasses(context, target(), passes, area, spriteCanvas, paint);
 
-    expect(log).toEqual([["draw", spriteCanvas, 5, 6, "source-over", 1]]);
+    expect(log).toEqual([["paint", spriteCanvas, "source-over", 1]]);
   });
 
   it("darkens with a black copy of the sprite, source-over, then adds the sprite with lighter", () => {
     const baked = withFakeCanvases();
-    const { log, context } = recordingContext();
+    const { log, paint, context } = recordingContext();
     const passes: LayerPass[] = [
       { shade: "black", blend: "normal", weight: 0.25 },
       { shade: "sprite", blend: "add", weight: 0.5 },
     ];
 
-    drawLayerPasses(context, target(), passes, 5, 6, spriteCanvas);
+    drawLayerPasses(context, target(), passes, area, spriteCanvas, paint);
 
     expect(baked).toHaveLength(1);
     expect(baked[0]?.bytes).toEqual([0, 0, 0, 200]);
     expect(log).toEqual([
-      ["draw", baked[0], 5, 6, "source-over", 0.25],
-      ["draw", spriteCanvas, 5, 6, "lighter", 0.5],
+      ["paint", baked[0], "source-over", 0.25],
+      ["paint", spriteCanvas, "lighter", 0.5],
     ]);
   });
 
-  it("subtracts by inverting the sprite's rectangle, adding with lighter and inverting back", () => {
+  it("subtracts by inverting the layer's area, adding with lighter and inverting back", () => {
     withFakeCanvases();
-    const { log, context } = recordingContext();
+    const { log, paint, context } = recordingContext();
     const passes: LayerPass[] = [
       { shade: "sprite", blend: "sub", weight: 0.5 },
     ];
 
-    drawLayerPasses(
-      context,
-      { ...target(), width: 3, height: 2 },
-      passes,
-      5,
-      6,
-      spriteCanvas,
-    );
+    drawLayerPasses(context, target(), passes, area, spriteCanvas, paint);
 
     expect(log).toEqual([
       ["fill", 5, 6, 3, 2, "difference", 1, "#fff"],
-      ["draw", spriteCanvas, 5, 6, "lighter", 0.5],
+      ["paint", spriteCanvas, "lighter", 0.5],
       ["fill", 5, 6, 3, 2, "difference", 1, "#fff"],
     ]);
   });
 
   it("takes the grey of the sprite off, then adds the sprite, for a subadd", () => {
     const baked = withFakeCanvases();
-    const { log, context } = recordingContext();
+    const { log, paint, context } = recordingContext();
     const passes: LayerPass[] = [
       { shade: "grey", blend: "sub", weight: 1 },
       { shade: "sprite", blend: "add", weight: 1 },
     ];
 
-    drawLayerPasses(context, target(), passes, 0, 0, spriteCanvas);
+    drawLayerPasses(context, target(), passes, area, spriteCanvas, paint);
 
     expect(baked[0]?.bytes).toEqual([20, 20, 20, 200]);
     expect(log.map((entry) => entry[0])).toEqual([
       "fill",
-      "draw",
+      "paint",
       "fill",
-      "draw",
+      "paint",
     ]);
-    expect(log[1]).toEqual(["draw", baked[0], 0, 0, "lighter", 1]);
-    expect(log[3]).toEqual(["draw", spriteCanvas, 0, 0, "lighter", 1]);
+    expect(log[1]).toEqual(["paint", baked[0], "lighter", 1]);
+    expect(log[3]).toEqual(["paint", spriteCanvas, "lighter", 1]);
   });
 
   it("bakes each shade of a sprite once, however many frames draw it", () => {
     const baked = withFakeCanvases();
-    const { context } = recordingContext();
+    const { paint, context } = recordingContext();
     const same = target();
     const passes: LayerPass[] = [
       { shade: "black", blend: "normal", weight: 1 },
     ];
 
-    drawLayerPasses(context, same, passes, 0, 0, spriteCanvas);
-    drawLayerPasses(context, same, passes, 0, 0, spriteCanvas);
+    drawLayerPasses(context, same, passes, area, spriteCanvas, paint);
+    drawLayerPasses(context, same, passes, area, spriteCanvas, paint);
 
     expect(baked).toHaveLength(1);
   });
