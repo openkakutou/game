@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.58.0] - 2026-12-22
+
 ### Added
 
 - Stages made of a 3D model now show it behind the fighters, instead of a plain backdrop, in the Windows, Mac, Linux and Android game: 32 of the 58 stages of a real collection (Crimson Chapel, Permafrost, the Marvel vs Capcom 2 stages and others) are such stages. The camera follows the fighters and zooms as it does on any other stage. The models stand still for now, and the web version does not show them yet.
@@ -595,7 +597,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.57.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.58.0...HEAD
+[0.58.0]: https://github.com/openkakutou/game/compare/v0.57.0...v0.58.0
 [0.57.0]: https://github.com/openkakutou/game/compare/v0.56.0...v0.57.0
 [0.56.0]: https://github.com/openkakutou/game/compare/v0.55.1...v0.56.0
 [0.55.1]: https://github.com/openkakutou/game/compare/v0.55.0...v0.55.1
