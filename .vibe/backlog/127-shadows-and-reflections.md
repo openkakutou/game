@@ -1,6 +1,6 @@
 ---
 status: todo
-depends_on: []
+depends_on: [098]
 ---
 # Shadows and reflections of the fighters
 

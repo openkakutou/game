@@ -1,5 +1,5 @@
 ---
-status: todo
+status: blocked
 ---
 # Web match in the fighters' 320-wide space
 
@@ -14,3 +14,6 @@ Decided: the web frames the match as native does. The core sends positions and `
 - [ ] A core test on a 1280-wide stage pins the starting positions and a camera move
 - [ ] The "in stage units" comments on `Match.CameraX` (`match.go:660`) and `core.go:30` say what is true
 - [ ] A 320-wide stage draws as before
+
+## Blocked
+Taken over by item 098, which composes the match once for both builds (roadmap decision 053); closed with it.

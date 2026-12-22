@@ -1,5 +1,5 @@
 ---
-status: todo
+status: blocked
 ---
 # Web match: AIR frame offsets and stage tiling and scale
 
@@ -17,3 +17,6 @@ Found by the internal review of item 065 (2026-11-29), pre-existing in the web m
 
 ## Notes
 - 2026-11-29 (closing item 060): the stage element's axis is not applied on the web either (`buildStageElementDrawCommand` in `src/rendering/scene-composition.ts` draws it with a zero axis); native applies it. Item 098 proposes the core sending the match as a draw list, which would settle this item too.
+
+## Blocked
+Taken over by item 098, which composes the match once for both builds (roadmap decision 053); closed with it.

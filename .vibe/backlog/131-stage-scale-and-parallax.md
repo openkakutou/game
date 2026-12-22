@@ -1,6 +1,6 @@
 ---
 status: todo
-depends_on: []
+depends_on: [098]
 ---
 # A stage's drawing scale, and parallax layers
 

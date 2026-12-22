@@ -1,18 +1,19 @@
 ---
 status: todo
+depends_on: [129]
 ---
-# Web draws the match effects native draws
+# The match is composed once, in Go, and both builds paint it
 
 ## Description
-Found while closing item 060 (2026-11-29). Native draws projectiles, helpers, explods, hit sparks, afterimages, PalFX, transparency and blend modes, angle and scale, screen shake, EnvColor and super darkness (`drawMatch`, `drawGhosts`, `drawSparks`, `drawProjectiles` and `drawExplods` in `native/internal/gfx/screens.go`). The web draws none of them and the core snapshot does not send them. Item 024 tracks projectiles, sparks and shake ("Left: the web build"); the rest is tracked nowhere.
-
-Prefer the core sending the match as a draw list built by the same Go code native draws from (like the screens, game ADR 034), over re-implementing each effect in TypeScript; that would also settle items 075 and 095.
-
+The web composes the match itself from a snapshot (`src/rendering/match-renderer.ts`, `scene-composition.ts`) while native composes it in `native/internal/gfx/screens.go`. Every drawing rule is written twice (the vertical camera in 8b94dba, the zoom in item 129), and the web still lacks what native draws: projectiles, helpers, explods, hit sparks, afterimages, PalFX, transparency and blend modes, angle and scale, screen shake, EnvColor and super darkness.
+The screens, the lifebar and the storyboards already work the other way: a list of drawing operations built once in Go, painted by both builds (decisions 034, 040, 042). The match becomes the fourth (roadmap decision 053).
+In steps: the list built in Go and painted by native, its pictures unchanged; sent to the web, which paints sprites and layers; then the web's effects, which may need WebGL2; then the snapshot loses what only served drawing, the stage reply's `animations` included. The placement of the layers comes from the `stage` library (stage#040).
+Takes over items 075, 095 and 115, closed with it. To do before items 127 and 131, which would otherwise be written twice.
 🔒 MUST: the web draws the match as native does (roadmap decision `045`).
 
 ## Acceptance Criteria
-- [ ] Each effect above shows on the web as on native for the same match (tests on the data the core sends)
-- [ ] No placement or effect rule is written in TypeScript
-
-## Notes
-- 2026-11-29: the stage reply (`loadStage`, `native/internal/core/drawing.go`) still carries every stage action (`animations`), which the web no longer reads since each animated layer's sprite comes in the snapshot's `layers`; drop it with this item or on its own.
+- [ ] One Go package composes the match; no placement or effect rule is left in TypeScript
+- [ ] Native's captures are unchanged, or each difference is explained
+- [ ] Each effect above shows on the web as on native for the same match
+- [ ] A fighter's frame offset, its `Offset` controller, a tiled or scaled layer and a stage wider than 320 are placed on the web as on native (items 075, 095, 115)
+- [ ] The size of the frame's reply and the time to read and paint it are measured on the heaviest stage of the collection, and stay within 16 ms with the match step
