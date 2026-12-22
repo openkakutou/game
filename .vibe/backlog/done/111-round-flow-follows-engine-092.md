@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # Round flow follows the engine's Ikemen GO order
@@ -12,9 +12,9 @@ Found by engine#092's review (2026-12-06).
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] The game bumps the engine past engine#092 and its match flow steps the clock before the fighters (or uses the engine's runners for every path)
-- [ ] The lifebar's `[Round]` timings, `callfight.time` included, reach the clock; a lifebar without them takes Ikemen GO's values
-- [ ] The game's differential run (item 051's recordings) is re-run and its baselines are raised, not lowered
+- [x] The game bumps the engine past engine#092 and its match flow steps the clock before the fighters (or uses the engine's runners for every path)
+- [x] The lifebar's `[Round]` timings, `callfight.time` included, reach the clock; a lifebar without them takes Ikemen GO's values
+- [x] The game's differential run (item 051's recordings) is re-run and its baselines are raised, not lowered
 
 ## Notes
 - 2026-12-10: engine v2.84.0 also matches the command modifiers `~` (release, charge) and `>` as Ikemen GO (engine#025); bumping straight to it was tried and only the round-flow tests failed: `Setup.roundTimings` and the flow `[Round]` mapping lack `CallTime`, `countFightTick` reads the round state before the step, and `scriptedInput`-style tests need retiming for the 60-tick call hold. The differential baselines improve (kfm mirror: 147 identical frames, baseline 95) and need recording.
