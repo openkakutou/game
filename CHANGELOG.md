@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The camera follows a fighter who jumps, as in Ikemen GO: the stage and the fighters move down on the screen, by the amount each stage asks for. On stages that ask for a vertical tension the amount is not Ikemen GO's yet.
 - The camera keeps moving during the slow motion of a KO, and holds still while a character freezes it.
+- Trunks SSJ1, ROBO-KY MK-II, Saiki, Emma Frost and Etna no longer stop the match with an error, and a character Ikemen GO refuses is refused when it loads, with the reason, instead of during the fight.
+- Blocks of a character's files that Ikemen GO ignores, because their header is not closed, are ignored here too: 98 characters of a large collection had some.
+- Characters that widen themselves near the edge of the screen measure their distance to it as in Ikemen GO.
 - The combo counter counts as Ikemen GO's: a blocked hit no longer counts, a guard ends the combo, and in team matches partners taking turns make one combo.
 
 ## [0.55.1] - 2026-12-22
