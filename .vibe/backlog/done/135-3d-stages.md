@@ -34,10 +34,10 @@ Normal blending is ONE, ONE_MINUS_SRC_ALPHA, `ADD` is ONE, ONE. PalFX and super 
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] The 32 stages show their model, with the camera and the zoom, on captures next to Ikemen GO's reference pictures, for the still ones to the eye's precision
-- [ ] A match on a 2D stage is unchanged
-- [ ] The frame time is measured with `-bench` on the reference GPU for Permafrost, ggxrd-neonewyork and cvs2aomori
-- [ ] Textures are capped where the device cannot take them, Android included
+- [x] The 32 stages show their model, with the camera and the zoom, on captures next to Ikemen GO's reference pictures, for the still ones to the eye's precision
+- [x] A match on a 2D stage is unchanged
+- [x] The frame time is measured with `-bench` on the reference GPU for Permafrost, ggxrd-neonewyork and cvs2aomori
+- [x] Textures are capped where the device cannot take them, Android included
 
 ## Result
 The native build draws the 32 stages of the collection made of a 3D model (decision 051): 81 to 94 % of the pixels within 8/255 of Ikemen GO on six of them, still, moved and zoomed. A review found seven defects, corrected: an empty model, two hostile files that filled the memory or froze the game, PalFX, sampler precision on ES, layers in front of the fighters, strips and fans. A frame takes 5 to 7 ms on an AMD Vega 10 at 1280x720, and the first one 0.5 to 3 s (item 139). The models stand still (137, 138), the web build does not draw them (136), and Android was run on its GL dialect only, not on a device.

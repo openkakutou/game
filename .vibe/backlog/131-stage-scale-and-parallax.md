@@ -1,5 +1,5 @@
 ---
-status: todo
+status: in_progress
 depends_on: [140]
 ---
 # A stage's drawing scale, and parallax layers
