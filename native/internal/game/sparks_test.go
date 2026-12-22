@@ -61,8 +61,6 @@ func TestMatch_ALandedHitShowsItsSpark(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.State.Fighters[1].Position.X = m.State.Fighters[0].Position.X + 40
-	m.runtimes[1].Context.Position.X = m.State.Fighters[1].Position.X
 	raw, err := os.ReadFile("../../../common/fightfx.air")
 	if err != nil {
 		t.Fatal(err)
@@ -70,7 +68,9 @@ func TestMatch_ALandedHitShowsItsSpark(t *testing.T) {
 	if err := m.SetCommonAnimations(raw); err != nil {
 		t.Fatal(err)
 	}
-	untilFight(t, m)
+	untilFight(t, m) // the fight puts the fighters back at their start places
+	m.State.Fighters[1].Position.X = m.State.Fighters[0].Position.X + 40
+	m.runtimes[1].Context.Position.X = m.State.Fighters[1].Position.X
 	seen := false
 	for i := 0; i < 40 && !seen; i++ {
 		in := [2]input.TickInput{}

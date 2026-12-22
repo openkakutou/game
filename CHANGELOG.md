@@ -10,9 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - 3D stages now move in the Windows, Mac, Linux and Android game as in Ikemen GO: 29 of the 32 stages of the real collection have animated parts (objects, flags, characters, water), which play from the start of each round and stand still during a pause or a super pause.
-- A character made for another screen size is drawn at its real size in the Windows, Mac, Linux and Android game and in the web version, where it was up to 2.7 times too large (Ash XIII filled the height of the screen): its body, its helpers, projectiles, effects, hit sparks and afterimages, its hit boxes in training and with `-clsn`, its face in the life bar and its portrait on the select screen. 19 characters of a real collection are concerned, most of them from King of Fighters XIII (Ash, Kula, Athena, Mai and others), and Riesz MAAB, Chun-Li by Jmorphman, Saitama by BoyBoyz and Fujiwara no Mokou HD. A 320-wide character is drawn as before.
+- A character made for another screen size is drawn at its real size in the Windows, Mac, Linux and Android game and in the web version, where it was up to 2.7 times too large (Ash XIII filled the height of the screen): its body, its helpers, projectiles, effects, hit sparks and afterimages, its hit boxes in training and with `-clsn`, its face in the life bar and its portrait on the select screen. 19 characters of a real collection are concerned, most of them from King of Fighters XIII (Ash, Kula, Athena, Mai and others), and Riesz MAAB, Chun-Li by Jmorphman, Saitama by BoyBoyz and Fujiwara no Mokou HD.
 - A character is drawn at the size its own file asks for (`size.xscale` and `size.yscale`) in the Windows, Mac, Linux and Android game and in the web version, as in Ikemen GO: its body, helpers, afterimages and hit boxes. 329 of the 490 characters of a real collection ask for another size than 1, and were drawn too large or too small (Akira, Saiki and Fujiwara no Mokou HD were several times too large, Rock Lee 1.4 times too tall, Felicia and Ant Man about a tenth off).
 - The characters made for another screen size fight at their real size: distances, pushing, hits, guard, throws, helpers, projectiles and effects follow Ikemen GO between two fighters of different sizes, and a round starts them where the stage puts them.
+- A button pressed during the intros skips them, as in Ikemen GO.
 - The air jump: a character that has one jumps again in the air.
 - A fighter lying down gets up sooner when its player presses a key.
 
@@ -21,10 +22,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The fighters act in Ikemen GO's order, the attacking ones first, instead of player 1 always first: a throw by player 2 holds its victim.
 - When two hits land on the same tick, the one with the higher priority wins, as in Ikemen GO.
 - The screen's edges move with the fighters before they are kept inside them, as in Ikemen GO.
+- Characters written before Mugen 1.0 keep the rules Ikemen GO keeps for them: they recover sooner after a hit, and their commands are read as they were then.
 - Replays saved by an earlier version no longer play.
 
 ### Fixed
 
+- A character that moves during its intro starts the fight at its place.
+- A fighter thrown toward the edge of the screen stops where Ikemen GO stops it.
+- A fighter hit from behind plays the right reaction.
 - The scale of a character counts for the boxes that hit and are hit, its projectiles' included: Felicia's, Rock Lee's and others' were too large.
 - A projectile whose damage is a calculation hurts: it took no life.
 - The damage of a hit is forgotten once taken: a character that reads it took it off again at every tick.

@@ -34,7 +34,8 @@ const MaxReplays = 10
 // 4 for v2.85.2 (old triggers, helpers' targets, round end), 5 for v2.86.0, 6
 // for the camera's zoom (the screen edges the fighters meet follow it), 7 for
 // v2.89.0 with character v0.34.0 (the first of two same settings counts), 8
-// for v2.90.0 (characters of another localcoord fight at their size, the
+// for v2.90.0 and v2.91.0 (characters of another localcoord fight at their
+// size, a button skips the intros, old characters keep their own rules, the
 // fighters act in Ikemen GO's order, the camera moves before the fighters are
 // clamped).
 const ReplayFormat = 8
