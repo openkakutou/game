@@ -26,10 +26,10 @@ func TestDiscoverCharacters_DisplayNameIsDisplaynameThenNameThenTheFolder(t *tes
 		t.Fatal(err)
 	}
 	want := map[string]Entry{
-		"kfm":   {Name: "kfm", DefPath: "chars/kfm/kfm.def", Display: "Kung Fu Man DX", Author: "Elecbyte", Sprite: "chars/kfm/kfm.sff"},
-		"named": {Name: "named", DefPath: "chars/named/named.def", Display: "Named One"},
-		"bare":  {Name: "bare", DefPath: "chars/bare/bare.def", Display: "bare", Sprite: "chars/bare/bare.sff"},
-		"other": {Name: "other", DefPath: "chars/other/other.def", Display: "other"},
+		"kfm":   {Name: "kfm", DefPath: "chars/kfm/kfm.def", Display: "Kung Fu Man DX", Author: "Elecbyte", Sprite: "chars/kfm/kfm.sff", LocalcoordWidth: 320},
+		"named": {Name: "named", DefPath: "chars/named/named.def", Display: "Named One", LocalcoordWidth: 320},
+		"bare":  {Name: "bare", DefPath: "chars/bare/bare.def", Display: "bare", Sprite: "chars/bare/bare.sff", LocalcoordWidth: 320},
+		"other": {Name: "other", DefPath: "chars/other/other.def", Display: "other", LocalcoordWidth: 320},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("entries = %+v", got)

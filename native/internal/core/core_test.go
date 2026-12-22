@@ -2,7 +2,9 @@ package core
 
 import (
 	"encoding/json"
+	"github.com/openkakutou/engine/v2/evaluator"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -307,5 +309,55 @@ func TestSnapshot_SendsTheCanonicalFlipOfAFrameWrittenVH(t *testing.T) {
 	got := fighterOf(t, frame(t, c, `{}`), 0)["frame"].(map[string]any)
 	if got["flip"] != "HV" {
 		t.Errorf("flip = %v, want HV", got["flip"])
+	}
+}
+
+// A fighter written in a 640-wide localcoord (and drawn 0.8 by 1.2 of its size) stands, in the snapshot, where
+// its position times 0.5 puts it in the common space, and is drawn at half the
+// size of a 320-wide one: the page draws what the core sends and computes
+// nothing (engine docs/localcoord.md).
+func TestSnapshot_ShowsAFighterOfAnotherLocalcoordInTheCommonSpace(t *testing.T) {
+	root := "../../testdata/reference"
+	kfm, err := game.LoadFighter(os.DirFS(root), "chars/kfm/kfm.def", "common")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wide := *kfm
+	wide.Program = kfm.Program.WithLocalcoord(640, 480)
+	// size.xscale 0.8 and size.yscale 1.2 on top of the ratio 0.5.
+	sized, err := evaluator.ParseConstantFilesAt(640, 480, strings.NewReader("[Size]\nxscale = 0.8\nyscale = 1.2\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wide.Program.Constants = sized
+	st := &stage.Stage{StageBoundaries: stage.StageBoundaries{Left: -300, Right: 300}}
+	st.PlayerStarts.Players[0] = stage.PlayerStart{X: -70, Facing: 1}
+	st.PlayerStarts.Players[1] = stage.PlayerStart{X: 70, Facing: -1}
+	m, err := game.NewMatch(&wide, kfm, st, game.Setup{Rounds: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &session{match: m, stage: st}
+	var reply struct {
+		Fighters []struct {
+			X, Y  float64
+			Scale [2]float64
+		} `json:"fighters"`
+	}
+	if err := json.Unmarshal(s.appendSnapshot(nil, 0, false), &reply); err != nil {
+		t.Fatal(err)
+	}
+	want := []struct {
+		X, Y  float64
+		Scale [2]float64
+	}{{-70, 0, [2]float64{0.4, 0.6}}, {70, 0, [2]float64{1, 1}}}
+	if len(reply.Fighters) != 2 {
+		t.Fatalf("fighters = %+v, want 2", reply.Fighters)
+	}
+	for i, got := range reply.Fighters {
+		// The constants are float32: the scale is exact to 1e-6.
+		if got.X != want[i].X || got.Y != want[i].Y || math.Abs(got.Scale[0]-want[i].Scale[0]) > 1e-6 || math.Abs(got.Scale[1]-want[i].Scale[1]) > 1e-6 {
+			t.Errorf("fighter %d = %+v, want %+v", i, got, want[i])
+		}
 	}
 }

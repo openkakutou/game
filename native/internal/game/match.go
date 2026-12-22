@@ -419,6 +419,7 @@ func NewMatch(p1, p2 *Fighter, st *stage.Stage, setup Setup) (*Match, error) {
 	start := StartingFighters(st)
 	m.starting[match.SideP1], m.starting[match.SideP2] = start[match.SideP1], start[match.SideP2]
 	for i, f := range []*Fighter{p1, p2} {
+		m.starting[i] = startedBy(m.starting[i], f.Program)
 		m.members[i] = []*Fighter{f}
 		m.programs[i] = f.Program
 		m.missing[i] = f.Missing
@@ -643,7 +644,7 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 	}
 	m.tick++
 	stageFrozen := m.timePaused()
-	cfg := engine.TickConfig{Bounds: &m.Bounds, Screen: m.Screen(), Camera: m.EngineCamera(), Tick: m.tick, ComboWindow: engine.DefaultComboWindow}
+	cfg := engine.TickConfig{Bounds: &m.Bounds, Screen: m.Screen(), Camera: m.EngineCamera(), FollowCamera: m.followTargets, Tick: m.tick, ComboWindow: engine.DefaultComboWindow}
 	sounds, err := m.advance(&in, cfg)
 	if err != nil {
 		return err
@@ -651,7 +652,6 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 	if !stageFrozen {
 		m.stageTicks++
 	}
-	m.followCamera()
 	m.trackDamage()
 	m.syncAnim()
 	m.queueCues(sounds)
@@ -664,24 +664,26 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 	if !m.StagePalFX.Active() {
 		m.AllPalFX = false
 	}
-	var facing [match.MaxPlayers]match.Facing
+	var sources [match.MaxPlayers]SparkSource
 	var events [match.MaxPlayers][]evaluator.ControllerEvent
 	for slot := range match.MaxPlayers {
 		if !m.Present(slot) {
 			continue
 		}
-		facing[slot] = m.FighterState(slot).Facing
-		events[slot] = m.runtime(slot).Context.Events
+		ctx := &m.runtime(slot).Context
+		sources[slot] = SparkSource{Facing: m.FighterState(slot).Facing, Scl: ctx.Scl(), DrawScl: ctx.DrawScl()}
+		events[slot] = ctx.Events
 		m.startEvents(slot, events[slot])
 	}
 	m.Shake.Step()
 	for slot := range m.AfterImages {
 		if m.Present(slot) {
 			st := m.FighterState(slot)
-			m.AfterImages[slot].Record(Ghost{Anim: m.Anim[slot], Position: st.Position, Facing: st.Facing})
+			ctx := m.FighterContext(slot)
+			m.AfterImages[slot].Record(Ghost{Anim: m.Anim[slot], Position: CommonPosition(st.Position, ctx.Scl()), Scale: DrawScale(ctx), Facing: st.Facing})
 		}
 	}
-	m.Sparks.Add(events, facing)
+	m.Sparks.Add(events, sources)
 	if m.Setup.Training {
 		// A KO the engine reports is dropped: the life is back before anyone sees it.
 		m.refillLife()
@@ -839,6 +841,54 @@ func (m *Match) Advances() bool {
 	return true
 }
 
+// CommonPosition is pos, written in a space whose ratio to the common 320-wide
+// one is scl, in the common space: where it stands there (engine
+// docs/localcoord.md).
+func CommonPosition(pos match.Position, scl float64) match.Position {
+	return match.Position{X: match.ToCommon(pos.X, scl), Y: match.ToCommon(pos.Y, scl)}
+}
+
+// DrawScale is the size a fighter's or helper's sprite is drawn at, along x and
+// y: the ratio of its animation's character (Context.DrawScl) times the
+// character's own size.xscale and size.yscale (Ikemen GO char.go:13508-13520).
+func DrawScale(ctx *evaluator.Context) [2]float64 {
+	ratio := ctx.DrawScl()
+	xscale, yscale := ctx.Consts.Scales()
+	return [2]float64{ratio * xscale, ratio * yscale}
+}
+
+// ProjectileScale is the size a projectile is drawn at: its thrower's ratio,
+// times the thrower's size.xscale and size.yscale only when its
+// size.proj.doscale is set (char.go:7917-7918).
+// shortcut: the Projectile controller's projscale is not given by the engine, so
+// it is not applied; upgrade when Projectile carries it.
+func ProjectileScale(p engine.Projectile, doscale bool) [2]float64 {
+	ratio := p.LocalScl()
+	if !doscale {
+		return [2]float64{ratio, ratio}
+	}
+	return [2]float64{ratio * p.XScale, ratio * p.YScale}
+}
+
+// ProjectileScaleOf is ProjectileScale of a projectile thrown by slot's fighter.
+func (m *Match) ProjectileScaleOf(slot int, p engine.Projectile) [2]float64 {
+	doscale := m.program(slot).Constants.Lookup("size.proj.doscale").Int() != 0
+	return ProjectileScale(p, doscale)
+}
+
+// FighterSpot is where the fighter of slot stands in the common space, its
+// Offset (moving the drawing, not mirrored) in the same space, and the size
+// its animation's sprites are drawn at (DrawScale). The fighter's numbers are
+// in the space of the state it runs (Context.Scl) and its sprite is its
+// animation's character's: they differ only in a custom state.
+func (m *Match) FighterSpot(slot int) (pos match.Position, off [2]float64, scale [2]float64) {
+	ctx := m.FighterContext(slot)
+	scl := ctx.Scl()
+	pos = CommonPosition(m.FighterState(slot).Position, scl)
+	off = [2]float64{match.ToCommon(ctx.DrawOffset[0], scl), match.ToCommon(ctx.DrawOffset[1], scl)}
+	return pos, off, DrawScale(ctx)
+}
+
 // FighterContext is slot's state machine context, for drawing (read only).
 func (m *Match) FighterContext(slot int) *evaluator.Context {
 	return &m.runtime(slot).Context
@@ -881,14 +931,28 @@ func (m *Match) EngineCamera() evaluator.Camera {
 	}
 }
 
-// followCamera moves the camera toward the fighters it follows. The first
-// follow after a round start snaps to them (camera.go:211, 485, 549, 622); a
-// frozen camera holds, the snap still pending (camera.go:346-348).
-func (m *Match) followCamera() {
+// followCamera moves the camera toward the fighters it follows, as their
+// contexts say (a frame the KO slow motion holds, where no tick gives the
+// targets).
+func (m *Match) followCamera() { m.moveCamera(m.cameraTargets()) }
+
+// followTargets is the engine's TickConfig.FollowCamera: the camera follows
+// what the fighters give it this tick, in the common space, and the edges it
+// ends at are the ones the fighters are clamped with (Ikemen GO moves its
+// camera before it clamps, system.go:2958-2972).
+func (m *Match) followTargets(targets [match.MaxPlayers]engine.CameraTarget) [2]float64 {
+	m.moveCamera(m.targetsOf(targets))
+	return m.Screen()
+}
+
+// moveCamera moves the camera toward targets. The first follow after a round
+// start snaps to them (camera.go:211, 485, 549, 622); a frozen camera holds,
+// the snap still pending (camera.go:346-348).
+func (m *Match) moveCamera(targets CameraTargets) {
 	if m.cameraFrozen() {
 		return
 	}
-	m.camState = m.cam.Step(m.camState, m.cameraTargets(), m.camSnap)
+	m.camState = m.cam.Step(m.camState, targets, m.camSnap)
 	if !m.cam.Zooms() {
 		// Ikemen GO lowers the precision of x to prevent errors (system.go:2957-2960).
 		m.camState.X = math.Ceil(m.camState.X*4-0.5) / 4
@@ -916,12 +980,6 @@ func (m *Match) cameraFrozen() bool {
 	return false
 }
 
-// followsCamera reports whether the camera follows the fighter of slot along
-// axis (0 x, 1 y): it is on the field and its movecamera is on there.
-func (m *Match) followsCamera(slot, axis int) bool {
-	return m.Present(slot) && !m.Standby(slot) && m.runtime(slot).Context.MoveCamera[axis]
-}
-
 // cameraVelocity is the fighter's velocity along the screen (the engine's
 // is absolute) that the camera's edges keep up with: 0 for one that cannot move (Ikemen GO char.go:12836-12852).
 // shortcut: a fighter held by a pause or a hit pause or a PosFreeze cannot
@@ -934,30 +992,51 @@ func (m *Match) cameraVelocity(slot int) float64 {
 	return ctx.Velocity.X
 }
 
-// cameraTargets are what the fighters the camera follows give it: the
-// leftmost and rightmost of those a ScreenBound has not taken off it (Ikemen
-// GO CSF_movecamera_x, char.go:12826) and the highest and lowest of those
-// whose movecamera y is on (char.go:12863-12866), where the engine says each
-// stands for the camera: its interpolated position (char.go:13004-13016), the
-// one of the tick before for a fighter that was pushed.
+// cameraTargets are what the fighters' contexts give the camera, as the
+// engine gives them in TickConfig.FollowCamera: each stands in the common
+// space, its own position times its ratio.
 func (m *Match) cameraTargets() CameraTargets {
-	var t CameraTargets
+	var targets [match.MaxPlayers]engine.CameraTarget
 	for i := range match.MaxPlayers {
 		if !m.Present(i) {
 			continue
 		}
-		pos := m.runtime(i).Context.InterPos
-		if m.followsCamera(i, 0) {
-			vel := m.cameraVelocity(i)
+		ctx := &m.runtime(i).Context
+		scl := ctx.Scl()
+		targets[i] = engine.CameraTarget{
+			Present:    true,
+			InterPos:   CommonPosition(ctx.InterPos, scl),
+			MoveCamera: ctx.MoveCamera,
+			VelX:       match.ToCommon(m.cameraVelocity(i), scl),
+		}
+	}
+	return m.targetsOf(targets)
+}
+
+// targetsOf is what the fighters the camera follows give it: the leftmost
+// and rightmost of those a ScreenBound has not taken off it (Ikemen GO
+// CSF_movecamera_x, char.go:12826) and the highest and lowest of those whose
+// movecamera y is on (char.go:12863-12866), where the engine says each stands
+// for the camera: its interpolated position (char.go:13004-13016), the one of
+// the tick before for a fighter that was pushed. A fighter on the bench of a
+// Tag team does not count.
+func (m *Match) targetsOf(targets [match.MaxPlayers]engine.CameraTarget) CameraTargets {
+	var t CameraTargets
+	for i, target := range targets {
+		if !target.Present || m.Standby(i) {
+			continue
+		}
+		pos := target.InterPos
+		if target.MoveCamera[0] {
 			if !t.HasX || pos.X < t.Leftest {
-				t.Leftest, t.LeftVel = pos.X, vel
+				t.Leftest, t.LeftVel = pos.X, target.VelX
 			}
 			if !t.HasX || pos.X > t.Rightest {
-				t.Rightest, t.RightVel = pos.X, vel
+				t.Rightest, t.RightVel = pos.X, target.VelX
 			}
 			t.HasX = true
 		}
-		if m.followsCamera(i, 1) {
+		if target.MoveCamera[1] {
 			if !t.HasY {
 				t.Highest, t.Lowest, t.HasY = -pos.Y, -pos.Y, true
 			}

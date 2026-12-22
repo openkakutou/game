@@ -144,6 +144,7 @@ function snapshotObject(
         standby: false,
         x: -70,
         y: 0,
+        scale: [1, 1],
         facing: 1,
         animOwner: 0,
         frame: { group: 0, image: 0, x: 0, y: 0, flip: "", blend: "" },
@@ -160,6 +161,7 @@ function snapshotObject(
         standby: false,
         x: 70,
         y: 0,
+        scale: [1, 1],
         facing: -1,
         animOwner: 1,
         frame: { group: 0, image: 0, x: 0, y: 0, flip: "", blend: "" },
@@ -738,6 +740,28 @@ describe("frame", () => {
       expect(refused.ok).toBe(false);
       if (refused.ok) return;
       expect(refused.error).toContain("animOwner");
+    }
+  });
+
+  it("returns the ratio each fighter's sprite is drawn with, and refuses a snapshot without a positive one", async () => {
+    const withScale = (scale: unknown) => {
+      const match = snapshotObject(hudValues);
+      const fighters = match.fighters as Record<string, unknown>[];
+      fighters[1].scale = scale;
+      return JSON.stringify(frameObject({ match }));
+    };
+    core.frame.mockReturnValue(withScale([0.375, 0.45]));
+    const wide = await frame(frameRequest, loadOptions);
+    expect(wide.ok).toBe(true);
+    if (!wide.ok) return;
+    expect(wide.data.match?.fighters[1].scale).toEqual([0.375, 0.45]);
+
+    for (const scale of [undefined, 0.5, [0.5], [0, 1], [1, -1]]) {
+      core.frame.mockReturnValue(withScale(scale));
+      const refused = await frame(frameRequest, loadOptions);
+      expect(refused.ok).toBe(false);
+      if (refused.ok) return;
+      expect(refused.error).toContain("scale");
     }
   });
 

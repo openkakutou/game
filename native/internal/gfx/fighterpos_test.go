@@ -72,3 +72,30 @@ func TestAngleDrawn(t *testing.T) {
 		t.Errorf("no AngleDraw: %+v", at)
 	}
 }
+
+// engine docs/localcoord.md: a helper of a 640-wide character stands at its
+// position times 0.5 and is drawn with its animation's ratio, 0.5; a
+// projectile's own ratio places and sizes it alike.
+func TestAngleDrawn_PlacesAHelperInTheCommonSpaceAtItsCharactersSize(t *testing.T) {
+	ctx := &evaluator.Context{Consts: evaluator.DefaultConstantsAt(640, 480)}
+	got := angleDrawn(match.Position{X: 100, Y: 40}, match.FacingRight, ctx)
+	want := placed{pos: match.Position{X: 50, Y: 20}, facing: match.FacingRight, scale: [2]float64{0.5, 0.5}}
+	if got != want {
+		t.Errorf("placed = %+v, want %+v", got, want)
+	}
+}
+
+func TestAngleDrawn_AnAngleDrawScalesAndTurnsOnTopOfTheCharactersSize(t *testing.T) {
+	ctx := &evaluator.Context{Consts: evaluator.DefaultConstantsAt(640, 480), AngleDraw: true, AngleDrawScale: [2]float64{2, 3}, Angle: 30}
+	got := angleDrawn(match.Position{}, match.FacingLeft, ctx)
+	if got.scale != [2]float64{1, 1.5} || got.angle != -30 {
+		t.Errorf("scale %v angle %v, want 1,1.5 and -30 (facing left)", got.scale, got.angle)
+	}
+}
+
+func TestUnscaled_DrawsWithTheRatioItIsGiven(t *testing.T) {
+	got := unscaled(match.Position{X: 1}, match.FacingLeft, [2]float64{0.375, 0.5})
+	if got.scale != [2]float64{0.375, 0.5} || got.pos.X != 1 {
+		t.Errorf("placed = %+v, want size 0.375 by 0.5", got)
+	}
+}

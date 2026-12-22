@@ -236,6 +236,8 @@ func (r *Renderer) loadBodies(f *game.Flow) {
 type faceSprite struct {
 	tex  *Texture
 	axis [2]int
+	// scl is the ratio of its character's localcoord (lifebarview.Face.Scl).
+	scl float64
 }
 
 // loadFaces uploads each portrait: the sprite the lifebar's face.spr (or
@@ -255,7 +257,7 @@ func (r *Renderer) loadFaces(f *game.Flow) {
 		if err != nil {
 			continue
 		}
-		r.faces[i] = faceSprite{tex: NewTexture(face.Pixels, face.Size[0], face.Size[1]), axis: face.Axis}
+		r.faces[i] = faceSprite{tex: NewTexture(face.Pixels, face.Size[0], face.Size[1]), axis: face.Axis, scl: face.Scl}
 	}
 }
 
@@ -331,15 +333,17 @@ func (r *Renderer) drawSparks(f *game.Flow, groundY, camX float32) {
 			continue
 		}
 		mirror := game.MirrorOf(sp.Facing, fr.Flip)
-		sx := VW/2 + float32(sp.X) - camX
-		sy := fighterScreenY(groundY, float32(sp.Y))
+		at := game.CommonPosition(match.Position{X: sp.X, Y: sp.Y}, sp.Scl)
+		sx := VW/2 + float32(at.X) - camX
+		sy := fighterScreenY(groundY, float32(at.Y))
+		ratio := float32(sp.DrawScl)
 		ox := game.SpriteOffsetX(fr.X, t.W, axis[0], sp.Facing, mirror)
 		oy := game.SpriteOffsetY(fr.Y, t.H, axis[1], mirror)
+		blend := BlendNormal
 		if game.AdditiveBlend(string(fr.Blend)) {
-			r.win.SpriteAdd(t, sx+ox, sy+oy, mirror)
-			continue
+			blend = BlendAdd
 		}
-		r.win.Sprite(t, sx+ox, sy+oy, mirror)
+		r.win.SpriteBlended(t, sx+ox*ratio, sy+oy*ratio, float32(t.W)*ratio, float32(t.H)*ratio, mirror, blend, 1)
 	}
 }
 
@@ -355,7 +359,8 @@ func (r *Renderer) drawProjectiles(f *game.Flow, groundY, camX float32) {
 			r.drawOwnAnim(f, slot, c.Anim, c.AnimElapsed, angleDrawn(c.Position, c.Facing, c), groundY, camX)
 		}
 		for _, p := range f.Match.Projectiles(slot) {
-			r.drawOwnAnim(f, slot, p.Anim, p.AnimTime, unscaled(p.Position, p.Facing), groundY, camX)
+			at := unscaled(game.CommonPosition(p.Position, p.LocalScl()), p.Facing, f.Match.ProjectileScaleOf(slot, p))
+			r.drawOwnAnim(f, slot, p.Anim, p.AnimTime, at, groundY, camX)
 		}
 	}
 }
@@ -386,7 +391,8 @@ func (r *Renderer) drawGhosts(f *game.Flow, slot int, groundY, camX float32) {
 		oy := game.SpriteOffsetY(fr.Y, t.H, sp.AxisY, mirror)
 		sx := VW/2 + float32(g.Position.X) - camX
 		sy := fighterScreenY(groundY, float32(g.Position.Y))
-		r.win.SpriteTinted(t, sx+ox, sy+oy, mirror, f.Match.AfterImages[slot].Additive, g.Mul, g.Add)
+		kx, ky := float32(g.Scale[0]), float32(g.Scale[1])
+		r.win.SpriteTintedSized(t, sx+ox*kx, sy+oy*ky, float32(t.W)*kx, float32(t.H)*ky, mirror, f.Match.AfterImages[slot].Additive, g.Mul, g.Add)
 	}
 }
 
@@ -445,10 +451,13 @@ func (r *Renderer) drawExplods(f *game.Flow, layer explodLayer, ground, camY flo
 			if zoomed {
 				pos = e.PlacedAt(camera)
 			}
+			// Its place and its size are in its owner's space.
+			scl := e.LocalScl()
+			at := placed{pos: game.CommonPosition(pos, scl), facing: e.Facing, scale: [2]float64{e.Scale[0] * scl, e.Scale[1] * scl}, trans: e.Trans, alpha: e.Alpha}
 			if e.Common {
-				r.drawCommonAnim(f, e.Anim, e.AnimTime, placed{pos: pos, facing: e.Facing, scale: e.Scale, trans: e.Trans, alpha: e.Alpha}, groundY, explodX)
+				r.drawCommonAnim(f, e.Anim, e.AnimTime, at, groundY, explodX)
 			} else {
-				r.drawOwnAnim(f, slot, e.Anim, e.AnimTime, placed{pos: pos, facing: e.Facing, scale: e.Scale, trans: e.Trans, alpha: e.Alpha}, groundY, explodX)
+				r.drawOwnAnim(f, slot, e.Anim, e.AnimTime, at, groundY, explodX)
 			}
 			if !zoomed {
 				r.win.BeginZoom(float32(zoom.scale), VW/2, float32(zoom.ground))
@@ -491,24 +500,28 @@ type placed struct {
 	angle float64
 }
 
-// angleDrawn is how a fighter or helper context is drawn: its AngleDraw's
-// scale and angle while it runs one (negated facing left, char.go:13533-
-// 13540), else at its own size.
+// angleDrawn is how a fighter or helper context is drawn at pos, in the
+// space it runs: in the common space, at its size (game.DrawScale), its
+// AngleDraw's scale and angle on top while it runs one (negated facing left,
+// char.go:13533-13540).
 func angleDrawn(pos match.Position, facing match.Facing, c *evaluator.Context) placed {
-	at := unscaled(pos, facing)
+	size := game.DrawScale(c)
+	at := unscaled(game.CommonPosition(pos, c.Scl()), facing, size)
 	if !c.AngleDraw {
 		return at
 	}
-	at.scale, at.angle = c.AngleDrawScale, c.Angle
+	at.scale = [2]float64{c.AngleDrawScale[0] * size[0], c.AngleDrawScale[1] * size[1]}
+	at.angle = c.Angle
 	if facing == match.FacingLeft {
 		at.angle = -at.angle
 	}
 	return at
 }
 
-// unscaled is a placement at pos and facing, at its own size.
-func unscaled(pos match.Position, facing match.Facing) placed {
-	return placed{pos: pos, facing: facing, scale: [2]float64{1, 1}}
+// unscaled is a placement at pos (in the common space) and facing, drawn at
+// size.
+func unscaled(pos match.Position, facing match.Facing, size [2]float64) placed {
+	return placed{pos: pos, facing: facing, scale: size}
 }
 
 // blit draws texture t of frame fr, whose sprite axis is axis, where at
@@ -800,23 +813,24 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 			mirror := game.MirrorOf(fs.Facing, fr.Flip)
 			ox := game.SpriteOffsetX(fr.X, sp.Width, sp.AxisX, fs.Facing, mirror)
 			oy := game.SpriteOffsetY(fr.Y, t.H, sp.AxisY, mirror)
-			x, y := sx+ox, sy+oy
 			trans, transAlpha := m.Trans(i)
 			blend, alpha := game.SpriteBlend(trans, transAlpha, string(fr.Blend))
 			at := angleDrawn(fs.Position, fs.Facing, m.FighterContext(i))
+			kx, ky := float32(at.scale[0]), float32(at.scale[1])
+			x, y := sx+ox*kx, sy+oy*ky
+			wd, ht := float32(t.W)*kx, float32(t.H)*ky
 			switch {
-			case at.angle != 0 || at.scale != [2]float64{1, 1}:
-				// shortcut: a rotated or scaled fighter is drawn without its PalFX tint.
-				kx, ky := float32(at.scale[0]), float32(at.scale[1])
-				w.SpriteRotated(t, sx+ox*kx, sy+oy*ky, float32(t.W)*kx, float32(t.H)*ky, mirror, blend, alpha, sx, sy, float32(at.angle))
+			case at.angle != 0:
+				// shortcut: a rotated fighter is drawn without its PalFX tint.
+				w.SpriteRotated(t, x, y, wd, ht, mirror, blend, alpha, sx, sy, float32(at.angle))
 			case m.PalFX[i].Active():
 				mul, add := m.PalFX[i].Tint()
-				w.SpriteTinted(t, x, y, mirror, blend == BlendAdd, mul, add)
+				w.SpriteTintedSized(t, x, y, wd, ht, mirror, blend == BlendAdd, mul, add)
 			case m.AllPalFX:
 				mul, add := m.StagePalFX.Tint()
-				w.SpriteTinted(t, x, y, mirror, blend == BlendAdd, mul, add)
+				w.SpriteTintedSized(t, x, y, wd, ht, mirror, blend == BlendAdd, mul, add)
 			default:
-				w.SpriteBlended(t, x, y, float32(t.W), float32(t.H), mirror, blend, alpha)
+				w.SpriteBlended(t, x, y, wd, ht, mirror, blend, alpha)
 			}
 		case drawPlaceholder: // no sprite available: a placeholder body keeps the fighter visible
 			r.drawPlaceholder(i, sx, sy)
@@ -843,10 +857,9 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 // fighterAt is the view position of the feet of the fighter in slot: an
 // Offset moves the drawing, x not mirrored (char.go:10441-10445).
 func fighterAt(m *game.Match, slot int, groundY, camX float32) (x, y float32) {
-	fs := m.FighterState(slot)
-	off := m.FighterContext(slot).DrawOffset
-	x = VW/2 + float32(fs.Position.X+off[0]) - camX
-	y = fighterScreenY(groundY, float32(fs.Position.Y)) + float32(off[1])
+	pos, off, _ := m.FighterSpot(slot)
+	x = VW/2 + float32(pos.X+off[0]) - camX
+	y = fighterScreenY(groundY, float32(pos.Y)) + float32(off[1])
 	return x, y
 }
 

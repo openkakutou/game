@@ -14,14 +14,24 @@ import (
 // HitSpark is a spark shown where a hit landed (the engine's HitSpark
 // event, Ikemen GO hitspark): an animation of the common fightfx, or of the
 // attacker's own when Own (the S prefix), at a world position, Age ticks
-// after it appeared.
+// after it appeared. X and Y are in the attacker's space, Scl the ratio that
+// brings them to the common one and DrawScl the ratio its sprite is drawn
+// with (engine docs/localcoord.md).
 type HitSpark struct {
-	Anim   int
-	Own    bool
-	Slot   int
-	X, Y   float64
-	Facing match.Facing
-	Age    int
+	Anim         int
+	Own          bool
+	Slot         int
+	X, Y         float64
+	Scl, DrawScl float64
+	Facing       match.Facing
+	Age          int
+}
+
+// SparkSource is what an attacker gives its sparks: the way it faces and the
+// ratios of its localcoord.
+type SparkSource struct {
+	Facing       match.Facing
+	Scl, DrawScl float64
 }
 
 // Sparks are the hit sparks being shown.
@@ -29,8 +39,8 @@ type Sparks struct {
 	Live []HitSpark
 }
 
-// Add starts the sparks of one tick's events; facing is each slot's facing.
-func (s *Sparks) Add(events [match.MaxPlayers][]evaluator.ControllerEvent, facing [match.MaxPlayers]match.Facing) {
+// Add starts the sparks of one tick's events; sources are what each slot gives them.
+func (s *Sparks) Add(events [match.MaxPlayers][]evaluator.ControllerEvent, sources [match.MaxPlayers]SparkSource) {
 	for slot, evs := range events {
 		for _, e := range evs {
 			if e.Type != "HitSpark" {
@@ -41,7 +51,7 @@ func (s *Sparks) Add(events [match.MaxPlayers][]evaluator.ControllerEvent, facin
 			if !ok || len(x) != 1 || len(y) != 1 {
 				continue
 			}
-			s.Live = append(s.Live, HitSpark{Anim: anim, Own: own, Slot: slot, X: x[0], Y: y[0], Facing: facing[slot]})
+			s.Live = append(s.Live, HitSpark{Anim: anim, Own: own, Slot: slot, X: x[0], Y: y[0], Scl: sources[slot].Scl, DrawScl: sources[slot].DrawScl, Facing: sources[slot].Facing})
 		}
 	}
 }

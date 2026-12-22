@@ -26,11 +26,15 @@ func (r *Renderer) drawClsn(m *game.Match, groundY, camX float32) {
 		}
 		facing := m.FighterState(i).Facing
 		x, y := fighterAt(m, i, groundY, camX)
+		// Boxes are written in the space of the animation's character and
+		// scaled by its size.xscale and size.yscale (ClsnScale).
+		ratio, xscale, yscale := m.FighterContext(i).ClsnScale()
+		scale := [2]float64{ratio * xscale, ratio * yscale}
 		for _, b := range fr.Clsn2 {
-			r.outline(game.ClsnView(b, facing, float64(x), float64(y)), clsn2Color)
+			r.outline(game.ClsnView(b, facing, float64(x), float64(y), scale), clsn2Color)
 		}
 		for _, b := range fr.Clsn1 {
-			r.outline(game.ClsnView(b, facing, float64(x), float64(y)), clsn1Color)
+			r.outline(game.ClsnView(b, facing, float64(x), float64(y), scale), clsn1Color)
 		}
 	}
 }

@@ -129,7 +129,7 @@ func (m *Match) memberStart(side, member int, f *Fighter) match.FighterState {
 	if m.teams[side].Mode == mode.TeamTurns {
 		slot = SlotOf(side, 0)
 	}
-	start := StartingFighter(m.stage, slot)
+	start := startedBy(StartingFighter(m.stage, slot), f.Program)
 	start.Health = lifeOf(f)
 	return start
 }

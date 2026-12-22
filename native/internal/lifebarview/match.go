@@ -109,6 +109,10 @@ func (v *View) addFace(s lifebar.Screen, faces *Faces, portrait int, lay lifebar
 	if face.Size == [2]int{} || lay.LayerNo != layer {
 		return
 	}
+	if face.Scl != 0 {
+		lay.Scale[0] *= float32(face.Scl)
+		lay.Scale[1] *= float32(face.Scl)
+	}
 	p := s.Place(lifebar.Element{HasSprite: true, Layout: lay}, air.Frame{}, lifebar.SpriteBox{Axis: face.Axis, Size: face.Size}, pos)
 	v.out.Ops = append(v.out.Ops, Op{Kind: OpFace, Face: portrait, X: float32(p.X), Y: float32(p.Y), W: float32(p.W), H: float32(p.H), FlipX: p.FlipX})
 }

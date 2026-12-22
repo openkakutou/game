@@ -366,7 +366,9 @@ func (p *portraitSizes) newFrame() { p.budget = ui.PortraitsPerFrame }
 // clear forgets every size: the roster's order changed.
 func (p *portraitSizes) clear() { clear(p.sizes) }
 
-func (p *portraitSizes) PortraitSize(character int, large bool) (w, h int, ok bool) {
+// PortraitSize is the size the portrait is laid out at: its pixels at the
+// ratio of its character's localcoord.
+func (p *portraitSizes) PortraitSize(character int, large bool) (w, h float32, ok bool) {
 	ref := ui.PortraitRef{Character: character, Large: large}
 	size, seen := p.sizes[ref]
 	if !seen {
@@ -380,5 +382,6 @@ func (p *portraitSizes) PortraitSize(character int, large bool) (w, h int, ok bo
 		}
 		p.sizes[ref] = size
 	}
-	return size[0], size[1], size[0] > 0 && size[1] > 0
+	ratio := float32(p.flow.Chars[character].PortraitScale())
+	return float32(size[0]) * ratio, float32(size[1]) * ratio, size[0] > 0 && size[1] > 0
 }

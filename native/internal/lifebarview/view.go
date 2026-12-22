@@ -79,8 +79,13 @@ func (l *List) reset() {
 }
 
 // Face is the size and axis of a fighter's portrait; a zero Size is a fighter
-// without one.
-type Face struct{ Size, Axis [2]int }
+// without one. Scl is the ratio of its character's localcoord (320 over its
+// width) the portrait is drawn with on top of the layout's scale, as Ikemen
+// GO's portraitscale; 0 reads 1.
+type Face struct {
+	Size, Axis [2]int
+	Scl        float64
+}
 
 // Portraits is how many portraits a match has: two for each sheet.
 const Portraits = 2 * match.MaxPlayers

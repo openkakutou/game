@@ -204,12 +204,17 @@ func appendLayer(b []byte, ref stage.SpriteRef, p *stage.BGPlacement, blend game
 	return append(b, ']')
 }
 
-// appendFighter writes the fighter in slot: its side and slot are
+// appendFighter writes the fighter in slot, where it stands in the common
+// space ("x" and "y", its position times its ratio) and the size its sprites are
+// drawn at along x and y ("scale", the character's size.xscale and size.yscale
+// included), as the engine gives them (docs/localcoord.md): the
+// page computes nothing. Its side and slot are
 // 0 and 1 in a one-on-one match and tell the members of a team apart; sheet
 // is the member whose character it is (Match.SheetOf), standby a Tag partner
 // that waits out of the fight.
 func (s *session) appendFighter(b []byte, i int) []byte {
 	f := s.match.FighterState(i)
+	pos, _, scale := s.match.FighterSpot(i)
 	facing := 1
 	if f.Facing == match.FacingLeft {
 		facing = -1
@@ -220,9 +225,14 @@ func (s *session) appendFighter(b []byte, i int) []byte {
 	b = appendInt(b, "sheet", s.match.SheetOf(i))
 	b = appendBool(b, "standby", s.match.Standby(i))
 	b = append(b, `,"x":`...)
-	b = appendFloat(b, f.Position.X)
+	b = appendFloat(b, pos.X)
 	b = append(b, `,"y":`...)
-	b = appendFloat(b, f.Position.Y)
+	b = appendFloat(b, pos.Y)
+	b = append(b, `,"scale":[`...)
+	b = appendFloat(b, scale[0])
+	b = append(b, ',')
+	b = appendFloat(b, scale[1])
+	b = append(b, ']')
 	b = appendInt(b, "facing", facing)
 	b = appendInt(b, "animOwner", int(s.match.Anim[i].Owner))
 	b = s.appendAnimFrame(b, i)

@@ -253,6 +253,53 @@ describe("the camera's zoom", () => {
   });
 });
 
+describe("a fighter written in another localcoord", () => {
+  const spriteMetaByKey = new Map([[spriteKey(0, 0), sprite()]]);
+  const fighterPixels = new Map([
+    [
+      spriteKey(0, 0),
+      { pixels: new Uint8Array(40 * 80 * 4), width: 40, height: 80 },
+    ],
+  ]);
+
+  it("draws its sprite at the ratio the core gives, about the point of its axis", () => {
+    const cmd = buildFighterDrawCommand(
+      { x: 50, y: 30 },
+      1,
+      frame(),
+      spriteMetaByKey,
+      fighterPixels,
+      205,
+      320,
+      20,
+      undefined,
+      [0.375, 0.45],
+    );
+
+    expect(cmd?.canvasX).toBe(190);
+    expect(cmd?.canvasY).toBe(175);
+    expect(cmd?.scale).toEqual({ x: 0.375, y: 0.45 });
+  });
+
+  it("scales by the camera's zoom as well", () => {
+    const cmd = buildFighterDrawCommand(
+      { x: 50, y: 30 },
+      1,
+      frame(),
+      spriteMetaByKey,
+      fighterPixels,
+      205,
+      320,
+      20,
+      { scale: 0.8, groundY: 190 },
+      [0.5, 0.25],
+    );
+
+    expect(cmd?.scale?.x).toBeCloseTo(0.4, 9);
+    expect(cmd?.scale?.y).toBeCloseTo(0.2, 9);
+  });
+});
+
 describe("camera", () => {
   const pixelsByKey = new Map([
     [spriteKey(0, 0), { pixels: new Uint8Array(4), width: 1, height: 1 }],
@@ -285,8 +332,20 @@ describe("buildFighterDrawPlan", () => {
 
     const plan = buildFighterDrawPlan({
       fighters: [
-        { position: { x: -10, y: 0 }, facing: 1, frame: frame(), sheet: 0 },
-        { position: { x: 10, y: 0 }, facing: -1, frame: frame(), sheet: 1 },
+        {
+          position: { x: -10, y: 0 },
+          facing: 1,
+          frame: frame(),
+          scale: [1, 1],
+          sheet: 0,
+        },
+        {
+          position: { x: 10, y: 0 },
+          facing: -1,
+          frame: frame(),
+          scale: [1, 1],
+          sheet: 1,
+        },
       ],
       fighterSpriteMetaByKey: [spriteMetaByKey, spriteMetaByKey],
       fighterPixelsByKey: [pixelsByKey, pixelsByKey],
@@ -308,12 +367,14 @@ describe("buildFighterDrawPlan", () => {
           position: { x: 0, y: 0 },
           facing: 1,
           frame: frame({ group: -1, image: -1 }),
+          scale: [1, 1],
           sheet: 0,
         },
         {
           position: { x: 0, y: 0 },
           facing: -1,
           frame: frame({ group: -1, image: -1 }),
+          scale: [1, 1],
           sheet: 1,
         },
       ],
@@ -354,11 +415,18 @@ describe("buildFighterDrawPlan with 3D fighters", () => {
 
   it("draws a 3D fighter between the sprites of the fighters before and after it", () => {
     const plan = planOf([
-      { position: { x: -10, y: 0 }, facing: 1, frame: frame(), sheet: 0 },
+      {
+        position: { x: -10, y: 0 },
+        facing: 1,
+        frame: frame(),
+        scale: [1, 1],
+        sheet: 0,
+      },
       {
         position: { x: 10, y: 0 },
         facing: -1,
         frame: threeD,
+        scale: [1, 1],
         sheet: 1,
         model: { slot: 1 },
       },
@@ -377,10 +445,17 @@ describe("buildFighterDrawPlan with 3D fighters", () => {
         position: { x: -10, y: 0 },
         facing: 1,
         frame: threeD,
+        scale: [1, 1],
         sheet: 0,
         model: { slot: 0 },
       },
-      { position: { x: 10, y: 0 }, facing: -1, frame: frame(), sheet: 1 },
+      {
+        position: { x: 10, y: 0 },
+        facing: -1,
+        frame: frame(),
+        scale: [1, 1],
+        sheet: 1,
+      },
     ]);
 
     expect(plan.map((c) => c.kind)).toEqual(["model", "sprite"]);
@@ -388,7 +463,13 @@ describe("buildFighterDrawPlan with 3D fighters", () => {
 
   it("shows the placeholder for a 3D frame whose body cannot be drawn", () => {
     const plan = planOf([
-      { position: { x: 10, y: 0 }, facing: 1, frame: threeD, sheet: 0 },
+      {
+        position: { x: 10, y: 0 },
+        facing: 1,
+        frame: threeD,
+        scale: [1, 1],
+        sheet: 0,
+      },
     ]);
 
     expect(plan).toHaveLength(1);

@@ -21,10 +21,12 @@ type Anim struct {
 }
 
 // Ghost is one recorded frame of an afterimage: the fighter's animation,
-// where and facing which way.
+// where (in the common space) and facing which way, and the size its sprite
+// is drawn at.
 type Ghost struct {
 	Anim     Anim
 	Position match.Position
+	Scale    [2]float64
 	Facing   match.Facing
 }
 

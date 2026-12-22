@@ -74,6 +74,21 @@ func TestAddFaces_PlacesThePortraitsAndTheKOLayerOfAFighterOutOfLife(t *testing.
 	}
 }
 
+// Ikemen GO draws a portrait at its character's portraitscale, 320 over the
+// localcoord width (char.go:4264, fightscreen.go:2009): the face of a
+// 640-wide character is half the size, still standing on its [Face] pos by its
+// axis (30,110 less the axis 25,99 halved).
+func TestAddFaces_DrawsThePortraitOfAnotherLocalcoordAtItsCharactersSize(t *testing.T) {
+	v := fullView(t)
+	v.fr = oneOnOneFrame(v.hud, [2]int{1000, 1000})
+	wide := Face{Size: [2]int{57, 103}, Axis: [2]int{25, 99}, Scl: 0.5}
+	v.addFaces(0, &Faces{wide, portrait})
+	equalOps(t, v.out.Ops, []Op{
+		{Kind: OpFace, Face: 0, X: 17.5, Y: 60.5, W: 28.5, H: 51.5},
+		{Kind: OpFace, Face: 1, X: 265, Y: 11, W: 57, H: 103},
+	})
+}
+
 // A fighter without a portrait draws none, its other face layers stay.
 func TestAddFaces_SkipsAFighterWithoutAPortrait(t *testing.T) {
 	v := fullView(t)

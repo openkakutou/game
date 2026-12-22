@@ -80,8 +80,11 @@ export interface FighterSnapshot {
   slot: number;
   /** The side it fights for (slot modulo 2). */
   side: Side;
+  /** Where the fighter stands in the space the camera is in (the core has put a character written in another localcoord there). */
   x: number;
   y: number;
+  /** The size the core draws the fighter's sprite at, along x and y: the character's localcoord ratio times its size.xscale and size.yscale, [1, 1] for a 320-wide character with none. */
+  scale: [number, number];
   facing: Facing;
   /** The member of the match whose character this fighter is, as `2 * member + side`: its slot, except when a Turns side sends its next member in. `MatchDefs` names the character of each sheet. */
   sheet: number;

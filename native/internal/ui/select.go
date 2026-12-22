@@ -261,8 +261,8 @@ func (l *Layout) smallPortrait(dst *DrawList, ps PortraitSizes, character int, c
 	if !ok {
 		return
 	}
-	scale := min(cell.w/float32(w), cell.h/float32(h))
-	fit := rect{w: float32(w) * scale, h: float32(h) * scale}
+	scale := min(cell.w/w, cell.h/h)
+	fit := rect{w: w * scale, h: h * scale}
 	fit.x, fit.y = cell.x+(cell.w-fit.w)/2, cell.y+(cell.h-fit.h)/2
 	dst.Ops = append(dst.Ops, Op{
 		Kind: OpPortrait, X: fit.x, Y: fit.y, W: fit.w, H: fit.h, Color: Color{1, 1, 1, 1},
@@ -304,7 +304,7 @@ func (l *Layout) portrait(dst *DrawList, view View, lay *screenpack.Layout, ps P
 	if !ok {
 		return
 	}
-	bw, bh := boxSize(lay.Size, float32(w), float32(h), view)
+	bw, bh := boxSize(lay.Size, w, h, view)
 	box := place(parent, lay, bw, bh, view.unit())
 	u0, u1 := float32(0), float32(1)
 	if mirror {

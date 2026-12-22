@@ -337,6 +337,15 @@ function isFramePose(value: unknown): boolean {
   );
 }
 
+/** A sprite's size along x and y: two positive numbers. */
+function isScale(value: unknown): boolean {
+  return (
+    Array.isArray(value) &&
+    value.length === 2 &&
+    value.every((n) => isFiniteNumber(n) && n > 0)
+  );
+}
+
 function parseFighter(value: unknown, index: number): FighterSnapshot | string {
   if (!isRecord(value)) return `fighter ${index} is not an object`;
   const numbers = [
@@ -370,6 +379,9 @@ function parseFighter(value: unknown, index: number): FighterSnapshot | string {
   }
   if (!isFighterFrame(value.frame)) {
     return `fighter ${index} has a malformed frame`;
+  }
+  if (!isScale(value.scale)) {
+    return `fighter ${index} has no positive scale of two numbers`;
   }
   if ((value.health as number) < 0 || (value.power as number) < 0) {
     return `fighter ${index} has a negative health or power`;

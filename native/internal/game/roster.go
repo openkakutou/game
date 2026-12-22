@@ -6,11 +6,14 @@
 package game
 
 import (
+	"bytes"
 	"fmt"
 	"io/fs"
 	"path"
 	"sort"
 	"strings"
+
+	chardef "github.com/openkakutou/character/def"
 )
 
 // Entry is one selectable character or stage found in the content.
@@ -27,6 +30,21 @@ type Entry struct {
 	// Sprite is the name of the character's sprite file in the content file
 	// system, "" when its .def names none.
 	Sprite string
+	// LocalcoordWidth is the width of the .def [Info] localcoord, the space
+	// the character's sprites are drawn in; 0 for a stage and for a .def that
+	// cannot be read.
+	LocalcoordWidth int
+}
+
+// PortraitScale is the ratio the character's portraits are drawn with on the
+// select screens: 320 over its localcoord width (Ikemen GO char.go:4261-4264),
+// 1 for a character 320 wide and for one whose width is not known or is not
+// positive.
+func (e Entry) PortraitScale() float64 {
+	if e.LocalcoordWidth <= 0 {
+		return 1
+	}
+	return mugenLocalWidth / float64(e.LocalcoordWidth)
 }
 
 // DiscoverCharacters lists the characters under root, a folder of fsys: every sub-directory
@@ -122,6 +140,9 @@ func characterEntry(fsys fs.FS, name, def string) Entry {
 	}
 	info := readDefInfo(data)
 	e.Display, e.Author = info.display(name), info.author
+	if character, err := chardef.Parse(bytes.NewReader(data)); err == nil {
+		e.LocalcoordWidth = character.LocalCoordWidth
+	}
 	if info.sprite != "" {
 		e.Sprite = joinResolved(fsys, []string{path.Dir(def)}, info.sprite)
 	}

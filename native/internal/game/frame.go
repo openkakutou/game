@@ -75,18 +75,17 @@ func (m *Match) BodyOf(slot int) Body {
 // in the view (see model3d.Model.Placement): the fighter's position less the
 // camera camX, over the ground line groundY, shifted by its Offset as sprites
 // are, turned about the vertical axis when it faces left. Models are not
-// scaled by [Size], as sprites are not. The camera's zoom scales it as it
+// scaled by [Size] nor by the ratio of a localcoord, as sprites are not by [Size]. The camera's zoom scales it as it
 // scales a sprite: its place about the view's middle and the ground line
 // pivotY the camera's height does not move, and its size.
 func (m *Match) BodyPlacement(slot int, body Body, groundY, camX, pivotY float64) [16]float32 {
-	fs := m.FighterState(slot)
+	pos, off, _ := m.FighterSpot(slot)
 	facing := 1
-	if fs.Facing == match.FacingLeft {
+	if m.FighterState(slot).Facing == match.FacingLeft {
 		facing = -1
 	}
-	off := m.FighterContext(slot).DrawOffset
-	x := ViewW/2 + fs.Position.X + off[0] - camX
-	y := groundY - fs.Position.Y + off[1]
+	x := ViewW/2 + pos.X + off[0] - camX
+	y := groundY - pos.Y + off[1]
 	zoom := m.CameraZoom()
 	return body.Model.PlacementZoomed(facing, ZoomPoint(x, ViewW/2, zoom), ZoomPoint(y, pivotY, zoom), zoom)
 }

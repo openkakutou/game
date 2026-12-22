@@ -134,6 +134,7 @@ export function buildFighterDrawCommand(
   viewWidth: number,
   cameraX: number,
   zoom: CameraZoom = NO_ZOOM,
+  scale: readonly [number, number] = [1, 1],
 ): ImageCommand | null {
   if (frame !== null && (frame.group < 0 || frame.image < 0)) return null; // blank frame
 
@@ -151,8 +152,11 @@ export function buildFighterDrawCommand(
     canvasX,
     canvasY,
   );
-  if (command !== null && zoom.scale !== 1) {
-    command.scale = { x: zoom.scale, y: zoom.scale };
+  // The sprite's size in the view, about its axis point: the core's (the localcoord ratio and the character's size scale) times the camera's zoom.
+  const x = zoom.scale * scale[0];
+  const y = zoom.scale * scale[1];
+  if (command !== null && (x !== 1 || y !== 1)) {
+    command.scale = { x, y };
   }
   return command;
 }
@@ -224,6 +228,8 @@ export interface FighterRenderInput {
   position: Position;
   facing: Facing;
   frame: FighterFrame | null;
+  /** The size the core draws its sprite at along x and y. `position` is already in the space the camera is in. */
+  scale: readonly [number, number];
   /** The sheet (member of the match) whose sprites `frame` comes from: the fighter's own, or its thrower's (ChangeAnim2). */
   sheet: number;
   /** Set when the frame is a 3D one and its body can be drawn: the fighter's slot, for its pose. A 3D frame without it shows the placeholder. */
@@ -300,5 +306,6 @@ function buildFighterBodyCommand(
     input.viewWidth,
     input.cameraX,
     input.zoom ?? NO_ZOOM,
+    fighter.scale,
   );
 }

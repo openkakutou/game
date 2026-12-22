@@ -106,7 +106,7 @@ func faceSizes(faces *[lifebarview.Portraits]faceSprite) lifebarview.Faces {
 	var out lifebarview.Faces
 	for i, f := range faces {
 		if f.tex != nil {
-			out[i] = lifebarview.Face{Size: [2]int{f.tex.W, f.tex.H}, Axis: f.axis}
+			out[i] = lifebarview.Face{Size: [2]int{f.tex.W, f.tex.H}, Axis: f.axis, Scl: f.scl}
 		}
 	}
 	return out

@@ -1,6 +1,7 @@
 package game
 
 import (
+	"github.com/openkakutou/engine/v2"
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/stage"
 )
@@ -23,6 +24,14 @@ func StartingFighter(st *stage.Stage, slot int) match.FighterState {
 		Facing:   startFacing(start.Facing, slot),
 		Health:   DefaultHealth,
 	}
+}
+
+// startedBy is start as program starts a round on it: its x in the fighter's
+// own space, as the engine keeps the fighter's numbers (engine
+// docs/localcoord.md); the stage gives it in the common one.
+func startedBy(start match.FighterState, program engine.FighterProgram) match.FighterState {
+	start.Position.X = program.StartX(start.Position.X)
+	return start
 }
 
 // StartingFighters are the two leaders' starts on st.

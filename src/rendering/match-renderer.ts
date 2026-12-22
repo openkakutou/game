@@ -458,6 +458,7 @@ export function createMatchRenderer(
         position: { x: fighter.x, y: fighter.y },
         facing: fighter.facing,
         frame: fighter.frame,
+        scale: fighter.scale,
         sheet: spriteSheetOf(match, fighter),
         model: poses.has(fighter.slot) ? { slot: fighter.slot } : undefined,
       }),

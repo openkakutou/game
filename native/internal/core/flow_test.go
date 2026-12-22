@@ -483,7 +483,22 @@ func TestPortraitSizes_DecodesAtMostTheBudgetPerFrame(t *testing.T) {
 		t.Errorf("second frame shows %d portraits, want all 16", got)
 	}
 	if w, h, ok := sizes.PortraitSize(0, true); !ok || w != 120 || h != 140 {
-		t.Errorf("size = %dx%d ok=%v, want 120x140", w, h, ok)
+		t.Errorf("size = %vx%v ok=%v, want 120x140", w, h, ok)
+	}
+}
+
+// Ikemen GO draws a select portrait at 320 over its character's localcoord
+// width (char.go:4261-4264): a 640-wide character's 120x140 portrait is laid
+// out at 60x70.
+func TestPortraitSizes_AreAtTheirCharactersLocalcoordRatio(t *testing.T) {
+	c := loaded(t)
+	withKFM(t, c)
+	c.StartFlow(kfmFlowReq)
+	sizes := c.flow.portraits
+	sizes.newFrame()
+	c.flow.flow.Chars[0].LocalcoordWidth = 640
+	if w, h, ok := sizes.PortraitSize(0, true); !ok || w != 60 || h != 70 {
+		t.Errorf("size = %vx%v ok=%v, want 60x70", w, h, ok)
 	}
 }
 

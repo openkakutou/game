@@ -22,12 +22,12 @@ var shortSpark = []air.Animation{{Number: 2, Frames: []air.Frame{{Time: 3}, {Tim
 
 func TestSparks_AHitSparkIsShownUntilItsAnimationEnds(t *testing.T) {
 	var s Sparks
-	s.Add([match.MaxPlayers][]evaluator.ControllerEvent{{sparkEvent("2", 10, 30)}, nil}, [match.MaxPlayers]match.Facing{match.FacingRight, match.FacingLeft})
+	s.Add([match.MaxPlayers][]evaluator.ControllerEvent{{sparkEvent("2", 10, 30)}, nil}, [match.MaxPlayers]SparkSource{{Facing: match.FacingRight, Scl: 0.5, DrawScl: 0.25}, {Facing: match.FacingLeft}})
 	if len(s.Live) != 1 {
 		t.Fatalf("sparks = %+v, want one", s.Live)
 	}
 	sp := s.Live[0]
-	if sp.Anim != 2 || sp.Own || sp.Slot != 0 || sp.X != 10 || sp.Y != 30 || sp.Facing != match.FacingRight {
+	if sp.Anim != 2 || sp.Own || sp.Slot != 0 || sp.X != 10 || sp.Y != 30 || sp.Scl != 0.5 || sp.DrawScl != 0.25 || sp.Facing != match.FacingRight {
 		t.Errorf("spark = %+v", sp)
 	}
 	for range 4 {
@@ -44,7 +44,7 @@ func TestSparks_AHitSparkIsShownUntilItsAnimationEnds(t *testing.T) {
 
 func TestSparks_OwnSparksUseTheCharactersAnimationsAndUnknownOnesAreDropped(t *testing.T) {
 	var s Sparks
-	s.Add([match.MaxPlayers][]evaluator.ControllerEvent{nil, {sparkEvent("S2", 0, 0), sparkEvent("77", 0, 0), sparkEvent("x", 0, 0)}}, [match.MaxPlayers]match.Facing{})
+	s.Add([match.MaxPlayers][]evaluator.ControllerEvent{nil, {sparkEvent("S2", 0, 0), sparkEvent("77", 0, 0), sparkEvent("x", 0, 0)}}, [match.MaxPlayers]SparkSource{})
 	if len(s.Live) != 2 || !s.Live[0].Own || s.Live[0].Anim != 2 || s.Live[1].Anim != 77 {
 		t.Fatalf("sparks = %+v, want own 2 then common 77 (x unreadable)", s.Live)
 	}
@@ -143,8 +143,8 @@ func TestSparks_ATeammatesHitSparkCarriesItsSlotAndFacing(t *testing.T) {
 	var s Sparks
 	var events [match.MaxPlayers][]evaluator.ControllerEvent
 	events[3] = []evaluator.ControllerEvent{sparkEvent("S2", 7, 9)}
-	facing := [match.MaxPlayers]match.Facing{match.FacingRight, match.FacingLeft, match.FacingRight, match.FacingLeft}
-	s.Add(events, facing)
+	sources := [match.MaxPlayers]SparkSource{{Facing: match.FacingRight}, {Facing: match.FacingLeft}, {Facing: match.FacingRight}, {Facing: match.FacingLeft}}
+	s.Add(events, sources)
 	if len(s.Live) != 1 {
 		t.Fatalf("sparks = %+v, want one", s.Live)
 	}

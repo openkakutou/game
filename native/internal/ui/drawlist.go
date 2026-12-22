@@ -47,10 +47,11 @@ type PortraitRef struct {
 	Large     bool
 }
 
-// PortraitSizes tells the layout the pixel size of a character's portrait;
-// ok is false when the character has none (its screens then draw without).
+// PortraitSizes tells the layout the size of a character's portrait: its
+// pixels at the ratio of the character's localcoord (320 over its width, as
+// Ikemen GO's portraitscale); ok is false when the character has none (its screens then draw without).
 type PortraitSizes interface {
-	PortraitSize(character int, large bool) (w, h int, ok bool)
+	PortraitSize(character int, large bool) (w, h float32, ok bool)
 }
 
 // PortraitsPerFrame bounds how many portraits a host decodes in one frame, so

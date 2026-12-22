@@ -55,7 +55,7 @@ func LoadFace(f *game.Flow, portrait int) (FacePixels, error) {
 	if err != nil {
 		return FacePixels{}, err
 	}
-	return FacePixels{Pixels: pixels, Face: Face{Size: [2]int{w, h}, Axis: axis}}, nil
+	return FacePixels{Pixels: pixels, Face: Face{Size: [2]int{w, h}, Axis: axis, Scl: fighter.Program.Scl()}}, nil
 }
 
 // fighterOf is the character of sheet: a side's first, else the match's.

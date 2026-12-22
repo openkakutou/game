@@ -12,7 +12,7 @@ import (
 // one for every character but missing.
 type portraits struct{ missing int }
 
-func (p portraits) PortraitSize(character int, large bool) (w, h int, ok bool) {
+func (p portraits) PortraitSize(character int, large bool) (w, h float32, ok bool) {
 	if character == p.missing {
 		return 0, 0, false
 	}

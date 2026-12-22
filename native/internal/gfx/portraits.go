@@ -77,11 +77,13 @@ func (c *portraitCache) load(ref ui.PortraitRef) *Texture {
 	return NewTexture(px, w, h)
 }
 
-// PortraitSize implements ui.PortraitSizes.
-func (c *portraitCache) PortraitSize(character int, large bool) (w, h int, ok bool) {
+// PortraitSize implements ui.PortraitSizes: the portrait's size at the ratio
+// of its character's localcoord.
+func (c *portraitCache) PortraitSize(character int, large bool) (w, h float32, ok bool) {
 	tex := c.texture(ui.PortraitRef{Character: character, Large: large})
 	if tex == nil {
 		return 0, 0, false
 	}
-	return tex.W, tex.H, true
+	ratio := float32(c.chars[character].PortraitScale())
+	return float32(tex.W) * ratio, float32(tex.H) * ratio, true
 }
