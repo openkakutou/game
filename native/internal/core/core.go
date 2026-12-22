@@ -37,7 +37,7 @@ type session struct {
 	// The fit of the match in the native 320x240 view, by the native
 	// renderer's own functions: the stage scale, the shift that bottom-aligns
 	// the stage, the row of the ground, and the camera in view pixels.
-	scale, shift, ground, camX float64
+	scale, shift, ground, camX, camY float64
 	// paused is the flow's pause: the sound holds while it is set.
 	paused bool
 	// demo is set while the match is the title's demo: it plays no stage music.

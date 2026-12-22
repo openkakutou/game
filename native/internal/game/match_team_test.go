@@ -577,3 +577,53 @@ func TestKindFor_ChoosesTheCommonDataOfTheSideAndTheOpponent(t *testing.T) {
 		}
 	}
 }
+
+// char.go:10310-10312, 12863-12866: a Tag partner waiting out of the fight is
+// not followed, a teammate on the field is, whatever its slot.
+func TestTeamMatch_TheCameraFollowsTheHighestFighterOnTheField(t *testing.T) {
+	f := teamMatchFlow(t, [2]Team{tag2, simul2}, true)
+	tickUntil(t, f, 2000, inFight(f))
+	m := f.Match
+	waiting := 0
+	if !m.Standby(0) {
+		waiting = 2
+	}
+	m.cam = NewStageCamera(verticalStage(nil, 0, -150, 0), 50, 1, 320)
+	m.camY = CameraY{}
+	for slot := range match.MaxPlayers {
+		m.fighterState(slot).Position.Y = 0
+	}
+	m.fighterState(waiting).Position.Y = 200
+	m.runtime(waiting).Context.MoveCamera = [2]bool{true, true}
+	m.fighterState(3).Position.Y = 50
+
+	m.followCamera()
+
+	// highest -50: target -10, free -1.5, -2.775, -3.85875.
+	if got := m.CameraY(); !near(got, -3.85875) {
+		t.Fatalf("camera y = %v, want -3.85875 (the partner of slot 3 at 50, not the waiting one at 200)", got)
+	}
+}
+
+// flow.go: the KO slow motion holds frames where nothing steps, but Ikemen
+// GO's camera acts on every displayed frame (system.go:2950, 4174): the held
+// frame moves the camera, in a team match too, and the tick count stays.
+func TestFlow_AHeldSlowMotionFrameMovesTheCameraButNothingElse(t *testing.T) {
+	f := teamMatchFlow(t, [2]Team{simul2, simul2}, true)
+	tickUntil(t, f, 2000, inFight(f))
+	m := f.Match
+	m.cam = NewStageCamera(verticalStage(nil, 0, -150, 0), 50, 1, 320)
+	m.camY = CameraY{}
+	m.fighterState(0).Position.Y = 100
+	m.slowLeft, m.slowAcc = 10, 0
+	ticks := m.Ticks()
+
+	f.Tick([2]input.TickInput{})
+
+	if m.Ticks() != ticks {
+		t.Fatalf("the held frame stepped the match: tick %d, was %d", m.Ticks(), ticks)
+	}
+	if got := m.CameraY(); !near(got, -7.7175) {
+		t.Fatalf("camera y after a held frame = %v, want -7.7175", got)
+	}
+}

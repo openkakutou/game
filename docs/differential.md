@@ -27,7 +27,7 @@ only plays the game's side and compares.
 | key | value | Ikemen GO source |
 |---|---|---|
 | `t`, `rs`, `p` | tick, round state, both fighters (state, animation and element, position, velocity, life, power, control, move and state type, contact flags) | engine's `okdiff.lua` fields |
-| `cam` | camera `x`, `y`, zoom `z` | `cameraPosX`, `cameraPosY`, `cameraZoom` |
+| `cam` | camera `x`, `y` (the match's camera: it follows the fighters, `y` down positive), zoom `z` (always 1) | `cameraPosX`, `cameraPosY`, `cameraZoom` |
 | `tr` | round time left, in ticks | `timeRemaining` |
 | `cb` | each side's combo count: the unguarded hits its team landed, until none of its opponents is hit | `comboCount` |
 | `rw` | each side's rounds won | `roundsWon` |
@@ -88,11 +88,48 @@ of Ikemen GO and the game, frame by frame: see `docs/fidelity-videos.md`.
 - Not compared yet: the stage elements (position, animation element, BGCtrl;
   Ikemen GO does not expose their visibility), sounds, helpers, projectiles
   and explods, and screenshots (backlog items 105 and 108).
-- The recorded traces (nightly `35d1f0d`) match for their first 421 ticks
+- The recorded traces (nightly `35d1f0d`) match for their first 423 ticks
   (kfm-mirror) and 207 ticks (kfm_zss-mirror); the engine alone matches all of
-  kfm-mirror's 1015 frames. In kfm-mirror the game diverges first at tick 422
-  on the camera's height (item 106: the game's stays 0, Ikemen GO's follows
-  the jumping fighter), and 929 of its 1015 frames match; the combo count
-  matches on every frame (it counts each hit as one, where Ikemen GO adds the
-  HitDef's `numhits`, which this recording never sets: engine item 096). kfm_zss-mirror stops at tick 208, where Ikemen GO
-  holds the round for the character's dialogue (engine item 097).
+  kfm-mirror's 1015 frames. In kfm-mirror the game diverges first at tick 424
+  on the camera's height (item 106), and 998 of its 1015 frames match (the
+  combo count matches on every frame: it counts each hit as one, where Ikemen
+  GO adds the HitDef's `numhits`, which this recording never sets: engine item
+  096). The camera's height is Ikemen GO's on every frame but the 17 of ticks
+  424 to 440, where the error of three pushed ticks fades: the fighters are
+  pushed apart (P1's x moves at 423 to 425), and Ikemen GO at ticks 424 to 426 follows the
+  jumping fighter's height of the tick before, a pushed fighter's interpolated
+  position being its old one (`char.go:13004-13010`, `14673`). The engine does
+  not report which fighters were pushed, so the game's camera follows the
+  height of the tick itself:
+
+  | tick | P2 height | camera y, Ikemen GO | camera y, game |
+  |---|---|---|---|
+  | 423 | -16.36 | -1.6607 | -1.6607 |
+  | 424 | -23.88 | -2.2825 | -2.8628 |
+
+  `TestStageCamera_FollowYIsIkemenGOsCameraHeightOnEveryRecordedFrame` shows
+  the camera reproduces all 1015 recorded frames given the heights Ikemen GO
+  followed. kfm_zss-mirror stops at tick 208, where Ikemen GO holds the round
+  for the character's dialogue (engine item 097).
+- The camera's `heightScale` (screen rows per view row, which decides when
+  its eased height lands on its target, `camera.go:491`) is 3: the 720 rows of
+  the 1280x720 window Ikemen GO renders in (`docs/fidelity-videos.md`) over its
+  240-row base, and the only value tried that reproduces the recording (0.5,
+  1, 1.5, 2 and 4 leave 28 to 72 frames off). A game has no window to read it
+  from.
+- A stage that writes `tensionlow` (14 of the 58 stage files of the
+  `ikemen-quick-versus` collection), or a negative `verticalfollow`, makes Ikemen
+  GO follow the height another way (`stage.go:1442-1445`, `camera.go:166-170`,
+  508-543): the game still uses `verticalfollow`, 0 when it is negative (item
+  129).
+- Not read by the game's camera: `yscrollspeed` and `lowestcap`, and, not read
+  by the stage library, `tensionlow`, `tensionhigh`, `zboundtop`, `zboundbot`,
+  `autozoom`, and a BG element's `yscaledelta`, `window` and `windowdelta`. A
+  stage's `scaledelta` x is not applied with the camera's x.
+- An explod's own `space` parameter wins over its postype for whether the
+  camera's height moves it (`char.go:1996-2003`); the engine does not report
+  it, so the game decides by the postype alone.
+- During the KO slow motion the game's camera acts on every displayed frame,
+  as Ikemen GO's does (`system.go:2950`), but on the fighters where they stand,
+  where Ikemen GO interpolates them between two ticks (`char.go:13004-13016`).
+  The differential plays no slow motion.

@@ -116,6 +116,7 @@ function snapshotObject(
     roundWinner: -1,
     wins: [0, 0],
     camX: 0,
+    camY: 0,
     fighters: [
       {
         slot: 0,
@@ -409,12 +410,30 @@ describe("frame", () => {
     expect(result.data.match?.wins).toEqual([2, 1]);
   });
 
+  it("carries the camera's position and height as the core gave them", async () => {
+    core.frame.mockReturnValue(
+      JSON.stringify(
+        frameObject({
+          match: snapshotObject({ ...hudValues, camX: 12, camY: -7.5 }),
+        }),
+      ),
+    );
+
+    const result = await frame(frameRequest, loadOptions);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data.match?.camX).toBe(12);
+    expect(result.data.match?.camY).toBe(-7.5);
+  });
+
   it.each([
     ["a fighter's health is not a number", { fighters: [{ x: 0 }, { x: 0 }] }],
     ["there is only one fighter", { fighters: [] }],
     ["the outcome is not one the core defines", { outcome: "flawless" }],
     ["the wins are not a pair of numbers", { wins: [1] }],
     ["the camera position is missing", { camX: undefined }],
+    ["the camera height is missing", { camY: undefined }],
     [
       "a cue names a fighter slot that does not exist",
       { cues: [{ slot: 8, group: 0, sample: 0, ...plainCue }] },

@@ -140,7 +140,7 @@ func (s *flowSession) followMatch() *session {
 	m.scale = game.StageScale(f.Stage, game.ViewW)
 	m.shift = game.StageGroundShift(f.Stage, m.scale, game.ViewH)
 	m.ground = game.GroundLine(f.Stage, m.scale, m.shift, game.DefaultGround)
-	m.camX = game.ViewCamX(f.Match)
+	m.camX, m.camY = game.ViewCamX(f.Match), game.ViewCamY(f.Match)
 	m.paused = f.Paused
 	m.demo = f.DemoMatch() != nil
 	m.barsHidden = f.BarsHidden()

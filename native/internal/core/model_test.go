@@ -174,6 +174,24 @@ func TestFighterPose_GivesPlacementThenSkinOfTheFightersBody(t *testing.T) {
 	}
 }
 
+// char.go:186: a camera 20 view pixels up puts the ground, and the body, 20 rows lower.
+func TestFighterPose_ARaisedCameraLowersTheBody(t *testing.T) {
+	c, _ := mannequinMatch(t)
+	f := frame(t, c, `{}`)
+	c.flow.match.camY = -20
+	fighter := fighterOf(t, f, 0)
+	got, err := c.FighterPose(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := 160 + fighter["x"].(float64) - c.flow.match.camX
+	y := c.flow.match.ground + 20 - fighter["y"].(float64)
+	want := mannequinModel(t).Placement(int(fighter["facing"].(float64)), x, y)
+	if !slices.Equal(got[:16], want[:]) {
+		t.Errorf("placement = %v, want %v", got[:16], want)
+	}
+}
+
 func TestFighterPose_ReportsWhatIsNotAThreeDBody(t *testing.T) {
 	c := New()
 	if _, err := c.FighterPose(0); err == nil {

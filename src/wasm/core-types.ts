@@ -134,6 +134,8 @@ export interface MatchSnapshot {
   wins: [number, number];
   /** Where the camera looks, in stage pixels (the middle of the view). */
   camX: number;
+  /** How far down the camera looks, in view pixels: negative while it follows a fighter up. */
+  camY: number;
   /** Every fighter on the field, by slot: 2 to 8, the first two being slots 0 and 1 (the sides' first members, which the HUD reads). */
   fighters: FighterSnapshot[];
   cues: SoundCue[];
@@ -146,7 +148,7 @@ export interface FlowMatch extends MatchSnapshot {
   roundTimerTicks: number;
   /** The round wins each side needs to win the match: the same for both, but against a Turns side, whose opponent needs one per member. */
   roundsToWin: [number, number];
-  /** How the match fits the native 320x240 view, by the native renderer's own functions: how many view pixels one stage unit spans, how far down the stage is drawn, and the row of the fighters' ground. `camX` is in view pixels. */
+  /** How the match fits the native 320x240 view, by the native renderer's own functions: how many view pixels one stage unit spans, how far down the stage is drawn, and the row of the fighters' ground. `camX` and `camY` are in view pixels. */
   stageScale: number;
   stageShift: number;
   groundY: number;

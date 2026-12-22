@@ -371,6 +371,8 @@ type Match struct {
 	// stage's screenleft and screenright.
 	cam      StageCamera
 	camX     float64
+	camY     CameraY
+	camSnap  bool
 	margins  [2]float64
 	programs [2]engine.FighterProgram
 	missing  [match.MaxPlayers][]string // state files each character could not find
@@ -531,7 +533,11 @@ func (m *Match) startRound() {
 	m.receivedHits, m.comboCount = [match.MaxPlayers]int{}, [2]int{}
 	m.slowLeft, m.slowAcc = 0, 0
 	m.tick = 0
-	m.camX = m.cam.Follow(m.cam.Start(), m.starting[0].Position.X, m.starting[1].Position.X, true)
+	// Ikemen GO's Camera.Init puts the camera at its start; the first follow
+	// snaps it (system.go:2543, camera.go:200-216).
+	m.camX = m.cam.Start()
+	m.camY = CameraY{Y: m.cam.StartY(), Free: m.cam.StartY(), Highest: m.camY.Highest}
+	m.camSnap = true
 	m.cues = m.cues[:0]
 	m.Sparks.Live = m.Sparks.Live[:0]
 	m.Shake = Shake{}
@@ -656,9 +662,7 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 	if err != nil {
 		return err
 	}
-	if leftest, rightest, ok := m.cameraTargets(); ok {
-		m.camX = m.cam.Follow(m.camX, leftest, rightest, false)
-	}
+	m.followCamera()
 	m.trackDamage()
 	m.syncAnim()
 	m.queueCues(sounds)
@@ -863,12 +867,74 @@ func (m *Match) Ghosts(slot int, dst []GhostDraw) []GhostDraw {
 	return m.AfterImages[slot].Ghosts(dst, m.program(slot).IkemenVersion == [3]uint16{})
 }
 
+// HoldFrame is a frame the KO slow motion holds: nothing steps, but Ikemen GO's
+// camera acts on every displayed frame (system.go:2950, 4174).
+// shortcut: the fighters are not interpolated between two ticks as Ikemen GO's
+// interPos is (char.go:13004-13016), the camera follows where they stand.
+func (m *Match) HoldFrame() { m.followCamera() }
+
+// followCamera moves the camera toward the fighters it follows. The first
+// follow after a round start snaps to them (camera.go:211, 485, 549, 622); a
+// frozen camera holds, the snap still pending (camera.go:346-348).
+func (m *Match) followCamera() {
+	if m.cameraFrozen() {
+		return
+	}
+	if leftest, rightest, ok := m.cameraTargets(); ok {
+		m.camX = m.cam.Follow(m.camX, leftest, rightest, m.camSnap)
+	}
+	highest, found := m.highestFollowed()
+	m.camY = m.cam.FollowY(m.camY, highest, found, m.camSnap)
+	m.camSnap = false
+}
+
+// cameraFrozen reports an AssertSpecial camerafreeze, a global flag any
+// fighter or helper raises (camera.go:346, compiler_functions.go:284).
+func (m *Match) cameraFrozen() bool {
+	for slot := range match.MaxPlayers {
+		if !m.Present(slot) {
+			continue
+		}
+		rt := m.runtime(slot)
+		if rt.Context.Asserted.Has("camerafreeze") {
+			return true
+		}
+		for i := range rt.Helpers {
+			if rt.Helpers[i].Context.Asserted.Has("camerafreeze") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// highestFollowed is the height, negative up, of the highest fighter whose
+// movecamera y is on (char.go:12863-12866); found is false when there is none.
+func (m *Match) highestFollowed() (highest float64, found bool) {
+	for i := range match.MaxPlayers {
+		if !m.followsCamera(i, 1) {
+			continue
+		}
+		y := -m.FighterState(i).Position.Y
+		if !found || y < highest {
+			highest, found = y, true
+		}
+	}
+	return highest, found
+}
+
+// followsCamera reports whether the camera follows the fighter of slot along
+// axis (0 x, 1 y): it is on the field and its movecamera is on there.
+func (m *Match) followsCamera(slot, axis int) bool {
+	return m.Present(slot) && !m.Standby(slot) && m.runtime(slot).Context.MoveCamera[axis]
+}
+
 // cameraTargets are the leftmost and rightmost fighters the camera follows:
 // those a ScreenBound has not taken off it (Ikemen GO CSF_movecamera_x,
 // char.go:12826); ok is false when it follows none.
 func (m *Match) cameraTargets() (leftest, rightest float64, ok bool) {
 	for i := range match.MaxPlayers {
-		if !m.Present(i) || m.Standby(i) || !m.runtime(i).Context.MoveCamera[0] {
+		if !m.followsCamera(i, 0) {
 			continue
 		}
 		x := m.FighterState(i).Position.X
@@ -946,6 +1012,10 @@ func (m *Match) clock() *round.Clock {
 
 // CameraX is the match camera's position, in stage units.
 func (m *Match) CameraX() float64 { return m.camX }
+
+// CameraY is the match camera's height, in stage units, down positive as
+// Ikemen GO's cameraPosY: negative while the camera follows a fighter up.
+func (m *Match) CameraY() float64 { return m.camY.Y }
 
 // Screen is the left and right edges the fighters stay between: the
 // camera's view less the stage's margins (Ikemen GO sys.xmin, sys.xmax,

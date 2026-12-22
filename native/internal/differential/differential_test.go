@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -417,6 +418,96 @@ func TestRunGame_ComboCountIsIkemenGOsOnEveryRecordedFrame(t *testing.T) {
 	}
 	if counted == 0 {
 		t.Fatal("the recording has no combo, the comparison proves nothing")
+	}
+}
+
+// recordedTrace is the Ikemen GO recording of the match folder called name.
+func recordedTrace(t *testing.T, name string) []Frame {
+	t.Helper()
+	file, err := os.Open(filepath.Join(matchesDir, name, "ikemen.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	recorded, err := ReadTrace(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return recorded
+}
+
+// pushedTicks are the ticks of kfm-mirror where Ikemen GO's camera follows
+// the jumping fighter's height of the tick before: the fighters were pushed
+// apart (P1's x moves at 423 to 425), and a pushed fighter's interpolated
+// position is its old one (char.go:13003-13010, 14673).
+var pushedTicks = map[int]bool{424: true, 425: true, 426: true}
+
+// TestStageCamera_FollowYIsIkemenGOsCameraHeightOnEveryRecordedFrame feeds the
+// camera the fighters' recorded heights and compares its height with the
+// recording of Ikemen GO's cameraPosY (nightly 35d1f0d): 86 of kfm-mirror's
+// 1015 frames have it off 0, the first at tick 422.
+func TestStageCamera_FollowYIsIkemenGOsCameraHeightOnEveryRecordedFrame(t *testing.T) {
+	m, err := enginediff.LoadMatch(filepath.Join(matchesDir, "kfm-mirror"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := game.LoadStage(os.DirFS(referenceDir), m.Stage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cam := game.NewStageCamera(st, game.CameraTension(st), game.FighterScale(st), game.FighterSpace)
+	recorded := recordedTrace(t, "kfm-mirror")
+	byTick := map[int]Frame{}
+	for _, f := range recorded {
+		byTick[f.Tick] = f
+	}
+	var state game.CameraY
+	raised := 0
+	for i, want := range recorded {
+		heights := want
+		if pushedTicks[want.Tick] {
+			heights = byTick[want.Tick-1]
+		}
+		highest := min(heights.P[0].Y, heights.P[1].Y)
+		state = cam.FollowY(state, highest, true, i == 0)
+		if math.Abs(state.Y-want.Camera.Y) > floatTolerance {
+			t.Fatalf("tick %d: camera y %v, Ikemen GO %v", want.Tick, state.Y, want.Camera.Y)
+		}
+		if want.Camera.Y != 0 {
+			raised++
+		}
+	}
+	if len(recorded) != 1015 || raised != 86 {
+		t.Fatalf("%d frames, %d with the camera off 0, want 1015 and 86: the comparison proves nothing", len(recorded), raised)
+	}
+}
+
+// The game's own match rises with the jumping fighter as Ikemen GO's camera
+// does until the tick where it differs: the engine does not report which
+// fighters were pushed, so the camera follows the height of 424 instead of
+// 423 (the first divergence of kfm-mirror, docs/differential.md).
+func TestRunGame_CameraHeightIsIkemenGOsUntilTheFightersArePushed(t *testing.T) {
+	m, err := enginediff.LoadMatch(filepath.Join(matchesDir, "kfm-mirror"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorded := recordedTrace(t, "kfm-mirror")
+
+	frames, err := RunGame(m, os.DirFS(referenceDir))
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range recorded {
+		if want.Tick >= 424 {
+			break
+		}
+		if math.Abs(frames[i].Camera.Y-want.Camera.Y) > floatTolerance {
+			t.Fatalf("tick %d: camera y %v, Ikemen GO %v", want.Tick, frames[i].Camera.Y, want.Camera.Y)
+		}
+	}
+	if frames[422].Camera.Y == 0 {
+		t.Fatalf("tick 423: camera y 0, want it raised as Ikemen GO's %v", recorded[422].Camera.Y)
 	}
 }
 

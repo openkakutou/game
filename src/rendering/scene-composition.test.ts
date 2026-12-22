@@ -270,6 +270,7 @@ describe("buildStageElementDrawCommand", () => {
       pixelsByKey,
       400,
       0,
+      0,
     );
 
     expect(cmd).toEqual({
@@ -294,6 +295,7 @@ describe("buildStageElementDrawCommand", () => {
       pixelsByKey,
       400,
       0,
+      0,
     );
 
     expect(cmd).toBeNull();
@@ -305,6 +307,7 @@ describe("buildStageElementDrawCommand", () => {
       { group: -1, image: -1 },
       pixelsByKey,
       400,
+      0,
       0,
     );
 
@@ -318,6 +321,7 @@ describe("buildStageElementDrawCommand", () => {
       pixelsByKey,
       400,
       0,
+      0,
     );
 
     expect(cmd?.kind).toBe("sprite");
@@ -329,6 +333,7 @@ describe("buildStageElementDrawCommand", () => {
       null,
       pixelsByKey,
       400,
+      0,
       0,
     );
 
@@ -363,6 +368,7 @@ describe("camera", () => {
       pixelsByKey,
       400,
       40,
+      0,
     );
     const farAway = buildStageElementDrawCommand(
       element({ startX: 10, deltaX: 0.5 }),
@@ -370,6 +376,7 @@ describe("camera", () => {
       pixelsByKey,
       400,
       40,
+      0,
     );
     const fixed = buildStageElementDrawCommand(
       element({ startX: 10, deltaX: 0 }),
@@ -377,11 +384,28 @@ describe("camera", () => {
       pixelsByKey,
       400,
       40,
+      0,
     );
 
     expect(follows?.canvasX).toBe(170); // 200 + 10 - 40
     expect(farAway?.canvasX).toBe(190); // 200 + 10 - 20
     expect(fixed?.canvasX).toBe(210);
+  });
+
+  it("moves a background element by its own deltaY share of the camera's height, down positive", () => {
+    const place = (deltaY: number) =>
+      buildStageElementDrawCommand(
+        element({ startY: 412, deltaY }),
+        null,
+        pixelsByKey,
+        400,
+        0,
+        -80,
+      );
+
+    expect(place(1)?.canvasY).toBe(492); // 412 - (-80)
+    expect(place(0.5)?.canvasY).toBe(452); // 412 - (-80 * 0.5)
+    expect(place(0)?.canvasY).toBe(412);
   });
 });
 
@@ -412,6 +436,7 @@ describe("buildMatchDrawPlan", () => {
       fighterCameraX: 0,
       localCoordWidth: 400,
       cameraX: 0,
+      cameraY: 0,
     });
 
     // sky, P1, P2, fence -- behind/fighters/front ordering.
@@ -455,6 +480,7 @@ describe("buildMatchDrawPlan", () => {
       fighterCameraX: 0,
       localCoordWidth: 400,
       cameraX: 0,
+      cameraY: 0,
     });
 
     expect(plan).toHaveLength(0);
@@ -487,6 +513,7 @@ describe("buildMatchDrawPlan with 3D fighters", () => {
       fighterCameraX: 0,
       localCoordWidth: 400,
       cameraX: 0,
+      cameraY: 0,
     });
   }
 

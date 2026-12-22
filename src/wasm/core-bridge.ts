@@ -403,7 +403,7 @@ function parseCue(value: unknown): SoundCue | string {
 function parseSnapshot(
   reply: Record<string, unknown>,
 ): CoreResult<MatchSnapshot> {
-  const counters = ["tick", "round", "timer", "camX"] as const;
+  const counters = ["tick", "round", "timer", "camX", "camY"] as const;
   for (const key of counters) {
     if (!isFiniteNumber(reply[key])) {
       return { ok: false, error: `match snapshot has no numeric ${key}` };
@@ -495,6 +495,7 @@ function parseSnapshot(
       roundWinner: reply.roundWinner as MatchSnapshot["roundWinner"],
       wins: [wins[0], wins[1]],
       camX: reply.camX as number,
+      camY: reply.camY as number,
       fighters,
       cues,
       layers,

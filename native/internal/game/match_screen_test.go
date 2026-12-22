@@ -83,3 +83,26 @@ func TestMatch_TheCameraFollowsTheFightersWithinItsBounds(t *testing.T) {
 		t.Errorf("P1 at %v is off the screen %v", m.State.Fighters[0].Position.X, s)
 	}
 }
+
+func TestMatch_TheCameraRisesWithAJumpingFighterWithinBoundhigh(t *testing.T) {
+	p1, p2 := kfmPair(t)
+	st := wideStage()
+	st.BGdef.VerticalFollow, st.CameraBounds.High = follow(.95), -40
+	m, err := NewMatch(p1, p2, st, Setup{Rounds: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	highest := 0.0
+	for range 400 {
+		if err := m.Step([2]input.TickInput{{Up: true}, {}}); err != nil {
+			t.Fatal(err)
+		}
+		highest = min(highest, m.CameraY())
+	}
+	if highest > -20 {
+		t.Errorf("camera y reached %v while P1 jumped, want it up past -20", highest)
+	}
+	if highest < -40 {
+		t.Errorf("camera y reached %v, want it held at boundhigh -40", highest)
+	}
+}

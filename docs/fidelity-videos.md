@@ -46,8 +46,8 @@ same HUD. The video is never committed, nor is anything of the nightly.
   1280x720 window both sides render at).
 - The frame counter `frame k / N`.
 - The comparison's own figure, from the match folder's `baseline.json`:
-  `frames 1-421 identical` in green for the frames up to `identicalFrames`,
-  then `diverged at frame 422` in orange. If the whole video is identical, only
+  `frames 1-423 identical` in green for the frames up to `identicalFrames`,
+  then `diverged at frame 424` in orange. If the whole video is identical, only
   the first text shows.
 - `<video>.captions.txt`: the characters, the stage and the lifebar with
   their authors (the `author` of each `.def`), sources and licences (the rows

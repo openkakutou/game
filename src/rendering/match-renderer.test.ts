@@ -81,6 +81,7 @@ function match(overrides: Partial<FlowMatch> = {}): FlowMatch {
     roundWinner: -1,
     wins: [0, 0],
     camX: 0,
+    camY: 0,
     fighters: [
       {
         slot: 0,
@@ -572,6 +573,46 @@ describe("drawing a frame", () => {
     // The stage is 1280 units wide (320 / 0.25) and the camera 400 stage units in.
     const layer = plansOf(h)[0].find((c) => c.space === "stage");
     expect(layer?.canvasX).toBe(640 - 400);
+  });
+
+  it("lowers the ground row by the height the camera is raised, which the core gives in view pixels", async () => {
+    const h = harness();
+
+    await drawn(h, viewOf({ match: match({ camY: -20, groundY: 185 }) }));
+
+    const [first, second] = plansOf(h)[0];
+    expect(first.canvasY).toBe(205);
+    expect(second.canvasY).toBe(205);
+    const fills = ctx.calls.filter(([name]) => name === "fillRect");
+    expect(fills).toEqual([
+      ["fillRect", 0, 0, 320, 205, "rgb(50, 70, 110)"],
+      ["fillRect", 0, 205, 320, 35, "rgb(70, 60, 50)"],
+    ]);
+  });
+
+  it("scrolls the stage layers down by the camera's height in stage units, by their deltaY", async () => {
+    const withLayer = stage();
+    withLayer.elements = [
+      {
+        name: "sky",
+        type: "normal",
+        sprite: { group: 0, image: 0 },
+        startX: 0,
+        startY: 10,
+        deltaX: 1,
+        deltaY: 0.5,
+        layerNo: 0,
+      } as never,
+    ];
+    const h = harness({
+      loadStage: vi.fn(async () => ({ ok: true as const, stage: withLayer })),
+    });
+
+    await drawn(h, viewOf({ match: match({ stageScale: 0.25, camY: -20 }) }));
+
+    // The camera is 20 view pixels up: 80 stage units at 0.25, half of it for the layer.
+    const layer = plansOf(h)[0].find((c) => c.space === "stage");
+    expect(layer?.canvasY).toBe(10 + 40);
   });
 
   it("draws the flat sky and floor backdrop of a stage with no art, split at the snapshot's ground row", async () => {

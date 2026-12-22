@@ -77,10 +77,10 @@ func meshPrimitive(p *model3d.Primitive, color [4]float32) MeshPrimitive {
 
 // FighterPose is the 3D body of the fighter in slot as floats: the 16 of its
 // placement matrix (column-major, in view pixels as the sprites are placed:
-// the fighter's position less the camera, over the ground line), then the
-// 12 per joint of its skin matrices. It shares the match's pose, so the slice
-// holds until the next call. Models are not scaled by [Size], as sprites
-// are not.
+// the fighter's position less the camera, over the ground line the camera's
+// height moves), then the 12 per joint of its skin matrices. It shares the
+// match's pose, so the slice holds until the next call. Models are not scaled
+// by [Size], as sprites are not.
 func (c *Core) FighterPose(slot int) ([]float32, error) {
 	s := c.flow
 	if s == nil || s.flow.Match == nil {
@@ -94,7 +94,7 @@ func (c *Core) FighterPose(slot int) ([]float32, error) {
 	if body.Kind != game.BodyModel {
 		return nil, fmt.Errorf("the fighter in slot %d shows no 3D body", slot)
 	}
-	placement := m.BodyPlacement(slot, body, s.match.ground, s.match.camX)
+	placement := m.BodyPlacement(slot, body, game.CameraGround(s.match.ground, s.match.camY), s.match.camX)
 	n := copy(c.pose[:], placement[:])
 	n += copy(c.pose[n:], body.Skin)
 	return c.pose[:n], nil

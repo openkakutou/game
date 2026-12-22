@@ -212,9 +212,12 @@ export function buildFighterDrawCommand(
  * an error, both mean "nothing to draw this frame", as the core reports it. A reference that fails to resolve
  * against the loaded sheet degrades to a fixed-size placeholder centered
  * on the element's configured position — axis untreated (`0, 0`), see the
- * ADR for why. `cameraX` shifts the element by its own `deltaX` share of
- * the camera's movement (1 follows the fighters, 0 stays put), as the native
- * game's `LayerOrigin` does for a view as wide as the stage's local coordinates.
+ * ADR for why. `cameraX` and `cameraY` shift the element by its own `deltaX`
+ * and `deltaY` share of the camera's movement (1 follows the fighters, 0 stays
+ * put), as the native game's `LayerOrigin` does for a view as wide as the
+ * stage's local coordinates; `cameraY` is down positive. The native game also
+ * grows a layer's y scale with `scaledelta` and the camera's height; this does
+ * not draw scale at all, so it applies no `scaledelta`.
  */
 export function buildStageElementDrawCommand(
   element: BGElement,
@@ -222,6 +225,7 @@ export function buildStageElementDrawCommand(
   pixelsByKey: ReadonlyMap<string, ResolvedSpritePixels>,
   localCoordWidth: number,
   cameraX: number,
+  cameraY: number,
 ): ImageCommand | null {
   let spriteRef: SpriteRef;
   if (element.type === "normal" || element.type === "parallax") {
@@ -238,7 +242,7 @@ export function buildStageElementDrawCommand(
     element.startX - cameraX * element.deltaX,
     localCoordWidth,
   );
-  const canvasY = element.startY;
+  const canvasY = element.startY - cameraY * element.deltaY;
 
   const key = spriteKey(spriteRef.group, spriteRef.image);
   const resolved = pixelsByKey.get(key);
@@ -306,7 +310,7 @@ export interface BuildMatchDrawPlanInput {
     | undefined
   )[];
   stagePixelsByKey: ReadonlyMap<string, ResolvedSpritePixels>;
-  /** The row of the fighters' ground in the view. */
+  /** The row of the fighters' ground in the view, as the camera's height leaves it. */
   groundY: number;
   /** The view's width, in the pixels the fighters and `fighterCameraX` are in. */
   viewWidth: number;
@@ -316,6 +320,8 @@ export interface BuildMatchDrawPlanInput {
   localCoordWidth: number;
   /** Where the camera looks, in the stage's units. */
   cameraX: number;
+  /** How far down the camera looks, in the stage's units. */
+  cameraY: number;
 }
 
 /**
@@ -348,6 +354,7 @@ export function buildMatchDrawPlan(
       input.stagePixelsByKey,
       input.localCoordWidth,
       input.cameraX,
+      input.cameraY,
     );
   };
 

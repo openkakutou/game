@@ -18,12 +18,14 @@ func CameraTension(st *stage.Stage) int {
 	return st.BGdef.Tension
 }
 
-// ElementScale is the scale element e is drawn at (BG scalestart); an unset
-// one (0) draws at normal size, as stage.Parse's default of 1 does.
-// shortcut: scaledelta only matters when the camera zooms, which this game
-// does not do yet, and xscale only for parallax elements, which are not drawn
-// as parallax yet (stage.go, commit 54d4148a).
-func ElementScale(e stage.BGElement) (x, y float64) {
+// ElementScale is the scale element e is drawn at with the camera camY
+// stage units down: its scalestart (an unset one, 0, draws at normal size, as
+// stage.Parse's default of 1 does), its y grown by scaledelta with the
+// camera's height and the element's delta (stage.go:671-672).
+// shortcut: scaledelta x is not applied with the camera's x, nor yscaledelta
+// (the stage library does not read it), and xscale only matters for parallax
+// elements, which are not drawn as parallax yet (stage.go, commit 54d4148a).
+func ElementScale(e stage.BGElement, camY float64) (x, y float64) {
 	x, y = e.ScaleStartX, e.ScaleStartY
 	if x == 0 {
 		x = 1
@@ -31,7 +33,7 @@ func ElementScale(e stage.BGElement) (x, y float64) {
 	if y == 0 {
 		y = 1
 	}
-	return x, y
+	return x, y + e.ScaleDeltaY*camY*e.DeltaY
 }
 
 // GroundLine is the view row of the fighters' ground: the stage's resolved
@@ -58,6 +60,13 @@ const (
 // ViewCamX is the match's camera in view pixels.
 func ViewCamX(m *Match) float64 { return m.CameraX() * ViewW / FighterSpace }
 
+// ViewCamY is the match's camera height in view pixels, down positive.
+func ViewCamY(m *Match) float64 { return m.CameraY() * ViewW / FighterSpace }
+
+// CameraGround is the view row of the fighters' ground with the camera camY
+// view pixels down: a raised camera (negative) lowers it (char.go:186).
+func CameraGround(ground, camY float64) float64 { return ground - camY }
+
 // mugenLocalWidth is the localcoord width of a stage that declares none.
 const mugenLocalWidth = 320
 
@@ -83,16 +92,17 @@ func StageGroundShift(st *stage.Stage, scale, viewH float64) float64 {
 }
 
 // LayerOrigin is the view top-left of element e's sprite whose axis is
-// axisX,axisY, with the camera at camX view pixels. The axis sits on the
+// axisX,axisY, with the camera at camX,camY view pixels. The axis sits on the
 // element's start point, scrolled against the camera by delta, around the
-// view's horizontal centre (Ikemen GO stage.go:665 and 810, anim.go:1095).
-// The sprite is drawn at the element's scalestart, so its axis offset grows
-// with it.
-func LayerOrigin(e stage.BGElement, axisX, axisY int, camX, scale, viewW, shift float64) (x, y float64) {
-	sclX, sclY := ElementScale(e)
+// view's horizontal centre (Ikemen GO stage.go:645-650, 665 and 810,
+// system.go:3702, anim.go:1095). The sprite is drawn at the element's
+// scalestart, so its axis offset grows with it.
+func LayerOrigin(e stage.BGElement, axisX, axisY int, camX, camY, scale, viewW, shift float64) (x, y float64) {
+	sclX, sclY := ElementScale(e, camY/scale)
 	sx := float64(e.StartX) - camX/scale*e.DeltaX
 	x = viewW/2 + scale*(sx-float64(axisX)*sclX)
-	y = shift + scale*(float64(e.StartY)-float64(axisY)*sclY)
+	sy := float64(e.StartY) - camY/scale*e.DeltaY
+	y = shift + scale*(sy-float64(axisY)*sclY)
 	return x, y
 }
 
@@ -111,11 +121,15 @@ func TileRun(pos, step, view float64, tile int) (first float64, n int) {
 	return first, n
 }
 
-// StageCamera follows the fighters horizontally as Ikemen GO's camera does
-// with zoom off (camera.go:340-590): it moves only once a fighter comes
-// within tension of a view edge, eases there, and stays within the bounds.
+// StageCamera follows the fighters as Ikemen GO's camera does with zoom off
+// (camera.go:340-590). Horizontally (Follow) it moves only once a fighter comes
+// within tension of a view edge, eases there, and stays within the bounds;
+// vertically (FollowY) it follows the highest fighter.
 type StageCamera struct {
 	halfWidth, tension, minX, maxX, startX float64
+	// verticalFollow, floorTension, boundHigh and boundLow are the stage's
+	// [Camera] values in fighter units, boundLow raised to boundHigh.
+	verticalFollow, floorTension, boundHigh, boundLow, startY float64
 }
 
 // NewStageCamera is st's camera for a viewW-wide view, tension in stage units.
@@ -128,11 +142,23 @@ func NewStageCamera(st *stage.Stage, tension int, scale, viewW float64) StageCam
 	// minLeft/maxRight (camera.go:193-194), then XBound (camera.go:314).
 	minLeft := float64(st.CameraBounds.Left)*scale - half/zoomOut
 	maxRight := float64(st.CameraBounds.Right)*scale + half/zoomOut
-	return StageCamera{halfWidth: half, tension: math.Max(0, float64(tension)*scale), minX: minLeft + half, maxX: maxRight - half, startX: float64(st.BGdef.CameraStartX) * scale}
+	follow := stage.DefaultVerticalFollow
+	if st.BGdef.VerticalFollow != nil {
+		follow = *st.BGdef.VerticalFollow
+	}
+	high := float64(st.CameraBounds.High)
+	low := float64(max(st.CameraBounds.High, st.CameraBounds.Low))
+	return StageCamera{
+		halfWidth: half, tension: math.Max(0, float64(tension)*scale), minX: minLeft + half, maxX: maxRight - half, startX: float64(st.BGdef.CameraStartX) * scale,
+		verticalFollow: follow, floorTension: float64(st.BGdef.FloorTension) * scale, boundHigh: high * scale, boundLow: low * scale, startY: float64(st.BGdef.CameraStartY) * scale,
+	}
 }
 
 // Start is the camera position at round start: the stage's [Camera] startx.
 func (c StageCamera) Start() float64 { return c.startX }
+
+// StartY is the camera's height at round start: the stage's [Camera] starty.
+func (c StageCamera) StartY() float64 { return c.startY }
 
 // Follow is the camera's next position from x, given the leftmost and
 // rightmost fighter positions; snap jumps straight to the target, as on a
@@ -175,4 +201,85 @@ func ease(from, to, viewW float64) float64 {
 		}
 	}
 	return v
+}
+
+// CameraY is the camera's height state, in Ikemen GO's y (down positive):
+// Y its position, Free the value it eases toward before the bounds
+// (ywithoutbound), Highest the last highest fighter seen (prevHighest).
+type CameraY struct{ Y, Free, Highest float64 }
+
+// Ikemen GO's constants of the camera's height at a 320x240 view
+// (camera.go:491, 494-503): how close the camera sits on the free value, its
+// step otherwise, and heightScale, the screen rows to a view row.
+// shortcut: heightScale is 3, the 720-row window of the recording
+// (docs/fidelity-videos.md; the only value tried that reproduces it), where
+// Ikemen GO reads its window's.
+const (
+	cameraYSnapWithin = 5.5
+	cameraYStep       = 0.5
+	heightScale       = 3
+)
+
+// FollowY is the camera's next height given the height of the highest fighter
+// it follows (negative up), if there is one; snap jumps straight to the target,
+// as on a round's first frame. It is Ikemen GO's camera with zoom off
+// (camera.go:482-503) then boundY (camera.go:714-718).
+// shortcut: a stage that writes tensionlow, or a negative verticalfollow, is
+// followed another way by Ikemen GO (stage.go:1442-1445, camera.go:166-170,
+// 508-543), not done here: backlog item 129. yscrollspeed, lowestcap and the z
+// bounds are not read.
+func (c StageCamera) FollowY(s CameraY, highest float64, found, snap bool) CameraY {
+	if found {
+		s.Highest = highest
+	}
+	follow := math.Max(c.verticalFollow, 0)
+	target := (s.Highest + c.floorTension) * follow
+	if snap {
+		s.Free, s.Y = target, target
+	} else {
+		for range 3 {
+			s.Free = s.Free*.85 + target*.15
+			if math.Abs(target-s.Free)*heightScale < 1 {
+				s.Free = target
+			}
+			s.Y = easeY(s.Y, s.Free, follow)
+		}
+	}
+	s.Y = math.Min(math.Max(s.Y, c.boundHigh), c.boundLow)
+	return s
+}
+
+// easeY is one pass of the camera's pull toward free (camera.go:494-503).
+func easeY(y, free, follow float64) float64 {
+	if math.Abs(y-free) < cameraYSnapWithin {
+		return free
+	}
+	if y > free {
+		y -= cameraYStep
+		return y - (y-free)*follow/10
+	}
+	y += cameraYStep
+	return y + (free-y)*follow/10
+}
+
+// ExplodOnScreen reports whether an explod of posType is in screen space,
+// where the camera's height does not move it: the postypes placed by the
+// screen's edge (char.go:1996-2003, 2468).
+// shortcut: an explod's own space parameter wins over its postype
+// (char.go:1996), which the engine does not report.
+func ExplodOnScreen(posType string) bool {
+	switch posType {
+	case "left", "right", "front", "back":
+		return true
+	}
+	return false
+}
+
+// ExplodGround is the view row of the ground an explod of posType is drawn
+// over, ground being the row with the camera at 0 and camY its height.
+func ExplodGround(posType string, ground, camY float64) float64 {
+	if ExplodOnScreen(posType) {
+		return ground
+	}
+	return CameraGround(ground, camY)
 }

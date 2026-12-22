@@ -64,9 +64,9 @@ type Renderer struct {
 	stageAxis map[spriteKey][2]int
 	// fxAxis is each common fightfx sprite's axis.
 	fxAxis map[spriteKey][2]int
-	// camX is the match camera in view pixels; the view mapping is set up
-	// once per match.
-	camX              float64
+	// camX and camY are the match camera in view pixels; the view mapping is
+	// set up once per match.
+	camX, camY        float64
 	stageScale, shift float64
 	// lifebar draws the flow's lifebar, when it has one.
 	lifebar *lifebarHUD
@@ -413,9 +413,10 @@ func (l explodLayer) has(e engine.Explod) bool {
 }
 
 // drawExplods draws the explods of layer: common ones from the fightfx
-// sheet, the others with their side's sprites.
+// sheet, the others with their side's sprites, over ground (camera at 0)
+// moved by the camera's height camY as each explod's space asks.
 // shortcut: vfacing (upside down) is not drawn.
-func (r *Renderer) drawExplods(f *game.Flow, layer explodLayer, groundY, camX float32) {
+func (r *Renderer) drawExplods(f *game.Flow, layer explodLayer, ground, camY float64, camX float32) {
 	for slot := range match.MaxPlayers {
 		if !f.Match.OnField(slot) {
 			continue
@@ -424,6 +425,7 @@ func (r *Renderer) drawExplods(f *game.Flow, layer explodLayer, groundY, camX fl
 			if !layer.has(e) {
 				continue
 			}
+			groundY := float32(game.ExplodGround(e.PosType, ground, camY))
 			if e.Common {
 				r.drawCommonAnim(f, e.Anim, e.AnimTime, placed{pos: e.Position, facing: e.Facing, scale: e.Scale, trans: e.Trans, alpha: e.Alpha}, groundY, camX)
 				continue
@@ -574,9 +576,9 @@ func (r *Renderer) loadStageSprites(f *game.Flow) {
 }
 
 // drawLayers draws the stage elements at idx (back-to-front) as they stand
-// ticks into the round with the camera at camX view pixels, scaled from the
-// stage's localcoord to the view and tiled as the element asks.
-func (r *Renderer) drawLayers(f *game.Flow, idx []int, ticks int, camX float64) {
+// ticks into the round with the camera at camX,camY view pixels, scaled from
+// the stage's localcoord to the view and tiled as the element asks.
+func (r *Renderer) drawLayers(f *game.Flow, idx []int, ticks int, camX, camY float64) {
 	for _, i := range idx {
 		e := f.Stage.Elements[i]
 		ref, ok := game.LayerSprite(f.Stage, e, ticks)
@@ -585,13 +587,13 @@ func (r *Renderer) drawLayers(f *game.Flow, idx []int, ticks int, camX float64) 
 		}
 		k := spriteKey{stageSheet, ref.Group, ref.Image}
 		axis := r.stageAxis[k]
-		ox, oy := game.LayerOrigin(e, axis[0], axis[1], camX, r.stageScale, VW, r.shift)
+		ox, oy := game.LayerOrigin(e, axis[0], axis[1], camX, camY, r.stageScale, VW, r.shift)
 		t := r.sprites[k]
 		if t == nil {
 			r.win.Rect(float32(ox), float32(oy), layerPlaceholderSize, layerPlaceholderSize, grey)
 			continue
 		}
-		sclX, sclY := game.ElementScale(e)
+		sclX, sclY := game.ElementScale(e, camY/r.stageScale)
 		wd, ht := float64(t.W)*r.stageScale*sclX, float64(t.H)*r.stageScale*sclY
 		x0, nx := game.TileRun(ox, wd+float64(e.TileSpacingX)*r.stageScale, VW, e.TileX)
 		y0, ny := game.TileRun(oy, ht+float64(e.TileSpacingY)*r.stageScale, VH, e.TileY)
@@ -616,14 +618,15 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 	if r.loadedFor != m {
 		r.loadSprites(f)
 	}
-	groundY := float32(game.GroundLine(f.Stage, r.stageScale, r.shift, defaultGroundY))
+	screenGround := game.GroundLine(f.Stage, r.stageScale, r.shift, defaultGroundY)
+	r.camX, r.camY = game.ViewCamX(m), game.ViewCamY(m) // the match's camera, in view pixels
+	camX := float32(r.camX)
+	// The fighters' ground line, which the camera's height moves.
+	groundY := float32(game.CameraGround(screenGround, r.camY))
 	if len(f.Stage.Elements) == 0 { // a stage with no art keeps the flat backdrop
 		w.Rect(0, 0, VW, groundY, skyBg)
 		w.Rect(0, groundY, VW, VH-groundY, floor)
 	}
-
-	r.camX = game.ViewCamX(m) // the match's camera, in view pixels
-	camX := float32(r.camX)
 	// The screen shake moves the whole match view, not the HUD.
 	w.BeginShift(float32(m.Shake.Offset() * VW / fighterWidth))
 	// An EnvColor fills the screen instead of the stage, the fighters over it
@@ -633,7 +636,7 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 		c := m.Env.Color
 		w.Rect(0, 0, VW, VH, Color{float32(c[0]) / 255, float32(c[1]) / 255, float32(c[2]) / 255, 1})
 	} else {
-		r.drawLayers(f, r.behind, m.Ticks(), r.camX)
+		r.drawLayers(f, r.behind, m.Ticks(), r.camX, r.camY)
 	}
 	if a := superDarkness(m.State); a > 0 && !env {
 		w.Rect(0, 0, VW, VH, Color{0, 0, 0, a})
@@ -643,7 +646,7 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 		r.drawHUD(f)
 		return
 	}
-	r.drawExplods(f, explodsBehind, groundY, camX)
+	r.drawExplods(f, explodsBehind, screenGround, r.camY, camX)
 	for i := range match.MaxPlayers {
 		if !m.OnField(i) {
 			continue
@@ -702,12 +705,12 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 		}
 	}
 	r.drawProjectiles(f, groundY, camX)
-	r.drawExplods(f, explodsFront, groundY, camX)
+	r.drawExplods(f, explodsFront, screenGround, r.camY, camX)
 	if !env {
-		r.drawLayers(f, r.front, m.Ticks(), r.camX)
+		r.drawLayers(f, r.front, m.Ticks(), r.camX, r.camY)
 	}
 	r.drawSparks(f, groundY, camX)
-	r.drawExplods(f, explodsOnTop, groundY, camX)
+	r.drawExplods(f, explodsOnTop, screenGround, r.camY, camX)
 	if f.ClsnDisplay {
 		r.drawClsn(m, groundY, camX)
 	}

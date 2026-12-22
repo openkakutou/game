@@ -7,8 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Replays saved by an earlier version can no longer be watched: with the new rules they would show another match.
+
 ### Fixed
 
+- The camera follows a fighter who jumps, as in Ikemen GO: the stage and the fighters move down on the screen, by the amount each stage asks for. On stages that ask for a vertical tension the amount is not Ikemen GO's yet.
+- The camera keeps moving during the slow motion of a KO, and holds still while a character freezes it.
 - The combo counter counts as Ikemen GO's: a blocked hit no longer counts, a guard ends the combo, and in team matches partners taking turns make one combo.
 
 ## [0.55.1] - 2026-12-22

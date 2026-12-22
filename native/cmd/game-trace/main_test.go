@@ -246,12 +246,12 @@ func TestVideoText_WritesTheFrameTextsAndTheCaptions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stdout.String() != "identical=421\n" {
-		t.Errorf("output %q, want identical=421", stdout.String())
+	if stdout.String() != "identical=423\n" {
+		t.Errorf("output %q, want identical=423", stdout.String())
 	}
 	for name, want := range map[string]string{
-		"same.txt":     "frames 1-421 identical",
-		"diverged.txt": "diverged at frame 422",
+		"same.txt":     "frames 1-423 identical",
+		"diverged.txt": "diverged at frame 424",
 		"captions.txt": "- chars/kfm/kfm.def: author Elecbyte;",
 	} {
 		raw, err := os.ReadFile(filepath.Join(out, name))

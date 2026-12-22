@@ -387,9 +387,9 @@ func (v *View) addBackground(l *List, sv *game.StoryboardView, pass int) {
 
 // addTiles adds the copies of a background element's sprite.
 func (v *View) addTiles(l *List, e stage.BGElement, ref stage.SpriteRef, box spriteBox, state stage.BGLayerState) {
-	x, y := game.LayerOrigin(e, box.axisX, box.axisY, 0, 1, float64(v.width), 0)
+	x, y := game.LayerOrigin(e, box.axisX, box.axisY, 0, 0, 1, float64(v.width), 0)
 	x, y = x+state.OffsetX, y+state.OffsetY
-	sclX, sclY := game.ElementScale(e)
+	sclX, sclY := game.ElementScale(e, 0)
 	w, h := float64(box.width)*sclX, float64(box.height)*sclY
 	stepX, stepY := w+float64(e.TileSpacingX), h+float64(e.TileSpacingY)
 	// A view narrower than the picture has copies out to its edges: the run

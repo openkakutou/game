@@ -1300,7 +1300,8 @@ func (f *Flow) Tick(in [2]input.TickInput) {
 		f.queueCallSounds()
 	}
 	if !f.Match.Advances() {
-		return // the KO slow motion holds this frame
+		f.Match.HoldFrame() // the KO slow motion holds this frame
+		return
 	}
 	if f.replay != nil && !f.replay.next(&slots) {
 		f.endReplay() // the file holds no more ticks

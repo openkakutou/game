@@ -482,6 +482,28 @@ func TestSnapshot_GivesTheMovedCameraInViewPixels(t *testing.T) {
 	}
 }
 
+// The camera's height is sent in view pixels like its x, down positive: both
+// fighters in the air pull it up to the stage's boundhigh, -10 (a 320 wide
+// stage: one view pixel a stage unit), where it stays whatever they do.
+func TestSnapshot_GivesTheRaisedCameraAtItsBoundHighInViewPixels(t *testing.T) {
+	c := loaded(t)
+	c.Mount("stages/high.def", []byte("[Info]\nname = High\n[Camera]\nboundhigh = -10\nverticalfollow = 1\n[PlayerInfo]\nleftbound = -6\nrightbound = 6\n"))
+	c, f := matchOnMounted(t, c, "stages/high.def")
+	m := c.flow.flow.Match
+	for i := 0; i < 400 && m.CameraY() != -10; i++ {
+		m.State.Fighters[0].Position.Y = 60
+		m.State.Fighters[1].Position.Y = 40
+		f = frame(t, c, `{"elapsedMs":83.4}`)
+	}
+	if m.CameraY() != -10 {
+		t.Fatalf("the camera's height = %v, want it up at the bound, -10", m.CameraY())
+	}
+	f = frame(t, c, `{}`)
+	if got := f.Match["camY"]; got != -10.0 {
+		t.Errorf("camY = %v, want -10 (up is negative)", got)
+	}
+}
+
 // The web draws the match bodies through ResolveSprites: a fighter's sheet
 // takes the fighter's .act palette, as its lifebar face does; a stage's sheet
 // keeps its own.

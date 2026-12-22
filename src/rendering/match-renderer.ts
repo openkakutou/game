@@ -428,6 +428,8 @@ export function createMatchRenderer(
     await resolveFighterSprites(prepared, match);
     const animSprites = await resolveStageSprites(prepared, match);
     const poses = await poseFighters(prepared, match);
+    // A raised camera (negative) lowers the fighters' ground line, as the native game's CameraGround.
+    const groundY = match.groundY - match.camY;
     const fighters: FighterRenderInput[] = fieldFighters(match).map(
       (fighter) => ({
         position: { x: fighter.x, y: fighter.y },
@@ -444,12 +446,13 @@ export function createMatchRenderer(
       fighterSpriteMetaByKey: prepared.characters.map((c) => c?.spriteMeta),
       fighterPixelsByKey: prepared.characters.map((c) => c?.cache.resolved),
       stagePixelsByKey: prepared.stageCache.resolved,
-      groundY: match.groundY,
+      groundY,
       viewWidth: NATIVE_VIEW_WIDTH,
       fighterCameraX: match.camX,
       // The stage fills the view across: its width in its own units, and the camera in them.
       localCoordWidth: NATIVE_VIEW_WIDTH / match.stageScale,
       cameraX: match.camX / match.stageScale,
+      cameraY: match.camY / match.stageScale,
     });
     ctx.save();
     ctx.scale(
@@ -457,7 +460,7 @@ export function createMatchRenderer(
       options.view.height / NATIVE_VIEW_HEIGHT,
     );
     ctx.imageSmoothingEnabled = false;
-    if (prepared.stage.elements.length === 0) paintBackdrop(ctx, match.groundY);
+    if (prepared.stage.elements.length === 0) paintBackdrop(ctx, groundY);
     drawScene(
       ctx,
       plan,
