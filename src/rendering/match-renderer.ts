@@ -37,6 +37,7 @@ import {
   type ImageCommand,
   type ModelCommand,
   buildMatchDrawPlan,
+  zoomAbout,
 } from "./scene-composition.ts";
 import {
   type ResolveSpritesFn,
@@ -453,6 +454,9 @@ export function createMatchRenderer(
       localCoordWidth: NATIVE_VIEW_WIDTH / match.stageScale,
       cameraX: match.camX / match.stageScale,
       cameraY: match.camY / match.stageScale,
+      // The camera's zoom scales about the ground line the camera's height does not move.
+      zoom: { scale: match.zoom, groundY: match.groundY },
+      stageFit: { scale: match.stageScale, shift: match.stageShift },
     });
     ctx.save();
     ctx.scale(
@@ -460,7 +464,10 @@ export function createMatchRenderer(
       options.view.height / NATIVE_VIEW_HEIGHT,
     );
     ctx.imageSmoothingEnabled = false;
-    if (prepared.stage.elements.length === 0) paintBackdrop(ctx, groundY);
+    if (prepared.stage.elements.length === 0) {
+      // The floor is where the fighters' feet stand, zoomed with them.
+      paintBackdrop(ctx, zoomAbout(groundY, match.groundY, match.zoom));
+    }
     drawScene(
       ctx,
       plan,
@@ -576,6 +583,8 @@ export function createCanvasSceneDrawer(): (
         ctx.scale(stageFit.scale, stageFit.scale);
       }
       ctx.translate(cmd.canvasX, cmd.canvasY);
+      // The camera's zoom, about the axis point.
+      if (cmd.scale) ctx.scale(cmd.scale.x, cmd.scale.y);
       ctx.scale(cmd.flipH ? -1 : 1, cmd.flipV ? -1 : 1);
       // Under the mirroring scale the axis pixel is still drawn from -axis,
       // so it stays on the point and the sprite turns around it.

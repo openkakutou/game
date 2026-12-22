@@ -21,7 +21,30 @@ func trainingStage() *stage.Stage {
 // trainingTension is Training.def's [Camera] tension.
 const trainingTension = 400
 
+// cameraHeight is what a match's camera keeps of its height: Y, Free and the
+// last Highest.
+func cameraHeight(m *Match) CameraState {
+	s := m.camState
+	return CameraState{Y: s.Y, Free: s.Free, Highest: s.Highest}
+}
+
 func near(a, b float64) bool { return math.Abs(a-b) < 1e-6 }
+
+// followX is the camera's x after one step from x at zoom 1 with the
+// fighters' extremes given.
+func followX(c StageCamera, x, leftest, rightest float64, snap bool) float64 {
+	s := CameraState{X: x, Scale: 1}
+	return c.Step(s, CameraTargets{Leftest: leftest, Rightest: rightest, HasX: true}, snap).X
+}
+
+// followY is the camera's state after one step from s with the highest
+// fighter's height, if there is one.
+func followY(c StageCamera, s CameraState, highest float64, found, snap bool) CameraState {
+	if s.Scale == 0 {
+		s.Scale = 1
+	}
+	return c.Step(s, CameraTargets{Highest: highest, Lowest: highest, HasY: found}, snap)
+}
 
 func TestStageScale_LocalcoordWidthMapsOntoTheView(t *testing.T) {
 	if s := StageScale(trainingStage(), 320); !near(s, 0.25) {
@@ -76,11 +99,11 @@ func TestTileRun_NoTileIsOneCopyAndCountedTileRepeats(t *testing.T) {
 
 func TestStageCamera_StartsAtStartXAndHoldsWhenFightersStayCentred(t *testing.T) {
 	c := NewStageCamera(trainingStage(), trainingTension, 0.25, 320)
-	if c.Start() != 0 {
-		t.Fatalf("start = %v", c.Start())
+	if c.Start(CameraState{}).X != 0 {
+		t.Fatalf("start = %v", c.Start(CameraState{}).X)
 	}
 	// p1startx/p2startx -280/280 stage units = -70/70 game px.
-	if x := c.Follow(0, -70, 70, true); !near(x, 0) {
+	if x := followX(c, 0, -70, 70, true); !near(x, 0) {
 		t.Fatalf("x = %v, want 0", x)
 	}
 }
@@ -88,7 +111,7 @@ func TestStageCamera_StartsAtStartXAndHoldsWhenFightersStayCentred(t *testing.T)
 func TestStageCamera_SnapKeepsTheLeadingFighterATensionFromTheEdge(t *testing.T) {
 	c := NewStageCamera(trainingStage(), trainingTension, 0.25, 320)
 	// tension 400*0.25 = 100: rightest 240 pulls the right edge to 340.
-	if x := c.Follow(0, 100, 240, true); !near(x, 170) {
+	if x := followX(c, 0, 100, 240, true); !near(x, 170) {
 		t.Fatalf("x = %v, want 170", x)
 	}
 }
@@ -96,7 +119,7 @@ func TestStageCamera_SnapKeepsTheLeadingFighterATensionFromTheEdge(t *testing.T)
 func TestStageCamera_SmoothedStepEasesTowardTheTarget(t *testing.T) {
 	c := NewStageCamera(trainingStage(), trainingTension, 0.25, 320)
 	// Three easing passes of camera.go's tension smoothing, by hand.
-	if x := c.Follow(0, 100, 240, false); !near(x, (-136.89475+185.95775)/2) {
+	if x := followX(c, 0, 100, 240, false); !near(x, (-136.89475+185.95775)/2) {
 		t.Fatalf("x = %v, want 24.5315", x)
 	}
 }
@@ -104,10 +127,10 @@ func TestStageCamera_SmoothedStepEasesTowardTheTarget(t *testing.T) {
 func TestStageCamera_StopsAtTheStageBound(t *testing.T) {
 	c := NewStageCamera(trainingStage(), trainingTension, 0.25, 320)
 	// boundright 1420*0.25 = 355, widened by halfWidth/zoomout - halfWidth = 160.
-	if x := c.Follow(0, 600, 700, true); !near(x, 515) {
+	if x := followX(c, 0, 600, 700, true); !near(x, 515) {
 		t.Fatalf("x = %v, want 515", x)
 	}
-	if x := c.Follow(0, -700, -600, true); !near(x, -515) {
+	if x := followX(c, 0, -700, -600, true); !near(x, -515) {
 		t.Fatalf("x = %v, want -515", x)
 	}
 }
@@ -127,8 +150,8 @@ func TestStageCamera_StartsAtTheStagesStartX(t *testing.T) {
 	st := trainingStage()
 	st.BGdef.CameraStartX = 200 // stage units, 50 game px
 	c := NewStageCamera(st, trainingTension, 0.25, 320)
-	if c.Start() != 50 {
-		t.Fatalf("start = %v, want 50", c.Start())
+	if c.Start(CameraState{}).X != 50 {
+		t.Fatalf("start = %v, want 50", c.Start(CameraState{}).X)
 	}
 }
 
@@ -196,7 +219,7 @@ func TestStageCamera_SnapsToTheHighestFighterTimesVerticalFollow(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			cam := NewStageCamera(c.st, 50, 1, 320)
-			got := cam.FollowY(CameraY{}, c.highest, true, true)
+			got := followY(cam, CameraState{}, c.highest, true, true)
 			if !near(got.Y, c.wantHeight) {
 				t.Fatalf("y = %v, want %v", got.Y, c.wantHeight)
 			}
@@ -210,13 +233,14 @@ func TestStageCamera_AStageInAnotherLocalcoordScalesItsHeightValues(t *testing.T
 	st := trainingStage()
 	st.BGdef.VerticalFollow, st.BGdef.FloorTension = follow(.5), 40
 	st.CameraBounds.High, st.CameraBounds.Low = -100, 0
+	st.BGdef.ZoomOut, st.BGdef.ZoomIn = 1, 1 // the height alone, not scaled by a zoom
 	cam := NewStageCamera(st, 50, 0.25, 320)
 	// highest -80: (-80 + 40*0.25) * .5 = -35, bounded at -100*0.25 = -25.
-	if got := cam.FollowY(CameraY{}, -80, true, true); !near(got.Y, -25) {
+	if got := followY(cam, CameraState{}, -80, true, true); !near(got.Y, -25) {
 		t.Fatalf("y = %v, want -25", got.Y)
 	}
 	// highest -40: (-40 + 10) * .5 = -15, inside the bounds.
-	if got := cam.FollowY(CameraY{}, -40, true, true); !near(got.Y, -15) {
+	if got := followY(cam, CameraState{}, -40, true, true); !near(got.Y, -15) {
 		t.Fatalf("y = %v, want -15", got.Y)
 	}
 }
@@ -226,14 +250,14 @@ func TestStageCamera_AStageInAnotherLocalcoordScalesItsHeightValues(t *testing.T
 func TestStageCamera_EasesTowardTheTargetInThreePasses(t *testing.T) {
 	near5 := NewStageCamera(verticalStage(nil, 0, -150, 0), 50, 1, 320)
 	// target -20: free -3, -5.55, -7.7175, the camera on it each pass.
-	got := near5.FollowY(CameraY{}, -100, true, false)
+	got := followY(near5, CameraState{}, -100, true, false)
 	if !near(got.Y, -7.7175) || !near(got.Free, -7.7175) {
 		t.Fatalf("near the target: y %v free %v, want -7.7175", got.Y, got.Free)
 	}
 	far := NewStageCamera(verticalStage(follow(.95), 0, -500, 0), 50, 1, 320)
 	// target -380: the free value -57, -105.45, -146.6325 pulls the camera in
 	// steps of 0.5 + (gap * .95 / 10): -5.8675, -15.7803, -28.66379...
-	got = far.FollowY(CameraY{}, -400, true, false)
+	got = followY(far, CameraState{}, -400, true, false)
 	if !near(got.Y, -28.6637929375) || !near(got.Free, -146.6325) {
 		t.Fatalf("far from the target: y %v free %v, want -28.6637929375, -146.6325", got.Y, got.Free)
 	}
@@ -246,12 +270,12 @@ func TestStageCamera_EasesTowardTheTargetInThreePasses(t *testing.T) {
 func TestStageCamera_TheFreeValueLandsWithinAScreenPixelOfItsTarget(t *testing.T) {
 	cam := NewStageCamera(verticalStage(nil, 0, -150, 0), 50, 1, 320)
 	// target -20. From 0.7 away the three passes leave 0.7*.85^3 = 0.43 of it.
-	got := cam.FollowY(CameraY{Y: -19.3, Free: -19.3, Highest: -100}, 0, false, false)
+	got := followY(cam, CameraState{Y: -19.3, Free: -19.3, Highest: -100}, 0, false, false)
 	if !near(got.Free, -20+0.7*0.614125) {
 		t.Fatalf("free = %v, want -19.5702125 (not yet within a pixel)", got.Free)
 	}
 	// From 0.45 away the second pass leaves 0.325, which is within a pixel.
-	got = cam.FollowY(CameraY{Y: -19.55, Free: -19.55, Highest: -100}, 0, false, false)
+	got = followY(cam, CameraState{Y: -19.55, Free: -19.55, Highest: -100}, 0, false, false)
 	if got.Free != -20 {
 		t.Fatalf("free = %v, want it landed on -20", got.Free)
 	}
@@ -261,11 +285,11 @@ func TestStageCamera_TheFreeValueLandsWithinAScreenPixelOfItsTarget(t *testing.T
 // the last tick.
 func TestStageCamera_KeepsTheLastHighestWhenNoFighterIsFollowed(t *testing.T) {
 	cam := NewStageCamera(verticalStage(nil, 0, -150, 0), 50, 1, 320)
-	got := cam.FollowY(CameraY{Highest: -100}, 0, false, true)
+	got := followY(cam, CameraState{Highest: -100}, 0, false, true)
 	if !near(got.Y, -20) || got.Highest != -100 {
 		t.Fatalf("y %v highest %v, want -20 and -100", got.Y, got.Highest)
 	}
-	got = cam.FollowY(got, -50, true, true)
+	got = followY(cam, got, -50, true, true)
 	if got.Highest != -50 {
 		t.Fatalf("highest = %v, want the one followed, -50", got.Highest)
 	}
@@ -301,6 +325,7 @@ func TestElementScale_ScaleDeltaYFollowsTheCameraHeight(t *testing.T) {
 // the heights the engine reports (y up), both followed on both axes.
 func heightMatch(stage *stage.Stage, heights [2]float64) *Match {
 	m := &Match{cam: NewStageCamera(stage, 50, 1, 320)}
+	m.camState = m.cam.Start(CameraState{})
 	for i, h := range heights {
 		m.State.Fighters[i].Position.Y = h
 		m.runtimes[i].Context.MoveCamera = [2]bool{true, true}
@@ -344,7 +369,7 @@ func TestMatch_CameraIgnoresAFighterWithMoveCameraYOff(t *testing.T) {
 func TestMatch_CameraHeightStartsAgainWithTheRound(t *testing.T) {
 	m := teamMatchFlow(t, [2]Team{simul2, simul2}, true).Match
 	m.cam = NewStageCamera(verticalStage(nil, 0, -150, 0), 50, 1, 320)
-	m.camY = CameraY{Y: -20, Free: -20, Highest: -100}
+	m.camState = CameraState{Y: -20, Free: -20, Highest: -100, Scale: 1}
 	m.startRound()
 	if got := m.CameraY(); got != 0 {
 		t.Fatalf("camera y after a round start = %v, want 0 (the fighters on the ground)", got)
@@ -393,12 +418,14 @@ func TestLayerOrigin_ScaleDeltaYShrinksTheAxisOffsetWithTheCameraHeight(t *testi
 	}
 }
 
-// camera.go:477, 483: a negative verticalfollow is Ikemen GO's zoom to the
-// fighters' height, which this game reads as 0: the camera does not rise.
-func TestStageCamera_ANegativeVerticalFollowHoldsTheCamera(t *testing.T) {
+// camera.go:169-171, 508-543: a negative verticalfollow makes the camera
+// follow by tension, tensionlow and tensionhigh 0: the highest fighter sits at
+// the top of the view, the ground's row being 0 until the first step has set
+// zoffset (-100 + 0 - 0).
+func TestStageCamera_ANegativeVerticalFollowFollowsByTension(t *testing.T) {
 	cam := NewStageCamera(verticalStage(follow(-1), 0, -150, 0), 50, 1, 320)
-	if got := cam.FollowY(CameraY{}, -100, true, true); got.Y != 0 {
-		t.Fatalf("y = %v, want 0", got.Y)
+	if got := followY(cam, CameraState{}, -100, true, true); got.Y != -100 {
+		t.Fatalf("y = %v, want -100", got.Y)
 	}
 }
 
@@ -411,20 +438,20 @@ func TestMatch_RoundStartLeavesTheSnapToTheFirstFollow(t *testing.T) {
 	st := verticalStage(nil, 0, -150, 0)
 	st.BGdef.CameraStartY = -40
 	m.cam = NewStageCamera(st, 50, 1, 320)
-	m.camX, m.camY = 33, CameraY{Y: -20, Free: -20, Highest: -100}
+	m.camState = CameraState{X: 33, Y: -20, Free: -20, Highest: -100, Scale: 1}
 
 	m.startRound()
 
-	if m.camY != (CameraY{Y: -40, Free: -40, Highest: -100}) || m.CameraX() != 0 {
-		t.Fatalf("at the round start: camera x %v, y %+v, want 0 and {-40 -40 -100}", m.CameraX(), m.camY)
+	if cameraHeight(m) != (CameraState{Y: -40, Free: -40, Highest: -100}) || m.CameraX() != 0 {
+		t.Fatalf("at the round start: camera x %v, y %+v, want 0 and {-40 -40 -100}", m.CameraX(), cameraHeight(m))
 	}
 	for slot := range match.MaxPlayers {
 		m.fighterState(slot).Position.Y = 0
 	}
 	m.fighterState(0).Position.Y = 150
 	m.followCamera()
-	if m.camY != (CameraY{Y: -30, Free: -30, Highest: -150}) {
-		t.Fatalf("first follow: %+v, want the snap {-30 -30 -150}", m.camY)
+	if cameraHeight(m) != (CameraState{Y: -30, Free: -30, Highest: -150}) {
+		t.Fatalf("first follow: %+v, want the snap {-30 -30 -150}", cameraHeight(m))
 	}
 	m.fighterState(0).Position.Y = 0
 	m.followCamera()
@@ -438,14 +465,14 @@ func TestMatch_RoundStartLeavesTheSnapToTheFirstFollow(t *testing.T) {
 func TestTraining_ResetPositionsLeavesTheSnapToTheNextFollow(t *testing.T) {
 	m := trainingMatch(t, true)
 	m.cam = NewStageCamera(verticalStage(nil, 0, -150, 0), 50, 1, 320)
-	m.camY = CameraY{Y: -20, Free: -20, Highest: -100}
+	m.camState = CameraState{Y: -20, Free: -20, Highest: -100, Scale: 1}
 	if err := m.ResetPositions(); err != nil {
 		t.Fatal(err)
 	}
 	m.fighterState(0).Position.Y = 100
 	m.followCamera()
-	if m.camY != (CameraY{Y: -20, Free: -20, Highest: -100}) {
-		t.Fatalf("camera after a reset and a first follow = %+v, want the snap {-20 -20 -100}", m.camY)
+	if cameraHeight(m) != (CameraState{Y: -20, Free: -20, Highest: -100}) {
+		t.Fatalf("camera after a reset and a first follow = %+v, want the snap {-20 -20 -100}", cameraHeight(m))
 	}
 }
 
@@ -456,20 +483,20 @@ func TestMatch_CameraHoldsWhileAFighterOrHelperAssertsCameraFreeze(t *testing.T)
 	m.camSnap = true
 	m.runtimes[1].Context.Asserted.Set("camerafreeze", true)
 	m.followCamera()
-	if m.camY != (CameraY{}) || !m.camSnap {
-		t.Fatalf("a fighter asserting it: camera %+v snap %v, want it held with the snap pending", m.camY, m.camSnap)
+	if cameraHeight(m) != (CameraState{}) || !m.camSnap {
+		t.Fatalf("a fighter asserting it: camera %+v snap %v, want it held with the snap pending", cameraHeight(m), m.camSnap)
 	}
 	m.runtimes[1].Context.Asserted.Set("camerafreeze", false)
 	m.runtimes[0].Helpers = []engine.Helper{{}}
 	m.runtimes[0].Helpers[0].Context.Asserted.Set("camerafreeze", true)
 	m.followCamera()
-	if m.camY != (CameraY{}) {
-		t.Fatalf("a helper asserting it: camera %+v, want it held", m.camY)
+	if cameraHeight(m) != (CameraState{}) {
+		t.Fatalf("a helper asserting it: camera %+v, want it held", cameraHeight(m))
 	}
 	m.runtimes[0].Helpers = nil
 	m.followCamera()
-	if m.camY != (CameraY{Y: -20, Free: -20, Highest: -100}) {
-		t.Fatalf("after the flag: camera %+v, want the pending snap {-20 -20 -100}", m.camY)
+	if cameraHeight(m) != (CameraState{Y: -20, Free: -20, Highest: -100}) {
+		t.Fatalf("after the flag: camera %+v, want the pending snap {-20 -20 -100}", cameraHeight(m))
 	}
 }
 
@@ -481,5 +508,248 @@ func TestMatch_AHeldFrameStillMovesTheCamera(t *testing.T) {
 	// target -20: three passes, as a step does.
 	if got := m.CameraY(); !near(got, -7.7175) {
 		t.Fatalf("camera y after a held frame = %v, want -7.7175", got)
+	}
+}
+
+// subwayStage carries the [Camera] and [StageInfo] values of Dengeki_Subway.def
+// (quick-versus collection, localcoord 320x240): it zooms out to 0.8 and
+// follows the height by tensionlow 20 and tensionhigh 90.
+func subwayStage() *stage.Stage {
+	low, follow := 20, 0.9
+	return &stage.Stage{
+		BGdef: stage.BGdef{
+			LocalCoordWidth: 320, LocalCoordHeight: 240, ResolvedZOffset: 200,
+			Tension: 60, VerticalFollow: &follow, FloorTension: 90,
+			TensionLow: &low, TensionHigh: 90, ZoomOut: 0.8, ZoomIn: 1,
+		},
+		CameraBounds: stage.CameraBounds{Left: -600, Right: 600, High: -550, Low: -24},
+	}
+}
+
+// Recorded in Ikemen GO (kfm against kfm on Dengeki_Subway, cameraPosY and
+// cameraZoom): the first tick puts the camera at -90, the ground's row still
+// being 0 as zoffset is not set until that tick's Update ends, and the second
+// tick, with the ground at 200, at the lower bound -24.
+func TestStageCamera_TensionLowFollowsFromTheFirstTickWithTheGroundNotSetYet(t *testing.T) {
+	cam := NewStageCamera(subwayStage(), 60, 1, 320)
+	targets := CameraTargets{Leftest: -70, Rightest: 70, Highest: 0, Lowest: 0, HasX: true, HasY: true}
+
+	first := cam.Step(cam.Start(CameraState{}), targets, true)
+	if first.Y != -90 || first.Scale != 1 {
+		t.Fatalf("first tick: y %v scale %v, Ikemen GO -90 and 1", first.Y, first.Scale)
+	}
+	second := cam.Step(first, targets, false)
+	if second.Y != -24 || second.Scale != 1 {
+		t.Fatalf("second tick: y %v scale %v, Ikemen GO -24 and 1", second.Y, second.Scale)
+	}
+}
+
+// Recorded tick 244, the first one where a fighter (x -100.8) crosses the
+// tension zone (60 from the edge at -160): the edges follow the fighters'
+// speed of 2.2 at least, so the view widens to the target 2 * (100.8 + 60) =
+// 321.6, a zoom of 320 / 321.6, Ikemen GO's cameraZoom 0.99503.
+func TestStageCamera_ZoomsOutAsFastAsTheFightersLeaveTheTensionZone(t *testing.T) {
+	cam := NewStageCamera(subwayStage(), 60, 1, 320)
+	s := CameraState{Scale: 1, Y: -24, Free: 110, Stepped: true}
+	targets := CameraTargets{Leftest: -100.8, Rightest: 100.8, LeftVel: -2.2, RightVel: 2.2, HasX: true}
+
+	got := cam.Step(s, targets, false)
+
+	if math.Abs(got.Scale-320/321.6) > 1e-9 {
+		t.Fatalf("scale %v, want %v", got.Scale, 320/321.6)
+	}
+	if got.X != 0 {
+		t.Fatalf("x %v, want 0", got.X)
+	}
+}
+
+// Recorded from tick 263: the fighters stand 185 from the middle, the screen
+// edges, and the camera is held at 0.8, its height at the lower bound -24
+// times the zoom.
+func TestStageCamera_StaysAtZoomOutWithTheFightersAtTheScreenEdges(t *testing.T) {
+	cam := NewStageCamera(subwayStage(), 60, 1, 320)
+	s := CameraState{Scale: 0.8, Y: -19.2, Free: 160, Stepped: true}
+	targets := CameraTargets{Leftest: -185, Rightest: 185, HasX: true, HasY: true}
+
+	got := cam.Step(s, targets, false)
+
+	if got.Scale != 0.8 || got.X != 0 || !near(got.Y, -19.2) {
+		t.Fatalf("x %v y %v scale %v, want 0, -19.2 and 0.8", got.X, got.Y, got.Scale)
+	}
+	if edges := cam.Screen(got); !near(edges[0], -185) || !near(edges[1], 185) {
+		t.Fatalf("screen edges %v, want [-185 185]: 400 wide at 0.8 less the 15 margins", edges)
+	}
+}
+
+func TestStageCamera_AStageWithoutZoomStaysAtExactlyScaleOne(t *testing.T) {
+	cam := NewStageCamera(verticalStage(nil, 0, -150, 0), 50, 1, 320)
+	// Two fighters 289 apart: the view's target is 390 wide, narrowed back to 320.
+	s := followY(cam, CameraState{}, 0, true, true)
+	got := cam.Step(s, CameraTargets{Leftest: -145.3, Rightest: 143.7, HasX: true}, false)
+	if got.Scale != 1 {
+		t.Fatalf("scale = %v, want exactly 1", got.Scale)
+	}
+}
+
+// Otherworldly Forest writes zoomin 0.8 and zoomout 0.4: the camera never
+// zooms in beyond 0.8.
+func TestStageCamera_ZoomInStopsAtZoomIn(t *testing.T) {
+	st := verticalStage(nil, 0, -150, 0)
+	st.BGdef.ZoomIn, st.BGdef.ZoomOut = 0.8, 0.4
+	cam := NewStageCamera(st, 50, 1, 320)
+	got := cam.Step(CameraState{Scale: 1}, CameraTargets{Leftest: -10, Rightest: 10, HasX: true}, true)
+	if !near(got.Scale, 0.8) {
+		t.Fatalf("scale = %v, want 0.8", got.Scale)
+	}
+}
+
+// stage.go:578-590: an element's zoom is 1 - delta * (1 - camera zoom), so a
+// delta of 1 follows the camera's zoom, a delta of 0.5 half of it, 0 none.
+func TestLayerZoom_FollowsTheCameraZoomByDelta(t *testing.T) {
+	for _, c := range []struct {
+		name           string
+		deltaX, deltaY float64
+		wantX, wantY   float64
+	}{
+		{"an element that follows the camera", 1, 1, 0.8, 0.8},
+		{"half of the zoom by half a delta", 0.5, 0.25, 0.9, 0.95},
+		{"a fixed element is not scaled", 0, 0, 1, 1},
+		{"a foreground element scrolling faster zooms more", 2, 2, 0.6, 0.6},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			x, y := LayerZoom(stage.BGElement{DeltaX: c.deltaX, DeltaY: c.deltaY}, 0.8)
+			if !near(x, c.wantX) || !near(y, c.wantY) {
+				t.Fatalf("zoom %v,%v, want %v,%v", x, y, c.wantX, c.wantY)
+			}
+		})
+	}
+}
+
+func TestZoomPoint_ScalesAboutThePivotAndLeavesNoZoomExact(t *testing.T) {
+	if got := ZoomPoint(100, 160, 0.5); got != 130 {
+		t.Fatalf("100 scaled by 0.5 about 160 = %v, want 130", got)
+	}
+	if got := ZoomPoint(0.1, 0.3, 1); got != 0.1 {
+		t.Fatalf("a zoom of 1 moved the point to %v", got)
+	}
+}
+
+// ViewCamY is the height the picture is placed with before the zoom scales it
+// about the ground line: Ikemen GO's Pos[1] over the scale (system.go:2855).
+func TestViewCamY_IsTheCameraHeightBeforeTheZoom(t *testing.T) {
+	m := &Match{camState: CameraState{Y: -16, Scale: 0.8}}
+	if got := ViewCamY(m); !near(got, -20) {
+		t.Fatalf("view camera height = %v, want -20", got)
+	}
+}
+
+// system.go:2871-2876: the screen edges the fighters meet are the view at the
+// camera's zoom, less the stage's margins.
+func TestMatch_ScreenFollowsTheCameraZoom(t *testing.T) {
+	m := &Match{cam: NewStageCamera(subwayStage(), 60, 1, 320)}
+	m.camState = CameraState{X: 30, Scale: 0.8}
+	if got := m.Screen(); !near(got[0], 30-200+15) || !near(got[1], 30+200-15) {
+		t.Fatalf("screen = %v, want [-155 215]", got)
+	}
+	m.camState.Scale = 1
+	if got := m.Screen(); !near(got[0], 30-160+15) || !near(got[1], 30+160-15) {
+		t.Fatalf("screen at zoom 1 = %v, want [-115 175]", got)
+	}
+}
+
+// camera.go:690-699: a yscrollspeed under 1 moves the camera's height that
+// share of the way from its last (scaled) height to the new one: with
+// verticalfollow .2 the camera would go to -7.7175 in a step (3 passes toward
+// -20), half of it is -3.85875.
+func TestStageCamera_YScrollSpeedDampsTheHeightsMove(t *testing.T) {
+	st := verticalStage(nil, 0, -150, 0)
+	half := 0.5
+	st.BGdef.YScrollSpeed = &half
+	cam := NewStageCamera(st, 50, 1, 320)
+
+	got := followY(cam, CameraState{}, -100, true, false)
+
+	if !near(got.Y, -3.85875) {
+		t.Fatalf("y = %v, want -3.85875", got.Y)
+	}
+}
+
+// camera.go:356-358: lowestcap raises the lowest fighter's height to what the
+// stage's boundhigh allows, so that fighters flung far above it do not zoom
+// the camera in past it: boundhigh -550, ground 200, tensionlow 20 (as written,
+// not scaled), zoomout .5 give -550 - (240 - 200 - 20) / .5 = -590, and the
+// zoom 240 / ((-590 + 20) - (-700 - 90)) = 240 / 220 instead of the zoomin 1.5.
+func TestStageCamera_LowestCapKeepsTheZoomFromGoingInOnFightersFarAbove(t *testing.T) {
+	zoomIn := func(capped bool) float64 {
+		st := subwayStage()
+		st.BGdef.ZoomOut, st.BGdef.ZoomIn, st.BGdef.LowestCap = 0.5, 1.5, capped
+		cam := NewStageCamera(st, 60, 1, 320)
+		s := CameraState{Scale: 1, Stepped: true}
+		targets := CameraTargets{Leftest: -10, Rightest: 10, Highest: -700, Lowest: -700, HasX: true, HasY: true}
+		return cam.Step(s, targets, true).Scale
+	}
+
+	if got := zoomIn(true); !near(got, 240.0/220) {
+		t.Fatalf("capped zoom %v, want %v", got, 240.0/220)
+	}
+	if got := zoomIn(false); !near(got, 1.5) {
+		t.Fatalf("uncapped zoom %v, want the zoomin 1.5", got)
+	}
+}
+
+// The camera steps every tick, and again on every held frame of the KO slow
+// motion: it allocates nothing, in any of the two ways of following the height.
+func TestStageCamera_StepAllocatesNothing(t *testing.T) {
+	targets := CameraTargets{Leftest: -120, Rightest: 120, LeftVel: -2, RightVel: 2, Highest: -40, Lowest: 0, HasX: true, HasY: true}
+	for name, st := range map[string]*stage.Stage{"by verticalfollow": trainingStage(), "by tension": subwayStage()} {
+		t.Run(name, func(t *testing.T) {
+			cam := NewStageCamera(st, 60, 1, 320)
+			s := cam.Start(CameraState{})
+			if n := testing.AllocsPerRun(100, func() { s = cam.Step(s, targets, false) }); n != 0 {
+				t.Fatalf("%v allocations per step, want 0", n)
+			}
+		})
+	}
+}
+
+// system.go:2957-2960: on a stage that does not zoom, Ikemen GO rounds the
+// camera's x up to a quarter after each action, ceil(x * 4 - 0.5) / 4. A snap
+// to fighters at 200 and 211.3 puts the view's right edge at 211.3 + 50 and
+// the middle at 101.3, which becomes 101.25; a stage that zooms keeps it.
+func TestMatch_ACameraWithoutZoomRoundsItsXToAQuarter(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		zoom float64
+		want float64
+	}{
+		{"a stage that does not zoom", 1, 101.25},
+		{"a stage that zooms", 0.9, 101.3},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			st := verticalStage(nil, 0, -150, 0)
+			st.CameraBounds.Left, st.CameraBounds.Right = -500, 500
+			st.BGdef.ZoomOut = c.zoom
+			m := heightMatch(st, [2]float64{0, 0})
+			m.State.Fighters[0].Position.X, m.State.Fighters[1].Position.X = 200, 211.3
+			m.camSnap = true
+
+			m.followCamera()
+
+			if got := m.CameraX(); math.Abs(got-c.want) > 1e-9 {
+				t.Fatalf("x = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// With the camera 20 up the ground row of the view is 240 (220 + 20), and at
+// zoom 0.5 about the ground line 220 the feet stand on 220 + 0.5 * 20 = 230:
+// the row a stage with no art splits its sky and floor at.
+func TestFeetRow_IsTheCameraMovedGroundZoomedAboutTheGroundLine(t *testing.T) {
+	if got := FeetRow(220, -20, 0.5); got != 230 {
+		t.Fatalf("feet row = %v, want 230", got)
+	}
+	if got := FeetRow(220, -20, 1); got != 240 {
+		t.Fatalf("feet row without zoom = %v, want 240", got)
 	}
 }

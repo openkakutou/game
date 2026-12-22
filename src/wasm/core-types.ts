@@ -136,6 +136,8 @@ export interface MatchSnapshot {
   camX: number;
   /** How far down the camera looks, in view pixels: negative while it follows a fighter up. */
   camY: number;
+  /** The camera's zoom: 1 for a stage that does not zoom, below 1 zoomed out. `camY` is before it scales the picture. */
+  zoom: number;
   /** Every fighter on the field, by slot: 2 to 8, the first two being slots 0 and 1 (the sides' first members, which the HUD reads). */
   fighters: FighterSnapshot[];
   cues: SoundCue[];

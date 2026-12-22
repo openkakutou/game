@@ -27,8 +27,7 @@ const ikemenRoundSeconds = 99
 // under common/.
 //
 // Known limits: one script frame is one simulation tick, the KO slow motion
-// left out (the game's frame loop applies it); the game's camera does not
-// zoom, so it reports zoom 1, which is what it draws.
+// left out (the game's frame loop applies it).
 func RunGame(m enginediff.Match, content fs.FS) ([]Frame, error) {
 	st, err := game.LoadStage(content, m.Stage)
 	if err != nil {
@@ -96,7 +95,7 @@ func timings(t enginediff.Timings) round.Timings {
 func snapshot(tick int, m *game.Match) Frame {
 	frame := Frame{
 		Frame:  enginediff.Frame{Tick: tick, RoundState: m.RoundState()},
-		Camera: Camera{X: m.CameraX(), Y: m.CameraY(), Zoom: 1},
+		Camera: Camera{X: m.CameraX(), Y: m.CameraY(), Zoom: m.CameraZoom()},
 		Timer:  m.State.RoundTimer,
 	}
 	frame.P = make([]enginediff.Fighter, 2)

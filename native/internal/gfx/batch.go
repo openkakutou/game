@@ -162,8 +162,13 @@ func (w *Window) use(s batchState) {
 	}
 }
 
-// vertex queues one vertex, moved down by the current shift.
+// vertex queues one vertex, scaled by the current zoom, then moved down by the
+// current shift.
 func (w *Window) vertex(x, y, u, v float32, c Color) {
+	if w.zoom != 0 {
+		x = w.zoomX + (x-w.zoomX)*w.zoom
+		y = w.zoomY + (y-w.zoomY)*w.zoom
+	}
 	w.verts = append(w.verts, x, y+w.shiftY, u, v, c.R, c.G, c.B, c.A)
 }
 

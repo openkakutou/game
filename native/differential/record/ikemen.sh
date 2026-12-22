@@ -33,6 +33,9 @@ fetch_ikemen() {
 	cp -r "$reference/chars/." "$ikemen/chars/"
 	cp "$reference/common/common1.cns" "$ikemen/data/common1.cns"
 	cp "$reference/common/common1.cns.zss" "$ikemen/data/common1.cns.zss"
+	# The stages written for the matches (the nightly's own are kept, so that
+	# ikemen_setup still checks stage0.def against the committed one).
+	cp -rn "$reference/stages/." "$ikemen/stages/"
 	mkdir -p "$ikemen/external/mods"
 	cp "$record_dir/okgame.lua" "$ikemen/external/mods/okgame.lua"
 

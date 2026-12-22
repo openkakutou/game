@@ -209,11 +209,11 @@ func TestMatch_CameraFollowsOnlyMoveCameraFighters(t *testing.T) {
 	m.State.Fighters[0].Position.X, m.State.Fighters[1].Position.X = -50, 80
 	m.runtimes[0].Context.MoveCamera = [2]bool{true, true}
 	m.runtimes[1].Context.MoveCamera = [2]bool{false, true}
-	if l, r, ok := m.cameraTargets(); !ok || l != -50 || r != -50 {
-		t.Errorf("targets = %v %v %v, want P1 only", l, r, ok)
+	if got := m.cameraTargets(); !got.HasX || got.Leftest != -50 || got.Rightest != -50 {
+		t.Errorf("targets = %+v, want P1 only", got)
 	}
 	m.runtimes[0].Context.MoveCamera[0] = false
-	if _, _, ok := m.cameraTargets(); ok {
+	if got := m.cameraTargets(); got.HasX {
 		t.Error("no fighter followed, want none")
 	}
 }

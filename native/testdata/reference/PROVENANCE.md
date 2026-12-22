@@ -1,6 +1,6 @@
 # Reference fixtures provenance
 
-Unmodified third-party files, committed whatever their licence (roadmap decision 044). A test checks every SHA-256 below and that no file is unlisted.
+Unmodified third-party files, committed whatever their licence (roadmap decision 044), and the few stage definitions written for this repository's differential matches, marked as such in their row. A test checks every SHA-256 below and that no file is unlisted.
 
 - Ikemen GO: github.com/ikemen-engine/Ikemen-GO @ 54d4148a728153c2097a0fb899a06812b2d3e193
 - Ikemen GO Screenpack: github.com/ikemen-engine/Ikemen-GO-Screenpack @ c3d5059a6b70f863bda906e39d1a9c8f73c4082e (Elecbyte content under Elecbyte's non-commercial terms, see its README)
@@ -47,3 +47,6 @@ Unmodified third-party files, committed whatever their licence (roadmap decision
 | fonts/num1.sff | 4b52368111705a6197d0a0fbd71e28e708bb9b24f23592cf653a05a2b7fffd4f | Ikemen_GO-Elecbyte-Screenpack @ 91e9ff0c font/num1.sff | Elecbyte, CC BY-NC 3.0 |
 | stages/stage0.def | 219d46e2670943ab9e696c5215b782364a330111387852967f863212e8b88cb0 | Ikemen-GO-Screenpack @ c3d5059a stages/stage0.def | Elecbyte non-commercial terms (see Screenpack README) |
 | stages/stage0.sff | 1073f2b4d22f34436fec9e90847b81109a270780a906054211f9a9acc144514c | Ikemen-GO-Screenpack @ c3d5059a stages/stage0.sff | Elecbyte non-commercial terms (see Screenpack README) |
+| stages/tensionlow.def | 32e4ebe66d7a8a7bd5d683189e14defba4ad6a25eece4ab880d832b71f5f9001 | written for this repository, not third-party: camera keys of Dengeki_Subway.def (tensionlow, zoomout .8), localcoord 320x240; its art is stages/stage0.sff | MIT (the repository's) |
+| stages/zoomin.def | ccc660e51a8529909e8f2164bbcfc3dd710e5e9dcd7a28a4f0555b5812537d39 | written for this repository, not third-party: camera keys of Training.def (zoomin .8, zoomout .5, tensionlow), localcoord 1280x720; its art is stages/stage0.sff | MIT (the repository's) |
+| stages/zoomout.def | ff931ca5544515113a0f664cc3f6e192edc409b49cccf8d1eae4bf17c1dd2c11 | written for this repository, not third-party: a zoomout .8 camera, localcoord 320x240; its art is stages/stage0.sff | MIT (the repository's) |

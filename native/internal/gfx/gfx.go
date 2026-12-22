@@ -63,6 +63,9 @@ type Window struct {
 	placement [16]float32
 	// shiftY is the vertical offset BeginShift applies, which Clip follows.
 	shiftY float32
+	// zoom is the scale BeginZoom applies about the point zoomX, zoomY; 0 is
+	// no zoom.
+	zoom, zoomX, zoomY float32
 	// round is RoundRect's reused triangle buffer.
 	round       []float32
 	touchShapes []touch.Shape // the touch layout's controls, reused every frame
@@ -440,6 +443,22 @@ func writePNG(path string, img image.Image) error {
 // pixels, clips included.
 func (w *Window) BeginShift(dy float32) {
 	w.shiftY = dy
+}
+
+// BeginZoom scales everything drawn until EndZoom by scale about the virtual
+// point x, y: the match's camera zooming the fighters and what stands on the
+// stage. Clips and 3D bodies are not scaled.
+func (w *Window) BeginZoom(scale, x, y float32) {
+	if scale == 1 {
+		w.zoom = 0
+		return
+	}
+	w.zoom, w.zoomX, w.zoomY = scale, x, y
+}
+
+// EndZoom ends BeginZoom.
+func (w *Window) EndZoom() {
+	w.zoom = 0
 }
 
 // EndShift ends BeginShift.

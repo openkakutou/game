@@ -51,8 +51,9 @@ done
 ! grep -q "built-in Versus mode" "$out/run.log" || { echo "the Versus mode was not read from modes/:"; cat "$out/run.log"; exit 1; }
 ! grep -q "built-in Watch mode" "$out/run.log" || { echo "the Watch mode was not read from modes/:"; cat "$out/run.log"; exit 1; }
 
-# The stage's own sky sprite (#5A96E6) must be drawn, not the flat fallback backdrop.
-sky=$(convert "$out/5-match.png" -format '%[hex:u.p{200,300}]' info:)
+# The stage's own sky sprite (#5A96E6) must be drawn, not the flat fallback backdrop (sampled
+# well above the horizon: the fixture stage zooms, which moves it).
+sky=$(convert "$out/5-match.png" -format '%[hex:u.p{200,200}]' info:)
 [ "$sky" = "5A96E6" ] || { echo "stage background layer missing: top-left pixel is $sky, want 5A96E6"; exit 1; }
 
 # The title and the main menu are drawn from the built-in screenpack (the
@@ -114,7 +115,7 @@ sleep 2; shot 32-arcade-match
 kill -0 $pid
 kill $pid; wait $pid 2>/dev/null || true
 ! grep -q "built-in Arcade mode" "$out/arcade.log" || { echo "the Arcade mode was not read from modes/:"; cat "$out/arcade.log"; exit 1; }
-sky=$(convert "$out/32-arcade-match.png" -format '%[hex:u.p{200,300}]' info:)
+sky=$(convert "$out/32-arcade-match.png" -format '%[hex:u.p{200,200}]' info:)
 [ "$sky" = "5A96E6" ] || { echo "the arcade match did not start on the stage: top-left pixel is $sky, want 5A96E6"; exit 1; }
 
 # 1b3b. Survival: the second mode. The player picks a fighter and the stage,
@@ -131,7 +132,7 @@ sleep 2; shot 32c-survival-match
 kill -0 $pid
 kill $pid; wait $pid 2>/dev/null || true
 ! grep -q "built-in Survival mode" "$out/survival.log" || { echo "the Survival mode was not read from modes/:"; cat "$out/survival.log"; exit 1; }
-sky=$(convert "$out/32c-survival-match.png" -format '%[hex:u.p{200,300}]' info:)
+sky=$(convert "$out/32c-survival-match.png" -format '%[hex:u.p{200,200}]' info:)
 [ "$sky" = "5A96E6" ] || { echo "the survival match did not start on the stage: top-left pixel is $sky, want 5A96E6"; exit 1; }
 
 # 1b3c. Time Attack: the third mode. The player picks a fighter, the VS screen
@@ -147,7 +148,7 @@ sleep 2; shot 32e-timeattack-match
 kill -0 $pid
 kill $pid; wait $pid 2>/dev/null || true
 ! grep -q "built-in Time Attack mode" "$out/timeattack.log" || { echo "the Time Attack mode was not read from modes/:"; cat "$out/timeattack.log"; exit 1; }
-sky=$(convert "$out/32e-timeattack-match.png" -format '%[hex:u.p{200,300}]' info:)
+sky=$(convert "$out/32e-timeattack-match.png" -format '%[hex:u.p{200,200}]' info:)
 [ "$sky" = "5A96E6" ] || { echo "the time attack match did not start on the stage: top-left pixel is $sky, want 5A96E6"; exit 1; }
 
 # 1b3d. Versus Co-op with the keyboard alone: players 3 and 4 have no pad, so
@@ -169,7 +170,7 @@ sleep 2; shot 32h-versuscoop-match
 kill -0 $pid
 kill $pid; wait $pid 2>/dev/null || true
 ! grep -q "built-in Versus Co-op mode" "$out/versuscoop.log" || { echo "the Versus Co-op mode was not read from modes/:"; cat "$out/versuscoop.log"; exit 1; }
-sky=$(convert "$out/32h-versuscoop-match.png" -format '%[hex:u.p{200,300}]' info:)
+sky=$(convert "$out/32h-versuscoop-match.png" -format '%[hex:u.p{200,200}]' info:)
 [ "$sky" = "5A96E6" ] || { echo "the versus co-op match did not start on the stage: top-left pixel is $sky, want 5A96E6"; exit 1; }
 ! cmp -s "$out/32g-versuscoop-stage.png" "$out/32h-versuscoop-match.png" || { echo "the versus co-op picks did not reach the match"; exit 1; }
 

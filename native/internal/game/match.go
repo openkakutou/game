@@ -367,13 +367,10 @@ type Match struct {
 	starting [match.MaxPlayers]match.FighterState
 	// cam is the match's own camera, in stage units: Ikemen GO's camera is
 	// part of the simulation and sets the screen edges the fighters stay
-	// between (system.go:2871-2881). camX is its position, margins the
-	// stage's screenleft and screenright.
+	// between (system.go:2871-2881). camState is where it stands.
 	cam      StageCamera
-	camX     float64
-	camY     CameraY
+	camState CameraState
 	camSnap  bool
-	margins  [2]float64
 	programs [2]engine.FighterProgram
 	missing  [match.MaxPlayers][]string // state files each character could not find
 	runtimes [2]engine.FighterRuntime
@@ -402,14 +399,12 @@ func newMatch(st *stage.Stage, setup Setup) (*Match, error) {
 	// The fighters move in a 320-wide space whatever the stage's localcoord
 	// (Ikemen GO scales a stage's values by its localscl): the camera, the
 	// screen edges and the stage bounds are taken into it.
-	width := stageWidth(st)
 	k := FighterScale(st)
 	m := &Match{Setup: setup, Bounds: scaleBounds(ResolveBounds(st), k), Progress: progress}
 	m.winsNeeded = [2]int{progress.RoundsToWin(), progress.RoundsToWin()}
 	m.State.RandSeed = setup.Seed
 	m.cam = NewStageCamera(st, CameraTension(st), k, mugenLocalWidth)
-	margins := screenMargins(st, width)
-	m.margins = [2]float64{margins[0] * k, margins[1] * k}
+	m.camState = m.cam.Start(CameraState{})
 	return m, nil
 }
 
@@ -535,8 +530,7 @@ func (m *Match) startRound() {
 	m.tick = 0
 	// Ikemen GO's Camera.Init puts the camera at its start; the first follow
 	// snaps it (system.go:2543, camera.go:200-216).
-	m.camX = m.cam.Start()
-	m.camY = CameraY{Y: m.cam.StartY(), Free: m.cam.StartY(), Highest: m.camY.Highest}
+	m.camState = m.cam.Start(m.camState)
 	m.camSnap = true
 	m.cues = m.cues[:0]
 	m.Sparks.Live = m.Sparks.Live[:0]
@@ -880,11 +874,11 @@ func (m *Match) followCamera() {
 	if m.cameraFrozen() {
 		return
 	}
-	if leftest, rightest, ok := m.cameraTargets(); ok {
-		m.camX = m.cam.Follow(m.camX, leftest, rightest, m.camSnap)
+	m.camState = m.cam.Step(m.camState, m.cameraTargets(), m.camSnap)
+	if !m.cam.Zooms() {
+		// Ikemen GO lowers the precision of x to prevent errors (system.go:2957-2960).
+		m.camState.X = math.Ceil(m.camState.X*4-0.5) / 4
 	}
-	highest, found := m.highestFollowed()
-	m.camY = m.cam.FollowY(m.camY, highest, found, m.camSnap)
 	m.camSnap = false
 }
 
@@ -908,43 +902,53 @@ func (m *Match) cameraFrozen() bool {
 	return false
 }
 
-// highestFollowed is the height, negative up, of the highest fighter whose
-// movecamera y is on (char.go:12863-12866); found is false when there is none.
-func (m *Match) highestFollowed() (highest float64, found bool) {
-	for i := range match.MaxPlayers {
-		if !m.followsCamera(i, 1) {
-			continue
-		}
-		y := -m.FighterState(i).Position.Y
-		if !found || y < highest {
-			highest, found = y, true
-		}
-	}
-	return highest, found
-}
-
 // followsCamera reports whether the camera follows the fighter of slot along
 // axis (0 x, 1 y): it is on the field and its movecamera is on there.
 func (m *Match) followsCamera(slot, axis int) bool {
 	return m.Present(slot) && !m.Standby(slot) && m.runtime(slot).Context.MoveCamera[axis]
 }
 
-// cameraTargets are the leftmost and rightmost fighters the camera follows:
-// those a ScreenBound has not taken off it (Ikemen GO CSF_movecamera_x,
-// char.go:12826); ok is false when it follows none.
-func (m *Match) cameraTargets() (leftest, rightest float64, ok bool) {
-	for i := range match.MaxPlayers {
-		if !m.followsCamera(i, 0) {
-			continue
-		}
-		x := m.FighterState(i).Position.X
-		if !ok {
-			leftest, rightest, ok = x, x, true
-			continue
-		}
-		leftest, rightest = min(leftest, x), max(rightest, x)
+// cameraVelocity is the fighter's velocity along the screen (the engine's
+// is absolute) that the camera's edges keep up with: 0 for one that cannot move (Ikemen GO char.go:12836-12852).
+// shortcut: a fighter held by a pause or a hit pause or a PosFreeze cannot
+// move; a bound one is not given its target's velocity.
+func (m *Match) cameraVelocity(slot int) float64 {
+	ctx := &m.runtime(slot).Context
+	if ctx.PosFreeze || ctx.HitPauseTime > 0 {
+		return 0
 	}
-	return leftest, rightest, ok
+	return ctx.Velocity.X
+}
+
+// cameraTargets are what the fighters the camera follows give it: the
+// leftmost and rightmost of those a ScreenBound has not taken off it (Ikemen
+// GO CSF_movecamera_x, char.go:12826) and the highest and lowest of those
+// whose movecamera y is on (char.go:12863-12866).
+func (m *Match) cameraTargets() CameraTargets {
+	var t CameraTargets
+	for i := range match.MaxPlayers {
+		if !m.Present(i) {
+			continue
+		}
+		pos := m.FighterState(i).Position
+		if m.followsCamera(i, 0) {
+			vel := m.cameraVelocity(i)
+			if !t.HasX || pos.X < t.Leftest {
+				t.Leftest, t.LeftVel = pos.X, vel
+			}
+			if !t.HasX || pos.X > t.Rightest {
+				t.Rightest, t.RightVel = pos.X, vel
+			}
+			t.HasX = true
+		}
+		if m.followsCamera(i, 1) {
+			if !t.HasY {
+				t.Highest, t.Lowest, t.HasY = -pos.Y, -pos.Y, true
+			}
+			t.Highest, t.Lowest = min(t.Highest, -pos.Y), max(t.Lowest, -pos.Y)
+		}
+	}
+	return t
 }
 
 // Intro is the round clock's Ikemen GO sys.intro, and whether the match has
@@ -1011,24 +1015,21 @@ func (m *Match) clock() *round.Clock {
 }
 
 // CameraX is the match camera's position, in stage units.
-func (m *Match) CameraX() float64 { return m.camX }
+func (m *Match) CameraX() float64 { return m.camState.X }
 
 // CameraY is the match camera's height, in stage units, down positive as
-// Ikemen GO's cameraPosY: negative while the camera follows a fighter up.
-func (m *Match) CameraY() float64 { return m.camY.Y }
+// Ikemen GO's cameraPosY: negative while the camera follows a fighter up. It
+// is already times the zoom.
+func (m *Match) CameraY() float64 { return m.camState.Y }
+
+// CameraZoom is the match camera's scale, as Ikemen GO's cameraZoom: 1
+// unless the stage zooms, below 1 zoomed out.
+func (m *Match) CameraZoom() float64 { return m.camState.Scale }
 
 // Screen is the left and right edges the fighters stay between: the
-// camera's view less the stage's margins (Ikemen GO sys.xmin, sys.xmax,
-// system.go:2871-2876), as of the last tick.
-func (m *Match) Screen() [2]float64 {
-	half := m.cam.halfWidth
-	left, right := m.camX-half+m.margins[0], m.camX+half-m.margins[1]
-	if left > right {
-		left = (left + right) / 2
-		right = left
-	}
-	return [2]float64{left, right}
-}
+// camera's view at its zoom less the stage's margins (Ikemen GO sys.xmin,
+// sys.xmax, system.go:2871-2876), as of the last tick.
+func (m *Match) Screen() [2]float64 { return m.cam.Screen(m.camState) }
 
 // FighterScale is how many fighter units a stage unit is: 320 over the
 // stage's localcoord width (1 for a MUGEN 320-wide stage, 0.25 for a

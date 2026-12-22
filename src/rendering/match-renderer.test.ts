@@ -82,6 +82,7 @@ function match(overrides: Partial<FlowMatch> = {}): FlowMatch {
     wins: [0, 0],
     camX: 0,
     camY: 0,
+    zoom: 1,
     fighters: [
       {
         slot: 0,
@@ -551,6 +552,55 @@ describe("drawing a frame", () => {
     expect(first.canvasY).toBe(185);
   });
 
+  it("draws a zoomed-out snapshot's fighters closer to the middle and smaller, and its layers by their delta", async () => {
+    const withLayers = stage();
+    withLayers.elements = [
+      {
+        name: "near",
+        type: "normal",
+        sprite: { group: 0, image: 0 },
+        startX: 0,
+        startY: 10,
+        deltaX: 1,
+        deltaY: 1,
+        layerNo: 0,
+      } as never,
+      {
+        name: "sky",
+        type: "normal",
+        sprite: { group: 0, image: 0 },
+        startX: 0,
+        startY: 10,
+        deltaX: 0,
+        deltaY: 0,
+        layerNo: 0,
+      } as never,
+    ];
+    const h = harness({
+      loadStage: vi.fn(async () => ({ ok: true as const, stage: withLayers })),
+    });
+
+    await drawn(
+      h,
+      viewOf({ match: match({ zoom: 0.5, groundY: 200, camY: -20 }) }),
+    );
+
+    const plan = plansOf(h)[0];
+    const [near, sky] = plan.filter((c) => c.space === "stage");
+    const [first, second] = plan.filter((c) => c.space === "fighter");
+    // Fighters at -70 and 70: 160 + 0.5 * -70 and 160 + 0.5 * 70, on the ground row 200 + 0.5 * 20 (the camera 20 up lowers it first).
+    expect(first.canvasX).toBe(125);
+    expect(second.canvasX).toBe(195);
+    expect(first.canvasY).toBe(210);
+    expect(first.scale).toEqual({ x: 0.5, y: 0.5 });
+    // A layer that follows the camera scales by half, one that does not stays.
+    expect(near.scale).toEqual({ x: 0.5, y: 0.5 });
+    // startY 10 less the camera's -20 is 30, about the ground line at 200.
+    expect(near.canvasY).toBe(200 + 0.5 * (30 - 200));
+    expect(sky.scale).toEqual({ x: 1, y: 1 });
+    expect(sky.canvasY).toBe(10);
+  });
+
   it("scrolls the stage layers by the camera in stage units, whatever the stage's own width", async () => {
     const withLayer = stage();
     withLayer.elements = [
@@ -622,6 +672,20 @@ describe("drawing a frame", () => {
     expect(fills).toEqual([
       ["fillRect", 0, 0, 320, 185, "rgb(50, 70, 110)"],
       ["fillRect", 0, 185, 320, 55, "rgb(70, 60, 50)"],
+    ]);
+  });
+
+  it("splits the flat backdrop where a zoomed fighter's feet stand", async () => {
+    // The camera 20 up lowers the ground row 200 to 220, and at zoom 0.5 about 200 the feet stand on 210.
+    await drawn(
+      harness(),
+      viewOf({ match: match({ groundY: 200, camY: -20, zoom: 0.5 }) }),
+    );
+
+    const fills = ctx.calls.filter(([name]) => name === "fillRect");
+    expect(fills).toEqual([
+      ["fillRect", 0, 0, 320, 210, "rgb(50, 70, 110)"],
+      ["fillRect", 0, 210, 320, 30, "rgb(70, 60, 50)"],
     ]);
   });
 

@@ -27,7 +27,7 @@ only plays the game's side and compares.
 | key | value | Ikemen GO source |
 |---|---|---|
 | `t`, `rs`, `p` | tick, round state, both fighters (state, animation and element, position, velocity, life, power, control, move and state type, contact flags) | engine's `okdiff.lua` fields |
-| `cam` | camera `x`, `y` (the match's camera: it follows the fighters, `y` down positive), zoom `z` (always 1) | `cameraPosX`, `cameraPosY`, `cameraZoom` |
+| `cam` | camera `x`, `y` (the match's camera: it follows the fighters, `y` down positive), zoom `z` | `cameraPosX`, `cameraPosY`, `cameraZoom` |
 | `tr` | round time left, in ticks | `timeRemaining` |
 | `cb` | each side's combo count: the unguarded hits its team landed, until none of its opponents is hit | `comboCount` |
 | `rw` | each side's rounds won | `roundsWon` |
@@ -53,7 +53,13 @@ no hold, so the differential run applies the 60 itself.
 
 ## Recording
 
-Needs `gh` (logged in), Docker, Go, `unzip` and `sha256sum`. From `native/`:
+Needs `gh` (logged in), Docker, Go, `unzip` and `sha256sum`. The nightly is
+set to a 4:3 fight aspect (`FightAspectWidth`, `FightAspectHeight` of its
+`save/config.ini`), as the game views every stage at 320x240: Ikemen GO's
+default widens its view to the stage's own aspect (426 x 240 on a 16:9 stage),
+and the camera's numbers follow it. The stages written for the matches
+(`testdata/reference/stages`, camera keys of real stages over the test art)
+are copied into the nightly. From `native/`:
 
 ```
 differential/record/record.sh -w /tmp/ikemen-work testdata/differential/kfm-mirror testdata/differential/kfm_zss-mirror
@@ -107,7 +113,7 @@ of Ikemen GO and the game, frame by frame: see `docs/fidelity-videos.md`.
   | 423 | -16.36 | -1.6607 | -1.6607 |
   | 424 | -23.88 | -2.2825 | -2.8628 |
 
-  `TestStageCamera_FollowYIsIkemenGOsCameraHeightOnEveryRecordedFrame` shows
+  `TestStageCamera_StepGivesIkemenGOsCameraHeightOnEveryRecordedFrame` shows
   the camera reproduces all 1015 recorded frames given the heights Ikemen GO
   followed. kfm_zss-mirror stops at tick 208, where Ikemen GO holds the round
   for the character's dialogue (engine item 097).
@@ -117,15 +123,43 @@ of Ikemen GO and the game, frame by frame: see `docs/fidelity-videos.md`.
   240-row base, and the only value tried that reproduces the recording (0.5,
   1, 1.5, 2 and 4 leave 28 to 72 frames off). A game has no window to read it
   from.
-- A stage that writes `tensionlow` (14 of the 58 stage files of the
-  `ikemen-quick-versus` collection), or a negative `verticalfollow`, makes Ikemen
-  GO follow the height another way (`stage.go:1442-1445`, `camera.go:166-170`,
-  508-543): the game still uses `verticalfollow`, 0 when it is negative (item
-  129).
-- Not read by the game's camera: `yscrollspeed` and `lowestcap`, and, not read
-  by the stage library, `tensionlow`, `tensionhigh`, `zboundtop`, `zboundbot`,
-  `autozoom`, and a BG element's `yscaledelta`, `window` and `windowdelta`. A
-  stage's `scaledelta` x is not applied with the camera's x.
+- The camera zooms as Ikemen GO's does (backlog item 129): `x`, height and zoom
+  come out of one step (`StageCamera.Step`, Ikemen GO `camera.go:340-625`),
+  and the screen edges the fighters meet follow the zoom. Three matches of
+  the same script (the fighters walk apart to the screen's edges, come
+  together, jump apart and together, one walks away alone) record it on stages
+  written for them: `zoomout-mirror` (`zoomout` .8), `tensionlow-mirror`
+  (`zoomout` .8, `tensionlow` 20, `tensionhigh` 90, the keys of
+  Dengeki_Subway) and `zoomin-mirror` (`zoomin` .8, `zoomout` .5, tension
+  keys of Training, localcoord 1280x720). The camera's `x`, `y` and zoom are
+  Ikemen GO's on every frame but those where the fighters are in contact
+  (below): 126, 87 and 87 of 1424 (largest gaps 4.7 on `y` at the first
+  frames of a jump, 1.2 on `x`, 0.00001 on the zoom).
+- Not read by the game's camera, for the stage library does not read them
+  (v0.23.0): `startzoom`, `zoomanchor`, `zoomindelay`, `zoominspeed`,
+  `zoomoutspeed`, `boundhighzoomdelta`, `verticalfollowzoomdelta`,
+  `tensionvel`, `autocenter`, `ztension` and the 3D keys (`zboundtop`,
+  `zboundbot`, `fov`...). Read by the library but not applied: `autozoom`
+  (no stage of the collection writes it), `cuthigh` and `cutlow` (no stage of
+  the collection is taller than the 4:3 view, so nothing is cropped). The
+  stage library gives no way to tell a `tension = 0` from a stage with no
+  `[Camera]` section, so a written 0 reads as Ikemen GO's default 50
+  (Otherworldly Forest, the only stage of the collection that writes it). A BG
+  element's `yscaledelta`, `window` and `windowdelta` are not read either, and
+  a stage's `scaledelta` x is not applied with the camera's x.
+- A fighter pressed against the other one (the two walk into each other, or
+  one jumps in contact) is "pushed": Ikemen GO's camera follows its position of
+  the tick before (`char.go:13004-13010`), the engine does not report which
+  fighters were pushed. The camera's difference in
+  `tensionlow-mirror` and `zoomin-mirror` (ticks 1285 to 1371, Ikemen GO's `x`
+  is the game's of the tick before) and, with a jump in contact, of
+  `zoomout-mirror` (from tick 730) are that same lag: attributed by their
+  shape and by the fighters' contact on those ticks, not proven frame by frame.
+  On Crimson Chapel (not committed), Ikemen GO's camera zooms in a little
+  faster than the game's for the eight ticks 690-697, with the fighters
+  pressed together on a stage whose tension is wide (0.0008 of zoom): not
+  explained.
+- The 3D bodies of the fighters (`model` frames) are not zoomed.
 - An explod's own `space` parameter wins over its postype for whether the
   camera's height moves it (`char.go:1996-2003`); the engine does not report
   it, so the game decides by the postype alone.

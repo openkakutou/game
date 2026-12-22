@@ -1,0 +1,30 @@
+# Differential script for the camera's zoom: the fighters walk apart to the
+# screen's edges, come together, jump apart and together, one walks away alone,
+# then back. Format as kfm-mirror's (one line per run: <frames> <p1> <p2>;
+# directions U D L R, absolute); the fight starts at tick 208.
+210 - -
+20 - -
+150 L R
+30 - -
+3 U -
+60 - -
+3 - U
+60 - -
+3 UL UR
+80 - -
+100 R L
+3 U U
+70 - -
+3 UR UL
+80 - -
+60 R L
+40 - -
+3 U -
+60 - -
+80 L -
+30 - -
+3 U -
+60 - -
+150 R -
+3 - U
+60 - -

@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The camera zooms as in Ikemen GO: it moves back when the fighters part and closes in when they meet, as far as each stage asks. The fighters can stand further apart on a stage that zooms out. 41 of 58 stages of a real collection zoom.
+
+### Changed
+
+- Replays saved by an earlier version can no longer be watched: with the new rules they would show another match.
+
+### Fixed
+
+- On stages that ask for a vertical tension, the camera frames a jump as Ikemen GO does.
+
 ## [0.56.0] - 2026-12-22
 
 ### Changed

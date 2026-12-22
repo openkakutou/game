@@ -66,6 +66,8 @@ func (s *session) appendSnapshot(b []byte, id int, hud bool) []byte {
 	b = appendFloat(b, s.camX)
 	b = append(b, `,"camY":`...)
 	b = appendFloat(b, s.camY)
+	b = append(b, `,"zoom":`...)
+	b = appendFloat(b, s.zoom)
 	b = append(b, `,"fighters":[`...)
 	first := true
 	for slot := range match.MaxPlayers {

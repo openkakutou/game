@@ -33,6 +33,10 @@ work="$(cd "$work" && pwd)"
 # shellcheck source=ikemen.sh
 . "$native/differential/record/ikemen.sh"
 fetch_ikemen
+# The game views every stage at 4:3 (320x240); Ikemen GO widens its view to the
+# stage's own aspect by default, which the camera's numbers follow.
+[ -f "$ikemen/save/config.ini" ] || { echo "the nightly has no save/config.ini to set the fight aspect in" >&2; exit 1; }
+sed -i 's/^FightAspectWidth .*/FightAspectWidth = 4/; s/^FightAspectHeight .*/FightAspectHeight = 3/' "$ikemen/save/config.ini"
 
 for match in "$@"; do
 	match="$(cd "$match" && pwd)"

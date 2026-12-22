@@ -442,11 +442,11 @@ func recordedTrace(t *testing.T, name string) []Frame {
 // position is its old one (char.go:13003-13010, 14673).
 var pushedTicks = map[int]bool{424: true, 425: true, 426: true}
 
-// TestStageCamera_FollowYIsIkemenGOsCameraHeightOnEveryRecordedFrame feeds the
+// TestStageCamera_StepGivesIkemenGOsCameraHeightOnEveryRecordedFrame feeds the
 // camera the fighters' recorded heights and compares its height with the
 // recording of Ikemen GO's cameraPosY (nightly 35d1f0d): 86 of kfm-mirror's
 // 1015 frames have it off 0, the first at tick 422.
-func TestStageCamera_FollowYIsIkemenGOsCameraHeightOnEveryRecordedFrame(t *testing.T) {
+func TestStageCamera_StepGivesIkemenGOsCameraHeightOnEveryRecordedFrame(t *testing.T) {
 	m, err := enginediff.LoadMatch(filepath.Join(matchesDir, "kfm-mirror"))
 	if err != nil {
 		t.Fatal(err)
@@ -461,7 +461,7 @@ func TestStageCamera_FollowYIsIkemenGOsCameraHeightOnEveryRecordedFrame(t *testi
 	for _, f := range recorded {
 		byTick[f.Tick] = f
 	}
-	var state game.CameraY
+	state := cam.Start(game.CameraState{})
 	raised := 0
 	for i, want := range recorded {
 		heights := want
@@ -469,7 +469,8 @@ func TestStageCamera_FollowYIsIkemenGOsCameraHeightOnEveryRecordedFrame(t *testi
 			heights = byTick[want.Tick-1]
 		}
 		highest := min(heights.P[0].Y, heights.P[1].Y)
-		state = cam.FollowY(state, highest, true, i == 0)
+		lowest := max(heights.P[0].Y, heights.P[1].Y)
+		state = cam.Step(state, game.CameraTargets{Highest: highest, Lowest: lowest, HasY: true}, i == 0)
 		if math.Abs(state.Y-want.Camera.Y) > floatTolerance {
 			t.Fatalf("tick %d: camera y %v, Ikemen GO %v", want.Tick, state.Y, want.Camera.Y)
 		}
@@ -508,6 +509,56 @@ func TestRunGame_CameraHeightIsIkemenGOsUntilTheFightersArePushed(t *testing.T) 
 	}
 	if frames[422].Camera.Y == 0 {
 		t.Fatalf("tick 423: camera y 0, want it raised as Ikemen GO's %v", recorded[422].Camera.Y)
+	}
+}
+
+// The camera's x, y and zoom on the stages that zoom (docs/differential.md):
+// Ikemen GO's on every frame but those where the fighters are pressed against
+// each other (a pushed fighter's camera lags a tick, the engine does not
+// report which were pushed). want is how many frames differ, firstOff the
+// first of them; the zoom is Ikemen GO's on all of them within 0.0001.
+func TestRunGame_ZoomCameraIsIkemenGOsOnEveryFrameButThoseWithFightersInContact(t *testing.T) {
+	for _, c := range []struct {
+		match          string
+		firstOff, want int
+	}{
+		{"zoomout-mirror", 730, 126},
+		{"tensionlow-mirror", 1285, 87},
+		{"zoomin-mirror", 1285, 87},
+	} {
+		t.Run(c.match, func(t *testing.T) {
+			m, err := enginediff.LoadMatch(filepath.Join(matchesDir, c.match))
+			if err != nil {
+				t.Fatal(err)
+			}
+			recorded := recordedTrace(t, c.match)
+			frames, err := RunGame(m, os.DirFS(referenceDir))
+			if err != nil {
+				t.Fatal(err)
+			}
+			off, first, zoomed := 0, 0, 0
+			for i, want := range recorded {
+				got := frames[i].Camera
+				if math.Abs(got.Zoom-want.Camera.Zoom) > 1e-4 {
+					t.Fatalf("tick %d: zoom %v, Ikemen GO %v", want.Tick, got.Zoom, want.Camera.Zoom)
+				}
+				if want.Camera.Zoom != 1 {
+					zoomed++
+				}
+				if math.Abs(got.X-want.Camera.X) > floatTolerance || math.Abs(got.Y-want.Camera.Y) > floatTolerance {
+					off++
+					if first == 0 {
+						first = want.Tick
+					}
+				}
+			}
+			if off != c.want || first != c.firstOff {
+				t.Errorf("camera off on %d frames from tick %d, want %d from %d", off, first, c.want, c.firstOff)
+			}
+			if zoomed < 500 {
+				t.Errorf("Ikemen GO zoomed on only %d frames: the match proves little", zoomed)
+			}
+		})
 	}
 }
 

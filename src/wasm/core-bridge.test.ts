@@ -117,6 +117,7 @@ function snapshotObject(
     wins: [0, 0],
     camX: 0,
     camY: 0,
+    zoom: 1,
     fighters: [
       {
         slot: 0,
@@ -414,7 +415,12 @@ describe("frame", () => {
     core.frame.mockReturnValue(
       JSON.stringify(
         frameObject({
-          match: snapshotObject({ ...hudValues, camX: 12, camY: -7.5 }),
+          match: snapshotObject({
+            ...hudValues,
+            camX: 12,
+            camY: -7.5,
+            zoom: 0.8,
+          }),
         }),
       ),
     );
@@ -425,6 +431,7 @@ describe("frame", () => {
     if (!result.ok) return;
     expect(result.data.match?.camX).toBe(12);
     expect(result.data.match?.camY).toBe(-7.5);
+    expect(result.data.match?.zoom).toBe(0.8);
   });
 
   it.each([
@@ -434,6 +441,8 @@ describe("frame", () => {
     ["the wins are not a pair of numbers", { wins: [1] }],
     ["the camera position is missing", { camX: undefined }],
     ["the camera height is missing", { camY: undefined }],
+    ["the camera zoom is missing", { zoom: undefined }],
+    ["the camera zoom is not positive", { zoom: 0 }],
     [
       "a cue names a fighter slot that does not exist",
       { cues: [{ slot: 8, group: 0, sample: 0, ...plainCue }] },

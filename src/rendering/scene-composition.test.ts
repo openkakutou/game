@@ -255,6 +255,113 @@ describe("buildFighterDrawCommand", () => {
   });
 });
 
+describe("the camera's zoom", () => {
+  const spriteMetaByKey = new Map([[spriteKey(0, 0), sprite()]]);
+  const fighterPixels = new Map([
+    [
+      spriteKey(0, 0),
+      { pixels: new Uint8Array(40 * 80 * 4), width: 40, height: 80 },
+    ],
+  ]);
+  const stagePixels = new Map([
+    [
+      spriteKey(0, 0),
+      { pixels: new Uint8Array(64 * 32 * 4), width: 64, height: 32 },
+    ],
+  ]);
+
+  it("moves a fighter toward the middle of the view and the ground line, and scales it", () => {
+    // 30 right of a camera at 20, 30 up, the ground at 190 with the camera 15 raised (205).
+    const cmd = buildFighterDrawCommand(
+      { x: 50, y: 30 },
+      1,
+      frame(),
+      spriteMetaByKey,
+      fighterPixels,
+      205,
+      320,
+      20,
+      { scale: 0.8, groundY: 190 },
+    );
+
+    // 160 + 0.8 * 30, and 190 + 0.8 * (205 - 30 - 190).
+    expect(cmd?.canvasX).toBeCloseTo(184, 9);
+    expect(cmd?.canvasY).toBeCloseTo(178, 9);
+    expect(cmd?.scale).toEqual({ x: 0.8, y: 0.8 });
+  });
+
+  it("leaves a fighter as it was when the stage does not zoom", () => {
+    const cmd = buildFighterDrawCommand(
+      { x: 50, y: 30 },
+      1,
+      frame(),
+      spriteMetaByKey,
+      fighterPixels,
+      205,
+      320,
+      20,
+    );
+
+    expect(cmd?.canvasX).toBe(190);
+    expect(cmd?.canvasY).toBe(175);
+    expect(cmd).not.toHaveProperty("scale");
+  });
+
+  it("scales a layer by how much of the camera it follows: a delta of 1 all of it, 0.5 half, 0 none", () => {
+    const zoomed = (deltaX: number, deltaY: number) =>
+      buildStageElementDrawCommand(
+        element({ startX: 0, startY: 10, deltaX, deltaY }),
+        null,
+        stagePixels,
+        320,
+        0,
+        0,
+        { scale: 0.8, groundY: 150 },
+      );
+
+    // x scales about the middle (160), y about the ground line (150).
+    const followsAll = zoomed(1, 1);
+    expect(followsAll?.canvasX).toBeCloseTo(160 + 0.8 * 0, 9);
+    expect(followsAll?.canvasY).toBeCloseTo(150 + 0.8 * (10 - 150), 9);
+    expect(followsAll?.scale?.x).toBeCloseTo(0.8, 9);
+    expect(followsAll?.scale?.y).toBeCloseTo(0.8, 9);
+
+    const followsHalf = zoomed(0.5, 0.5);
+    expect(followsHalf?.canvasY).toBeCloseTo(150 + 0.9 * (10 - 150), 9);
+    expect(followsHalf?.scale?.x).toBeCloseTo(0.9, 9);
+
+    const followsNone = zoomed(0, 0);
+    expect(followsNone?.canvasY).toBeCloseTo(10, 9);
+    expect(followsNone?.scale).toEqual({ x: 1, y: 1 });
+  });
+
+  it("converts the ground line from view pixels to the stage's units for the layers", () => {
+    const plan = buildMatchDrawPlan({
+      elements: [element({ startY: 10, deltaX: 1, deltaY: 1 })],
+      resolvedAnimSpriteByElementIndex: new Map(),
+      fighters: [],
+      fighterSpriteMetaByKey: [],
+      fighterPixelsByKey: [],
+      stagePixelsByKey: stagePixels,
+      groundY: 190,
+      viewWidth: 320,
+      fighterCameraX: 0,
+      localCoordWidth: 1280,
+      cameraX: 0,
+      cameraY: 0,
+      zoom: { scale: 0.5, groundY: 190 },
+      stageFit: { scale: 0.25, shift: 60 },
+    });
+
+    // The ground line, 190 in the view, is (190 - 60) / 0.25 = 520 in the stage's units.
+    expect(plan[0]).toMatchObject({
+      space: "stage",
+      canvasX: 640,
+      canvasY: 520 + 0.5 * (10 - 520),
+    });
+  });
+});
+
 describe("buildStageElementDrawCommand", () => {
   const pixelsByKey = new Map([
     [

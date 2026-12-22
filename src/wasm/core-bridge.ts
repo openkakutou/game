@@ -403,11 +403,17 @@ function parseCue(value: unknown): SoundCue | string {
 function parseSnapshot(
   reply: Record<string, unknown>,
 ): CoreResult<MatchSnapshot> {
-  const counters = ["tick", "round", "timer", "camX", "camY"] as const;
+  const counters = ["tick", "round", "timer", "camX", "camY", "zoom"] as const;
   for (const key of counters) {
     if (!isFiniteNumber(reply[key])) {
       return { ok: false, error: `match snapshot has no numeric ${key}` };
     }
+  }
+  if ((reply.zoom as number) <= 0) {
+    return {
+      ok: false,
+      error: "match snapshot has a zoom that is not positive",
+    };
   }
   if (
     typeof reply.roundEnded !== "boolean" ||
@@ -496,6 +502,7 @@ function parseSnapshot(
       wins: [wins[0], wins[1]],
       camX: reply.camX as number,
       camY: reply.camY as number,
+      zoom: reply.zoom as number,
       fighters,
       cues,
       layers,

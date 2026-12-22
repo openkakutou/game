@@ -51,6 +51,8 @@ export interface ImageCommand {
   pixels?: Uint8Array;
   flipH: boolean;
   flipV: boolean;
+  /** How much the camera's zoom scales the picture, about the axis point; absent when it does not. */
+  scale?: { x: number; y: number };
 }
 
 /**
@@ -63,6 +65,37 @@ export interface ModelCommand {
 }
 
 export type DrawCommand = ImageCommand | ModelCommand;
+
+/** The camera's zoom: its scale, and the row of the view (in view pixels) of the fighters' ground line it scales about, the camera's height not moving it. */
+export interface CameraZoom {
+  scale: number;
+  /** In the unit of the commands it scales: view pixels for the fighters', stage units for the stage's. */
+  groundY: number;
+}
+
+/** No zoom: what a stage that does not zoom is drawn with. */
+export const NO_ZOOM: CameraZoom = { scale: 1, groundY: 0 };
+
+/** `value` scaled by `zoom` about `pivot`. */
+export function zoomAbout(value: number, pivot: number, zoom: number): number {
+  if (zoom === 1) return value;
+  return pivot + zoom * (value - pivot);
+}
+
+/**
+ * How much the camera's zoom scales a stage element, by its delta: an element
+ * that does not move with the camera (delta 0) keeps its size, one that moves
+ * with it (delta 1) follows the zoom (Ikemen GO stage.go:578-590).
+ */
+export function elementZoom(
+  element: BGElement,
+  zoom: number,
+): { x: number; y: number } {
+  return {
+    x: Math.max(0, zoom + (1 - zoom) * (1 - Math.max(0, element.deltaX))),
+    y: Math.max(0, zoom + (1 - zoom) * (1 - Math.max(0, element.deltaY))),
+  };
+}
 
 /** A stable key for a `(group, image)` sprite reference pair. */
 export function spriteKey(group: number, image: number): string {
@@ -141,11 +174,39 @@ export function buildFighterDrawCommand(
   groundY: number,
   viewWidth: number,
   cameraX: number,
+  zoom: CameraZoom = NO_ZOOM,
 ): ImageCommand | null {
   if (frame !== null && (frame.group < 0 || frame.image < 0)) return null; // blank frame
 
-  const canvasX = stageXToCanvasX(position.x - cameraX, viewWidth);
-  const canvasY = groundY - position.y;
+  const canvasX = zoomAbout(
+    stageXToCanvasX(position.x - cameraX, viewWidth),
+    viewWidth / 2,
+    zoom.scale,
+  );
+  const canvasY = zoomAbout(groundY - position.y, zoom.groundY, zoom.scale);
+  const command = fighterCommand(
+    facing,
+    frame,
+    spriteMetaByKey,
+    pixelsByKey,
+    canvasX,
+    canvasY,
+  );
+  if (command !== null && zoom.scale !== 1) {
+    command.scale = { x: zoom.scale, y: zoom.scale };
+  }
+  return command;
+}
+
+/** The fighter's command at the canvas point of its feet, before the camera's zoom scales it. */
+function fighterCommand(
+  facing: Facing,
+  frame: FighterFrame | null,
+  spriteMetaByKey: ReadonlyMap<string, Sprite>,
+  pixelsByKey: ReadonlyMap<string, ResolvedSpritePixels>,
+  canvasX: number,
+  canvasY: number,
+): ImageCommand | null {
   let flip: Flip = "";
   let meta: Sprite | undefined;
   if (frame !== null) {
@@ -226,6 +287,7 @@ export function buildStageElementDrawCommand(
   localCoordWidth: number,
   cameraX: number,
   cameraY: number,
+  zoom: CameraZoom = NO_ZOOM,
 ): ImageCommand | null {
   let spriteRef: SpriteRef;
   if (element.type === "normal" || element.type === "parallax") {
@@ -238,17 +300,25 @@ export function buildStageElementDrawCommand(
     return null;
   }
 
-  const canvasX = stageXToCanvasX(
-    element.startX - cameraX * element.deltaX,
-    localCoordWidth,
+  const layerZoom = elementZoom(element, zoom.scale);
+  const canvasX = zoomAbout(
+    stageXToCanvasX(element.startX - cameraX * element.deltaX, localCoordWidth),
+    localCoordWidth / 2,
+    layerZoom.x,
   );
-  const canvasY = element.startY - cameraY * element.deltaY;
+  const canvasY = zoomAbout(
+    element.startY - cameraY * element.deltaY,
+    zoom.groundY,
+    layerZoom.y,
+  );
+  const scale = zoom.scale === 1 ? undefined : layerZoom;
 
   const key = spriteKey(spriteRef.group, spriteRef.image);
   const resolved = pixelsByKey.get(key);
 
+  let command: ImageCommand;
   if (resolved === undefined) {
-    return {
+    command = {
       kind: "placeholder",
       space: "stage",
       canvasX: canvasX + PLACEHOLDER_SIZE / 2,
@@ -260,21 +330,23 @@ export function buildStageElementDrawCommand(
       flipH: false,
       flipV: false,
     };
+  } else {
+    command = {
+      kind: "sprite",
+      space: "stage",
+      canvasX,
+      canvasY,
+      axisX: 0,
+      axisY: 0,
+      width: resolved.width,
+      height: resolved.height,
+      pixels: resolved.pixels,
+      flipH: false,
+      flipV: false,
+    };
   }
-
-  return {
-    kind: "sprite",
-    space: "stage",
-    canvasX,
-    canvasY,
-    axisX: 0,
-    axisY: 0,
-    width: resolved.width,
-    height: resolved.height,
-    pixels: resolved.pixels,
-    flipH: false,
-    flipV: false,
-  };
+  if (scale !== undefined) command.scale = scale;
+  return command;
 }
 
 /** One fighter's render-relevant state for the current tick. */
@@ -322,6 +394,10 @@ export interface BuildMatchDrawPlanInput {
   cameraX: number;
   /** How far down the camera looks, in the stage's units. */
   cameraY: number;
+  /** The camera's zoom and the row of the ground line it scales about, in view pixels; absent when the stage does not zoom. */
+  zoom?: CameraZoom;
+  /** The stage's fit in the view: the same ground row in the stage's own units is `(zoom.groundY - stageShift) / stageScale`. */
+  stageFit?: { scale: number; shift: number };
 }
 
 /**
@@ -342,6 +418,13 @@ export function buildMatchDrawPlan(
     input.elements.map((element, index) => [element, index] as const),
   );
 
+  const viewZoom = input.zoom ?? NO_ZOOM;
+  const fit = input.stageFit ?? { scale: 1, shift: 0 };
+  const stageZoom: CameraZoom = {
+    scale: viewZoom.scale,
+    groundY: (viewZoom.groundY - fit.shift) / fit.scale,
+  };
+
   const buildElementCommand = (element: BGElement): ImageCommand | null => {
     const elementIndex = indexByElement.get(element);
     const resolvedSprite =
@@ -355,6 +438,7 @@ export function buildMatchDrawPlan(
       input.localCoordWidth,
       input.cameraX,
       input.cameraY,
+      stageZoom,
     );
   };
 
@@ -396,5 +480,6 @@ function buildFighterBodyCommand(
     input.groundY,
     input.viewWidth,
     input.fighterCameraX,
+    input.zoom ?? NO_ZOOM,
   );
 }

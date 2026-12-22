@@ -1,0 +1,83 @@
+; A test stage for the game's camera: only its [Camera] keys differ from the
+; training stage's art, which it reuses (stage0.sff). Written for the
+; differential matches that record Ikemen GO's camera zoom.
+[Info]
+name = "Tension low"
+displayname = "Tension low"
+mugenversion = 1.1
+author = "OpenKakutou test stage"
+
+[Camera]
+startx = 0
+starty = 0
+boundleft = -600
+boundright = 600
+boundhigh = -550
+boundlow = -24
+verticalfollow = .9
+floortension = 90
+tension = 60
+startzoom = 1
+zoomin = 1
+zoomout = .8
+tensionhigh = 90
+tensionlow = 20
+
+[PlayerInfo]
+p1startx = -70
+p1starty = 0
+p1facing = 1
+p2startx = 70
+p2starty = 0
+p2facing = -1
+leftbound = -1000
+rightbound = 1000
+
+[Bound]
+screenleft = 15
+screenright = 15
+
+[StageInfo]
+zoffset = 200
+autoturn = 1
+resetBG = 1
+localcoord = 320, 240
+xscale = 1
+yscale = 1
+
+[Shadow]
+intensity = 96
+color = 0,0,0
+yscale = .3
+fade.range = 0,0
+
+[Reflection]
+intensity = 0
+
+[Music]
+bgmusic =
+
+[BGdef]
+spr = stage0.sff
+debugbg = 0
+
+[BG 0]
+type = normal
+spriteno = 0, 0
+layerno = 0
+start = 0, 0
+delta = 1, 1
+trans = none
+mask = 0
+tile = 1, 0
+tilespacing = 0,0
+
+[BG 1]
+type = normal
+spriteno = 0, 1
+start = 0, 185
+delta = 1, 1
+mask = 0
+velocity = 0, 0
+tile = 1, 0
+tilespacing = 0, 0

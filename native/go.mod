@@ -12,7 +12,7 @@ require (
 	github.com/openkakutou/screenpack v0.10.0
 	github.com/openkakutou/sff v0.10.3
 	github.com/openkakutou/snd v0.7.2
-	github.com/openkakutou/stage v0.22.0
+	github.com/openkakutou/stage v0.23.0
 	github.com/veandco/go-sdl2 v0.4.40
 	golang.org/x/image v0.48.0
 )

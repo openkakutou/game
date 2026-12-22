@@ -416,7 +416,7 @@ func (l explodLayer) has(e engine.Explod) bool {
 // sheet, the others with their side's sprites, over ground (camera at 0)
 // moved by the camera's height camY as each explod's space asks.
 // shortcut: vfacing (upside down) is not drawn.
-func (r *Renderer) drawExplods(f *game.Flow, layer explodLayer, ground, camY float64, camX float32) {
+func (r *Renderer) drawExplods(f *game.Flow, layer explodLayer, ground, camY float64, camX float32, zoom zoomView) {
 	for slot := range match.MaxPlayers {
 		if !f.Match.OnField(slot) {
 			continue
@@ -426,11 +426,20 @@ func (r *Renderer) drawExplods(f *game.Flow, layer explodLayer, ground, camY flo
 				continue
 			}
 			groundY := float32(game.ExplodGround(e.PosType, ground, camY))
+			// An explod placed by the screen's edge is drawn at the camera's
+			// scale 1 (anim.go:1579-1582): out of the zoom, in its order.
+			onScreen := game.ExplodOnScreen(e.PosType)
+			if onScreen {
+				r.win.EndZoom()
+			}
 			if e.Common {
 				r.drawCommonAnim(f, e.Anim, e.AnimTime, placed{pos: e.Position, facing: e.Facing, scale: e.Scale, trans: e.Trans, alpha: e.Alpha}, groundY, camX)
-				continue
+			} else {
+				r.drawOwnAnim(f, slot, e.Anim, e.AnimTime, placed{pos: e.Position, facing: e.Facing, scale: e.Scale, trans: e.Trans, alpha: e.Alpha}, groundY, camX)
 			}
-			r.drawOwnAnim(f, slot, e.Anim, e.AnimTime, placed{pos: e.Position, facing: e.Facing, scale: e.Scale, trans: e.Trans, alpha: e.Alpha}, groundY, camX)
+			if onScreen {
+				r.win.BeginZoom(float32(zoom.scale), VW/2, float32(zoom.ground))
+			}
 		}
 	}
 }
@@ -578,7 +587,7 @@ func (r *Renderer) loadStageSprites(f *game.Flow) {
 // drawLayers draws the stage elements at idx (back-to-front) as they stand
 // ticks into the round with the camera at camX,camY view pixels, scaled from
 // the stage's localcoord to the view and tiled as the element asks.
-func (r *Renderer) drawLayers(f *game.Flow, idx []int, ticks int, camX, camY float64) {
+func (r *Renderer) drawLayers(f *game.Flow, idx []int, ticks int, camX, camY float64, zoom zoomView) {
 	for _, i := range idx {
 		e := f.Stage.Elements[i]
 		ref, ok := game.LayerSprite(f.Stage, e, ticks)
@@ -588,19 +597,22 @@ func (r *Renderer) drawLayers(f *game.Flow, idx []int, ticks int, camX, camY flo
 		k := spriteKey{stageSheet, ref.Group, ref.Image}
 		axis := r.stageAxis[k]
 		ox, oy := game.LayerOrigin(e, axis[0], axis[1], camX, camY, r.stageScale, VW, r.shift)
+		zx, zy := game.LayerZoom(e, zoom.scale)
+		ox, oy = game.ZoomPoint(ox, VW/2, zx), game.ZoomPoint(oy, zoom.ground, zy)
 		t := r.sprites[k]
 		if t == nil {
 			r.win.Rect(float32(ox), float32(oy), layerPlaceholderSize, layerPlaceholderSize, grey)
 			continue
 		}
 		sclX, sclY := game.ElementScale(e, camY/r.stageScale)
-		wd, ht := float64(t.W)*r.stageScale*sclX, float64(t.H)*r.stageScale*sclY
-		x0, nx := game.TileRun(ox, wd+float64(e.TileSpacingX)*r.stageScale, VW, e.TileX)
-		y0, ny := game.TileRun(oy, ht+float64(e.TileSpacingY)*r.stageScale, VH, e.TileY)
+		wd, ht := float64(t.W)*r.stageScale*sclX*zx, float64(t.H)*r.stageScale*sclY*zy
+		stepX, stepY := wd+float64(e.TileSpacingX)*r.stageScale*zx, ht+float64(e.TileSpacingY)*r.stageScale*zy
+		x0, nx := game.TileRun(ox, stepX, VW, e.TileX)
+		y0, ny := game.TileRun(oy, stepY, VH, e.TileY)
 		for ty := range ny {
 			for tx := range nx {
-				x := x0 + float64(tx)*(wd+float64(e.TileSpacingX)*r.stageScale)
-				y := y0 + float64(ty)*(ht+float64(e.TileSpacingY)*r.stageScale)
+				x := x0 + float64(tx)*stepX
+				y := y0 + float64(ty)*stepY
 				if f.Match.StagePalFX.Active() {
 					mul, add := f.Match.StagePalFX.Tint()
 					r.win.SpriteTintedSized(t, float32(x), float32(y), float32(wd), float32(ht), game.Mirror{}, false, mul, add)
@@ -612,6 +624,10 @@ func (r *Renderer) drawLayers(f *game.Flow, idx []int, ticks int, camX, camY flo
 	}
 }
 
+// zoomView is the camera's zoom as the match is drawn: its scale and the view
+// row of the ground line it scales about.
+type zoomView struct{ scale, ground float64 }
+
 func (r *Renderer) drawMatch(f *game.Flow) {
 	w := r.win
 	m := f.Match
@@ -619,13 +635,16 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 		r.loadSprites(f)
 	}
 	screenGround := game.GroundLine(f.Stage, r.stageScale, r.shift, defaultGroundY)
-	r.camX, r.camY = game.ViewCamX(m), game.ViewCamY(m) // the match's camera, in view pixels
+	r.camX, r.camY = game.ViewCamX(m), game.ViewCamY(m) // the match's camera, in view pixels, its height not yet zoomed
 	camX := float32(r.camX)
+	zoom := zoomView{scale: m.CameraZoom(), ground: screenGround}
 	// The fighters' ground line, which the camera's height moves.
 	groundY := float32(game.CameraGround(screenGround, r.camY))
 	if len(f.Stage.Elements) == 0 { // a stage with no art keeps the flat backdrop
-		w.Rect(0, 0, VW, groundY, skyBg)
-		w.Rect(0, groundY, VW, VH-groundY, floor)
+		// The floor is where the fighters' feet stand, zoomed with them.
+		floorY := float32(game.FeetRow(screenGround, r.camY, zoom.scale))
+		w.Rect(0, 0, VW, floorY, skyBg)
+		w.Rect(0, floorY, VW, VH-floorY, floor)
 	}
 	// The screen shake moves the whole match view, not the HUD.
 	w.BeginShift(float32(m.Shake.Offset() * VW / fighterWidth))
@@ -636,7 +655,7 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 		c := m.Env.Color
 		w.Rect(0, 0, VW, VH, Color{float32(c[0]) / 255, float32(c[1]) / 255, float32(c[2]) / 255, 1})
 	} else {
-		r.drawLayers(f, r.behind, m.Ticks(), r.camX, r.camY)
+		r.drawLayers(f, r.behind, m.Ticks(), r.camX, r.camY, zoom)
 	}
 	if a := superDarkness(m.State); a > 0 && !env {
 		w.Rect(0, 0, VW, VH, Color{0, 0, 0, a})
@@ -646,7 +665,10 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 		r.drawHUD(f)
 		return
 	}
-	r.drawExplods(f, explodsBehind, screenGround, r.camY, camX)
+	// What stands on the stage is scaled by the camera's zoom, about the
+	// view's middle and the ground line the camera's height does not move.
+	w.BeginZoom(float32(zoom.scale), VW/2, float32(zoom.ground))
+	r.drawExplods(f, explodsBehind, screenGround, r.camY, camX, zoom)
 	for i := range match.MaxPlayers {
 		if !m.OnField(i) {
 			continue
@@ -657,7 +679,7 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 		body := m.BodyOf(i)
 		switch bodyDrawn(body.Kind, r.bodies[body.Model] != nil) {
 		case drawModel:
-			w.Body(r.bodies[body.Model], m.BodyPlacement(i, body, float64(groundY), float64(camX)), body.Skin)
+			w.Body(r.bodies[body.Model], m.BodyPlacement(i, body, float64(groundY), float64(camX), zoom.ground), body.Skin)
 			continue
 		case drawPlaceholder:
 			r.drawPlaceholder(i, sx, sy)
@@ -705,15 +727,18 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 		}
 	}
 	r.drawProjectiles(f, groundY, camX)
-	r.drawExplods(f, explodsFront, screenGround, r.camY, camX)
+	r.drawExplods(f, explodsFront, screenGround, r.camY, camX, zoom)
+	w.EndZoom()
 	if !env {
-		r.drawLayers(f, r.front, m.Ticks(), r.camX, r.camY)
+		r.drawLayers(f, r.front, m.Ticks(), r.camX, r.camY, zoom)
 	}
+	w.BeginZoom(float32(zoom.scale), VW/2, float32(zoom.ground))
 	r.drawSparks(f, groundY, camX)
-	r.drawExplods(f, explodsOnTop, screenGround, r.camY, camX)
+	r.drawExplods(f, explodsOnTop, screenGround, r.camY, camX, zoom)
 	if f.ClsnDisplay {
 		r.drawClsn(m, groundY, camX)
 	}
+	w.EndZoom()
 	w.EndShift()
 	r.drawHUD(f)
 }

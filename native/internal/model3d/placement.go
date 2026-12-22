@@ -7,7 +7,14 @@ package model3d
 // renderer adds the orthographic projection. The Y flip reverses the triangle winding, so
 // the renderer must treat clockwise triangles as front faces (or not cull).
 func (m *Model) Placement(facing int, x, y float64) [16]float32 {
-	s := float64(m.Scale)
+	return m.PlacementZoomed(facing, x, y, 1)
+}
+
+// PlacementZoomed is Placement with the model scaled by zoom as well, on all
+// three axes: the camera's zoom, whose centre the caller has already moved
+// (x, y) to.
+func (m *Model) PlacementZoomed(facing int, x, y, zoom float64) [16]float32 {
+	s := float64(m.Scale) * zoom
 	turn := 1.0
 	if facing < 0 {
 		turn = -1

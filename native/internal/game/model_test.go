@@ -264,9 +264,9 @@ func TestBodyPlacement_PutsTheGroundOriginOnTheFightersFeetAndTurnsALeftFacingOn
 	want := [3]float32{174, 204, 0}
 
 	m.State.Fighters[0].Facing = match.FacingRight
-	right := m.BodyPlacement(0, m.BodyOf(0), groundY, camX)
+	right := m.BodyPlacement(0, m.BodyOf(0), groundY, camX, groundY)
 	m.State.Fighters[0].Facing = match.FacingLeft
-	left := m.BodyPlacement(0, m.BodyOf(0), groundY, camX)
+	left := m.BodyPlacement(0, m.BodyOf(0), groundY, camX, groundY)
 
 	for name, pl := range map[string][16]float32{"right": right, "left": left} {
 		got := onto(pl, g[0], g[1], g[2])
@@ -276,5 +276,32 @@ func TestBodyPlacement_PutsTheGroundOriginOnTheFightersFeetAndTurnsALeftFacingOn
 	}
 	if right[0] <= 0 || left[0] != -right[0] {
 		t.Errorf("x axis scale = %v facing right, %v facing left: want opposite signs, same size", right[0], left[0])
+	}
+}
+
+// The camera's zoom scales a 3D body as it scales a sprite: about the view's
+// middle (160) and the ground line the camera's height does not move (here
+// 230, the camera's ground being 220), and its size.
+func TestBodyPlacement_ZoomsAboutTheViewMiddleAndTheGroundLine(t *testing.T) {
+	m, mannequin := modelMatch(t)
+	m.State.Fighters[0].Position.X, m.State.Fighters[0].Position.Y = 30, 10
+	m.FighterContext(0).DrawOffset = [2]float64{4, -6}
+	g := mannequin.Model.GroundOrigin
+	const groundY, camX, pivotY = 220, 20, 230
+	m.State.Fighters[0].Facing = match.FacingRight
+	unzoomed := m.BodyPlacement(0, m.BodyOf(0), groundY, camX, pivotY)
+	// Unzoomed the feet are at (174, 204); at zoom 0.5 they are
+	// 160 + 0.5 * (174 - 160) = 167 and 230 + 0.5 * (204 - 230) = 217.
+	m.camState.Scale = 0.5
+
+	zoomed := m.BodyPlacement(0, m.BodyOf(0), groundY, camX, pivotY)
+
+	if got, want := onto(zoomed, g[0], g[1], g[2]), [3]float32{167, 217, 0}; got != want {
+		t.Errorf("ground origin lands at %v, want %v", got, want)
+	}
+	for _, axis := range []int{0, 5, 10} {
+		if zoomed[axis] != unzoomed[axis]*0.5 {
+			t.Errorf("scale of axis %d = %v, want half of %v", axis, zoomed[axis], unzoomed[axis])
+		}
 	}
 }
