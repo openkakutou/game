@@ -21,6 +21,14 @@ jobs:
     steps:
       - name: Check out code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # Gradle's downloads (GRADLE_USER_HOME of android.sh), kept between runs:
+      # Maven Central refuses a runner that asks for them all (HTTP 429).
+      - name: Keep Gradle's downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: native/.cache/gradle/caches/modules-2
+          key: gradle-${{ hashFiles('native/android/**/*.gradle*', 'native/android/Dockerfile') }}
+          restore-keys: gradle-
       - name: Build the APK
         run: native/scripts/android.sh
       - name: Upload the APK
