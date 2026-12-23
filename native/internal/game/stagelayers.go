@@ -73,7 +73,7 @@ func (l *StageLayers) StepMatch(m *Match) {
 // Step places every element for the tick, with the match's camera: x and y in
 // view pixels (the height already multiplied by the zoom) and the zoom.
 func (l *StageLayers) Step(tick int, camX, camY, zoom float64) {
-	l.states = l.sim.StateAt(tick)
+	l.states = l.sim.StateInto(l.states, tick)
 	for i := range l.st.Elements {
 		l.refs[i], l.frames[i] = l.spriteOf(i)
 	}

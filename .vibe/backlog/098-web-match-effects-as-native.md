@@ -1,5 +1,5 @@
 ---
-status: todo
+status: in_progress
 depends_on: [129]
 ---
 # The match is composed once, in Go, and both builds paint it
@@ -17,3 +17,7 @@ Takes over items 075, 095 and 115, closed with it. To do before items 127 and 13
 - [ ] Each effect above shows on the web as on native for the same match
 - [ ] A fighter's frame offset, its `Offset` controller, a tiled or scaled layer and a stage wider than 320 are placed on the web as on native (items 075, 095, 115)
 - [ ] The size of the frame's reply and the time to read and paint it are measured on the heaviest stage of the collection, and stay within 16 ms with the match step
+
+## Step 1 done (2026-12-23)
+Decision 059: `native/internal/matchview` composes the match into a list of absolute quads, `gfx` paints it. 76 captures of real fights (ten characters, stage0, two parallax stages, a 3D one) and 62 of the dialects are identical byte for byte. The list of the heaviest fight captured: 96 operations, about 13 KB of JSON (estimated). Composing takes 7 to 15 µs, without an allocation.
+Next: step 2, the list sent to the web, which paints sprites, tints, blends, clips and layers; a reply for the palette remaps; then the snapshot loses what only served drawing.

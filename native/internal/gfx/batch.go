@@ -227,13 +227,8 @@ func (w *Window) use(s batchState) {
 	}
 }
 
-// vertex queues one vertex, scaled by the current zoom, then moved down by the
-// current shift.
+// vertex queues one vertex, moved down by the current shift.
 func (w *Window) vertex(x, y, u, v float32, c Color) {
-	if w.zoom != 0 {
-		x = w.zoomX + (x-w.zoomX)*w.zoom
-		y = w.zoomY + (y-w.zoomY)*w.zoom
-	}
 	w.verts = append(w.verts, x, y+w.shiftY, u, v, c.R, c.G, c.B, c.A)
 }
 
@@ -287,18 +282,6 @@ const (
 // box is the corners of the axis-aligned rectangle x0, y0 to x1, y1.
 func box(x0, y0, x1, y1 float32) [4][2]float32 {
 	return [4][2]float32{{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}}
-}
-
-// turned is corners turned deg degrees counter-clockwise on screen around px,
-// py (y points down).
-func turned(corners [4][2]float32, px, py, deg float32) [4][2]float32 {
-	sin, cos := math.Sincos(float64(-deg) * math.Pi / 180)
-	s, c := float32(sin), float32(cos)
-	for i, p := range corners {
-		dx, dy := p[0]-px, p[1]-py
-		corners[i] = [2]float32{px + dx*c - dy*s, py + dx*s + dy*c}
-	}
-	return corners
 }
 
 // Flush draws every queued vertex in one call.

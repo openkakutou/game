@@ -1,0 +1,255 @@
+// Package matchview composes the match into a flat list of drawing
+// operations: the stage's layers, the shadows and reflections, the fighters,
+// helpers, projectiles, explods, hit sparks and afterimages in Ikemen GO's
+// order, the screen shake, the camera's zoom, the darkness of a super pause,
+// the EnvColor fill and the collision boxes view. It draws nothing itself and
+// has no graphics dependency, so the native painter and the web build run
+// the same placement, order and effects (ADR 059).
+//
+// Every operation is plain data in pixels of the 320x240 view, all placement
+// done: the camera, the zoom, the shake, a sprite's size, axis, turn and
+// mirror are in the four corners it lands on, so a painter draws what it is
+// given and computes no position. A sprite is named by its sheet, group and
+// image (Key), a palette remap and, for an effect, the tint; a 3D model by
+// what List.Bodies and List.Stage say. The lifebar and the other screens keep
+// their own lists.
+package matchview
+
+import (
+	"github.com/openkakutou/engine/v2/match"
+	"github.com/openkakutou/game/native/internal/game"
+	"github.com/openkakutou/game/native/internal/model3d"
+)
+
+// The view the match lands in.
+const (
+	ViewWidth  = game.ViewW
+	ViewHeight = game.ViewH
+)
+
+// Kind says which fields of an Op are used. Its values are the op codes of the
+// web frame's match ops, so they must not be reordered.
+type Kind uint8
+
+const (
+	// OpRect fills Quad with Colour, over what is behind it.
+	OpRect Kind = iota
+	// OpSprite draws the sprite Sprite (with Remap's palette when it is on) into
+	// Quad, whose corners are the picture's top left, top right, bottom right
+	// and bottom left as laid on the view; Mirror reads it back to front (its
+	// horizontal flips the texture left to right, its vertical top to bottom),
+	// the corners untouched. Shade says how the texture makes the colour,
+	// Blend how it mixes with what is behind, Colour what it is multiplied by
+	// (its alpha is the opacity) and Tint the palette effect of ShadePalFX.
+	OpSprite
+	// OpLayerTile draws the sprite Sprite of a stage layer over Shape, which is
+	// x, width, bottomX, bottomWidth, y and height: the top edge from x to
+	// x+width at y, the bottom edge from bottomX to bottomX+bottomWidth at
+	// y+height; each row of the quad shows the texture's whole width between
+	// its edges, as a floor in perspective. A negative width or height
+	// mirrors the sprite. Shade, Blend and Colour are an OpSprite's.
+	OpLayerTile
+	// OpClip limits the ops that follow to Clip, x, y, width and height, until
+	// the next OpClip or OpNoClip.
+	OpClip
+	// OpNoClip lifts the clip.
+	OpNoClip
+	// OpStageModel draws the 3D stage's model as List.Stage says: the groups
+	// behind the fighters, or with Front the ones in front of them.
+	OpStageModel
+	// OpBody draws the 3D body List.Bodies[Body].
+	OpBody
+)
+
+// Shade is how a sprite's texture makes the colour of its pixels. Its values
+// are the shade codes of the web frame's match ops, so they must not be
+// reordered.
+type Shade uint8
+
+const (
+	// ShadeTexture is the texture multiplied by Colour.
+	ShadeTexture Shade = iota
+	// ShadeAddPass is the colour Colour alone through the texture's opacity:
+	// the sprite's shape painted in a flat colour (a shadow, a PalFX's add, a
+	// layer's black).
+	ShadeAddPass
+	// ShadeGrey is the mean of the texture's three channels times Colour.
+	ShadeGrey
+	// ShadePalFX is the texture changed as Tint says (hue, inversion,
+	// desaturation, then added to and multiplied), its opacity times Colour's
+	// alpha.
+	ShadePalFX
+)
+
+// Op is one thing to draw, in pixels of the 320x240 view.
+type Op struct {
+	Kind   Kind
+	Sprite Key
+	Remap  game.Remap
+	Quad   [4][2]float32
+	Shape  [6]float32
+	Mirror game.Mirror
+	Shade  Shade
+	Blend  game.Blend
+	Colour [4]float32
+	Tint   game.Tint
+	Clip   [4]float32
+	// Front is an OpStageModel's: the groups in front of the fighters.
+	Front bool
+	// Body is an OpBody's index in List.Bodies.
+	Body int
+}
+
+// Body is a fighter's 3D model drawn at a place: Sheet names the fighter whose
+// model it is (the sheet of game.Match.SheetOf), Placement the matrix that puts
+// it on the view (the shake and the zoom in it), Skin and SkinLen the joint
+// matrices in List.Skin it is posed with.
+type Body struct {
+	Sheet         int
+	Placement     [16]float32
+	Skin, SkinLen int
+}
+
+// StageDraw is what the 3D stage's model is drawn with, the same for the
+// groups behind the fighters and the ones in front: the camera, the PalFX's
+// multiplication and addition, and the stage's own clock in ticks.
+type StageDraw struct {
+	Camera   model3d.StageCamera
+	Mul, Add [3]float32
+	Ticks    int
+}
+
+// List is a frame's ops in paint order, later on top. Composing into a List
+// empties it first and keeps its capacity, so a list reused every frame stops
+// allocating.
+type List struct {
+	Ops    []Op
+	Bodies []Body
+	Skin   []float32
+	Stage  StageDraw
+}
+
+func (l *List) reset() {
+	l.Ops = l.Ops[:0]
+	l.Bodies = l.Bodies[:0]
+	l.Skin = l.Skin[:0]
+	l.Stage = StageDraw{}
+}
+
+// View composes the match of one flow into a List, tick after tick. It holds
+// what stays the same through a match (the sprites' sizes and axes, the
+// stage's layers, its 3D model) and the buffers it reuses.
+type View struct {
+	loadedFor *game.Match
+	sizes     map[Key]Size
+	// layers places the stage's 2D layers, tick after tick: one simulation per match.
+	layers *game.StageLayers
+	// model is the match's 3D stage model, nil for a 2D stage or one whose
+	// model could not be read; modelView is its camera's definition.
+	model             *model3d.Stage
+	modelView         model3d.StageView
+	stageScale, shift float64
+
+	// casts and order are the buffers of the shadows and reflections, and of
+	// what the match draws in order (Match.DrawOrder).
+	casts []game.Cast
+	order []game.Drawn
+
+	// The frame being composed: the list, the projection every quad goes
+	// through, the match's camera in view pixels and the fighters' ground line.
+	list         *List
+	proj         projection
+	camX, camY   float64
+	groundY      float32
+	screenGround float64
+}
+
+// New is a view with nothing loaded.
+func New() *View {
+	return &View{sizes: map[Key]Size{}}
+}
+
+// LoadedFor reports whether Load was called for m, the match it is composing.
+func (v *View) LoadedFor(m *game.Match) bool { return m != nil && v.loadedFor == m }
+
+// StageModel is the parsed 3D model of the loaded match's stage and its
+// camera's definition, nil for a 2D stage.
+func (v *View) StageModel() (*model3d.Stage, model3d.StageView) { return v.model, v.modelView }
+
+// Match composes f's match into l: the whole picture of the fight, under the
+// lifebar.
+func (v *View) Match(l *List, f *game.Flow) {
+	l.reset()
+	v.list = l
+	m := f.Match
+	v.screenGround = game.GroundLine(f.Stage, v.stageScale, v.shift, game.DefaultGround)
+	v.camX, v.camY = game.ViewCamX(m), game.ViewCamY(m) // the match's camera, in view pixels, its height not yet zoomed
+	// The layers are placed for this tick's camera: the height already times the zoom.
+	v.layers.StepMatch(m)
+	zoom := m.CameraZoom()
+	// The fighters' ground line, which the camera's height moves.
+	v.groundY = float32(game.CameraGround(v.screenGround, v.camY))
+	v.proj = projection{}
+	if len(f.Stage.Elements) == 0 && v.model == nil { // a stage with no art keeps the flat backdrop
+		// The floor is where the fighters' feet stand, zoomed with them.
+		floorY := float32(game.FeetRow(v.screenGround, v.camY, zoom))
+		v.fill(0, 0, ViewWidth, floorY, skyColour)
+		v.fill(0, floorY, ViewWidth, ViewHeight-floorY, floorColour)
+	}
+	// The screen shake moves the whole match view, not the lifebar.
+	v.proj.shiftY = float32(m.Shake.Offset() * ViewWidth / game.FighterSpace)
+	// An EnvColor fills the screen instead of the stage, the fighters over it
+	// only when under (system.go:3817-3830).
+	env := m.Env.Active()
+	if env {
+		c := m.Env.Color
+		v.fill(0, 0, ViewWidth, ViewHeight, [4]float32{float32(c[0]) / 255, float32(c[1]) / 255, float32(c[2]) / 255, 1})
+	} else {
+		v.stageModel(m, false)
+		v.drawLayers(f, v.layers.Below())
+	}
+	if env && !m.Env.Under {
+		return
+	}
+	v.order = m.DrawOrder(v.order)
+	// What stands on the stage is scaled by the camera's zoom, about the
+	// view's middle and the ground line the camera's height does not move.
+	v.proj.zoomAbout(float32(zoom), ViewWidth/2, float32(v.screenGround))
+	if !env {
+		// The sprites of layer -1 are over the stage's elements of a layer
+		// under 0 and under the others (system.go:3731-3744).
+		v.drawPass(f, game.PassBack)
+		v.proj.zoom = 0
+		v.drawLayers(f, v.layers.Behind()[len(v.layers.Below()):])
+		if a := superDarkness(m.State); a > 0 {
+			v.fill(0, 0, ViewWidth, ViewHeight, [4]float32{0, 0, 0, a})
+		}
+		v.proj.zoomAbout(float32(zoom), ViewWidth/2, float32(v.screenGround))
+	}
+	// What Ikemen GO draws before the shadows is drawn under them
+	// (system.go:3751).
+	v.drawPass(f, game.PassUnder)
+	// The shadows and reflections lie on the stage under every fighter
+	// (system.go:3762-3769).
+	v.drawCasts(f)
+	v.drawPass(f, game.PassMain)
+	v.proj.zoom = 0
+	if !env {
+		v.stageModel(m, true)
+		v.drawLayers(f, v.layers.Front())
+	}
+	v.proj.zoomAbout(float32(zoom), ViewWidth/2, float32(v.screenGround))
+	v.drawPass(f, game.PassTop)
+	if f.ClsnDisplay {
+		v.drawClsn(m)
+	}
+}
+
+// superDarkness is how dark the stage is drawn: half during a darkening
+// SuperPause (Ikemen GO's superbrightness 0.5), else not at all.
+func superDarkness(s match.MatchState) float32 {
+	if s.SuperTime > 0 && s.SuperDarken {
+		return 0.5
+	}
+	return 0
+}

@@ -1,0 +1,186 @@
+package matchview
+
+import (
+	"github.com/openkakutou/engine/v2"
+	"github.com/openkakutou/engine/v2/match"
+	"github.com/openkakutou/game/native/internal/game"
+)
+
+// drawFighter adds the fighter of slot i: its 3D body, its sprite, a
+// placeholder when it has nothing to show, or nothing for a blank frame.
+func (v *View) drawFighter(f *game.Flow, i int) {
+	m := f.Match
+	camX := float32(v.camX)
+	fs := m.FighterState(i)
+	sx, sy := fighterAt(m, i, v.groundY, camX)
+	body := m.BodyOf(i)
+	switch body.Kind {
+	case game.BodyModel:
+		v.addBody(m, i, body, camX)
+		return
+	case game.BodyPlaceholder:
+		v.drawPlaceholder(i, sx, sy)
+		return
+	}
+	// A thrown fighter may show its thrower's animation, drawn with the
+	// thrower's sprites.
+	anim := m.Anim[i]
+	fr, hasFrame := m.AnimFrame(anim)
+	k := Key{m.SheetOf(anim.Owner), fr.Group, fr.Image}
+	size, hasSprite := v.sizes[k]
+	hasSprite = hasSprite && hasFrame && !fr.IsBlank() && m.Fighter(anim.Owner) != nil && size.HasAxis
+	switch fighterDrawn(hasFrame && fr.IsBlank(), hasSprite) {
+	case drawSprite:
+		mirror := game.MirrorOf(fs.Facing, fr.Flip)
+		ox := game.SpriteOffsetX(fr.X, size.HeaderW, size.AxisX, fs.Facing, mirror)
+		oy := game.SpriteOffsetY(fr.Y, size.H, size.AxisY, mirror)
+		trans, transAlpha := m.Trans(i)
+		tint := m.FighterTint(i)
+		at := angleDrawn(fs.Position, fs.Facing, m.FighterContext(i))
+		kx, ky := float32(at.scale[0]), float32(at.scale[1])
+		x, y := sx+ox*kx, sy+oy*ky
+		wd, ht := float32(size.W)*kx, float32(size.H)*ky
+		v.looked(k, game.Remap{}, x, y, wd, ht, mirror, lookOf(trans, transAlpha, string(fr.Blend), tint), sx, sy, float32(at.angle))
+	case drawPlaceholder: // no sprite available: a placeholder body keeps the fighter visible
+		v.drawPlaceholder(i, sx, sy)
+	}
+}
+
+// addBody adds the 3D body of the fighter of slot, its model the one of the
+// owner of the frame it shows, its joint matrices copied out of the pose that
+// the next fighter's sampling reuses.
+func (v *View) addBody(m *game.Match, slot int, body game.Body, camX float32) {
+	l := v.list
+	placement := m.BodyPlacement(slot, body, float64(v.groundY), float64(camX), v.screenGround)
+	placement[13] += v.proj.shiftY
+	l.Bodies = append(l.Bodies, Body{Sheet: m.SheetOf(m.Anim[slot].Owner), Placement: placement, Skin: len(l.Skin), SkinLen: len(body.Skin)})
+	l.Skin = append(l.Skin, body.Skin...)
+	l.Ops = append(l.Ops, Op{Kind: OpBody, Body: len(l.Bodies) - 1})
+}
+
+// fighterAt is the view position of the feet of the fighter in slot: an
+// Offset moves the drawing, x not mirrored (char.go:10441-10445).
+func fighterAt(m *game.Match, slot int, groundY, camX float32) (x, y float32) {
+	pos, off, _ := m.FighterSpot(slot)
+	x = ViewWidth/2 + float32(pos.X+off[0]) - camX
+	y = fighterScreenY(groundY, float32(pos.Y)) + float32(off[1])
+	return x, y
+}
+
+// drawPlaceholder is the body of a fighter that has nothing to show.
+func (v *View) drawPlaceholder(slot int, x, y float32) {
+	colour := placeholderP1
+	if slot&1 == 1 {
+		colour = placeholderP2
+	}
+	v.fill(x-8, y-60, 16, 60, colour)
+}
+
+// drawGhost adds the ghost of an afterimage d stands for, tinted as its step
+// asks: the sprite multiplied by its colour, then its add colour through the
+// sprite's shape.
+func (v *View) drawGhost(m *game.Match, d game.Drawn) {
+	g := m.GhostOf(d)
+	// A ghost of a thrown fighter is drawn from the thrower's
+	// animations and sprites, as the fighter is.
+	fighter := m.Fighter(g.Anim.Owner)
+	if fighter == nil {
+		return
+	}
+	fr, ok := m.AnimFrame(g.Anim)
+	if !ok || fr.IsBlank() {
+		return
+	}
+	k := Key{m.SheetOf(g.Anim.Owner), fr.Group, fr.Image}
+	size, found := v.sizes[k]
+	if !found || !size.HasAxis {
+		return
+	}
+	mirror := game.MirrorOf(g.Facing, fr.Flip)
+	ox := game.SpriteOffsetX(fr.X, size.HeaderW, size.AxisX, g.Facing, mirror)
+	oy := game.SpriteOffsetY(fr.Y, size.H, size.AxisY, mirror)
+	sx := ViewWidth/2 + float32(g.Position.X) - float32(v.camX)
+	sy := fighterScreenY(v.groundY, float32(g.Position.Y))
+	kx, ky := float32(g.Scale[0]), float32(g.Scale[1])
+	x, y := sx+ox*kx, sy+oy*ky
+	wd, ht := float32(size.W)*kx, float32(size.H)*ky
+	quad := box(x, y, x+wd, y+ht)
+	blend := game.BlendNormal
+	if m.AfterImages[d.Slot].Additive {
+		blend = game.BlendAdd
+	}
+	v.sprite(Op{Sprite: k, Mirror: mirror, Shade: ShadeTexture, Blend: blend, Colour: [4]float32{g.Mul[0], g.Mul[1], g.Mul[2], 1}}, quad)
+	if g.Add != [3]float32{} {
+		v.sprite(Op{Sprite: k, Mirror: mirror, Shade: ShadeAddPass, Blend: game.BlendAdd, Colour: [4]float32{g.Add[0], g.Add[1], g.Add[2], 1}}, quad)
+	}
+}
+
+// drawSpark adds the hit spark sp over the stage: a common one from the
+// fightfx sheet, an own one from its attacker's, at the attacker's ratio times
+// the HitDef's sparkscale.
+func (v *View) drawSpark(m *game.Match, sp game.HitSpark) {
+	anims, sheet := m.CommonAnimations(), SheetCommon
+	if sp.Own {
+		fighter := m.Fighter(sp.Slot)
+		if fighter == nil {
+			return
+		}
+		anims, sheet = fighter.Char.Animations, m.SheetOf(sp.Slot)
+	}
+	fr, ok := game.CurrentFrame(anims, sp.Anim, sp.Age)
+	if !ok || fr.IsBlank() {
+		return
+	}
+	k := Key{sheet, fr.Group, fr.Image}
+	size, found := v.sizes[k]
+	if !found || !size.HasAxis {
+		return
+	}
+	mirror := game.MirrorOf(sp.Facing, fr.Flip)
+	at := game.CommonPosition(match.Position{X: sp.X, Y: sp.Y}, sp.Scl)
+	sx := ViewWidth/2 + float32(at.X) - float32(v.camX)
+	sy := fighterScreenY(v.groundY, float32(at.Y))
+	kx, ky := float32(sp.DrawScl*sp.Scale[0]), float32(sp.DrawScl*sp.Scale[1])
+	ox := game.SpriteOffsetX(fr.X, size.W, size.AxisX, sp.Facing, mirror)
+	oy := game.SpriteOffsetY(fr.Y, size.H, size.AxisY, mirror)
+	blend := game.BlendNormal
+	if game.AdditiveBlend(string(fr.Blend)) {
+		blend = game.BlendAdd
+	}
+	x, y := sx+ox*kx, sy+oy*ky
+	v.sprite(Op{Sprite: k, Mirror: mirror, Shade: ShadeTexture, Blend: blend, Colour: [4]float32{1, 1, 1, 1}}, box(x, y, x+float32(size.W)*kx, y+float32(size.H)*ky))
+}
+
+// drawExplod adds the explod e of slot: a common one from the fightfx sheet,
+// the others with its side's sprites, over the ground (camera at 0) moved by
+// the camera's height as its space asks.
+// shortcut: vfacing (upside down) is not drawn.
+func (v *View) drawExplod(m *game.Match, slot int, e engine.Explod) {
+	camera := m.EngineCamera()
+	camX := float32(v.camX)
+	// A screen-space explod is placed on the screen, out of the zoom and
+	// unmoved by the camera, in its order among the others.
+	groundRow, cameraX, zoomed := game.ExplodFrame(e.Space, v.screenGround, float64(camX), v.camY)
+	groundY, explodX := float32(groundRow), float32(cameraX)
+	kept := v.proj
+	if !zoomed {
+		v.proj.zoom = 0
+	}
+	// A stage explod is placed with the camera after this tick's step, as
+	// Ikemen GO places it; a screen one stays at its Position.
+	pos := e.Position
+	if zoomed {
+		pos = e.PlacedAt(camera)
+	}
+	// Its place and its size are in its owner's space.
+	scl := e.LocalScl()
+	at := placed{pos: game.CommonPosition(pos, scl), facing: e.Facing, scale: [2]float64{e.Scale[0] * scl, e.Scale[1] * scl}, trans: e.Trans, alpha: e.Alpha}
+	at.tint = m.ExplodTint(slot, e)
+	at.remap = m.ExplodRemap(e)
+	if e.Common {
+		v.drawCommonAnim(m, e.Anim, e.AnimTime, at, groundY, explodX)
+	} else {
+		v.drawOwnAnim(m, slot, e.Anim, e.AnimTime, at, groundY, explodX)
+	}
+	v.proj = kept
+}

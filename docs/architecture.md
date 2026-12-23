@@ -6,7 +6,7 @@
 
 ## Core and adapters
 
-The game logic is one Go core, `native/internal/{core,game,ui,mode,lifebar,lifebarview,storyboardview}` over the `engine`, `character`, `stage`, `sff` and `screenpack` libraries. It is built twice: linked into the native program, and as `core.wasm` for the web. The diagram shows the one core and, for each build, the adapters that give it a platform: drawing, input devices, audio output, file access and storage.
+The game logic is one Go core, `native/internal/{core,game,ui,mode,lifebar,lifebarview,matchview,storyboardview}` over the `engine`, `character`, `stage`, `sff` and `screenpack` libraries. It is built twice: linked into the native program, and as `core.wasm` for the web. The diagram shows the one core and, for each build, the adapters that give it a platform: drawing, input devices, audio output, file access and storage.
 
 ```mermaid
 flowchart TB
@@ -14,7 +14,7 @@ flowchart TB
         engine["engine, character, stage, sff, screenpack"]
     end
     subgraph core["The core (native/internal): one Go code"]
-        game["core, game, ui, mode, lifebar, lifebarview, storyboardview\nscreen flow, match, draw lists, cues"]
+        game["core, game, ui, mode, lifebar, lifebarview, matchview, storyboardview\nscreen flow, match, draw lists, cues"]
     end
     libs --> core
     subgraph nat["Native build (cmd/openkakutou)"]

@@ -224,7 +224,6 @@ func (w *Window) bindBatch() {
 func (w *Window) Body(b *bodyModel, placement [16]float32, skin []float32) {
 	w.Flush()
 	w.placement = placement
-	w.placement[13] += w.shiftY
 	gl.Disable(gl.BLEND)
 	gl.Enable(gl.DEPTH_TEST)
 	gl.Clear(gl.DEPTH_BUFFER_BIT)

@@ -65,9 +65,6 @@ type Window struct {
 	placement [16]float32
 	// shiftY is the vertical offset BeginShift applies, which Clip follows.
 	shiftY float32
-	// zoom is the scale BeginZoom applies about the point zoomX, zoomY; 0 is
-	// no zoom.
-	zoom, zoomX, zoomY float32
 	// round is RoundRect's reused triangle buffer.
 	round       []float32
 	touchShapes []touch.Shape // the touch layout's controls, reused every frame
@@ -224,8 +221,13 @@ func (w *Window) Finish() {
 
 // Rect queues a filled rectangle in virtual coordinates.
 func (w *Window) Rect(x, y, wd, ht float32, c Color) {
+	w.RectQuad(box(x, y, x+wd, y+ht), c)
+}
+
+// RectQuad queues a filled quad of four corners, as Rect's order.
+func (w *Window) RectQuad(corners [4][2]float32, c Color) {
 	w.use(batchState{shade: shadeColor})
-	w.quad(box(x, y, x+wd, y+ht), 0, 0, 0, 0, c)
+	w.quad(corners, 0, 0, 0, 0, c)
 }
 
 // Text queues s at (x, y) in virtual coordinates; scale is the pixel size of one font pixel.
@@ -291,7 +293,7 @@ func (w *Window) Sprite(t *Texture, x, y float32, mirror game.Mirror) {
 
 // SpriteSized draws t with its top-left at x,y stretched to wd x ht.
 func (w *Window) SpriteSized(t *Texture, x, y, wd, ht float32, mirror game.Mirror) {
-	w.SpriteRotated(t, x, y, wd, ht, mirror, BlendNormal, 1, 0, 0, 0)
+	w.SpriteBlended(t, x, y, wd, ht, mirror, BlendNormal, 1)
 }
 
 // sprite queues t over corners (top-left first, clockwise), mirrored as
@@ -314,74 +316,6 @@ func (w *Window) spriteIn(s batchState, corners [4][2]float32, mirror game.Mirro
 	w.quad(corners, u0, v0, u1, v1, c)
 }
 
-// SpriteFX is SpriteRotated changed as fx says, a PalFX: its hue turned, its
-// colours inverted, desaturated, added to and multiplied by it, in Ikemen GO's
-// order, in the one pass.
-func (w *Window) SpriteFX(t *Texture, x, y, wd, ht float32, mirror game.Mirror, blend Blend, alpha, px, py, deg float32, fx game.Tint) {
-	corners := box(x, y, x+wd, y+ht)
-	if deg != 0 {
-		corners = turned(corners, px, py, deg)
-	}
-	w.spriteIn(batchState{tex: t, shade: shadePalFX, blend: blend, fx: fx}, corners, mirror, Color{1, 1, 1, alpha})
-}
-
-// SpriteBackdrop darkens what is behind t, where t is opaque, to weight (0 to 1)
-// of itself: the first pass of an addalpha.
-func (w *Window) SpriteBackdrop(t *Texture, x, y, wd, ht float32, mirror game.Mirror, weight, px, py, deg float32) {
-	corners := box(x, y, x+wd, y+ht)
-	if deg != 0 {
-		corners = turned(corners, px, py, deg)
-	}
-	w.sprite(t, corners, mirror, shadeAddPass, BlendDarken, Color{0, 0, 0, 1 - weight})
-}
-
-// SpriteTinted is Sprite with its colours multiplied by mul and add added
-// where it is opaque (a PalFX): a second, additive pass paints the add colour
-// through the sprite's alpha.
-func (w *Window) SpriteTinted(t *Texture, x, y float32, mirror game.Mirror, additive bool, mul, add [3]float32) {
-	w.SpriteTintedSized(t, x, y, float32(t.W), float32(t.H), mirror, additive, mul, add)
-}
-
-// SpriteTintedSized is SpriteTinted stretched to wd x ht.
-func (w *Window) SpriteTintedSized(t *Texture, x, y, wd, ht float32, mirror game.Mirror, additive bool, mul, add [3]float32) {
-	blend := BlendNormal
-	if additive {
-		blend = BlendAdd
-	}
-	corners := box(x, y, x+wd, y+ht)
-	w.sprite(t, corners, mirror, shadeTexture, blend, Color{mul[0], mul[1], mul[2], 1})
-	if add != [3]float32{} {
-		w.sprite(t, corners, mirror, shadeAddPass, BlendAdd, Color{add[0], add[1], add[2], 1})
-	}
-}
-
-// SpriteLayerTrapezoid queues one drawing pass of a stage layer's sprite over
-// the quad shape gives: the top edge from x to x+width at y, the bottom edge
-// from bottomX to bottomX+bottomWidth at y+height (shape is x, width, bottomX,
-// bottomWidth, y, height; a width or height below 0 mirrors the sprite). The
-// sprite's colours are times colour (a PalFX's multiplication), or its black
-// shape or its grey, mixed as the pass says at the pass's weight. With addPass
-// it paints colour (a PalFX's addition) through the sprite's shape instead,
-// mixed the same way except a plain pass adds.
-func (w *Window) SpriteLayerTrapezoid(t *Texture, shape [6]float32, pass game.LayerPass, colour [3]float32, addPass bool) {
-	if addPass {
-		blend := pass.Blend
-		if blend == BlendNormal {
-			blend = BlendAdd
-		}
-		w.trapezoid(t, shape, shadeAddPass, blend, Color{colour[0], colour[1], colour[2], pass.Weight})
-		return
-	}
-	switch pass.Shade {
-	case game.PassBlack:
-		w.trapezoid(t, shape, shadeTexture, pass.Blend, Color{0, 0, 0, pass.Weight})
-	case game.PassGrey:
-		w.trapezoid(t, shape, shadeGrey, pass.Blend, Color{1, 1, 1, pass.Weight})
-	default:
-		w.trapezoid(t, shape, shadeTexture, pass.Blend, Color{colour[0], colour[1], colour[2], pass.Weight})
-	}
-}
-
 // Blend is how a sprite mixes with what is behind it.
 type Blend = game.Blend
 
@@ -395,17 +329,7 @@ const (
 // SpriteBlended is SpriteSized drawn with blend, its colours weighted by
 // alpha (0..1).
 func (w *Window) SpriteBlended(t *Texture, x, y, wd, ht float32, mirror game.Mirror, blend Blend, alpha float32) {
-	w.SpriteRotated(t, x, y, wd, ht, mirror, blend, alpha, 0, 0, 0)
-}
-
-// SpriteRotated is SpriteBlended turned deg degrees counter-clockwise on
-// screen around px, py.
-func (w *Window) SpriteRotated(t *Texture, x, y, wd, ht float32, mirror game.Mirror, blend Blend, alpha, px, py, deg float32) {
-	corners := box(x, y, x+wd, y+ht)
-	if deg != 0 {
-		corners = turned(corners, px, py, deg)
-	}
-	w.sprite(t, corners, mirror, shadeTexture, blend, Color{1, 1, 1, alpha})
+	w.sprite(t, box(x, y, x+wd, y+ht), mirror, shadeTexture, blend, Color{1, 1, 1, alpha})
 }
 
 // SpriteQuad is SpriteBlended over any four corners: the texture's top left,
@@ -413,32 +337,6 @@ func (w *Window) SpriteRotated(t *Texture, x, y, wd, ht float32, mirror game.Mir
 // texture is interpolated affinely between them.
 func (w *Window) SpriteQuad(t *Texture, corners [4][2]float32, blend Blend, alpha float32) {
 	w.sprite(t, corners, game.Mirror{}, shadeTexture, blend, Color{1, 1, 1, alpha})
-}
-
-// SpriteShadow draws the shadow of t over corners (SpriteQuad's order): where
-// the sprite is opaque, what is behind goes weight of the way to colour, and
-// with subtract the colour is then subtracted from it (Ikemen GO's two
-// passes, anim.go:1289-1299).
-func (w *Window) SpriteShadow(t *Texture, corners [4][2]float32, colour [3]float32, weight float32, subtract bool) {
-	if weight > 0 {
-		w.sprite(t, corners, game.Mirror{}, shadeAddPass, BlendNormal, Color{colour[0], colour[1], colour[2], weight})
-	}
-	if subtract {
-		w.sprite(t, corners, game.Mirror{}, shadeAddPass, BlendSub, Color{colour[0], colour[1], colour[2], 1})
-	}
-}
-
-// SpriteReflection draws t over corners at weight (0 to 1) of its opacity,
-// its colours times mul with add added where it is opaque (a PalFX).
-func (w *Window) SpriteReflection(t *Texture, corners [4][2]float32, additive bool, mul, add [3]float32, weight float32) {
-	blend := BlendNormal
-	if additive {
-		blend = BlendAdd
-	}
-	w.sprite(t, corners, game.Mirror{}, shadeTexture, blend, Color{mul[0], mul[1], mul[2], weight})
-	if add != [3]float32{} {
-		w.sprite(t, corners, game.Mirror{}, shadeAddPass, BlendAdd, Color{add[0], add[1], add[2], weight})
-	}
 }
 
 // SpriteColored draws t stretched to wd x ht at x, y, its colors multiplied by
@@ -529,22 +427,6 @@ func writePNG(path string, img image.Image) error {
 // pixels, clips included.
 func (w *Window) BeginShift(dy float32) {
 	w.shiftY = dy
-}
-
-// BeginZoom scales everything drawn until EndZoom by scale about the virtual
-// point x, y: the match's camera zooming the fighters and what stands on the
-// stage. Clips and 3D bodies are not scaled.
-func (w *Window) BeginZoom(scale, x, y float32) {
-	if scale == 1 {
-		w.zoom = 0
-		return
-	}
-	w.zoom, w.zoomX, w.zoomY = scale, x, y
-}
-
-// EndZoom ends BeginZoom.
-func (w *Window) EndZoom() {
-	w.zoom = 0
 }
 
 // EndShift ends BeginShift.

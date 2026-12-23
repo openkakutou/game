@@ -3,27 +3,8 @@ package gfx
 import (
 	"testing"
 
-	"github.com/openkakutou/game/native/internal/game"
 	"github.com/veandco/go-sdl2/sdl"
 )
-
-func TestBodyDrawn_FollowsTheFramesBody(t *testing.T) {
-	for _, c := range []struct {
-		name     string
-		kind     game.BodyKind
-		uploaded bool
-		want     fighterDrawing
-	}{
-		{"a sprite frame draws its sprite", game.BodySprite, false, drawSprite},
-		{"a 3D frame draws its uploaded model", game.BodyModel, true, drawModel},
-		{"a 3D frame whose model is not on the GPU draws the placeholder", game.BodyModel, false, drawPlaceholder},
-		{"a 3D frame the model cannot show draws the placeholder", game.BodyPlaceholder, false, drawPlaceholder},
-	} {
-		if got := bodyDrawn(c.kind, c.uploaded); got != c.want {
-			t.Errorf("%s: bodyDrawn = %d, want %d", c.name, got, c.want)
-		}
-	}
-}
 
 func TestIsClsnHotkey_IsCtrlCPressedOnce(t *testing.T) {
 	key := func(sc sdl.Scancode, mod sdl.Keymod, repeat uint8) *sdl.KeyboardEvent {
