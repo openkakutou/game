@@ -25,30 +25,26 @@ type FacePixels struct {
 }
 
 // LoadFace decodes the sprite the lifebar names for portrait (see view.Portrait)
-// in the sheet of its fighter in f's match, in the fighter's palette: the
-// layout's face.spr, or its teammate.face.spr for a teammate face.
-func LoadFace(f *game.Flow, portrait int) (FacePixels, error) {
-	if f.Lifebar == nil {
-		return FacePixels{}, fmt.Errorf("no lifebar")
-	}
-	if portrait < 0 || portrait >= view.Portraits {
-		return FacePixels{}, fmt.Errorf("no portrait %d", portrait)
-	}
-	sheet := portrait % match.MaxPlayers
-	fighter := fighterOf(f, sheet)
-	if fighter == nil {
-		return FacePixels{}, fmt.Errorf("no fighter %d", sheet)
-	}
-	ref := faceRef(f, sheet, portrait >= match.MaxPlayers)
-	if ref.Group < 0 {
-		return FacePixels{}, fmt.Errorf("the lifebar names no face sprite")
+// in the sheet of its fighter in f's match: the layout's face.spr, or its
+// teammate.face.spr for a teammate face. It is in the fighter's own palette, or
+// in remap's when that is on (see PaletteCache.FaceRemap).
+func LoadFace(f *game.Flow, portrait int, remap game.Remap) (FacePixels, error) {
+	fighter, ref, err := faceSource(f, portrait)
+	if err != nil {
+		return FacePixels{}, err
 	}
 	data, err := fs.ReadFile(f.FS, fighter.SffPath)
 	if err != nil {
 		return FacePixels{}, err
 	}
 	file := bytes.NewReader(data)
-	pixels, w, h, err := fighter.ResolveSprite(file, ref.Group, ref.Image)
+	var pixels []color.RGBA
+	var w, h int
+	if remap.On {
+		pixels, w, h, err = fighter.ResolveSpriteRemapped(file, ref.Group, ref.Image, remap)
+	} else {
+		pixels, w, h, err = fighter.ResolveSprite(file, ref.Group, ref.Image)
+	}
 	if err != nil {
 		return FacePixels{}, err
 	}
@@ -60,6 +56,61 @@ func LoadFace(f *game.Flow, portrait int) (FacePixels, error) {
 		return FacePixels{}, err
 	}
 	return FacePixels{Pixels: pixels, Face: view.Face{Size: [2]int{w, h}, Axis: axis, Scl: fighter.Program.Scl()}}, nil
+}
+
+// faceSource is the fighter of portrait and the sprite of its sheet the lifebar
+// names for it.
+func faceSource(f *game.Flow, portrait int) (*game.Fighter, lifebar.SpriteRef, error) {
+	if f.Lifebar == nil {
+		return nil, lifebar.SpriteRef{}, fmt.Errorf("no lifebar")
+	}
+	if portrait < 0 || portrait >= view.Portraits {
+		return nil, lifebar.SpriteRef{}, fmt.Errorf("no portrait %d", portrait)
+	}
+	sheet := portrait % match.MaxPlayers
+	fighter := fighterOf(f, sheet)
+	if fighter == nil {
+		return nil, lifebar.SpriteRef{}, fmt.Errorf("no fighter %d", sheet)
+	}
+	ref := faceRef(f, sheet, portrait >= match.MaxPlayers)
+	if ref.Group < 0 {
+		return nil, lifebar.SpriteRef{}, fmt.Errorf("the lifebar names no face sprite")
+	}
+	return fighter, ref, nil
+}
+
+// PaletteCache keeps the palettes of the fighters' sheets, read once.
+type PaletteCache struct {
+	sheets map[*game.Fighter]*game.SheetPalettes
+}
+
+// FaceRemap is the palette portrait's sprite is drawn with under the last
+// remap (RemapPal) of its fighter, the zero Remap for the fighter's own: Ikemen
+// GO draws the face again with the fighter's last remap (FightScreenFace.step,
+// fightscreen.go:1924-1927). The zero Remap too when the portrait has no face
+// or the match has no such fighter.
+func (c *PaletteCache) FaceRemap(f *game.Flow, portrait int) game.Remap {
+	fighter, ref, err := faceSource(f, portrait)
+	if err != nil || f.Match == nil {
+		return game.Remap{}
+	}
+	sheet := portrait % match.MaxPlayers
+	if !f.Match.Present(sheet) {
+		return game.Remap{}
+	}
+	palettes := c.sheets[fighter]
+	if palettes == nil {
+		data, err := fs.ReadFile(f.FS, fighter.SffPath)
+		if err != nil {
+			return game.Remap{}
+		}
+		palettes = fighter.SheetPalettes(bytes.NewReader(data))
+		if c.sheets == nil {
+			c.sheets = map[*game.Fighter]*game.SheetPalettes{}
+		}
+		c.sheets[fighter] = palettes
+	}
+	return palettes.Drawn(f.Match.FighterContext(sheet).PalRemaps, ref.Group, ref.Image)
 }
 
 // fighterOf is the character of sheet: a side's first, else the match's.

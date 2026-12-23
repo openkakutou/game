@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openkakutou/engine/v2/evaluator"
+	"github.com/openkakutou/game/native/internal/lifebarhud"
 	"github.com/openkakutou/lifebar"
 	"github.com/openkakutou/sff"
 )
@@ -15,6 +17,7 @@ import (
 type lifebarReply struct {
 	Sheet string   `json:"sheet"`
 	Calls bool     `json:"calls"`
+	Faces []int    `json:"faces"`
 	Ops   [][]any  `json:"ops"`
 	Texts []string `json:"texts"`
 }
@@ -243,4 +246,24 @@ func TestFrame_CarriesEveryOpKindWithTheFieldOrderTheWebReads(t *testing.T) {
 	glyphs := opsOfCode(lb, 2)
 	equalNums(t, glyphs[0], 2, 1, 0, 57, 150.5, 10, 9, 13)
 	equalNums(t, glyphs[1], 2, 1, 0, 57, 160.5, 10, 9, 13)
+}
+
+// The frame tells, for each portrait, the palette its fighter's last remap
+// draws it with (group * 65536 + item), 0 for its own, so the page draws a
+// portrait again when it changes.
+func TestFrame_TellsEachPortraitsRemappedPalette(t *testing.T) {
+	c := matchOnFullLifebar(t)
+	match := c.flow.flow.Match
+	fighter := c.flow.flow.Fighters[0]
+	var first, second sff.Palette
+	fighter.Acts[0], fighter.Acts[1] = &first, &second
+	c.flow.palettes = lifebarhud.PaletteCache{} // the frames of matchOn read the sheet before the palettes were set
+	if lb := lifebarOf(t, c); len(lb.Faces) != 16 || lb.Faces[0] != 0 {
+		t.Fatalf("faces before a remap = %v, want 16 zeros", lb.Faces)
+	}
+	match.FighterContext(0).PalRemaps = evaluator.PalRemaps(nil).AfterRemapPal([2]int{1, 1}, [2]int{1, 2})
+	lb := lifebarOf(t, c)
+	if lb.Faces[0] != 1*65536+2 || lb.Faces[1] != 0 {
+		t.Errorf("faces after 1,1 to 1,2 on fighter 0 = %v, want [65538 0 ...]", lb.Faces)
+	}
 }

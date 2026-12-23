@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"io/fs"
+	"strconv"
 
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/game/native/internal/lifebarhud"
@@ -69,7 +70,7 @@ func (s *flowSession) shiftLifebar(dy float32) {
 func faceBoxes(f *game.Flow) view.Faces {
 	var out view.Faces
 	for i := range out {
-		face, err := lifebarhud.LoadFace(f, i)
+		face, err := lifebarhud.LoadFace(f, i, game.Remap{})
 		if err == nil {
 			out[i] = face.Face
 		}
@@ -85,7 +86,7 @@ func (c *Core) LifebarFace(portrait int) SpritePixels {
 	if s == nil {
 		return SpritePixels{Err: "no flow started"}
 	}
-	face, err := lifebarhud.LoadFace(s.flow, portrait)
+	face, err := lifebarhud.LoadFace(s.flow, portrait, s.palettes.FaceRemap(s.flow, portrait))
 	if err != nil {
 		return SpritePixels{Err: err.Error()}
 	}
@@ -116,9 +117,30 @@ func (c *Core) LifebarGlyph(font, bank int, r rune) SpritePixels {
 	return SpritePixels{Pixels: rgbaBytes(pixels), Width: w, Height: h}
 }
 
+// appendFaceKeys writes `,"faces":[0,65538,...]`: for each portrait 0, or the
+// palette (group * 65536 + item) its fighter's last remap draws it with, so the
+// page draws a portrait again when its key changes (lifebarFace gives the pixels).
+func (s *flowSession) appendFaceKeys(b []byte) []byte {
+	b = append(b, `,"faces":[`...)
+	for portrait := range view.Portraits {
+		if portrait > 0 {
+			b = append(b, ',')
+		}
+		key := 0
+		if s.shown == s.lifebar.hud && s.flow.Match != nil {
+			remap := s.palettes.FaceRemap(s.flow, portrait)
+			if remap.On {
+				key = remap.Group*65536 + remap.Item
+			}
+		}
+		b = strconv.AppendInt(b, int64(key), 10)
+	}
+	return append(b, ']')
+}
+
 // appendLifebar writes the frame's "lifebar" value: null, or
 //
-//	{"sheet":"lifebars/default/fight.sff","calls":false,"ops":[[0,...],...],"texts":["Player 1",...]}
+//	{"sheet":"lifebars/default/fight.sff","calls":false,"faces":[0,...],"ops":[[0,...],...],"texts":["Player 1",...]}
 //
 // sheet is the mounted sprite file ("" when the lifebar has none), calls says
 // the lifebar draws its own round, fight and KO calls (so no banner is
@@ -131,6 +153,7 @@ func (s *flowSession) appendLifebar(b []byte) []byte {
 	b = append(b, `{"sheet":`...)
 	b = appendString(b, s.shown.Sprites)
 	b = appendBool(b, "calls", game.HasCalls(s.shown.Lifebar))
+	b = s.appendFaceKeys(b)
 	b = append(b, ',')
 	s.lbWire = s.lbList.AppendJSON(s.lbWire[:0])
 	return append(b, s.lbWire[1:]...)

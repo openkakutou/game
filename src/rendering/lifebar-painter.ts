@@ -191,6 +191,11 @@ function spriteKey(group: number, image: number): number {
   return group * 65536 + image;
 }
 
+/** A portrait in the palette its fighter's last remap draws it with (the frame's `faces`). */
+function faceImageKey(lifebar: LifebarFrame, portrait: number): number {
+  return portrait + 16 * (lifebar.faces[portrait] ?? 0);
+}
+
 function glyphKey(font: number, bank: number, codepoint: number): number {
   return (font * 256 + bank) * 2097152 + codepoint;
 }
@@ -245,7 +250,8 @@ export function createLifebarPainter(
   }
 
   /** Starts the loads of everything the ops need that is not cached or tried yet. */
-  function loadMissing(ops: readonly LifebarOp[]): Promise<void>[] {
+  function loadMissing(lifebar: LifebarFrame): Promise<void>[] {
+    const ops = lifebar.ops;
     const loads: Promise<void>[] = [];
     const missing: [number, number][] = [];
     for (const op of ops) {
@@ -256,14 +262,15 @@ export function createLifebarPainter(
           missing.push([op[1], op[2]]);
         }
       } else if (op[0] === FACE) {
-        if (!faces.has(op[1])) {
-          faces.set(op[1], null);
-          const portrait = op[1];
+        const portrait = op[1];
+        const key = faceImageKey(lifebar, portrait);
+        if (!faces.has(key)) {
+          faces.set(key, null);
           loads.push(
             deps
               .lifebarFace(portrait)
               .then((result) =>
-                store(faces, portrait, `portrait ${portrait}`, result),
+                store(faces, key, `portrait ${portrait}`, result),
               ),
           );
         }
@@ -478,7 +485,7 @@ export function createLifebarPainter(
           );
           break;
         case FACE: {
-          const face = faces.get(op[1]);
+          const face = faces.get(faceImageKey(lifebar, op[1]));
           if (face === null || face === undefined) break;
           placeImage(ctx, face.image, {
             x: op[2],
@@ -552,7 +559,7 @@ export function createLifebarPainter(
         faces.clear();
         faceKey = matchKey;
       }
-      await Promise.all(loadMissing(lifebar.ops));
+      await Promise.all(loadMissing(lifebar));
       ctx.save();
       ctx.scale(
         view.width / NATIVE_VIEW_WIDTH,

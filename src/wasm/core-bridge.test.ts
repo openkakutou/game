@@ -180,6 +180,7 @@ function lifebarObject(
   return {
     sheet: "lifebars/default/fight.sff",
     calls: false,
+    faces: new Array(16).fill(0),
     ops: [
       [0, 1, 0, 8, 8, 132, 12, 0],
       [3, 0, 40, 4],
@@ -1072,6 +1073,10 @@ describe("frame", () => {
       { lifebar: lifebarObject({ ops: [[3, 0.5, 0, 0]], texts: ["only"] }) },
     ],
     [
+      "the lifebar faces are not numbers",
+      { lifebar: lifebarObject({ faces: ["0"] }) },
+    ],
+    [
       "the lifebar texts are not strings",
       { lifebar: lifebarObject({ texts: [1] }) },
     ],
@@ -1234,6 +1239,7 @@ describe("frame, lifebar", () => {
     expect(result.data.lifebar).toEqual({
       sheet: "lifebars/default/fight.sff",
       calls: true,
+      faces: new Array(16).fill(0),
       ops: [
         [0, 1, 0, 8, 8, 132, 12, 1],
         [1, 0, 4, 5, 30, 30, 0],

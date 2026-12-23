@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The lifebar of a match is composed by the lifebar library (version 0.14.0) instead of a copy in the game, so the game and the lifebar viewer draw the same list. The lifebar now shows the colour effects (tints), slanted bars, blends and shifted bars its fight.def asks for, in both builds.
 - The lifebar shows Ikemen GO's action messages ("First attack", "Counter hit", "Just defended", "Danger"...) in a match that is neither Tag nor Turns, with the fight following engine 2.101.0. Replays saved by the previous version are refused (their format version is now 13).
+- The lifebar's portrait of a fighter follows the fighter's last palette remap, as Ikemen GO draws the face again with it, in both builds.
 
 ## [0.63.1] - 2026-12-23
 

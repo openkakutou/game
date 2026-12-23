@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/openkakutou/game/native/internal/game"
+	"github.com/openkakutou/game/native/internal/lifebarhud"
 	"github.com/openkakutou/game/native/internal/ui"
 	"github.com/openkakutou/lifebar/view"
 	"github.com/openkakutou/screenpack"
@@ -47,6 +48,7 @@ type flowSession struct {
 	lbList          view.List
 	lbState         view.State
 	lbWire          []byte
+	palettes        lifebarhud.PaletteCache
 	lbMatch         *game.Match
 	faces           view.Faces
 	shown           *game.HUDLifebar

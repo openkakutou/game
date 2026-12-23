@@ -102,6 +102,7 @@ function lifebar(overrides: Partial<LifebarFrame> = {}): LifebarFrame {
   return {
     sheet: "lifebars/default/fight.sff",
     calls: false,
+    faces: new Array(16).fill(0),
     ops: [],
     texts: [],
     ...overrides,
@@ -412,6 +413,25 @@ describe("the lifebar painter", () => {
     await painter.paint(fakeContext().ctx, frame, "m2");
 
     expect(lifebarFace).toHaveBeenCalledTimes(2);
+  });
+
+  it("fetches a face again when its fighter's palette changes, and keeps the one it has until then", async () => {
+    const { deps, lifebarFace } = makeDeps();
+    const painter = createLifebarPainter(view, deps);
+    const ops = [[1, 0, 0, 0, 8, 8, 0]];
+    const faces = (first: number): number[] => [
+      first,
+      ...new Array(15).fill(0),
+    ];
+    const { ctx, calls } = fakeContext();
+
+    await painter.paint(ctx, lifebar({ ops, faces: faces(0) }), "m1");
+    await painter.paint(ctx, lifebar({ ops, faces: faces(0) }), "m1");
+    expect(lifebarFace).toHaveBeenCalledTimes(1);
+    await painter.paint(ctx, lifebar({ ops, faces: faces(65538) }), "m1");
+
+    expect(lifebarFace).toHaveBeenCalledTimes(2);
+    expect(drawn(calls)).toHaveLength(3);
   });
 
   it("skips a face the core cannot give and reports it once", async () => {

@@ -606,9 +606,12 @@ function parseLifebar(raw: unknown): CoreResult<LifebarFrame | null> {
   if (raw === null) return { ok: true, data: null };
   if (!isRecord(raw))
     return { ok: false, error: "frame lifebar is not an object" };
-  const { sheet, calls, ops, texts } = raw;
+  const { sheet, calls, faces, ops, texts } = raw;
   if (typeof sheet !== "string" || typeof calls !== "boolean") {
     return { ok: false, error: "frame lifebar has no sheet and calls flag" };
+  }
+  if (!Array.isArray(faces) || !faces.every(isFiniteNumber)) {
+    return { ok: false, error: "frame lifebar faces are not numbers" };
   }
   if (!Array.isArray(texts) || !texts.every((t) => typeof t === "string")) {
     return { ok: false, error: "frame lifebar texts are not strings" };
@@ -622,7 +625,13 @@ function parseLifebar(raw: unknown): CoreResult<LifebarFrame | null> {
   }
   return {
     ok: true,
-    data: { sheet, calls, ops: ops as number[][], texts: texts as string[] },
+    data: {
+      sheet,
+      calls,
+      faces: faces as number[],
+      ops: ops as number[][],
+      texts: texts as string[],
+    },
   };
 }
 

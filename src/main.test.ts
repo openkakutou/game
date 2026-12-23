@@ -121,6 +121,7 @@ const matchFrame = (screen = "match") =>
 const lifebarOf = (calls = false): LifebarFrame => ({
   sheet: "lifebars/default/fight.sff",
   calls,
+  faces: new Array(16).fill(0),
   ops: [[0, 1, 0, 8, 8, 132, 12, 0]],
   texts: [],
 });
