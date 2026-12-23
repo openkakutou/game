@@ -7,6 +7,9 @@ on:
   pull_request:
     paths: ['native/**', '.github/workflows/native.yml']
   workflow_dispatch:
+  # The macos job alone, once a week (see there).
+  schedule:
+    - cron: '17 4 * * 1'
 
 permissions:
   contents: read
@@ -16,6 +19,7 @@ jobs:
   # cross-compile, all inside the repo's own toolchain image (native/Dockerfile),
   # the same one used locally, so CI and a fresh checkout cannot diverge.
   linux-windows:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -43,6 +47,7 @@ jobs:
   # The mode loader's WebAssembly build (cmd/mode-wasm), run under Node with
   # the same versus example the Go tests load.
   mode-wasm:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -64,6 +69,7 @@ jobs:
   # plays a match and reads the state, under Node, then compares a whole
   # session with the native build's.
   core-wasm:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -90,6 +96,7 @@ jobs:
   # native program (needs the SDL2/GL headers for its cgo packages) and for the
   # WebAssembly builds the web ships. Fails only when the code calls one.
   govulncheck:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -121,7 +128,10 @@ jobs:
   # GitHub is the first verification. It mirrors the Linux steps with
   # Homebrew's SDL2 and SDL2_mixer instead of the container. Linking the mixer
   # and the availability of its ogg/mp3 decoders are unverified here too.
+  # Not on each push: GitHub often has no Mac to give, and each miss was a
+  # failure and a mail. Every release builds the Mac application (release.yml).
   macos:
+    if: github.event_name != 'push'
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
