@@ -10,7 +10,8 @@ Kira against Kung Fu Man, same keys, filmed tick by tick in both programs on 202
 2. **The image shown is one tick off:** Kira's arm (tick 330) shows the next element one tick early; Kung Fu Man gets up (state 5120, tick 750) one tick late. Ikemen GO draws the element as it was before the tick's step.
 3. **Kira's gauge** (bottom left): the full white bars of its charges are not drawn, the coloured one is.
 4. **The lifebar's action messages** ("First attack", "Counter hit": the `[Action]` section) are not drawn; the round call shows "Round 1" where Ikemen GO shows "Get ready" at tick 210.
-5. The film's replay does not hold player 2's palette (Ikemen GO is run with `-p2.color 2`).
+5. **A helper's `Trans` is never drawn** (seen on Dark Phoenix's film: dark halos around her fire feathers, state 22101): matchview/draw.go gives a helper its tint and remap, not its trans. 310 of the collection's 470 folders have a Trans in a helper's state.
+6. The film's replay does not hold player 2's palette (Ikemen GO is run with `-p2.color 2`).
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
