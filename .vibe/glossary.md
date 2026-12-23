@@ -57,7 +57,7 @@ _Sources: `src/hud/hud-renderer.ts`_
 ## Lifebar
 A MUGEN / Ikemen GO `fight.def` folder under `lifebars/` that draws the match's bars, names, timer, faces, win icons, combo counters and round calls. The core lays it out as one draw list for both builds; the player picks it in Options > Appearance, with a sample preview.
 **Do not confuse with:** In-match HUD
-_Sources: `native/internal/lifebarview/view.go`, `native/internal/core/lifebar.go`, `src/rendering/lifebar-painter.ts`, `src/lifebar/manifest.ts`_
+_Sources: `native/internal/lifebarhud/state.go`, `native/internal/core/lifebar.go`, `src/rendering/lifebar-painter.ts`, `src/lifebar/manifest.ts`_
 
 ## Match result
 The results screen after a match. It offers Rematch (same characters and stage) or Back to selection.

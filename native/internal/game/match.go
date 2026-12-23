@@ -10,6 +10,7 @@ import (
 	"log"
 	"math"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/openkakutou/character"
@@ -20,6 +21,7 @@ import (
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/round"
 	"github.com/openkakutou/game/native/internal/model3d"
+	"github.com/openkakutou/lifebar/view"
 	"github.com/openkakutou/stage"
 )
 
@@ -73,14 +75,30 @@ type Fighter struct {
 	sounds map[soundKey]character.Sound // built lazily by FindSound
 }
 
-// LoadFighter loads a character from its .def, a name in fsys, including its parsed .cmd
+// LoadFighter is the loader of every fighter of a match that is neither Tag
+// nor Turns (LoadTagFighter and LoadTurnsFighter do not combine with the
+// action files): its program also holds Ikemen GO's functions.zss and action.zss
+// of the common/ folder, so the engine reports the lifebar's action messages
+// ("First attack", "Counter hit"...) as LifebarAction events, which Match turns
+// into Messages. It loads a character from its .def, a name in fsys, including its parsed .cmd
 // (a missing or broken .cmd falls back to an empty command file so the match
 // still starts, as on web) and its state table: every .cns/.zss state file
 // named by the .def, searched in the character folder then in searchDirs
 // (folders of fsys, the game's common/ folder). Files found nowhere are listed in Missing and
 // logged on stderr, they do not fail the load.
 func LoadFighter(fsys fs.FS, defName string, searchDirs ...string) (*Fighter, error) {
-	return loadFighterWith(engine.LoadFighterProgramFS, fsys, defName, searchDirs...)
+	return loadFighterWith(loadActionProgram, fsys, defName, searchDirs...)
+}
+
+// actionFiles are the files of the action loader that a content may lack: the
+// fighter then shows no message, which is no fault of the character.
+var actionFiles = []string{"functions.zss", "action.zss", "common.cmd", "common.const"}
+
+// loadActionProgram is the engine's action loader, its missing files without
+// the optional ones (actionFiles).
+func loadActionProgram(fsys fs.FS, c *character.Character, defName string, searchDirs ...string) (engine.FighterProgram, []string, error) {
+	program, missing, err := engine.LoadActionFighterProgramFS(fsys, c, defName, searchDirs...)
+	return program, slices.DeleteFunc(missing, func(name string) bool { return slices.Contains(actionFiles, name) }), err
 }
 
 // LoadTagFighter is LoadFighter for a member of a Tag team: its program also
@@ -397,9 +415,10 @@ type Match struct {
 	// Training life tracking, per side: the full life, the life seen last
 	// tick, and the ticks it has stayed the same.
 	maxHealth, lastHealth, quiet [2]int
-	cues                         []Cue           // PlaySnd events not yet drained
-	commonAnims                  []air.Animation // common fightfx, for the sparks
-	fightFx                      map[int]bool    // the numbers Ikemen GO's fightfx has; nil: every one
+	cues                         []Cue             // PlaySnd events not yet drained
+	messages                     [2][]view.Message // the lifebar's action messages of the round, by side
+	commonAnims                  []air.Animation   // common fightfx, for the sparks
+	fightFx                      map[int]bool      // the numbers Ikemen GO's fightfx has; nil: every one
 	fighterAnims                 [match.MaxPlayers][]air.Animation
 }
 
@@ -524,6 +543,7 @@ func (m *Match) refillLife() {
 // match's last tick left it (Ikemen GO does not reseed between rounds).
 func (m *Match) reset(roundNo int) error {
 	m.roundFightTicks = 0
+	m.messages = [2][]view.Message{}
 	seed := m.State.RandSeed
 	m.runner = nil
 	before := m.palRemapsOfRuntimes()
@@ -785,6 +805,8 @@ func (m *Match) startEvents(slot int, events []evaluator.ControllerEvent) {
 			m.AllPalFX = true
 		case "StopSnd":
 			m.queueStop(slot, e)
+		case "LifebarAction":
+			m.addMessage(e)
 		}
 	}
 }

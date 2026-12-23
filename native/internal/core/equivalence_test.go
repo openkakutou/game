@@ -61,7 +61,7 @@ func sessionMounts(t *testing.T) [][2]string {
 	}
 	add(content, "")
 	add(kfmDir, "chars/kfm/")
-	for _, name := range []string{"common1.cns.zss", "common.snd", "fightfx.air", "fightfx.sff"} {
+	for _, name := range []string{"common1.cns.zss", "common.snd", "fightfx.air", "fightfx.sff", "functions.zss", "action.zss", "common.cmd", "common.const"} {
 		abs, err := filepath.Abs(filepath.Join(commonDir, name))
 		if err != nil {
 			t.Fatal(err)
@@ -345,7 +345,7 @@ func teamOpening(t *testing.T) []string {
 }
 
 // bgSimulSecondBar is the op of the second bar's background of a Simul side
-// of two in lifebars/full: sprite 1,0 at 8,28, 132x12 (lifebarview/team_test.go).
+// of two in lifebars/full: sprite 1,0 at 8,28, 132x12 (the library's view).
 var bgSimulSecondBar = []float64{0, 1, 0, 8, 28, 132, 12, 0}
 
 // playTeamNatively plays the team session and fails unless it reached the

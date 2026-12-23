@@ -9,10 +9,11 @@ import (
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/round"
 	"github.com/openkakutou/game/native/internal/game"
-	"github.com/openkakutou/game/native/internal/lifebarview"
+	"github.com/openkakutou/game/native/internal/lifebarhud"
 	"github.com/openkakutou/game/native/internal/matchview"
 	"github.com/openkakutou/game/native/internal/model3d"
 	"github.com/openkakutou/game/native/internal/ui"
+	"github.com/openkakutou/lifebar/view"
 )
 
 var (
@@ -51,7 +52,7 @@ type Renderer struct {
 	matchView *matchview.View
 	matchList matchview.List
 	// faces are the fighters' lifebar portraits.
-	faces [lifebarview.Portraits]faceSprite
+	faces [view.Portraits]faceSprite
 	// remapped are the sprites drawn with another palette of their sheet
 	// (RemapPal), decoded on first use; sheets are the sprite files they are
 	// decoded from, read on first use. Both are emptied with the sprites.
@@ -160,7 +161,7 @@ func (r *Renderer) releaseSample() {
 type faceSprite struct {
 	tex  *Texture
 	axis [2]int
-	// scl is the ratio of its character's localcoord (lifebarview.Face.Scl).
+	// scl is the ratio of its character's localcoord (view.Face.Scl).
 	scl float64
 }
 
@@ -177,7 +178,7 @@ func (r *Renderer) loadFaces(f *game.Flow) {
 		return
 	}
 	for i := range r.faces {
-		face, err := lifebarview.LoadFace(f, i)
+		face, err := lifebarhud.LoadFace(f, i)
 		if err != nil {
 			continue
 		}
@@ -226,8 +227,8 @@ func (r *Renderer) drawBuiltInBars(f *game.Flow) {
 	for i := 0; i < 2; i++ {
 		slot := m.Shown(i)
 		fs := m.FighterState(slot)
-		frac := float32(lifebarview.LifeFraction(fs.Health, m.LifeMaxOf(slot)))
-		pow := float32(lifebarview.PowerLevel{Value: float64(fs.Power), Max: float64(m.PowerMaxOf(slot))}.Fraction())
+		frac := float32(view.LifeFraction(fs.Health, m.LifeMaxOf(slot)))
+		pow := float32(view.PowerLevel{Value: float64(fs.Power), Max: float64(m.PowerMaxOf(slot))}.Fraction())
 		col := blue
 		if i == 1 {
 			col = red
@@ -262,7 +263,7 @@ func (r *Renderer) drawBuiltInBars(f *game.Flow) {
 			w.Rect(px, 40, 8, 8, c)
 		}
 	}
-	w.Text(VW/2-12, 10, 2, white, lifebarview.TimerText(f.Setup().TimeLimitSeconds, f.Match.State.RoundTimer))
+	w.Text(VW/2-12, 10, 2, white, lifebarhud.TimerText(f.Setup().TimeLimitSeconds, f.Match.State.RoundTimer))
 }
 
 // drawBanner shows the round number during the intros, "Fight!" as the

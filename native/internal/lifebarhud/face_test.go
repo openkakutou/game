@@ -1,4 +1,4 @@
-package lifebarview
+package lifebarhud
 
 import (
 	"os"
@@ -15,7 +15,7 @@ import (
 func faceFlow(t *testing.T) *game.Flow {
 	t.Helper()
 	sheet := &game.Fighter{SffPath: "chars/fighter/fighter.sff"}
-	return &game.Flow{FS: os.DirFS(content), Lifebar: fullView(t).hud, Fighters: [2]*game.Fighter{sheet, sheet}}
+	return &game.Flow{FS: os.DirFS(content), Lifebar: fullHUD(t), Fighters: [2]*game.Fighter{sheet, sheet}}
 }
 
 func TestLoadFace_ReturnsThePixelsSizeAndAxisOfTheFaceSprite(t *testing.T) {
@@ -30,12 +30,12 @@ func TestLoadFace_ReturnsThePixelsSizeAndAxisOfTheFaceSprite(t *testing.T) {
 
 func TestLoadFace_ReportsWhyThereIsNoFace(t *testing.T) {
 	missing := faceFlow(t)
-	missing.Lifebar = fullView(t).hud
+	missing.Lifebar = fullHUD(t)
 	missing.Lifebar.Face[0].FaceSprite = lifebar.SpriteRef{Group: 9999}
 	noSheet := faceFlow(t)
 	noSheet.Fighters[0] = &game.Fighter{SffPath: "chars/gone/gone.sff"}
 	noSpr := faceFlow(t)
-	noSpr.Lifebar = fixtureHUD(t) // lifebars/default names no face.spr
+	noSpr.Lifebar = plainHUD(t) // lifebars/default names no face.spr
 	noLifebar := faceFlow(t)
 	noLifebar.Lifebar = nil
 	for _, c := range []struct {

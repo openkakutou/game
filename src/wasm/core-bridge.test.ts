@@ -1037,11 +1037,23 @@ describe("frame", () => {
     ["the lifebar ops are not a list", { lifebar: lifebarObject({ ops: {} }) }],
     [
       "a lifebar op has an unknown code",
-      { lifebar: lifebarObject({ ops: [[6]] }) },
+      { lifebar: lifebarObject({ ops: [[99]] }) },
     ],
     [
       "a lifebar sprite op is short of its flip",
       { lifebar: lifebarObject({ ops: [[0, 1, 0, 8, 8, 132, 12]] }) },
+    ],
+    [
+      "a lifebar tint op is short of its numbers",
+      { lifebar: lifebarObject({ ops: [[6, 0.5, 0, 0, 0, 0, 0, 1, 1]] }) },
+    ],
+    [
+      "a lifebar slanted sprite has only one shift",
+      { lifebar: lifebarObject({ ops: [[0, 1, 0, 8, 8, 132, 12, 0, 2]] }) },
+    ],
+    [
+      "a lifebar blend op is short of its alphas",
+      { lifebar: lifebarObject({ ops: [[8, 1, 255]] }) },
     ],
     [
       "a lifebar clip op has an extra field",
@@ -1232,6 +1244,27 @@ describe("frame, lifebar", () => {
       ],
       texts: ["99"],
     });
+  });
+
+  it("parses the effects of the library: slants, tints, blends and shift sprites", async () => {
+    const ops = [
+      [6, 0.25, 1, 0.5, 0, 0, 0.1, 1, 1, 0.5],
+      [0, 1, 0, 8, 8, 132, 12, 0, -3, 2],
+      [2, 1, 0, 65, 10, 10, 6, 7, 1, 1],
+      [7],
+      [8, 1, 128, 0],
+      [10, 3, 0, 8, 8, 100, 4, 0],
+      [9],
+    ];
+    core.frame.mockReturnValue(
+      JSON.stringify(frameObject({ lifebar: lifebarObject({ ops }) })),
+    );
+
+    const result = await frame(frameRequest, loadOptions);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data.lifebar?.ops).toEqual(ops);
   });
 
   it("parses a frame with no lifebar as null", async () => {

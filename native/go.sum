@@ -10,10 +10,14 @@ github.com/openkakutou/character v0.36.0 h1:C62mD5PDsARJSbwO7L3/xLtmt7e3GiM1NcyE
 github.com/openkakutou/character v0.36.0/go.mod h1:sNnynbB7of5e6qjaNiZ5GCg/HrpBdzuOyLtZZ2T9gb0=
 github.com/openkakutou/engine/v2 v2.100.0 h1:GkId74kK6fsXl6TSP98BySv4p3ecl18u8jV2hdoG+EA=
 github.com/openkakutou/engine/v2 v2.100.0/go.mod h1:hOzF/tmUXrj/FL6wyzkT+VrqHUoJYme3cnKsCUfoi/M=
+github.com/openkakutou/engine/v2 v2.101.0 h1:R5aKC2vOMV0q6MW+rjUwo5401kVnh8S+SGDzpp+aSrc=
+github.com/openkakutou/engine/v2 v2.101.0/go.mod h1:hOzF/tmUXrj/FL6wyzkT+VrqHUoJYme3cnKsCUfoi/M=
 github.com/openkakutou/fnt v0.3.1 h1:4MnLNyU//qExkQuCZhWYSED0sShs/0vHl9/ggtDxifE=
 github.com/openkakutou/fnt v0.3.1/go.mod h1:+ekZ3BeKmK8D6t2nUW0EYKtCO7PgnAeeEeMlPU6hpx0=
 github.com/openkakutou/lifebar v0.12.0 h1:7buamjDFZy2/NY46l8bFeGpY6G9y2EvyIwLR+L5dwNQ=
 github.com/openkakutou/lifebar v0.12.0/go.mod h1:qe+4zKMrv855wwuEcW2FqUE8rxhflmGzbuLAJmu5xnI=
+github.com/openkakutou/lifebar v0.14.0 h1:eAbB/7n0v7KoaDN9dJu8t8oBERQ0eRx2i8cuaX4Kkng=
+github.com/openkakutou/lifebar v0.14.0/go.mod h1:qe+4zKMrv855wwuEcW2FqUE8rxhflmGzbuLAJmu5xnI=
 github.com/openkakutou/screenpack v0.10.0 h1:ECN3rzeeSjgZa2KwLvjmyWy+QbrGIszXpy2JhE+EXiI=
 github.com/openkakutou/screenpack v0.10.0/go.mod h1:MC9xU1YkLRl3OYYH6u2PHiSaiRLLvd8IMdmq1NNnf1I=
 github.com/openkakutou/sff v0.11.1 h1:PrxZtkHTfgf1silOD/a4LQeBBmOu1OiseSrTIKjodlA=

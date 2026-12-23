@@ -9,6 +9,8 @@
 | `common.cmd` | Ikemen GO, same commit, `data/common.cmd`, unmodified: the Tag fighters' common commands, loaded by the engine's team loaders | MIT (`LICENSE-ikemen-go.txt`) |
 | `common.const` | Ikemen GO, same commit, `data/common.const`, unmodified: the common constants of the Tag fighters and of the fighters of a match with a Turns side, loaded by the engine's team loaders | MIT (`LICENSE-ikemen-go.txt`) |
 | `system.zss` | Ikemen GO, same commit, `data/system.zss`, unmodified: the common states of the fighters of a match with a Turns side, loaded by the engine's team loaders | MIT (`LICENSE-ikemen-go.txt`) |
+| `functions.zss` | Ikemen GO, same commit, `data/functions.zss`, unmodified: the functions `action.zss` calls, loaded with it for the lifebar's action messages | MIT (`LICENSE-ikemen-go.txt`) |
+| `action.zss` | Ikemen GO, same commit, `data/action.zss`, unmodified: its Statedef -4 reports the lifebar's action messages ("First attack", "Counter hit"...) through the `lifebarAction` controller; loaded by the engine's action loader | MIT (`LICENSE-ikemen-go.txt`) |
 | `LICENSE-ikemen-go.txt` | Ikemen GO's MIT license notice, same commit | MIT |
 | `common.snd` | Original work of the OpenKakutou contributors, procedurally synthesised by `tools/common-assets` (no third-party samples) | CC0 1.0 |
 

@@ -88,10 +88,15 @@ func TestSelectLifebarLoadsItsFontsAndNamesTheMissingOnes(t *testing.T) {
 		put(t, filepath.Join(root, "lifebars", "default", "font", f), string(raw))
 	}
 	hud, notices := selectLifebar(root, "default")
-	if hud == nil || hud.Fonts[1] == nil || hud.Fonts[2] == nil {
+	if hud == nil {
+		t.Fatalf("no lifebar, notices %v", notices)
+	}
+	_, has1 := hud.Resources.Fonts[1]
+	_, has2 := hud.Resources.Fonts[2]
+	if !has1 || !has2 {
 		t.Fatalf("fonts 1 (v1 in font/) and 2 (v2, other case) must load: %+v, notices %v", hud, notices)
 	}
-	if hud.Fonts[3] != nil || len(notices) != 1 || !strings.Contains(notices[0], "font3") || !strings.Contains(notices[0], "built-in font") {
+	if _, has3 := hud.Resources.Fonts[3]; has3 || len(notices) != 1 || !strings.Contains(notices[0], "font3") || !strings.Contains(notices[0], "built-in font") {
 		t.Fatalf("notices = %v, want one naming font3 and the built-in fallback", notices)
 	}
 }
@@ -113,7 +118,10 @@ func TestSelectLifebarLoadsAFontWhoseGlyphFileHasAnotherCase(t *testing.T) {
 	put(t, filepath.Join(root, "lifebars", "default", "fonts", "Pixel.def"), strings.Replace(string(def), "File = num1.sff", "File = pixel.sff", 1))
 	put(t, filepath.Join(root, "lifebars", "default", "fonts", "Pixel.sff"), string(glyphs))
 	hud, notices := selectLifebar(root, "default")
-	if hud == nil || hud.Fonts[1] == nil || len(notices) != 0 {
+	if hud == nil || len(notices) != 0 {
+		t.Fatalf("font 1 must load: %+v, notices %v", hud, notices)
+	}
+	if _, has := hud.Resources.Fonts[1]; !has {
 		t.Fatalf("font 1 must load: %+v, notices %v", hud, notices)
 	}
 }

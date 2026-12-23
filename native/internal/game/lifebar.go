@@ -2,7 +2,6 @@ package game
 
 import (
 	"fmt"
-	"github.com/openkakutou/game/native/internal/bmfont"
 	sharedlifebar "github.com/openkakutou/lifebar"
 	"io/fs"
 	"path"
@@ -24,9 +23,10 @@ type HUDLifebar struct {
 	Sprites string
 	// SoundFile is its [Files] snd, the calls' sounds; nil without one.
 	SoundFile *CommonSounds
-	// Fonts are the [Files] fonts that loaded, by number; text in a font
-	// missing here is printed in the built-in font.
-	Fonts map[int]*bmfont.Font
+	// Resources are the files the library loaded for [Files], found as Ikemen
+	// GO looks them up: the lifebar view reads its fonts and sprites from
+	// them. Text in a font missing there is printed in the built-in font.
+	Resources sharedlifebar.Resources
 	// FightFxAir is its own [Files] fightfx.air, found beside it or in the content
 	// root; "" when it names none or only common/ holds the name.
 	FightFxAir string
@@ -102,33 +102,12 @@ func loadLifebar(fsys fs.FS, entry lifebar.Entry) (*HUDLifebar, []string) {
 		}
 	}
 	hud.FightFxAir = fightFxFile(fsys, entry.Def, lb.Files.FightFxAnimations)
-	fonts := map[int]string{}
-	for n, f := range lb.Files.Fonts {
-		fonts[n] = f.File
-	}
-	hud.Fonts, notices = loadLifebarFonts(fsys, entry, fonts, notices)
-	return hud, notices
-}
-
-// loadLifebarFonts loads each [Files] font, searched like the sprite file
-// plus each folder's font/ (LoadFile with "font/", fightscreen.go:5034); the
-// glyph file a .def names is looked for as LoadFntSff does, whatever its case. A
-// font that cannot be read gets a notice; its text then uses the built-in
-// font (Ikemen GO draws nothing).
-func loadLifebarFonts(fsys fs.FS, entry lifebar.Entry, names map[int]string, notices []string) (map[int]*bmfont.Font, []string) {
-	fonts := map[int]*bmfont.Font{}
-	dir := path.Dir(entry.Def)
-	common := CommonFolder(fsys)
-	bases := []string{dir, path.Join(dir, "font"), ".", "font", common, path.Join(common, "font")}
-	for n, name := range names {
-		def := joinResolved(fsys, bases, name)
-		find := func(file string) string { return findInRoots(fsys, fontFileRoots(def), file, "", "font") }
-		f, err := bmfont.LoadFinding(fsys, def, find)
-		if err != nil {
-			notices = append(notices, fmt.Sprintf("lifebar %q: font%d %q not loaded, built-in font used: %v", entry.Name, n, name, err))
-			continue
+	res, problems := sharedlifebar.LoadFiles(fsys, entry.Def, lb.Files, ".", CommonFolder(fsys))
+	hud.Resources = res
+	for _, p := range problems {
+		if strings.HasPrefix(p.Key, "font") {
+			notices = append(notices, fmt.Sprintf("lifebar %q: %s not loaded, built-in font used: %v", entry.Name, p.Key, p.Err))
 		}
-		fonts[n] = f
 	}
-	return fonts, notices
+	return hud, notices
 }

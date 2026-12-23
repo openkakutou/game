@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/openkakutou/game/native/internal/bmfont"
 	"github.com/openkakutou/lifebar"
 	"github.com/openkakutou/sff"
 )
@@ -132,12 +131,7 @@ func TestFrame_ShowsTheSampleLifebarWhileTheLifebarRowIsHighlighted(t *testing.T
 }
 
 func TestLifebarGlyph_DecodesAGlyphOfTheLifebarFont(t *testing.T) {
-	c, _ := matchOn(t, "stages/arena.def")
-	font, err := bmfont.Load(os.DirFS("../../testdata/reference/fonts"), "num1.fnt")
-	if err != nil {
-		t.Fatal(err)
-	}
-	c.flow.flow.Lifebar.Fonts = map[int]*bmfont.Font{1: font}
+	c := matchOnFullLifebar(t) // its font 1 is num1.fnt
 	lifebarOf(t, c)
 	got := c.LifebarGlyph(1, 0, '0')
 	if got.Err != "" || got.Width != 9 || got.Height != 13 || len(got.Pixels) != 9*13*4 {
@@ -146,16 +140,11 @@ func TestLifebarGlyph_DecodesAGlyphOfTheLifebarFont(t *testing.T) {
 }
 
 func TestLifebarGlyph_ReportsMissingOnes(t *testing.T) {
-	c, _ := matchOn(t, "stages/arena.def")
+	c := matchOnFullLifebar(t)
 	lifebarOf(t, c)
-	if got := c.LifebarGlyph(7, 0, '0'); !strings.Contains(got.Err, "no lifebar font 7") || got.Pixels != nil {
+	if got := c.LifebarGlyph(7, 0, '0'); !strings.Contains(got.Err, "no glyph") || got.Pixels != nil {
 		t.Errorf("unknown font: %+v, want an error", got)
 	}
-	font, err := bmfont.Load(os.DirFS("../../testdata/reference/fonts"), "num1.fnt")
-	if err != nil {
-		t.Fatal(err)
-	}
-	c.flow.flow.Lifebar.Fonts = map[int]*bmfont.Font{1: font}
 	if got := c.LifebarGlyph(1, 0, 'Z'); !strings.Contains(got.Err, "no glyph") {
 		t.Errorf("unknown rune: %+v, want an error", got)
 	}

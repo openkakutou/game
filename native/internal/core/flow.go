@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/openkakutou/game/native/internal/game"
-	"github.com/openkakutou/game/native/internal/lifebarview"
 	"github.com/openkakutou/game/native/internal/ui"
+	"github.com/openkakutou/lifebar/view"
 	"github.com/openkakutou/screenpack"
 )
 
@@ -44,9 +44,11 @@ type flowSession struct {
 	// screen's; lbList is the list of the frame, drawn from shown (nil when the
 	// frame has none), with the face sizes of lbMatch.
 	lifebar, sample lifebarViewOf
-	lbList          lifebarview.List
+	lbList          view.List
+	lbState         view.State
+	lbWire          []byte
 	lbMatch         *game.Match
-	faces           lifebarview.Faces
+	faces           view.Faces
 	shown           *game.HUDLifebar
 	// storyboard is the storyboard of the frame, drawn on ScreenStoryboard.
 	storyboard storyboardFrame

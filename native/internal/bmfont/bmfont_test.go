@@ -96,9 +96,9 @@ func firstLit(g *Glyph) int {
 	return 0
 }
 
-func TestLayout_AlignmentAndOffsetFollowIkemenGO(t *testing.T) {
+func TestLayoutScaled_AlignmentAndOffsetFollowIkemenGO(t *testing.T) {
 	f := load(t, "num1.fnt")
-	left := f.Layout("10", 0, 1, 100, 50, 1, nil)
+	left := f.LayoutScaled("10", 0, 1, 100, 50, 1, 1, 0, nil)
 	if len(left) != 2 || left[0].X != 100 || left[1].X != 110 {
 		t.Fatalf("left aligned = %+v, want x 100 then 110", left)
 	}
@@ -106,19 +106,19 @@ func TestLayout_AlignmentAndOffsetFollowIkemenGO(t *testing.T) {
 	if left[0].Y != 38 {
 		t.Errorf("top = %v, want 50-13+1", left[0].Y)
 	}
-	center := f.Layout("10", 0, 0, 100, 50, 1, nil)
+	center := f.LayoutScaled("10", 0, 0, 100, 50, 1, 1, 0, nil)
 	if center[0].X != 90.5 {
 		t.Errorf("centered start = %v, want 100-19/2", center[0].X)
 	}
-	right := f.Layout("10", 0, -1, 100, 50, 2, nil)
+	right := f.LayoutScaled("10", 0, -1, 100, 50, 2, 2, 0, nil)
 	if right[0].X != 62 || right[1].X != 82 {
 		t.Errorf("right aligned at scale 2 = %+v, want 100-38 then +20", right)
 	}
 }
 
-func TestLayout_UnknownCharacterIsASpace(t *testing.T) {
+func TestLayoutScaled_UnknownCharacterIsASpace(t *testing.T) {
 	f := load(t, "num1.fnt")
-	got := f.Layout("1Z1", 0, 1, 0, 0, 1, nil)
+	got := f.LayoutScaled("1Z1", 0, 1, 0, 0, 1, 1, 0, nil)
 	if len(got) != 2 || got[1].X != 9+1+9+1 {
 		t.Fatalf("1Z1 = %+v, want Z drawn as a 9 wide space", got)
 	}
@@ -202,9 +202,9 @@ func TestLayoutScaled_AnUnknownCharacterAdvancesLikeASpace(t *testing.T) {
 }
 
 // The lifebar's Layout is LayoutScaled with one scale and no added spacing.
-func TestLayout_IsLayoutScaledWithOneScale(t *testing.T) {
+func TestLayoutScaled_IsLayoutScaledWithOneScale(t *testing.T) {
 	f := synthetic()
-	a := f.Layout("aa", 0, 0, 10, 20, 2, nil)
+	a := f.LayoutScaled("aa", 0, 0, 10, 20, 2, 2, 0, nil)
 	b := f.LayoutScaled("aa", 0, 0, 10, 20, 2, 2, 0, nil)
 	if len(a) != 2 || a[0].X != b[0].X || a[1].X != b[1].X || a[0].Y != b[0].Y {
 		t.Errorf("Layout %+v != LayoutScaled %+v", a, b)

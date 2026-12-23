@@ -365,7 +365,10 @@ describe("the real game core's screen flow through the bridge", () => {
       ok: false,
       error: "the lifebar names no face sprite",
     });
-    expect(glyph).toEqual({ ok: false, error: "no lifebar font 99" });
+    expect(glyph).toEqual({
+      ok: false,
+      error: "font 99 has no glyph 'A' in bank 0",
+    });
   });
 
   it("pauses the match on back and holds its ticks", async () => {

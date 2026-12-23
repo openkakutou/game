@@ -91,7 +91,7 @@ round.default.displaytime = 30
 round.default.text = Round %i
 round.default.font = 2,0,0
 
-; Team layouts (see lifebarview/team_test.go). Simul and Simul_3P keep the
+; Team layouts (see lifebarhud/state_test.go). Simul and Simul_3P keep the
 ; single bars' shapes at other places; Turns draws its bars 4 pixels lower and
 ; its waiting members as small faces under the portrait.
 [Simul Lifebar]

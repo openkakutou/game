@@ -558,15 +558,21 @@ function parseOp(raw: unknown, index: number): DrawOp | string {
   };
 }
 
-/** The number of fields of each lifebar op, by code (see `native/internal/core/lifebar.go`). */
-const LIFEBAR_OP_LENGTHS: Readonly<Record<number, number>> = {
-  [LIFEBAR_OP.SPRITE]: 8,
-  [LIFEBAR_OP.FACE]: 7,
-  [LIFEBAR_OP.GLYPH]: 8,
-  [LIFEBAR_OP.TEXT]: 4,
-  [LIFEBAR_OP.CLIP]: 5,
-  [LIFEBAR_OP.NO_CLIP]: 1,
-};
+/** The number of fields of each lifebar op, by code, as least and most (a slanted sprite or glyph has two more: see `LifebarOp`). */
+const LIFEBAR_OP_LENGTHS: Readonly<Record<number, readonly [number, number]>> =
+  {
+    [LIFEBAR_OP.SPRITE]: [8, 10],
+    [LIFEBAR_OP.FACE]: [7, 7],
+    [LIFEBAR_OP.GLYPH]: [8, 10],
+    [LIFEBAR_OP.TEXT]: [4, 4],
+    [LIFEBAR_OP.CLIP]: [5, 5],
+    [LIFEBAR_OP.NO_CLIP]: [1, 1],
+    [LIFEBAR_OP.TINT]: [10, 10],
+    [LIFEBAR_OP.NO_TINT]: [1, 1],
+    [LIFEBAR_OP.BLEND]: [4, 4],
+    [LIFEBAR_OP.NO_BLEND]: [1, 1],
+    [LIFEBAR_OP.SHIFT]: [8, 10],
+  };
 
 /** What is wrong with one lifebar op, or null when it is well formed. */
 function lifebarOpFault(
@@ -575,12 +581,15 @@ function lifebarOpFault(
   textCount: number,
 ): string | null {
   if (!Array.isArray(raw)) return `lifebar op ${index} is not a list`;
-  const length = LIFEBAR_OP_LENGTHS[raw[0]];
-  if (length === undefined) return `lifebar op ${index} has an unknown code`;
-  if (raw.length !== length) {
-    return `lifebar op ${index} does not have ${length} fields`;
+  const lengths = LIFEBAR_OP_LENGTHS[raw[0]];
+  if (lengths === undefined) return `lifebar op ${index} has an unknown code`;
+  const [least, most] = lengths;
+  const slanted = raw.length === least + 2;
+  const fits = raw.length === least || (most > least && slanted);
+  if (!fits) {
+    return `lifebar op ${index} does not have ${least === most ? least : `${least} or ${most}`} fields`;
   }
-  if (!numbersAt(raw, 0, length - 1)) {
+  if (!numbersAt(raw, 0, raw.length - 1)) {
     return `lifebar op ${index} has a non-numeric field`;
   }
   const isText = raw[0] === LIFEBAR_OP.TEXT;

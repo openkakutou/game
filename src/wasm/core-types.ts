@@ -374,11 +374,11 @@ export interface MenuCue {
  * (see `native/internal/core/lifebar.go`): `[0,group,image,x,y,w,h,flip]` a
  * sprite of the sheet, `[1,portrait,x,y,w,h,flip]` a portrait (`lifebarFace(portrait)`: a sheet's face, or 8 more for a Turns teammate's face),
  * `[2,font,bank,codepoint,x,y,w,h]` a glyph, `[3,textIndex,x,y]` a text in
- * the built-in font, `[4,x,y,w,h]` a clip, `[5]` the clip lifted. A flip is 0 or 1.
+ * the built-in font, `[4,x,y,w,h]` a clip, `[5]` the clip lifted. A flip is 0 or 1. A sprite or a glyph ends with `top,bottom` when it is slanted, the shifts along x of its top and bottom corners; the codes 6 to 10 are the library's effects (`view.List.AppendJSON` documents them).
  */
 export type LifebarOp = readonly number[];
 
-/** The codes of a lifebar op, the first number of each (the Go side's `lifebarview.Kind`). */
+/** The codes of a lifebar op, the first number of each (the library's `view.Kind`). */
 export const LIFEBAR_OP = {
   SPRITE: 0,
   FACE: 1,
@@ -386,6 +386,14 @@ export const LIFEBAR_OP = {
   TEXT: 3,
   CLIP: 4,
   NO_CLIP: 5,
+  /** `[6,hue,invert,gray,addR,addG,addB,mulR,mulG,mulB]`: a palette effect for the sprites and glyphs that follow. */
+  TINT: 6,
+  NO_TINT: 7,
+  /** `[8,type,src,dst]`: a blend (1 add, 2 subtract, 3 subtract the grey then add; alphas 0 to 255) for the sprites and glyphs that follow. */
+  BLEND: 8,
+  NO_BLEND: 9,
+  /** `[10,group,image,x,y,w,h,flip(,top,bottom)]`: a bar's shift sprite, drawn only under a blend. */
+  SHIFT: 10,
 } as const;
 
 /** The lifebar a frame shows: what the core draws over the match, or over the appearance screen's sample. */

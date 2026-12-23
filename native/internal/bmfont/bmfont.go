@@ -289,11 +289,6 @@ func (f *Font) measure(text string, widths, known map[rune]*Glyph, spacing int) 
 	return w
 }
 
-// Layout is LayoutScaled at one scale, with no added spacing.
-func (f *Font) Layout(text string, b, align int, x, y, scale float64, dst []Placed) []Placed {
-	return f.LayoutScaled(text, b, align, x, y, scale, scale, 0, dst)
-}
-
 // LineStart is where DrawText starts a line printed at x, y: the font Offset
 // is added at the scales xscl and yscl, and y is the baseline, the glyphs' top
 // being Size.y-1 above it (font.go:675-676 @ 54d4148a).

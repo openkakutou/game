@@ -28,6 +28,15 @@ function fakeContext(): { ctx: CanvasRenderingContext2D; calls: Call[] } {
     restore: record("restore"),
     scale: record("scale"),
     translate: record("translate"),
+    transform: record("transform"),
+    setTransform: record("setTransform"),
+    fillRect: record("fillRect"),
+    set globalCompositeOperation(value: string) {
+      calls.push(["globalCompositeOperation", value]);
+    },
+    set globalAlpha(value: number) {
+      calls.push(["globalAlpha", value]);
+    },
     beginPath: record("beginPath"),
     rect: record("rect"),
     clip: record("clip"),
@@ -475,5 +484,140 @@ describe("the lifebar painter", () => {
     );
 
     expect(drawn(calls).map(markerOf)).toEqual([20, 65, 10]);
+  });
+});
+
+describe("the lifebar painter's effects", () => {
+  const sprite = [0, 1, 2, 8, 9, 132, 12, 0];
+
+  it("slants a sprite with one transform, its box and shifts as the library gave them", async () => {
+    const { deps } = makeDeps();
+    const { ctx, calls } = fakeContext();
+
+    await createLifebarPainter(view, deps).paint(
+      ctx,
+      lifebar({ ops: [[...sprite.slice(0, 8), -3, 2]] }),
+      "m1",
+    );
+
+    // The 1x1 image is stretched to 132x12 (x scale 132, y scale 12), its rows
+    // moving along x by (bottom - top) = 5 over its height of 1, from x 8-3, y 9.
+    const at = calls.findIndex(([name]) => name === "transform");
+    expect(calls[at]).toEqual(["transform", 132, 0, 5, 12, 5, 9]);
+    expect(calls[at + 1]?.[0]).toBe("drawImage");
+    expect(calls[at + 1]?.slice(2)).toEqual([0, 0]);
+  });
+
+  it("draws the sprites after a tint in a recoloured copy, until the tint is lifted", async () => {
+    const tint = vi.fn(
+      (image: CanvasImageSource, width: number, height: number) =>
+        ({
+          marker: 99,
+          width,
+          height,
+          from: image,
+        }) as unknown as CanvasImageSource,
+    );
+    const { deps } = makeDeps({ tint });
+    const { ctx, calls } = fakeContext();
+
+    await createLifebarPainter(view, deps).paint(
+      ctx,
+      lifebar({
+        ops: [
+          [6, 0.25, 1, 0.5, 0, 0, 0.1, 1, 1, 0.5],
+          sprite,
+          [7],
+          [0, 1, 2, 8, 30, 132, 12, 0],
+        ],
+      }),
+      "m1",
+    );
+
+    expect(tint).toHaveBeenCalledTimes(1);
+    expect(tint.mock.calls[0]?.slice(1)).toEqual([
+      1,
+      1,
+      {
+        hue: 0.25,
+        invert: true,
+        gray: 0.5,
+        add: [0, 0, 0.1],
+        mul: [1, 1, 0.5],
+      },
+    ]);
+    expect(drawn(calls).map(markerOf)).toEqual([99, 12]);
+  });
+
+  it("adds a sprite under an add blend and returns to plain drawing after it", async () => {
+    const { deps } = makeDeps();
+    const { ctx, calls } = fakeContext();
+
+    await createLifebarPainter(view, deps).paint(
+      ctx,
+      lifebar({ ops: [[8, 1, 255, 255], sprite, [9], sprite] }),
+      "m1",
+    );
+
+    const names = calls
+      .filter(([n]) => ["globalCompositeOperation", "drawImage"].includes(n))
+      .map(([n, v]) => (n === "drawImage" ? n : v));
+    expect(names).toEqual(["lighter", "drawImage", "source-over", "drawImage"]);
+  });
+
+  it("adds a half source over a backdrop it leaves whole", async () => {
+    const { deps } = makeDeps();
+    const { ctx, calls } = fakeContext();
+
+    await createLifebarPainter(view, deps).paint(
+      ctx,
+      lifebar({ ops: [[8, 1, 255, 0], sprite, [8, 1, 128, 255], sprite] }),
+      "m1",
+    );
+
+    // src 255 dst 0 is the plain draw (no pass); src 128 dst 255 only adds, at 128/255.
+    const alphas = calls.filter(([n]) => n === "globalAlpha").map(([, v]) => v);
+    expect(alphas).toEqual([128 / 255, 1]);
+  });
+
+  it("subtracts by inverting, adding and inverting the box again", async () => {
+    const { deps } = makeDeps();
+    const { ctx, calls } = fakeContext();
+
+    await createLifebarPainter(view, deps).paint(
+      ctx,
+      lifebar({ ops: [[8, 2, 255, 255], sprite] }),
+      "m1",
+    );
+
+    const composites = calls
+      .filter(([n]) => n === "globalCompositeOperation")
+      .map(([, v]) => v);
+    expect(composites).toEqual([
+      "difference",
+      "lighter",
+      "source-over",
+      "difference",
+    ]);
+  });
+
+  it("draws a shift sprite only under a blend, and skips a code it does not know", async () => {
+    const { deps } = makeDeps();
+    const { ctx, calls } = fakeContext();
+
+    await createLifebarPainter(view, deps).paint(
+      ctx,
+      lifebar({
+        ops: [
+          [10, 3, 0, 8, 8, 100, 4, 0],
+          [99, 1, 2],
+          [8, 1, 255, 255],
+          [10, 3, 0, 8, 8, 100, 4, 0],
+        ],
+      }),
+      "m1",
+    );
+
+    expect(drawn(calls).map(markerOf)).toEqual([30]);
   });
 });

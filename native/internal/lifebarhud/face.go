@@ -1,4 +1,7 @@
-package lifebarview
+// Package lifebarhud is what a match decides about its lifebar: the values
+// it fills a view.State with, and the portraits of its fighters. The lifebar
+// library composes and (with the painters) draws the rest.
+package lifebarhud
 
 import (
 	"bytes"
@@ -10,6 +13,7 @@ import (
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/game/native/internal/mode"
 	"github.com/openkakutou/lifebar"
+	"github.com/openkakutou/lifebar/view"
 	"github.com/openkakutou/sff"
 )
 
@@ -17,17 +21,17 @@ import (
 // palette, with its size and axis.
 type FacePixels struct {
 	Pixels []color.RGBA
-	Face
+	view.Face
 }
 
-// LoadFace decodes the sprite the lifebar names for portrait (see Portrait)
+// LoadFace decodes the sprite the lifebar names for portrait (see view.Portrait)
 // in the sheet of its fighter in f's match, in the fighter's palette: the
 // layout's face.spr, or its teammate.face.spr for a teammate face.
 func LoadFace(f *game.Flow, portrait int) (FacePixels, error) {
 	if f.Lifebar == nil {
 		return FacePixels{}, fmt.Errorf("no lifebar")
 	}
-	if portrait < 0 || portrait >= Portraits {
+	if portrait < 0 || portrait >= view.Portraits {
 		return FacePixels{}, fmt.Errorf("no portrait %d", portrait)
 	}
 	sheet := portrait % match.MaxPlayers
@@ -55,7 +59,7 @@ func LoadFace(f *game.Flow, portrait int) (FacePixels, error) {
 	if err != nil {
 		return FacePixels{}, err
 	}
-	return FacePixels{Pixels: pixels, Face: Face{Size: [2]int{w, h}, Axis: axis, Scl: fighter.Program.Scl()}}, nil
+	return FacePixels{Pixels: pixels, Face: view.Face{Size: [2]int{w, h}, Axis: axis, Scl: fighter.Program.Scl()}}, nil
 }
 
 // fighterOf is the character of sheet: a side's first, else the match's.
