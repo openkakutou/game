@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.63.1] - 2026-12-23
+
+### Fixed
+
+- The Windows and Linux programs are published without waiting for the macOS application, which is added to the same zip when it is built. Version 0.63.0 had no download for that reason; its changes are in this one.
+
 ## [0.63.0] - 2026-12-23
 
 ### Changed
@@ -702,7 +708,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.63.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.63.1...HEAD
+[0.63.1]: https://github.com/openkakutou/game/compare/v0.63.0...v0.63.1
 [0.63.0]: https://github.com/openkakutou/game/compare/v0.62.0...v0.63.0
 [0.62.0]: https://github.com/openkakutou/game/compare/v0.61.0...v0.62.0
 [0.61.0]: https://github.com/openkakutou/game/compare/v0.60.0...v0.61.0

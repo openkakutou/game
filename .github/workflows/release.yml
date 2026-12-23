@@ -1,7 +1,9 @@
 name: Release
 
 # One zip for Windows, macOS and Linux on the release page of a version tag.
-# Run by hand, it builds the zip and leaves it as an artifact.
+# It is published with the Windows and Linux programs first; the macOS
+# application is added when GitHub has a Mac to build it, which it often has not
+# (run the failed jobs again then). Run by hand, it leaves the zip as an artifact.
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
@@ -32,7 +34,6 @@ jobs:
           path: native/dist/OpenKakutou.app.tar
 
   zip:
-    needs: macos
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -42,12 +43,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Build the Linux and Windows programs
         run: native/scripts/build.sh linux windows
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: mac-app
-          path: native/dist
       - name: Assemble the zip
-        run: native/scripts/package.sh "${GITHUB_REF_NAME//\//-}" native/dist/OpenKakutou.app.tar
+        run: native/scripts/package.sh "${GITHUB_REF_NAME//\//-}"
       - name: Run the unzipped game
         run: native/scripts/package-check.sh native/dist/OpenKakutou-*.zip
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
@@ -63,3 +60,30 @@ jobs:
           gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 ||
             gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --verify-tag --generate-notes
           gh release upload "$GITHUB_REF_NAME" native/dist/OpenKakutou-*.zip --clobber
+
+  add-macos:
+    needs: [macos, zip]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # replaces the zip of the release
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          merge-multiple: true
+      - name: Add the macOS application to the zip
+        run: |
+          mkdir OpenKakutou
+          tar -xf OpenKakutou.app.tar -C OpenKakutou
+          test -x OpenKakutou/OpenKakutou.app/Contents/MacOS/openkakutou
+          zip -qry OpenKakutou-*.zip OpenKakutou
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: OpenKakutou-with-macOS
+          path: OpenKakutou-*.zip
+      - name: Replace the zip of the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "$GITHUB_REF_NAME" OpenKakutou-*.zip --clobber

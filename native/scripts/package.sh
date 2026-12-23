@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
 # Assemble the release zip: one folder that runs on every desktop system
-# (roadmap decisions 031 and 033).   Usage: package.sh VERSION [MAC_APP_TAR]
-# Takes the Linux and Windows programs build.sh left in native/dist/, and
-# OpenKakutou.app from MAC_APP_TAR (made by mac-app.sh; left out when absent).
+# (roadmap decisions 031 and 033).   Usage: package.sh VERSION
+# Takes the Linux and Windows programs build.sh left in native/dist/. The release
+# workflow adds the macOS application afterwards, when it could be built.
 # Writes native/dist/OpenKakutou-VERSION.zip.
 set -euo pipefail
 native="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-version="${1:?usage: package.sh VERSION [MAC_APP_TAR]}"
-mac_tar="${2:-}"
+version="${1:?usage: package.sh VERSION}"
 work="$(mktemp -d)"
 trap 'rm -rf "${work:?}"' EXIT
 root="$work/OpenKakutou"
@@ -30,11 +29,6 @@ cp "$native/packaging/SDL-license.txt" "$root/licenses/SDL.txt"
 install -m 755 "$native/dist/openkakutou-linux-amd64" "$root/openkakutou"
 install -m 644 "$native/dist/openkakutou-windows-amd64.exe" "$root/openkakutou.exe"
 install -m 644 "$native/dist/SDL2.dll" "$native/dist/SDL2_mixer.dll" "$root/"
-if [ -n "$mac_tar" ]; then
-  tar -xf "$mac_tar" -C "$root"
-  test -x "$root/OpenKakutou.app/Contents/MacOS/openkakutou"
-fi
-
 out="$native/dist/OpenKakutou-$version.zip"
 rm -f "$out"
 (cd "$work" && zip -qry "$out" OpenKakutou)
