@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- On the character select, the attack key you confirm a character with chooses its palette, as in Ikemen GO: with Kung Fu Man, the keys of a, b, c, x, y and z give his palettes 4, 5, 6, 1, 2 and 3 as his definition file says; when the other fighter of the same character already wears it, you get the next free one. Enter, Space, a pad button and a tap still confirm without choosing, and take the character's usual palettes. The palettes are kept in the replay. Windows, Mac, Linux and web (keyboard); pad and touch buttons do not choose yet.
+
+### Fixed
+
+- In the web version, two fighters of the same character now wear their own palettes (helpers, projectiles and effects take their owner's), instead of both wearing the first one's.
+
 ## [0.60.0] - 2026-12-23
 
 ### Added

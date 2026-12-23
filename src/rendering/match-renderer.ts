@@ -10,6 +10,7 @@ import {
   modelMesh as defaultModelMesh,
   resolveSprites as defaultResolveSprites,
   resolveUnmaskedSprites as defaultResolveUnmaskedSprites,
+  resolveFighterSprites,
 } from "../wasm/core-bridge.ts";
 import type {
   AudioVolumes,
@@ -80,8 +81,8 @@ export interface MatchRendererOptions {
   onError: (message: string) => void;
   loadCharacter?: typeof defaultLoadCharacter;
   loadStage?: typeof defaultLoadStage;
-  /** Decodes sprites of a mounted sheet, for fighters and stage alike. */
-  resolveSprites?: ResolveSpritesFn;
+  /** Decodes sprites of a mounted sheet, for fighters and stage alike; a fighter's are asked with its slot, to be drawn in its palette. */
+  resolveSprites?: ResolveMatchSpritesFn;
   /** Decodes the sprites of a stage's layers drawn with mask -1: opaque, palette index 0 in its own colour. */
   resolveUnmaskedSprites?: ResolveSpritesFn;
   /** Draws the fighters' plan; `drawModel` paints a `model` command where its turn comes. */
@@ -158,12 +159,29 @@ function matchKey(view: MatchView): string {
   return `${view.match.matchGen}|${view.defs.p1}|${view.defs.p2}|${view.defs.stage}|${view.defs.mates.join("|")}`;
 }
 
+/** Decodes the sprites of a mounted sheet, in the palette of the fighter in `slot` (a sheet index of the match) when it is given. */
+export type ResolveMatchSpritesFn = (
+  sheet: string,
+  requests: readonly (readonly [number, number])[],
+  slot?: number,
+) => ReturnType<ResolveSpritesFn>;
+
+/** The default sprite decoder: the fighter's palette when the slot is given, the sheet's own otherwise. */
+const resolveSheetOrFighter: ResolveMatchSpritesFn = (
+  sheet,
+  requests,
+  slot,
+) => {
+  if (slot === undefined) return defaultResolveSprites(sheet, requests);
+  return resolveFighterSprites(slot, sheet, requests);
+};
+
 export function createMatchRenderer(
   options: MatchRendererOptions,
 ): MatchRenderer {
   const loadCharacter = options.loadCharacter ?? defaultLoadCharacter;
   const loadStage = options.loadStage ?? defaultLoadStage;
-  const resolveSprites = options.resolveSprites ?? defaultResolveSprites;
+  const resolveSprites = options.resolveSprites ?? resolveSheetOrFighter;
   const resolveUnmaskedSprites =
     options.resolveUnmaskedSprites ?? defaultResolveUnmaskedSprites;
   const drawScene = options.drawScene ?? createCanvasSceneDrawer();
@@ -381,7 +399,7 @@ export function createMatchRenderer(
         return character.cache.resolveMissing(
           character.sheet,
           [[cast.group, cast.image]],
-          resolveSprites,
+          (sheet, requests) => resolveSprites(sheet, requests, cast.sheet),
         );
       }),
       ...drawnSprites(match).map(({ sheet, frame }) => {
@@ -397,7 +415,7 @@ export function createMatchRenderer(
         return character.cache.resolveMissing(
           character.sheet,
           [[frame.group, frame.image]],
-          resolveSprites,
+          (file, requests) => resolveSprites(file, requests, sheet),
         );
       }),
     ]);

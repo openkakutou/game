@@ -17,6 +17,7 @@ import {
   packSound,
   portrait,
   resetCoreBridgeForTests,
+  resolveFighterSprites,
   resolveSprites,
   resolveUnmaskedSprites,
   startFlow,
@@ -56,6 +57,7 @@ interface FakeCore {
   missingFiles: ReturnType<typeof vi.fn>;
   loadStage: ReturnType<typeof vi.fn>;
   resolveSprites: ReturnType<typeof vi.fn>;
+  resolveFighterSprites: ReturnType<typeof vi.fn>;
   resolveUnmaskedSprites: ReturnType<typeof vi.fn>;
   storyboardSprite: ReturnType<typeof vi.fn>;
   storyboardGlyph: ReturnType<typeof vi.fn>;
@@ -80,6 +82,7 @@ function installFakeCore(): FakeCore {
     missingFiles: vi.fn(),
     loadStage: vi.fn(),
     resolveSprites: vi.fn(),
+    resolveFighterSprites: vi.fn(),
     resolveUnmaskedSprites: vi.fn(),
     storyboardSprite: vi.fn(),
     storyboardGlyph: vi.fn(),
@@ -2339,6 +2342,30 @@ describe("resolveUnmaskedSprites", () => {
         error: "game core resolveUnmaskedSprites failed: runtime exited",
       },
     ]);
+  });
+});
+
+describe("resolveFighterSprites", () => {
+  it("asks the core for the sprites of a sheet in the palette of the fighter in a slot", async () => {
+    const pixels = new Uint8Array([1, 2, 3, 4]);
+    core.resolveFighterSprites.mockReturnValue([
+      { pixels, width: 1, height: 1, error: null },
+    ]);
+
+    const results = await resolveFighterSprites(
+      1,
+      "chars/a/a.sff",
+      [[0, 0]],
+      loadOptions,
+    );
+
+    expect(core.resolveFighterSprites).toHaveBeenCalledWith(
+      1,
+      "chars/a/a.sff",
+      [[0, 0]],
+    );
+    expect(core.resolveSprites).not.toHaveBeenCalled();
+    expect(results).toEqual([{ ok: true, pixels, width: 1, height: 1 }]);
   });
 });
 

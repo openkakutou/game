@@ -34,10 +34,12 @@
 //	                      its skin matrices (12 per joint), every frame
 //	resolveSprites(sheet, refs)  refs is [[group, image], ...]; returns an array of
 //	                      {pixels: Uint8Array|null, width, height, error: string|null}
+//	resolveFighterSprites(slot, sheet, refs)  the same, in the palette of the fighter of the match in that
+//	                      sheet index (2*member+side): two fighters of one character share a sprite file
 //	resolveUnmaskedSprites(sheet, refs)  the same for a stage layer drawn with mask -1: opaque, palette index 0 in its own colour
 //
 // Every function returns a JSON string, {"ok":true,...} or
-// {"ok":false,"error":{"reason"}}, and never throws, except resolveSprites, resolveUnmaskedSprites,
+// {"ok":false,"error":{"reason"}}, and never throws, except resolveSprites, resolveFighterSprites, resolveUnmaskedSprites,
 // packFile, packSound, portrait, lifebarFace, lifebarGlyph, storyboardSprite, storyboardGlyph, storyboardMusic, modelMesh and fighterPose: their bytes are not JSON, so they return the objects
 // above (a bad call is an error string, or one entry with an error). See package core.
 package main
@@ -265,6 +267,17 @@ func resolveUnmaskedSprites(_ js.Value, args []js.Value) any {
 	return resolveSpritesWith("resolveUnmaskedSprites", c.ResolveUnmaskedSprites, args)
 }
 
+func resolveFighterSprites(_ js.Value, args []js.Value) any {
+	if len(args) != 3 || args[0].Type() != js.TypeNumber {
+		return spriteFailure("resolveFighterSprites(slot, sheet, refs) takes a number, a string and an array of [group, image] pairs")
+	}
+	slot := args[0].Int()
+	resolve := func(sheet string, refs [][2]int) []core.SpritePixels {
+		return c.ResolveFighterSprites(slot, sheet, refs)
+	}
+	return resolveSpritesWith("resolveFighterSprites", resolve, args[1:])
+}
+
 func resolveSpritesWith(name string, resolve func(string, [][2]int) []core.SpritePixels, args []js.Value) any {
 	if len(args) != 2 || args[0].Type() != js.TypeString {
 		return spriteFailure(name + "(sheet, refs) takes a string and an array of [group, image] pairs")
@@ -289,6 +302,7 @@ func main() {
 		"missingFiles":           js.FuncOf(stringCall("missingFiles", c.MissingFiles)),
 		"loadStage":              js.FuncOf(stringCall("loadStage", c.LoadStage)),
 		"resolveSprites":         js.FuncOf(resolveSprites),
+		"resolveFighterSprites":  js.FuncOf(resolveFighterSprites),
 		"resolveUnmaskedSprites": js.FuncOf(resolveUnmaskedSprites),
 		"modelMesh":              js.FuncOf(modelMesh),
 		"fighterPose":            js.FuncOf(fighterPose),

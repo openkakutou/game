@@ -324,6 +324,11 @@ type Flow struct {
 	// quickPalettes are the palettes quick versus gave its two players, for the
 	// match it is about to start.
 	quickPalettes [2]int
+	// palButtons are the select buttons (1 to 6: a, b, c, x, y, z) each side's
+	// members were confirmed with, 0 for a confirmation without one; palButton
+	// is the one being pressed.
+	palButtons [2][match.MaxTeamSize]int
+	palButton  int
 	// mateDefs are the .def files of the members after each side's first,
 	// by sheet (SlotOf) less two, "" for none.
 	mateDefs  [match.MaxPlayers - 2]string
@@ -660,6 +665,9 @@ func (f *Flow) enter(i int, returning bool) {
 			f.fail("The characterSelect screen lists no sides.")
 			return
 		}
+		if !returning {
+			f.palButtons = [2][match.MaxTeamSize]int{}
+		}
 		pos := 0
 		if returning {
 			pos = len(step.Sides) - 1
@@ -766,6 +774,26 @@ func (f *Flow) navSelect(n Nav) {
 	}
 }
 
+// PaletteButtons are the buttons that confirm a character on the select screen
+// and choose its palette, in the order of the palettes they give by default:
+// a is 1 ... z is 6 (main.f_btnPalNo, main.lua:36-43 @ 54d4148a).
+var PaletteButtons = []string{"a", "b", "c", "x", "y", "z"}
+
+// PressPaletteButton is the press of the attack button name (one of
+// PaletteButtons) of player on the character select: it confirms the picking
+// side's character as a confirmation does, and chooses its palette. The start
+// button held with it, which gives the palettes 7 to 12, is not read. Off the
+// character select, and for any other name, it does nothing.
+func (f *Flow) PressPaletteButton(name string, player int) {
+	button := slices.Index(PaletteButtons, name) + 1
+	if button == 0 || f.Screen != ScreenSelect {
+		return
+	}
+	f.palButton = button
+	f.NavigateBy(NavConfirm, player)
+	f.palButton = 0
+}
+
 // pickMember gives the picking side's current member the cell on the cursor,
 // then moves to the next member, the next side or the next step.
 func (f *Flow) pickMember() {
@@ -777,6 +805,7 @@ func (f *Flow) pickMember() {
 		roster = f.charView[f.Cursor]
 	}
 	f.setMember(f.Picking, f.member, roster)
+	f.palButtons[f.Picking][f.member] = f.palButton
 	f.member++
 	if f.member < f.Teams[f.Picking].Size {
 		return
@@ -1163,8 +1192,10 @@ func (f *Flow) start(chars [2]Entry, se Entry) {
 }
 
 // paletteOf is the palette of the fighter of def that is member of side: the
-// replay's own, else the one quick versus gave the leader, else the first of
-// its defaults free of its character's other fighters (paletteTable.pick).
+// replay's own, else the one quick versus gave the leader, else the one the
+// button it was confirmed with gives (paletteTable.pickByButton), else the
+// first of its defaults free of its character's other fighters
+// (paletteTable.pick).
 func (f *Flow) paletteOf(worn *paletteTable, asked [2]int, side, member int, def string, fighter *Fighter) int {
 	if f.replay != nil {
 		return f.replay.palette(side, member)
@@ -1172,6 +1203,9 @@ func (f *Flow) paletteOf(worn *paletteTable, asked [2]int, side, member int, def
 	if member == 0 && asked[side] > 0 {
 		worn.wear(def, asked[side])
 		return asked[side]
+	}
+	if button := f.palButtons[side][member]; button > 0 {
+		return worn.pickByButton(def, fighter, button)
 	}
 	return worn.pick(def, fighter)
 }

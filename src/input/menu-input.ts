@@ -82,10 +82,17 @@ export interface MenuInputSource {
   /**
    * What was pressed since the last read. `inMatch` limits it to Escape and
    * Start; `onStoryboard` (false in a match) gives the buttons by name in
-   * `storyboardButtons` instead of confirm and pause. The same object is
+   * `storyboardButtons` instead of confirm and pause; `onCharacterSelect`
+   * (false in a match) also gives the keyboard players' attack keys by name
+   * there, without taking anything from the menu inputs (the button a player
+   * confirms a character with chooses its palette). The same object is
    * returned and mutated on every call, and the presses are consumed.
    */
-  read(inMatch: boolean, onStoryboard?: boolean): MenuInput;
+  read(
+    inMatch: boolean,
+    onStoryboard?: boolean,
+    onCharacterSelect?: boolean,
+  ): MenuInput;
   /**
    * The storyboard buttons pressed since the last `read()`, in order, each
    * press once: empty off a storyboard. The same array is mutated on every call.
@@ -135,11 +142,14 @@ export function createMenuInput(
   for (const player of bindings) {
     for (const name of BUTTON_NAMES) keyButtons.set(player.buttons[name], name);
   }
+  // The attack keys alone: Enter and Space confirm a character without a button.
+  const attackKeyButtons = new Map(keyButtons);
   keyButtons.set("Enter", "s");
   keyButtons.set("NumpadEnter", "s");
   keyButtons.set("Space", "a");
   // The buttons pressed since the last read: keys, then pads.
   const pressedButtons: StoryboardButton[] = [];
+  const pressedAttackKeys: StoryboardButton[] = [];
   const outButtons: StoryboardButton[] = [];
   let startPressed = false;
   let escapePressed = false;
@@ -151,6 +161,10 @@ export function createMenuInput(
     const button = keyButtons.get(code);
     if (button !== undefined && !(event as KeyboardEvent).repeat) {
       pressedButtons.push(button);
+    }
+    const attack = attackKeyButtons.get(code);
+    if (attack !== undefined && !(event as KeyboardEvent).repeat) {
+      pressedAttackKeys.push(attack);
     }
     if (START_KEYS.has(code)) {
       startPressed = true;
@@ -210,7 +224,7 @@ export function createMenuInput(
   return {
     extra: outExtra,
     storyboardButtons: outButtons,
-    read(inMatch, onStoryboard = false) {
+    read(inMatch, onStoryboard = false, onCharacterSelect = false) {
       const storyboard = onStoryboard && !inMatch;
       readPads(storyboard);
       settle(pressedExtra[0], outExtra[0], inMatch);
@@ -225,7 +239,9 @@ export function createMenuInput(
       out.pause = !storyboard && pressed.pause;
       outButtons.length = 0;
       if (storyboard) outButtons.push(...pressedButtons);
+      if (onCharacterSelect && !inMatch) outButtons.push(...pressedAttackKeys);
       pressedButtons.length = 0;
+      pressedAttackKeys.length = 0;
       Object.assign(pressed, newMenuInput());
       escapePressed = false;
       startPressed = false;

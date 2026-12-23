@@ -22,13 +22,19 @@ import {
   packSound,
   portrait,
   resetCoreBridgeForTests,
+  resolveFighterSprites,
   resolveSprites,
   resolveUnmaskedSprites,
   startFlow,
 } from "./core-bridge.ts";
 import type { CoreFile } from "./core-bridge.ts";
 import { LIFEBAR_OP } from "./core-types.ts";
-import type { FlowFrame, FrameRequest, MenuInput } from "./core-types.ts";
+import type {
+  FlowFrame,
+  FrameRequest,
+  MenuInput,
+  StoryboardButton,
+} from "./core-types.ts";
 
 const publicWasmDir = path.resolve(
   import.meta.dirname,
@@ -91,6 +97,7 @@ const noMenu: MenuInput = {
 async function play(
   menu: Partial<MenuInput> = {},
   elapsedMs = 0,
+  buttons: StoryboardButton[] = [],
 ): Promise<FlowFrame> {
   const request: FrameRequest = {
     menu: { ...noMenu, ...menu },
@@ -98,14 +105,18 @@ async function play(
     p2: {},
     elapsedMs,
   };
+  if (buttons.length > 0) request.storyboardButtons = buttons;
   const played = await frame(request, realCore);
   if (!played.ok) throw new Error(played.error);
   return played.data;
 }
 
 /** Starts a flow and walks it from the title through Versus to the first frame of the match. */
-async function playToMatch(): Promise<FlowFrame> {
-  const started = await startFlow(flowRequest, realCore);
+async function playToMatch(
+  request = flowRequest,
+  firstFighterButton?: StoryboardButton,
+): Promise<FlowFrame> {
+  const started = await startFlow(request, realCore);
   if (!started.ok) throw new Error(started.error);
   const steps: Partial<MenuInput>[] = [
     { confirm: true }, // the title
@@ -125,7 +136,14 @@ async function playToMatch(): Promise<FlowFrame> {
     { confirm: true }, // the setup
   ];
   let shown = await play();
-  for (const step of steps) shown = await play(step);
+  for (const [i, step] of steps.entries()) {
+    // The button a player confirms a character with chooses its palette.
+    if (i === 11 && firstFighterButton !== undefined) {
+      shown = await play({}, 0, [firstFighterButton]);
+    } else {
+      shown = await play(step);
+    }
+  }
   for (let i = 0; i < 600 && shown.screen === "versus"; i++) {
     shown = await play({}, 16.7);
   }
@@ -607,5 +625,83 @@ describe("the real game core's 3D character through the bridge", () => {
 
     expect((await modelMesh(5, realCore)).ok).toBe(false);
     expect((await fighterPose(7, realCore)).ok).toBe(false);
+  });
+});
+
+/** A character of the fixtures' sprite sheet with two palettes: every colour red in the first, blue in the second. */
+function twinCharacter(): CoreFile[] {
+  const act = (r: number, g: number, b: number): Uint8Array => {
+    const bytes = new Uint8Array(768);
+    for (let i = 0; i < 256; i++) bytes.set([r, g, b], i * 3);
+    return bytes;
+  };
+  const dir = path.join(contentRoot, "chars", "fighter");
+  const read = (ext: string): Uint8Array =>
+    new Uint8Array(readFileSync(path.join(dir, `fighter.${ext}`)));
+  const def = `${Buffer.from(read("def")).toString()}\npal1 = red.act\npal2 = blue.act\n`;
+  const file = (name: string, bytes: Uint8Array): CoreFile => ({
+    name: `chars/twin/${name}`,
+    bytes,
+  });
+  return [
+    file(
+      "twin.def",
+      new Uint8Array(Buffer.from(def.replace(/fighter\./g, "twin."))),
+    ),
+    file("twin.cmd", read("cmd")),
+    file("twin.cns", read("cns")),
+    file("twin.sff", read("sff")),
+    file("twin.air", read("air")),
+    file("red.act", act(200, 0, 0)),
+    file("blue.act", act(0, 0, 200)),
+  ];
+}
+
+describe("a mirror match: two fighters of one character with two palettes", () => {
+  it("draws each fighter's sheet in its own palette, and a plain request in the sheet's own", async () => {
+    const mounted = await mountFiles(twinCharacter(), realCore);
+    expect(mounted.ok).toBe(true);
+    const shown = await playToMatch({
+      ...flowRequest,
+      characters: [{ id: "twin", files: { def: "chars/twin/twin.def" } }],
+    });
+    expect(shown.screen).toBe("match");
+    const sheet = "chars/twin/twin.sff";
+    const at = (10 * 57 + 10) * 4;
+
+    const [one] = await resolveFighterSprites(0, sheet, [[0, 0]], realCore);
+    const [two] = await resolveFighterSprites(1, sheet, [[0, 0]], realCore);
+    const [plain] = await resolveSprites(sheet, [[0, 0]], realCore);
+
+    if (!one.ok || !two.ok || !plain.ok) throw new Error("a sprite failed");
+    expect(Array.from(one.pixels.slice(at, at + 4))).toEqual([200, 0, 0, 255]);
+    expect(Array.from(two.pixels.slice(at, at + 4))).toEqual([0, 0, 200, 255]);
+    expect(Array.from(plain.pixels.slice(at, at + 4))).toEqual([
+      128, 128, 104, 255,
+    ]);
+  });
+
+  it("gives the palette of the button a player confirmed with, and the other fighter the next free one", async () => {
+    const mounted = await mountFiles(twinCharacter(), realCore);
+    expect(mounted.ok).toBe(true);
+    const shown = await playToMatch(
+      {
+        ...flowRequest,
+        characters: [{ id: "twin", files: { def: "chars/twin/twin.def" } }],
+      },
+      "b",
+    );
+    expect(shown.screen).toBe("match");
+    const sheet = "chars/twin/twin.sff";
+    const at = (10 * 57 + 10) * 4;
+
+    const [one] = await resolveFighterSprites(0, sheet, [[0, 0]], realCore);
+    const [two] = await resolveFighterSprites(1, sheet, [[0, 0]], realCore);
+
+    // Button b is palette 2 (this character writes no keymap): blue. Player 2
+    // confirmed with no button and takes its first default free, 1: red.
+    if (!one.ok || !two.ok) throw new Error("a sprite failed");
+    expect(Array.from(one.pixels.slice(at, at + 4))).toEqual([0, 0, 200, 255]);
+    expect(Array.from(two.pixels.slice(at, at + 4))).toEqual([200, 0, 0, 255]);
   });
 });

@@ -237,8 +237,13 @@ func (s *flowSession) step() {
 			s.flow.NavigateBy(nav, player)
 		}
 	}
+	onSelect := s.flow.Screen == game.ScreenSelect
 	for _, name := range s.in.buttons {
-		s.flow.PressStoryboardButton(name)
+		if onSelect {
+			s.flow.PressPaletteButton(name, 0)
+		} else {
+			s.flow.PressStoryboardButton(name)
+		}
 	}
 	s.flow.Pads[2], s.flow.Pads[3] = s.in.present[2], s.in.present[3]
 	for range game.Ticks(&s.acc, s.in.elapsedMs) {
@@ -257,7 +262,8 @@ func (s *flowSession) step() {
 // every key optional: p1 and p2 are the held match inputs, as Tick takes
 // them, and "back" pauses a match. "storyboardButtons" lists the buttons ("a", "b", "c",
 // "x", "y", "z" or "s" for start) pressed on any player's device since the last frame,
-// which a storyboard checks against its key.skip and key.cancel. "menu3", "menu4", "p3" and "p4" are the
+// which a storyboard checks against its key.skip and key.cancel, and the character
+// select takes as the button that confirms a character and chooses its palette. "menu3", "menu4", "p3" and "p4" are the
 // same for players 3 and 4, who have a device only on a frame whose request
 // has their "p3"/"p4" (the web sends it while their gamepad is connected). It replies with the screen's draw list
 // (see appendFrame) in the single string it allocates.

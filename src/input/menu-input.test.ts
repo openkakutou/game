@@ -422,3 +422,65 @@ describe("storyboard buttons", () => {
     expect(menu.storyboardButtons).toEqual([]);
   });
 });
+
+// The character select takes the attack key a player confirms with as the
+// button that chooses the palette (`start.lua:3985`, `main.f_btnPalNo`
+// @ 54d4148a); Enter and Space stay the confirm of the menus, and pads keep
+// A as confirm and B as back.
+describe("menu input on the character select", () => {
+  function selectMenu(pads: Gamepad[][] = [[]]) {
+    const keys = fakeTarget();
+    let frame = 0;
+    const menu = createMenuInput({
+      target: keys.target,
+      getGamepads: () => pads[Math.min(frame++, pads.length - 1)],
+    });
+    return { keys, menu };
+  }
+
+  it.each([
+    ["KeyF", "a"],
+    ["KeyG", "b"],
+    ["KeyH", "c"],
+    ["KeyR", "x"],
+    ["KeyT", "y"],
+    ["KeyY", "z"],
+    ["KeyJ", "a"],
+    ["KeyP", "z"],
+  ])("reads %s as the attack button %s and no menu input", (code, name) => {
+    const { keys, menu } = selectMenu();
+    keys.press(code);
+    expect(menu.read(false, false, true)).toEqual(none);
+    expect(menu.storyboardButtons).toEqual([name]);
+  });
+
+  it.each(["Enter", "NumpadEnter", "Space"])(
+    "keeps %s a plain confirm, with no button",
+    (code) => {
+      const { keys, menu } = selectMenu();
+      keys.press(code);
+      expect(menu.read(false, false, true)).toEqual({ ...none, confirm: true });
+      expect(menu.storyboardButtons).toEqual([]);
+    },
+  );
+
+  it("gives no pad button: A confirms and B goes back as on any menu", () => {
+    const { menu } = selectMenu([[fakePad([0, 1, 2])]]);
+    expect(menu.read(false, false, true)).toEqual({
+      ...none,
+      confirm: true,
+      back: true,
+    });
+    expect(menu.storyboardButtons).toEqual([]);
+  });
+
+  it("gives no button off the select, and none in a match", () => {
+    const { keys, menu } = selectMenu();
+    keys.press("KeyF");
+    expect(menu.read(false, false)).toEqual(none);
+    expect(menu.storyboardButtons).toEqual([]);
+    keys.press("KeyF");
+    expect(menu.read(true, false, true)).toEqual(none);
+    expect(menu.storyboardButtons).toEqual([]);
+  });
+});

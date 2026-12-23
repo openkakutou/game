@@ -20,6 +20,10 @@ type defInfo struct {
 	name, displayName, author, sprite string
 	// palDefaults are [Info] pal.defaults, in the order written.
 	palDefaults []int
+	// palKeymap is [Palette Keymap]: the palette each button gives, by button
+	// number minus one (a, b, c, x, y, z, then start with them); 0 where the
+	// .def writes none.
+	palKeymap [PaletteMax]int
 }
 
 // display is the name to show: displayname when the .def sets one, else its
@@ -71,9 +75,29 @@ func readDefInfo(src []byte) defInfo {
 			if info.palDefaults == nil {
 				info.palDefaults = defNumbers(value)
 			}
+		default:
+			if section == "palette keymap" {
+				info.setKeymap(strings.ToLower(strings.TrimSpace(key)), value)
+			}
 		}
 	}
 	return info
+}
+
+// keymapButtons are the keys of [Palette Keymap], in the order of the buttons
+// numbered 1 to 12 (system.go:5628-5640 @ 54d4148a).
+var keymapButtons = [PaletteMax]string{"a", "b", "c", "x", "y", "z", "a2", "b2", "c2", "x2", "y2", "z2"}
+
+// setKeymap records the palette a [Palette Keymap] key gives, the first one
+// written for a key; a value that is no number is left out.
+func (i *defInfo) setKeymap(key, value string) {
+	n := slices.Index(keymapButtons[:], key)
+	if n < 0 || i.palKeymap[n] != 0 {
+		return
+	}
+	if pal, err := strconv.Atoi(value); err == nil && pal > 0 {
+		i.palKeymap[n] = pal
+	}
 }
 
 // defNumbers are the integers of a comma-separated value, the ones that are

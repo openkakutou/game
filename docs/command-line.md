@@ -29,7 +29,7 @@ The diagram shows what the game does with its arguments: two characters skip the
 | `-p1 <char>`, `-p2 <char>` | Player 1, player 2. |
 | `-p<n>.ai <level>` | Player 1 or 2 is played by the CPU at that level (Ikemen GO's 1 to 8) when it is above 0. |
 | `-p<n>.life <life>` | Player n's life for round 1, 1 or more; the character's life (its `[Data] life`) caps it. |
-| `-p<n>.color <col>` | Player n's palette, 1 or more. Without it a player wears palette 1, or, when an earlier player was given the same name (as typed: `kfm` and `kfm/kfm.def` are two), the first of 1 to 12 that one does not wear. Ikemen GO reads the players in no fixed order, so it gives either of two same characters the second palette; here it is player 2 (decision 056). |
+| `-p<n>.color <col>` | Player n's palette, 1 or more. Without it a player wears palette 1, or, when an earlier player was given the same name (as typed: `kfm` and `kfm/kfm.def` are two), the first of 1 to 12 that one does not wear. Ikemen GO reads the players in no fixed order, so it gives either of two same characters the second palette; here it is player 2 (decision 056). On the character select the key a player confirms with chooses the palette (decision 057). |
 | `-p<n>.power <power>` | Player n's power for round 1, 0 or more; the character's power (its `[Data] power`, 3000 unset) caps it. |
 | `-rounds <num>` | Rounds to win the match (default 2, so best of 3). |
 | `-time <num>` | Round time in seconds; `-1` for no limit (default 99). |

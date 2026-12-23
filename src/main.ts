@@ -516,6 +516,8 @@ async function startGame(
   let inMatch = false;
   // A storyboard reads the buttons pressed by name, not the menu's confirm and pause.
   let onStoryboard = false;
+  // The character select reads the attack key a player confirms with: it chooses the palette.
+  let onCharacterSelect = false;
 
   async function step(timestamp: number): Promise<void> {
     if (stopped) return;
@@ -525,7 +527,7 @@ async function startGame(
     try {
       const [p1, p2] = matchInput.read();
       const request: FrameRequest = {
-        menu: menuInput.read(inMatch, onStoryboard),
+        menu: menuInput.read(inMatch, onStoryboard, onCharacterSelect),
         p1,
         p2,
         elapsedMs,
@@ -560,6 +562,7 @@ async function startGame(
       await show(played.data);
       inMatch = played.data.screen === "match";
       onStoryboard = played.data.screen === "storyboard";
+      onCharacterSelect = played.data.screen === "characterSelect";
     } catch (err: unknown) {
       fail(err instanceof Error ? err.message : String(err));
       return;

@@ -68,6 +68,14 @@ func PollEvents(f *game.Flow, pads *Gamepads, b *Bindings, fingers *touch.Pad) b
 			if f.Screen == game.ScreenStoryboard && storyboardKey(f.PressStoryboardButton, e.Keysym.Scancode, b, e.Repeat != 0) {
 				continue
 			}
+			if f.Screen == game.ScreenSelect {
+				if name, player, ok := attackKey(e.Keysym.Scancode, b); ok {
+					if e.Repeat == 0 {
+						f.PressPaletteButton(name, player)
+					}
+					continue
+				}
+			}
 			if n, ok := navFor(e.Keysym.Scancode); ok {
 				if n == game.NavCancel && isEscape(e.Keysym.Scancode) && f.Screen == game.ScreenMatch {
 					n = game.NavPause // Escape and the Android back key pause; a match's other cancel inputs are fighter buttons
@@ -176,6 +184,20 @@ func keyButton(sc sdl.Scancode, b *Bindings) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// attackKey is the attack button a key is bound to and the keyboard player it
+// plays for. Return, keypad Enter and Space are none: on the character select
+// they confirm without a button.
+func attackKey(sc sdl.Scancode, b *Bindings) (name string, player int, ok bool) {
+	for p := range b.keys {
+		for a := game.KeyDirections; a < len(b.keys[p]); a++ {
+			if b.keys[p][a] == sc {
+				return game.KeyboardActions[a], p, true
+			}
+		}
+	}
+	return "", 0, false
 }
 
 // storyboardKey gives the storyboard the button of a key press through press,

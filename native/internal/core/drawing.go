@@ -106,17 +106,27 @@ type SpritePixels struct {
 }
 
 // ResolveSprites decodes the [group, image] sprites of a mounted .sff sheet,
-// each with the sprite's own palette, one result per request in order; a
-// fighter's sheet is drawn with the fighter's selected palette. The
+// each with the sprite's own palette, one result per request in order. The
 // sheet is read from the mounted bytes on every call (the decoder seeks to the
 // sprite, nothing is parsed up front), so mounting it again takes effect at once.
 func (c *Core) ResolveSprites(sheet string, refs [][2]int) []SpritePixels {
-	fighter := c.fighterOfSheet(sheet)
 	return c.resolveSprites(sheet, refs, func(r *bytes.Reader, ref [2]int) ([]color.RGBA, int, int, error) {
-		if fighter != nil {
-			return fighter.ResolveSprite(r, ref[0], ref[1])
-		}
 		return sff.ResolveSpritePixels(r, ref[0], ref[1], nil)
+	})
+}
+
+// ResolveFighterSprites is ResolveSprites for the sheet of the member of the
+// match in slot (the sheet index of the snapshot, 2*member+side), drawn with
+// that fighter's selected palette: two fighters of one character share a sprite
+// file and each wears its own. A slot without a fighter, or before a match,
+// decodes the sheet's own palette.
+func (c *Core) ResolveFighterSprites(slot int, sheet string, refs [][2]int) []SpritePixels {
+	fighter := c.memberOfSheet(slot)
+	if fighter == nil {
+		return c.ResolveSprites(sheet, refs)
+	}
+	return c.resolveSprites(sheet, refs, func(r *bytes.Reader, ref [2]int) ([]color.RGBA, int, int, error) {
+		return fighter.ResolveSprite(r, ref[0], ref[1])
 	})
 }
 
@@ -150,19 +160,16 @@ func (c *Core) resolveSprites(sheet string, refs [][2]int, decode func(*bytes.Re
 	return out
 }
 
-// fighterOfSheet is the fighter of the match shown whose sprite file is sheet,
-// nil for any other sheet (stage, effects, storyboard) and before a match.
-func (c *Core) fighterOfSheet(sheet string) *game.Fighter {
+// memberOfSheet is the fighter of the match shown in that sheet index, nil
+// when there is none and before a match.
+func (c *Core) memberOfSheet(slot int) *game.Fighter {
+	if slot < 0 || slot >= match.MaxPlayers {
+		return nil
+	}
 	if c.flow == nil || c.flow.flow == nil || c.flow.flow.Match == nil {
 		return nil
 	}
-	for slot := range match.MaxPlayers {
-		fighter := c.flow.flow.Match.Member(slot)
-		if fighter != nil && fighter.SffPath == sheet {
-			return fighter
-		}
-	}
-	return nil
+	return c.flow.flow.Match.Member(slot)
 }
 
 func rgbaBytes(pixels []color.RGBA) []byte {

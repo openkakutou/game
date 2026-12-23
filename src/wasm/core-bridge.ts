@@ -110,6 +110,11 @@ interface OpenKakutouCoreGlobal {
     sheet: string,
     refs: [number, number][],
   ): RawSpritePixelResult[] | null;
+  resolveFighterSprites(
+    slot: number,
+    sheet: string,
+    refs: [number, number][],
+  ): RawSpritePixelResult[] | null;
   resolveUnmaskedSprites(
     sheet: string,
     refs: [number, number][],
@@ -1685,7 +1690,31 @@ export function resolveSprites(
   requests: readonly (readonly [number, number])[],
   options: CoreWasmBridgeOptions = {},
 ): Promise<SpritePixelResult[]> {
-  return resolveSpritesCall("resolveSprites", sheet, requests, options);
+  return resolveSpritesCall(
+    "resolveSprites",
+    (core, refs) => core.resolveSprites(sheet, refs),
+    requests,
+    options,
+  );
+}
+
+/**
+ * `resolveSprites` for the sheet of the fighter in `slot` of the match shown
+ * (the sheet index of the snapshot), in that fighter's palette: two fighters
+ * of one character share a sprite file and each wears its own.
+ */
+export function resolveFighterSprites(
+  slot: number,
+  sheet: string,
+  requests: readonly (readonly [number, number])[],
+  options: CoreWasmBridgeOptions = {},
+): Promise<SpritePixelResult[]> {
+  return resolveSpritesCall(
+    "resolveFighterSprites",
+    (core, refs) => core.resolveFighterSprites(slot, sheet, refs),
+    requests,
+    options,
+  );
 }
 
 /**
@@ -1697,12 +1726,20 @@ export function resolveUnmaskedSprites(
   requests: readonly (readonly [number, number])[],
   options: CoreWasmBridgeOptions = {},
 ): Promise<SpritePixelResult[]> {
-  return resolveSpritesCall("resolveUnmaskedSprites", sheet, requests, options);
+  return resolveSpritesCall(
+    "resolveUnmaskedSprites",
+    (core, refs) => core.resolveUnmaskedSprites(sheet, refs),
+    requests,
+    options,
+  );
 }
 
 async function resolveSpritesCall(
-  call: "resolveSprites" | "resolveUnmaskedSprites",
-  sheet: string,
+  call: "resolveSprites" | "resolveFighterSprites" | "resolveUnmaskedSprites",
+  resolve: (
+    core: OpenKakutouCoreGlobal,
+    refs: [number, number][],
+  ) => RawSpritePixelResult[] | null,
   requests: readonly (readonly [number, number])[],
   options: CoreWasmBridgeOptions,
 ): Promise<SpritePixelResult[]> {
@@ -1710,8 +1747,8 @@ async function resolveSpritesCall(
   if (!ready.ok) return everyRequestFails(requests.length, ready.error);
   let raw: RawSpritePixelResult[] | null;
   try {
-    raw = getCore()[call](
-      sheet,
+    raw = resolve(
+      getCore(),
       requests.map(([group, image]) => [group, image]),
     );
   } catch (err: unknown) {

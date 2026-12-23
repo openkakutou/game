@@ -85,6 +85,30 @@ func TestStoryboardKey_APressIsDeliveredAndARepeatIsSwallowed(t *testing.T) {
 	}
 }
 
+// On the character select the key a player confirms with is its attack button
+// and chooses the palette (start.lua:3985); Return and Space stay a plain
+// confirm, so they are no attack key here.
+func TestAttackKey_TheBoundAttackKeysGiveTheirButtonAndTheirPlayer(t *testing.T) {
+	b := defaultBindings()
+	cases := []struct {
+		sc     sdl.Scancode
+		name   string
+		player int
+	}{
+		{sdl.SCANCODE_F, "a", 0}, {sdl.SCANCODE_Y, "z", 0}, {sdl.SCANCODE_J, "a", 1}, {sdl.SCANCODE_P, "z", 1},
+	}
+	for _, c := range cases {
+		if name, player, ok := attackKey(c.sc, b); !ok || name != c.name || player != c.player {
+			t.Errorf("%v = %q player %d, %v; want %q player %d", c.sc, name, player, ok, c.name, c.player)
+		}
+	}
+	for _, sc := range []sdl.Scancode{sdl.SCANCODE_RETURN, sdl.SCANCODE_KP_ENTER, sdl.SCANCODE_SPACE, sdl.SCANCODE_W, sdl.SCANCODE_ESCAPE, sdl.SCANCODE_Q} {
+		if name, _, ok := attackKey(sc, b); ok {
+			t.Errorf("%v = %q, want no attack key", sc, name)
+		}
+	}
+}
+
 func TestNavFor_KeepsTheMenuKeys(t *testing.T) {
 	cases := map[sdl.Scancode]game.Nav{
 		sdl.SCANCODE_RETURN: game.NavConfirm, sdl.SCANCODE_SPACE: game.NavConfirm,

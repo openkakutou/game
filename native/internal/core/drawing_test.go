@@ -531,13 +531,54 @@ func TestResolveSprites_DrawsAFighterSheetWithItsPaletteAndAStageSheetWithItsOwn
 	c.flow.flow.Match.Member(0).Acts[0] = &pal
 
 	at1010 := (10*57 + 10) * 4
-	fighter := c.ResolveSprites("chars/fighter/fighter.sff", [][2]int{{0, 0}})[0]
+	fighter := c.ResolveFighterSprites(0, "chars/fighter/fighter.sff", [][2]int{{0, 0}})[0]
 	if got := fighter.Pixels[at1010 : at1010+4]; got[0] != 1 || got[1] != 2 || got[2] != 3 || got[3] != 255 {
 		t.Errorf("fighter pixel (10,10) = %v, want the act colour 1,2,3,255", got)
 	}
 	stage := c.ResolveSprites("stages/stage0.sff", [][2]int{{2, 0}})[0]
 	if stage.Pixels[0] != 240 || stage.Pixels[1] != 130 || stage.Pixels[2] != 30 {
 		t.Errorf("stage first pixel = %v, want its own 240,130,30", stage.Pixels[:4])
+	}
+}
+
+// Two fighters of one character share a sprite file and wear their own
+// palettes (item 148): a request names the fighter's sheet, so each gets the
+// colours of its own selected .act, and a sheet of no fighter keeps its own.
+func TestResolveFighterSprites_GivesTwoFightersOfOneFileTheirOwnPalette(t *testing.T) {
+	c, _ := matchOn(t, "stages/arena.def")
+	m := c.flow.flow.Match
+	first, second := m.Member(0), m.Member(1)
+	second.SffPath = first.SffPath
+	var red, blue sff.Palette
+	for i := range red {
+		red[i] = color.RGBA{R: 200, A: 255}
+		blue[i] = color.RGBA{B: 200, A: 255}
+	}
+	first.Acts[0], first.Acts[1], first.PaletteNo = &red, &blue, 1
+	second.Acts[0], second.Acts[1], second.PaletteNo = &red, &blue, 2
+
+	at1010 := (10*57 + 10) * 4
+	refs := [][2]int{{0, 0}}
+	one := c.ResolveFighterSprites(0, first.SffPath, refs)[0].Pixels[at1010 : at1010+4]
+	two := c.ResolveFighterSprites(1, first.SffPath, refs)[0].Pixels[at1010 : at1010+4]
+	if one[0] != 200 || one[2] != 0 || one[3] != 255 {
+		t.Errorf("player 1 pixel (10,10) = %v, want its palette 1, red", one)
+	}
+	if two[0] != 0 || two[2] != 200 || two[3] != 255 {
+		t.Errorf("player 2 pixel (10,10) = %v, want its palette 2, blue", two)
+	}
+	plain := c.ResolveSprites(first.SffPath, refs)[0].Pixels[at1010 : at1010+4]
+	if plain[0] != 128 || plain[1] != 128 || plain[2] != 104 {
+		t.Errorf("a plain request pixel (10,10) = %v, want the sheet's own 128,128,104", plain)
+	}
+}
+
+func TestResolveFighterSprites_DecodesPlainWhenTheSlotHasNoFighter(t *testing.T) {
+	c, _ := matchOn(t, "stages/arena.def")
+	got := c.ResolveFighterSprites(5, "chars/fighter/fighter.sff", [][2]int{{0, 0}})[0]
+	at1010 := (10*57 + 10) * 4
+	if got.Err != "" || got.Pixels[at1010] != 128 {
+		t.Errorf("slot 5 pixel (10,10) = %v err %q, want the sheet's own 128,128,104", got.Pixels[at1010:at1010+4], got.Err)
 	}
 }
 
@@ -715,5 +756,45 @@ func TestResolveUnmaskedSprites_GivesTheSheetsOpaquePixels(t *testing.T) {
 	}
 	if got := c.ResolveUnmaskedSprites("stages/ghost.sff", [][2]int{{0, 0}}); got[0].Err == "" {
 		t.Error("a sheet that is not mounted gave no error")
+	}
+}
+
+// A mirror versus match of Kung Fu Man whose players confirm with the buttons a
+// and a (frame requests' storyboardButtons, which the character select takes
+// as the confirming button) wear his palettes 4 and 5, and the sprites asked
+// with each fighter's slot are drawn in them: three different pictures, the
+// plain sheet's included.
+func TestFrame_TheButtonsConfirmingTheCharactersGiveTwoKungFuMenTheirOwnPalettes(t *testing.T) {
+	c := mountedCore(t, sessionMounts(t), kfmFlowReq)
+	opening := []string{`{}`, menuRequest("confirm")}
+	for _, nav := range menuDowns(t, "versus") {
+		opening = append(opening, menuRequest(nav))
+	}
+	opening = append(opening, menuRequest("confirm"), `{"storyboardButtons":["a"]}`, `{"storyboardButtons":["a"]}`,
+		menuRequest("confirm"), menuRequest("confirm"))
+	f := frameOf{}
+	for _, req := range opening {
+		f = frame(t, c, req)
+	}
+	for i := 0; f.Screen != "match" && i < 600; i++ {
+		f = frame(t, c, `{"elapsedMs":16.7}`)
+	}
+	if f.Screen != "match" {
+		t.Fatalf("screen %q, want the match", f.Screen)
+	}
+	m := c.flow.flow.Match
+	if got := [2]int{m.Member(0).PaletteNo, m.Member(1).PaletteNo}; got != [2]int{4, 5} {
+		t.Fatalf("palettes = %v, want 4 and 5", got)
+	}
+
+	sheet, refs := m.Member(0).SffPath, [][2]int{{0, 0}}
+	one := c.ResolveFighterSprites(0, sheet, refs)[0]
+	two := c.ResolveFighterSprites(1, sheet, refs)[0]
+	plain := c.ResolveSprites(sheet, refs)[0]
+	if one.Err != "" || two.Err != "" || plain.Err != "" {
+		t.Fatalf("errors: %q %q %q", one.Err, two.Err, plain.Err)
+	}
+	if sha(one.Pixels) == sha(two.Pixels) || sha(one.Pixels) == sha(plain.Pixels) || sha(two.Pixels) == sha(plain.Pixels) {
+		t.Errorf("player 1, player 2 and the plain sheet draw alike: palettes 4 and 5 must differ from each other and from 1")
 	}
 }

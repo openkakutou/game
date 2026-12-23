@@ -872,6 +872,32 @@ describe("drawing a frame", () => {
     ).toContainEqual([7, 1]);
   });
 
+  it("draws two fighters of one character, sharing a sprite file, each with the pixels resolved for its own slot", async () => {
+    // The mirror match: both fighters are chars/a. The decoder marks the first byte of what it returns with the slot asked (+1), as a palette per fighter would colour it.
+    const h = harness({
+      resolveSprites: vi.fn(async (_sheet: string, requests, slot?: number) =>
+        requests.map(() => ({
+          ok: true as const,
+          pixels: new Uint8Array(40 * 80 * 4).fill((slot ?? -1) + 1),
+          width: 40,
+          height: 80,
+        })),
+      ),
+    });
+    const renderer = createMatchRenderer(h.options);
+    const view = viewOf({
+      defs: { ...defs, p2: "chars/a/a.def" },
+    });
+    await renderer.draw(asContext(ctx), view);
+    await settle();
+
+    await renderer.draw(asContext(ctx), view);
+
+    const [first, second] = plansOf(h)[0];
+    expect(first.pixels?.[0]).toBe(1);
+    expect(second.pixels?.[0]).toBe(2);
+  });
+
   it("draws a fighter thrown by the other from the thrower's sprite and sheet, not its own", async () => {
     // A.sff is 40x80 and holds sprite 5,2; B.sff is 50x90 and has no such sprite.
     const h = harness({
@@ -995,8 +1021,8 @@ describe("drawing a frame", () => {
         ["sprite", 255, 20, 50],
       ]);
       const resolve = h.options.resolveSprites as ReturnType<typeof vi.fn>;
-      expect(resolve).toHaveBeenCalledWith("chars/c/c.sff", [[0, 0]]);
-      expect(resolve).toHaveBeenCalledWith("chars/d/d.sff", [[0, 0]]);
+      expect(resolve).toHaveBeenCalledWith("chars/c/c.sff", [[0, 0]], 2);
+      expect(resolve).toHaveBeenCalledWith("chars/d/d.sff", [[0, 0]], 3);
     });
 
     it("does not draw a fighter waiting on standby, nor load its sprites", async () => {
@@ -1130,9 +1156,11 @@ describe("drawing a frame", () => {
     await renderer.draw(asContext(ctx), view);
 
     expect(plansOf(h)[0].map((c) => c.kind)).toEqual(["placeholder", "sprite"]);
-    expect(h.options.resolveSprites).not.toHaveBeenCalledWith("chars/a/a.sff", [
-      [0, 0],
-    ]);
+    expect(h.options.resolveSprites).not.toHaveBeenCalledWith(
+      "chars/a/a.sff",
+      [[0, 0]],
+      0,
+    );
   });
 
   it("asks for each sprite once, however many frames show it", async () => {
