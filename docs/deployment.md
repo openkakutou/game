@@ -37,7 +37,21 @@ Settings live in `config/` of the game folder, one file per concern, each read i
 
 **Audio** (SDL2_mixer): the stage music loops for the whole match and the fighters' sound effects play through up to 16 channels. Tests and the Xvfb smoke run use the dummy audio driver (`SDL_AUDIODRIVER=dummy`, set by `native/scripts/docker.sh`), so they prove the mixer opens, the music loads and the effects reach it, not what is audible. Without a usable audio device the game logs one warning and stays silent. Test audio fixtures: `native/testdata/README.md`. At runtime Linux needs the `libsdl2-mixer-2.0-0` package (plus `libvorbisfile3`/`libmpg123-0` for ogg/mp3 music) and macOS needs `brew install sdl2_mixer`.
 
-**macOS** cannot be built from Linux/Docker. `.github/workflows/native.yml` has a `macos` job (Homebrew SDL2 and SDL2_mixer, `go vet`, `go test` with the dummy audio driver, `go build`) that is **unverified**: it has never been run by the author. Its first real run on GitHub is the first verification, including whether the mixer links and decodes ogg/mp3 there.
+**macOS** cannot be built from Linux/Docker. `.github/workflows/native.yml` has a `macos` job (Homebrew SDL2 and SDL2_mixer, `go vet`, `go test` with the dummy audio driver, `go build`), which passes.
+
+**The release zip.** Pushing a version tag runs `.github/workflows/release.yml`: it adds `OpenKakutou-vX.Y.Z.zip` to the release page, creating the page when it is not written yet. One folder runs on the three systems (roadmap decisions 031 and 033): `openkakutou.exe` and its two DLLs, `openkakutou` (Linux, needs SDL2 and SDL2_mixer installed), `OpenKakutou.app` (Apple silicon, not signed by Apple), `common/`, the modes, the default screenpack, and empty `chars/`, `stages/` and `lifebars/`.
+
+```mermaid
+flowchart LR
+  tag[tag vX.Y.Z] --> mac[mac-app.sh on a Mac<br/>SDL2 from its sources: mac-sdl.sh]
+  tag --> lw[build.sh linux windows]
+  mac --> pack[package.sh<br/>one folder, zipped]
+  lw --> pack
+  pack --> check[package-check.sh<br/>unzips it and runs the Linux program]
+  check --> page[release page]
+```
+
+`native/scripts/package.sh VERSION` makes the same zip locally, without the Mac application. The Windows program and the Mac window are not run by any check: the Mac one is only started with `-h`. When GitHub has no free Mac, the job fails with "not acquired by Runner": rerun the failed jobs.
 
 **Android** (backlog item 093, decision 043): `native/scripts/android.sh` builds `native/dist/openkakutou-android-debug.apk` in the Android toolchain image (`native/android/Dockerfile`: Go, the Android SDK and NDK, Gradle, SDL2 and SDL2_mixer built for arm64-v8a and x86_64; the image is built on first use, about ten minutes). The game is compiled as `libmain.so` (`-buildmode=c-shared`, tags `egl`, the renderer's OpenGL ES 3 dialect) for both ABIs; Gradle packages it with SDL's Java activity (`native/android/app`, `GameActivity`) and signs it with its debug key. Each build makes its own debug key, so installing a new APK over an older one needs uninstalling the older one first.
 
