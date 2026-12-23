@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.62.0] - 2026-12-23
+
 ### Changed
 
 - The computer fights as in Ikemen GO: it now does the special moves of its character and wakes the character's own artificial intelligence, which most characters bring. In a test of 606 fights it lands 35 hits a fight instead of 21. Lower the difficulty in the options if it is too much.
@@ -678,7 +680,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.61.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.62.0...HEAD
+[0.62.0]: https://github.com/openkakutou/game/compare/v0.61.0...v0.62.0
 [0.61.0]: https://github.com/openkakutou/game/compare/v0.60.0...v0.61.0
 [0.60.0]: https://github.com/openkakutou/game/compare/v0.59.0...v0.60.0
 [0.59.0]: https://github.com/openkakutou/game/compare/v0.58.0...v0.59.0
