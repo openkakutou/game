@@ -597,3 +597,35 @@ func TestFlowReplayTicks_CountsTheTicksTheReplayedMatchAdvanced(t *testing.T) {
 		t.Errorf("ReplayTicks = %d after 7 ticks, want 7", got)
 	}
 }
+
+// A replay holds the palette each fighter wore, so that it plays in the same
+// colours; one saved without (before palettes were chosen) plays every fighter
+// in palette 1.
+func TestReplay_KeepsThePalettesOfTheFighters(t *testing.T) {
+	f := versusReplayFlow(t, false)
+	playMatch(t, f, 6000)
+	rep := f.Replays.List()[0].Replay
+	if got := [2][]int{rep.Sides[0].Palettes, rep.Sides[1].Palettes}; !slices.Equal(got[0], []int{1}) || !slices.Equal(got[1], []int{1}) {
+		t.Fatalf("recorded palettes = %v, want 1 for each side", got)
+	}
+	rep.Sides[0].Palettes, rep.Sides[1].Palettes = []int{3}, []int{5}
+	data, err := EncodeReplay(rep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := ParseReplay(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.toMainMenu()
+	f.PlayReplay(parsed)
+	if f.Match == nil || [2]int{f.Fighters[0].PaletteNo, f.Fighters[1].PaletteNo} != [2]int{3, 5} {
+		t.Fatalf("the replay plays in palettes %v, want 3 and 5", [2]int{f.Fighters[0].PaletteNo, f.Fighters[1].PaletteNo})
+	}
+	parsed.Sides[0].Palettes, parsed.Sides[1].Palettes = nil, nil
+	f.toMainMenu()
+	f.PlayReplay(parsed)
+	if f.Match == nil || [2]int{f.Fighters[0].PaletteNo, f.Fighters[1].PaletteNo} != [2]int{1, 1} {
+		t.Fatalf("a replay without palettes plays in %v, want 1 and 1", [2]int{f.Fighters[0].PaletteNo, f.Fighters[1].PaletteNo})
+	}
+}

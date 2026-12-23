@@ -86,6 +86,7 @@ Quick VS options (start one match without menus, then quit):
 -p<n>.ai <level>        Player n (1 or 2) is played by the CPU at <level> (1-8) when level > 0
 -p<n>.life <life>       Sets player n's life to <life> (at most its life) for round 1
 -p<n>.power <power>     Sets player n's power to <power> (0-3000) for round 1
+-p<n>.color <col>       Sets player n's palette to <col> (1 or more)
 -time <num>             Round time in seconds (-1 to disable)
 -rounds <num>           Rounds to win the match
 -s <stagename>          Loads stage <stagename>
@@ -124,6 +125,8 @@ type QuickVersus struct {
 	// AILevel is -p<n>.ai, the level of a CPU side; 0 for a human side.
 	AILevel [2]float64
 	Start   [2]StartValues
+	// Colors is -p<n>.color, the palette player n asked for; 0 when none.
+	Colors [2]int
 }
 
 // Ikemen GO's defaults: Options.Match.Wins 2 and Options.Time 99 (its
@@ -144,7 +147,7 @@ func (q QuickVersus) Setup() Setup {
 
 // handledFlags are the flags this game reads.
 var handledFlags = []string{
-	"-p1", "-p2", "-p1.ai", "-p2.ai", "-p1.life", "-p2.life", "-p1.power", "-p2.power",
+	"-p1", "-p2", "-p1.ai", "-p2.ai", "-p1.life", "-p2.life", "-p1.power", "-p2.power", "-p1.color", "-p2.color",
 	"-time", "-rounds", "-s", "-windowed", "-width", "-height", "-nomusic", "-nosound",
 	"-content", "-frames", "-capture", "-clsn",
 	// The fidelity videos' (docs/fidelity-videos.md), left out of the help.
@@ -205,6 +208,9 @@ func QuickVersusFrom(cl CommandLine) (q QuickVersus, ok bool, notices []string, 
 		}
 		if power, given := intFlag(p+".power", func(n int) bool { return n >= 0 }, "0 or more (the character's power caps it)"); given {
 			q.Start[i].Power = power
+		}
+		if color, given := intFlag(p+".color", func(n int) bool { return n >= 1 }, "a palette number, 1 or more"); given {
+			q.Colors[i] = color
 		}
 	}
 	if len(errs) > 0 {

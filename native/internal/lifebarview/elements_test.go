@@ -89,6 +89,24 @@ func TestAddFaces_DrawsThePortraitOfAnotherLocalcoordAtItsCharactersSize(t *test
 	})
 }
 
+// A lifebar of another localcoord scales its positions (1280x720: a quarter)
+// but not its portraits: Ikemen GO draws a face at its layout scale times the
+// character's portraitscale times the lifebar's portrait scale, 1 here
+// (fightscreen.go:2009, common.go:1440), not times the lifebar scale. The face
+// pos 30,110 lands at 7.5,27.5 and the 57x103 sprite stands on it by its axis
+// 25,99 at its own size, halved for a 640-wide character.
+func TestAddFaces_KeepsThePortraitSizeUnderALifebarOfAnotherLocalcoord(t *testing.T) {
+	v := fullView(t)
+	v.hud.Localcoord = [2]int{1280, 720}
+	v.fr = oneOnOneFrame(v.hud, [2]int{1000, 1000})
+	wide := Face{Size: [2]int{57, 103}, Axis: [2]int{25, 99}, Scl: 0.5}
+	v.addFaces(0, &Faces{portrait, wide})
+	equalOps(t, v.out.Ops, []Op{
+		{Kind: OpFace, Face: 0, X: -17.5, Y: -71.5, W: 57, H: 103},
+		{Kind: OpFace, Face: 1, X: 60, Y: -22, W: 28.5, H: 51.5},
+	})
+}
+
 // A fighter without a portrait draws none, its other face layers stay.
 func TestAddFaces_SkipsAFighterWithoutAPortrait(t *testing.T) {
 	v := fullView(t)

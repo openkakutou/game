@@ -107,7 +107,8 @@ func loadLifebar(fsys fs.FS, entry lifebar.Entry) (*HUDLifebar, []string) {
 }
 
 // loadLifebarFonts loads each [Files] font, searched like the sprite file
-// plus each folder's font/ (LoadFile with "font/", fightscreen.go:5034). A
+// plus each folder's font/ (LoadFile with "font/", fightscreen.go:5034); the
+// glyph file a .def names is looked for as LoadFntSff does, whatever its case. A
 // font that cannot be read gets a notice; its text then uses the built-in
 // font (Ikemen GO draws nothing).
 func loadLifebarFonts(fsys fs.FS, entry lifebar.Entry, names map[int]string, notices []string) (map[int]*bmfont.Font, []string) {
@@ -116,7 +117,9 @@ func loadLifebarFonts(fsys fs.FS, entry lifebar.Entry, names map[int]string, not
 	common := CommonFolder(fsys)
 	bases := []string{dir, path.Join(dir, "font"), ".", "font", common, path.Join(common, "font")}
 	for n, name := range names {
-		f, err := bmfont.Load(fsys, joinResolved(fsys, bases, name))
+		def := joinResolved(fsys, bases, name)
+		find := func(file string) string { return findInRoots(fsys, fontFileRoots(def), file, "", "font") }
+		f, err := bmfont.LoadFinding(fsys, def, find)
 		if err != nil {
 			notices = append(notices, fmt.Sprintf("lifebar %q: font%d %q not loaded, built-in font used: %v", entry.Name, n, name, err))
 			continue

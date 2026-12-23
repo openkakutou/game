@@ -49,10 +49,11 @@ type Fighter struct {
 	// Acts are the character's .act palettes by palette number minus one
 	// (pal1 to pal12 of the .def); nil for a palette not read.
 	Acts [PaletteMax]*sff.Palette
-	// PaletteNo is the selected palette number, 1 when unset (0). No
-	// production code sets it yet: the select screen and the mirror match
-	// (backlog items 073 and 109) will. See ResolveSprite.
+	// PaletteNo is the selected palette number, 1 when unset (0): the match
+	// start gives each fighter one (Flow.start). See ResolveSprite.
 	PaletteNo int
+	// PalDefaults are the .def's [Info] pal.defaults, as written.
+	PalDefaults []int
 	// Model is the character's 3D model (.def "model"), nil for a sprite
 	// character and when the model could not be loaded, which ModelErr tells.
 	Model    *model3d.Model
@@ -111,6 +112,9 @@ func loadFighterWith(load programLoader, fsys fs.FS, defName string, searchDirs 
 	}
 	f := &Fighter{Char: c, Cmd: commands, SffPath: joinResolved(fsys, []string{dir}, c.SpriteFile), Program: program, Missing: missing}
 	f.Acts = readActPalettes(fsys, dir, c.Palettes)
+	if raw, err := fs.ReadFile(fsys, defName); err == nil {
+		f.PalDefaults = readDefInfo(raw).palDefaults
+	}
 	if c.Model != "" {
 		f.loadModel(fsys, dir, c.Model)
 		if f.ModelErr != nil {

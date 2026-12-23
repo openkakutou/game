@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/openkakutou/engine/v2/match"
@@ -17,6 +18,8 @@ import (
 // author, and its [Files] sprite file.
 type defInfo struct {
 	name, displayName, author, sprite string
+	// palDefaults are [Info] pal.defaults, in the order written.
+	palDefaults []int
 }
 
 // display is the name to show: displayname when the .def sets one, else its
@@ -64,9 +67,25 @@ func readDefInfo(src []byte) defInfo {
 			setFirst(&info.author, value)
 		case "files.sprite":
 			setFirst(&info.sprite, value)
+		case "info.pal.defaults":
+			if info.palDefaults == nil {
+				info.palDefaults = defNumbers(value)
+			}
 		}
 	}
 	return info
+}
+
+// defNumbers are the integers of a comma-separated value, the ones that are
+// not numbers left out.
+func defNumbers(value string) []int {
+	var out []int
+	for _, field := range strings.Split(value, ",") {
+		if n, err := strconv.Atoi(strings.TrimSpace(field)); err == nil {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 func setFirst(dst *string, value string) {

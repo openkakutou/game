@@ -678,16 +678,22 @@ func (p *StoryboardPlayer) find(file string, subfolders ...string) string {
 // findFrom is find with the folders to look in given: each is searched at the
 // subfolders in order.
 func (p *StoryboardPlayer) findFrom(roots []string, file string, subfolders ...string) string {
+	return findInRoots(p.fsys, roots, file, subfolders...)
+}
+
+// findInRoots is the name in fsys of file, looked for in each of roots at each
+// of the subfolders in order, whatever the case of its name.
+func findInRoots(fsys fs.FS, roots []string, file string, subfolders ...string) string {
 	if file == "" {
 		return ""
 	}
 	for _, root := range roots {
-		base, err := ResolvePath(p.fsys, ".", root)
+		base, err := ResolvePath(fsys, ".", root)
 		if err != nil {
 			continue
 		}
 		for _, sub := range subfolders {
-			found, err := ResolvePath(p.fsys, base, path.Join(sub, file))
+			found, err := ResolvePath(fsys, base, path.Join(sub, file))
 			if err == nil {
 				return found
 			}

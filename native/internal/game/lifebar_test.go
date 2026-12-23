@@ -96,6 +96,28 @@ func TestSelectLifebarLoadsItsFontsAndNamesTheMissingOnes(t *testing.T) {
 	}
 }
 
+// A font .def names its glyph file in any case (Ikemen GO matches file names
+// whatever their case): Pixel.def's "File = pixel.sff" reads Pixel.sff, as it
+// does on Windows and macOS.
+func TestSelectLifebarLoadsAFontWhoseGlyphFileHasAnotherCase(t *testing.T) {
+	root := t.TempDir()
+	put(t, filepath.Join(root, "lifebars", "default", "fight.def"), "[Files]\nfont1 = fonts/Pixel.def\n[Lifebar]\n")
+	def, err := os.ReadFile(filepath.Join(reference, "fonts", "num1.def"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	glyphs, err := os.ReadFile(filepath.Join(reference, "fonts", "num1.sff"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(root, "lifebars", "default", "fonts", "Pixel.def"), strings.Replace(string(def), "File = num1.sff", "File = pixel.sff", 1))
+	put(t, filepath.Join(root, "lifebars", "default", "fonts", "Pixel.sff"), string(glyphs))
+	hud, notices := selectLifebar(root, "default")
+	if hud == nil || hud.Fonts[1] == nil || len(notices) != 0 {
+		t.Fatalf("font 1 must load: %+v, notices %v", hud, notices)
+	}
+}
+
 // The lifebar's [Round] times run the round clock (fightscreen.go:3349-3449);
 // the unset ones are round.DefaultTimings (the nightly's fight.def), and
 // callfight.time 0 means no hold.

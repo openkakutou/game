@@ -318,6 +318,12 @@ type Flow struct {
 	// lastChars/lastStage are what the running match was started with, for
 	// Restart.
 	lastChars [2]Entry
+	// lastPalettes are the palettes the running match's fighters wear, by side
+	// and member, for its replay.
+	lastPalettes [2][]int
+	// quickPalettes are the palettes quick versus gave its two players, for the
+	// match it is about to start.
+	quickPalettes [2]int
 	// mateDefs are the .def files of the members after each side's first,
 	// by sheet (SlotOf) less two, "" for none.
 	mateDefs  [match.MaxPlayers - 2]string
@@ -1082,6 +1088,10 @@ func (f *Flow) start(chars [2]Entry, se Entry) {
 	f.mateDefs = [match.MaxPlayers - 2]string{}
 	teams := f.Teams
 	var sides [2]TeamSide
+	var palettes [2][]int
+	asked := f.quickPalettes
+	f.quickPalettes = [2]int{}
+	worn := newPaletteTable(f.FS, f.Rand)
 	for side := range chars {
 		if teams[side].single() {
 			teams[side] = singleTeam
@@ -1097,9 +1107,12 @@ func (f *Flow) start(chars [2]Entry, se Entry) {
 				f.fail(fmt.Sprintf("Could not load character %q: %v", e.Name, err))
 				return
 			}
+			fighter.PaletteNo = f.paletteOf(worn, asked, side, member, e.DefPath, fighter)
+			palettes[side] = append(palettes[side], fighter.PaletteNo)
 			sides[side].Fighters = append(sides[side].Fighters, fighter)
 		}
 	}
+	f.lastPalettes = palettes
 	f.Fighters = [2]*Fighter{sides[0].Fighters[0], sides[1].Fighters[0]}
 	st, err := f.Loader.Stage(se.DefPath)
 	if err != nil {
@@ -1149,6 +1162,20 @@ func (f *Flow) start(chars [2]Entry, se Entry) {
 	}
 }
 
+// paletteOf is the palette of the fighter of def that is member of side: the
+// replay's own, else the one quick versus gave the leader, else the first of
+// its defaults free of its character's other fighters (paletteTable.pick).
+func (f *Flow) paletteOf(worn *paletteTable, asked [2]int, side, member int, def string, fighter *Fighter) int {
+	if f.replay != nil {
+		return f.replay.palette(side, member)
+	}
+	if member == 0 && asked[side] > 0 {
+		worn.wear(def, asked[side])
+		return asked[side]
+	}
+	return worn.pick(def, fighter)
+}
+
 // matchSetup is the setup of the match about to start: the replay's own when
 // one is played, else the choices of the flow and the host.
 func (f *Flow) matchSetup(teams [2]Team, team bool) Setup {
@@ -1186,6 +1213,7 @@ func (f *Flow) StartQuickVersus(q QuickVersus) (notices []string) {
 		return nil
 	}
 	f.quick = &setup
+	f.quickPalettes = commandLinePalettes([2]string{q.P1, q.P2}, q.Colors)
 	var chars [2]Entry
 	for i, decl := range []string{q.P1, q.P2} {
 		def, err := ResolveCharDef(f.FS, decl)

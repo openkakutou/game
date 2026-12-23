@@ -219,7 +219,7 @@ func TestAddTexts_TurnsNamesTheTeammatesBeforeTheFighter(t *testing.T) {
 	fr.sides[0].out = 1
 	fr.sides[0].bars[0].name = "B"
 	fr.sides[1].bars[0].name = "R"
-	v.addTexts(v.screen(), fr, "99")
+	v.addTexts(v.screen(), fr, 99)
 	equalOps(t, ofKind(v.out.Ops, OpText), []Op{builtIn(0, 8, 65), builtIn(1, 8, 53), builtIn(2, 8, 35), builtIn(3, 306, 35)})
 	want := []string{"A", "C", "B", "R"}
 	for i, s := range want {
@@ -435,7 +435,7 @@ func TestAddTexts_LeaderOnTopNamesTheLastMemberFirst(t *testing.T) {
 		fr.sides[0].layout.Name = slices.Clone(fr.sides[0].layout.Name)
 		fr.sides[0].layout.Name[0].LeaderOnTop = onTop
 		fr.sides[0].bars[0].name, fr.sides[0].bars[1].name = "leader", "mate"
-		v.addTexts(v.screen(), fr, "99")
+		v.addTexts(v.screen(), fr, 99)
 		want := []string{"leader", "mate"}
 		if onTop {
 			want = []string{"mate", "leader"}

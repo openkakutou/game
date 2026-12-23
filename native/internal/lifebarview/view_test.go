@@ -112,7 +112,7 @@ func TestPaint_ClipsTheFillsToLifeAndPower(t *testing.T) {
 	fr := oneOnOneFrame(v.hud, [2]int{})
 	fr.meters[0], fr.meters[1] = half, half
 	fr.sides[0].bars[0].power, fr.sides[1].bars[0].power = power, power
-	v.paint(&l, 0, &fr, "50")
+	v.paint(&l, 0, &fr, 50)
 	var got []Op
 	for _, op := range l.Ops {
 		if op.Kind == OpClip {
@@ -125,6 +125,59 @@ func TestPaint_ClipsTheFillsToLifeAndPower(t *testing.T) {
 		clip(60, 0), clip(10, 50),
 		clip(260, 0), clip(260, 50),
 	})
+}
+
+// A life bar with scalefill draws its fills whole, clipped to the full range,
+// and scales their sprites by the fill instead (fightscreen.go:721, 748-753):
+// at half life the 128x8 front fill is 64 wide, from its axis, the trailing fill
+// at full still 128.
+func TestPaint_ScalesTheFillsOfAScaleFillLifeBar(t *testing.T) {
+	var l List
+	hud := fixtureHUD(t)
+	hud.Life[0].ScaleFill = true
+	v := New(hud, os.DirFS(content))
+	fr := oneOnOneFrame(hud, [2]int{})
+	fr.meters[0] = lifebar.Meter{Top: 0.5, Mid: 1}
+	v.paint(&l, 0, &fr, 50)
+	equalOps(t, l.Ops[:6], []Op{
+		sprite(1, 0, 8, 8, 132, 12), clip(10, 128), sprite(3, 0, 10, 10, 128, 8), clip(10, 128), sprite(2, 0, 10, 10, 64, 8), {Kind: OpNoClip},
+	})
+}
+
+// A power bar with scalefill does the same: at 2500 of 5000 its 100x4 front
+// fill is 50 wide, clipped to the full range.
+func TestPaint_ScalesTheFrontFillOfAScaleFillPowerBar(t *testing.T) {
+	var l List
+	hud := fixtureHUD(t)
+	hud.Power[0].ScaleFill = true
+	v := New(hud, os.DirFS(content))
+	fr := oneOnOneFrame(hud, [2]int{})
+	fr.sides[0].bars[0].power = PowerLevel{Value: 2500, Max: 5000}
+	v.paint(&l, 0, &fr, 50)
+	equalOps(t, l.Ops[12:17], []Op{
+		sprite(5, 0, 8, 22, 104, 8), clip(10, 100), clip(10, 100), sprite(4, 0, 10, 24, 50, 4), {Kind: OpNoClip},
+	})
+}
+
+// A power bar with levelbars fills within the level reached, each 1000 of
+// power filling it again (fightscreen.go:1168-1170): 1500 over 5000 is level 1
+// half full, as 2500 over 5000 is without levelbars.
+func TestPaint_FillsALevelBarsPowerBarWithinItsLevel(t *testing.T) {
+	var l List
+	hud := fixtureHUD(t)
+	hud.Power[0].LevelBars, hud.Power[1].LevelBars = true, true
+	v := New(hud, os.DirFS(content))
+	fr := oneOnOneFrame(hud, [2]int{})
+	power := PowerLevel{Value: 1500, Max: 5000}
+	fr.sides[0].bars[0].power, fr.sides[1].bars[0].power = power, power
+	v.paint(&l, 0, &fr, 50)
+	var clips []Op
+	for _, op := range l.Ops {
+		if op.Kind == OpClip {
+			clips = append(clips, op)
+		}
+	}
+	equalOps(t, clips[len(clips)-4:], []Op{clip(60, 0), clip(10, 50), clip(260, 0), clip(260, 50)})
 }
 
 // With a font loaded for the lifebar's font number, texts are glyph ops placed
@@ -141,7 +194,7 @@ func TestPaint_PlacesTextsInTheLifebarFont(t *testing.T) {
 	v := New(hud, os.DirFS(content))
 	fr := oneOnOneFrame(hud, [2]int{})
 	fr.sides[0].bars[0].name, fr.sides[1].bars[0].name = "10", "10"
-	v.paint(&l, 0, &fr, "10")
+	v.paint(&l, 0, &fr, 10)
 	var got []Op
 	for _, op := range l.Ops {
 		if op.Kind == OpGlyph {
@@ -158,6 +211,79 @@ func TestPaint_PlacesTextsInTheLifebarFont(t *testing.T) {
 	})
 	if len(l.Texts) != 0 {
 		t.Errorf("a lifebar font draws no built-in text, got %v", l.Texts)
+	}
+}
+
+// A power bar prints its counter, the level reached, over its fill: the
+// "%i" of the text is the power over the counter rounding (fightscreen.go:
+// 1229-1245), 2500 over 1000 reading 2, at pos plus the text's offset (8,22
+// plus 2,3) in the lifebar font, its glyphs 13 above the baseline at the
+// top of the 9x13 glyph. At full power the counter of the max variant shows.
+func TestPaint_PrintsThePowerCounterAtTheLevelReached(t *testing.T) {
+	font, err := bmfont.Load(os.DirFS("../../testdata/reference/fonts"), "num1.fnt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hud := fixtureHUD(t)
+	hud.Fonts = map[int]*bmfont.Font{1: font}
+	hud.Time.Counter.Font.No = -1 // only the power counter prints
+	counter := lifebar.Text{
+		Font:   lifebar.TextFont{No: 1, Align: 1},
+		Text:   "%i",
+		Layout: lifebar.Layout{Offset: [2]float32{2, 3}, Facing: 1, VFacing: 1, Scale: [2]float32{1, 1}},
+	}
+	atMax := counter
+	atMax.Text = "7"
+	hud.Power[0].Counter = counter
+	hud.Power[0].CounterRounding = 1000
+	hud.Power[0].CounterVariants = []lifebar.TextVariant{{Max: true, Text: atMax}}
+	for _, c := range []struct {
+		name  string
+		power float64
+		want  rune
+	}{
+		{"2500 of 5000", 2500, '2'},
+		{"full power", 5000, '7'},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var l List
+			v := New(hud, os.DirFS(content))
+			fr := oneOnOneFrame(hud, [2]int{})
+			fr.sides[0].bars[0].power = PowerLevel{Value: c.power, Max: 5000}
+			v.paint(&l, 0, &fr, 0)
+			var got []Op
+			for _, op := range l.Ops {
+				if op.Kind == OpGlyph {
+					got = append(got, op)
+				}
+			}
+			equalOps(t, got, []Op{{Kind: OpGlyph, Font: 1, Rune: c.want, X: 10, Y: 13, W: 9, H: 13}})
+		})
+	}
+}
+
+// The lifebar's timer prints the seconds left as Ikemen GO does (fightscreen.go:
+// 2436-2441): the number as it is, 7 not 07, and "o" for a round with no time
+// limit.
+func TestPaint_PrintsTheSecondsLeftWithoutPaddingAndOForNoLimit(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		seconds int
+		want    string
+	}{
+		{"one digit", 7, "7"},
+		{"two digits", 97, "97"},
+		{"no time limit", NoTimeLimit, "o"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var l List
+			v := newFixtureView(t)
+			fr := oneOnOneFrame(v.hud, [2]int{})
+			v.paint(&l, 0, &fr, c.seconds)
+			if got := l.Texts[len(l.Texts)-1]; got != c.want {
+				t.Errorf("timer text = %q, want %q (texts %q)", got, c.want, l.Texts)
+			}
+		})
 	}
 }
 
@@ -330,7 +456,7 @@ func TestPaint_ATextAtScaleZeroDrawsNoGlyph(t *testing.T) {
 	var l List
 	fr := oneOnOneFrame(hud, [2]int{})
 	fr.sides[0].bars[0].name, fr.sides[1].bars[0].name = "10", "10"
-	New(hud, os.DirFS(content)).paint(&l, 0, &fr, "10")
+	New(hud, os.DirFS(content)).paint(&l, 0, &fr, 10)
 	if got := countKind(l.Ops, OpGlyph); got != 4 {
 		t.Errorf("%d glyph ops, want 4 (the second name and the timer)", got)
 	}
@@ -361,7 +487,7 @@ func TestPaint_ATextInAMissingSpriteBankDrawsNoGlyph(t *testing.T) {
 		var l List
 		fr := oneOnOneFrame(hud, [2]int{})
 		fr.sides[0].bars[0].name = "10"
-		New(hud, os.DirFS(content)).paint(&l, 0, &fr, "10")
+		New(hud, os.DirFS(content)).paint(&l, 0, &fr, 10)
 		return countKind(l.Ops, OpGlyph)
 	}
 	if got := glyphs(0); got != 4 {
@@ -369,5 +495,53 @@ func TestPaint_ATextInAMissingSpriteBankDrawsNoGlyph(t *testing.T) {
 	}
 	if got := glyphs(3); got != 2 {
 		t.Errorf("a missing bank draws %d glyphs, want 2 (the timer only)", got)
+	}
+}
+
+// The timer's counterN. texts replace its counter once the seconds left reach
+// N, the highest reached winning, and the highest of all without a time limit
+// (fightscreen.go:2442-2457): the default fight.def prints 97 seconds at the
+// scale of counter11 (1), not of counter (2). Here the counters differ by
+// their scale, the glyphs of num1.fnt being 9 wide, its o 14: a digit is 18 wide at
+// scale 2, 27 at 3, 9 at 1, and the o of no limit 14 at scale 1.
+func TestPaint_PicksTheTimerCounterTheSecondsLeftReach(t *testing.T) {
+	font, err := bmfont.Load(os.DirFS("../../testdata/reference/fonts"), "num1.fnt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	scaled := func(scale float32) lifebar.Text {
+		text := lifebar.Text{Font: lifebar.TextFont{No: 1}, Layout: lifebar.Layout{Facing: 1, VFacing: 1, Scale: [2]float32{scale, scale}}}
+		return text
+	}
+	for _, c := range []struct {
+		name    string
+		seconds int
+		width   float32
+	}{
+		{"below every variant", 4, 18},
+		{"reaching the 5 variant", 5, 27},
+		{"between two variants", 9, 27},
+		{"reaching the 10 variant", 10, 9},
+		{"no time limit", NoTimeLimit, 14},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			hud := fixtureHUD(t)
+			hud.Fonts = map[int]*bmfont.Font{1: font}
+			hud.Time.Counter = scaled(2)
+			hud.Time.CounterVariants = []lifebar.TextVariant{{From: 5, Text: scaled(3)}, {From: 10, Text: scaled(1)}}
+			var l List
+			v := New(hud, os.DirFS(content))
+			fr := oneOnOneFrame(hud, [2]int{})
+			v.paint(&l, 0, &fr, c.seconds)
+			var widths []float32
+			for _, op := range l.Ops {
+				if op.Kind == OpGlyph {
+					widths = append(widths, op.W)
+				}
+			}
+			if len(widths) == 0 || widths[0] != c.width {
+				t.Errorf("glyph widths %v, want %v first", widths, c.width)
+			}
+		})
 	}
 }

@@ -18,20 +18,30 @@ func (v *View) Match(l *List, f *game.Flow, faces *Faces) {
 	m := f.Match
 	v.collect(m)
 	v.step(m.Ticks(), &v.fr)
-	v.paint(l, m.Ticks(), &v.fr, TimerText(m.Setup.TimeLimitSeconds, m.State.RoundTimer))
+	v.paint(l, m.Ticks(), &v.fr, SecondsLeft(m.Setup.TimeLimitSeconds, m.State.RoundTimer))
 	v.addFaces(m.Ticks(), faces)
 	v.addWinIcons(m)
 	v.addCombos(f)
 	v.addCalls(f)
 }
 
-// TimerText is the match timer's text: the seconds left of a round timer of
-// ticks, rounded up, "--" without a time limit.
-func TimerText(limitSeconds, ticks int) string {
+// SecondsLeft is the seconds left of a round timer of ticks, rounded up;
+// NoTimeLimit without a time limit.
+func SecondsLeft(limitSeconds, ticks int) int {
 	if limitSeconds <= 0 {
+		return NoTimeLimit
+	}
+	return (ticks + game.TickRateHz - 1) / game.TickRateHz
+}
+
+// TimerText is the built-in timer's text: the seconds left over two digits,
+// "--" without a time limit.
+func TimerText(limitSeconds, ticks int) string {
+	seconds := SecondsLeft(limitSeconds, ticks)
+	if seconds == NoTimeLimit {
 		return "--"
 	}
-	return fmt.Sprintf("%02d", (ticks+game.TickRateHz-1)/game.TickRateHz)
+	return fmt.Sprintf("%02d", seconds)
 }
 
 // addCombos adds each side's combo counter where it has slid to
@@ -75,7 +85,7 @@ func (v *View) addCombos(f *game.Flow) {
 // addFaces adds each slot's portrait (FightScreenFace.draw,
 // fs.go:1970-2022): its backgrounds, the face sprite, the KO layer once the
 // fighter is out, then the top; a Turns side's teammates before its first.
-// shortcut: palfx sharing, darken sharing and portraitscale are not applied.
+// shortcut: palfx sharing and darken sharing are not applied.
 func (v *View) addFaces(ticks int, faces *Faces) {
 	s := v.screen()
 	fr := &v.fr
@@ -109,10 +119,16 @@ func (v *View) addFace(s lifebar.Screen, faces *Faces, portrait int, lay lifebar
 	if face.Size == [2]int{} || lay.LayerNo != layer {
 		return
 	}
+	// Ikemen GO draws the face at its layout scale times the character's
+	// portraitscale times the lifebar's portrait scale, not times the lifebar
+	// scale that Place applies (DrawFaceSprite, common.go:1440).
+	scl := float64(1)
 	if face.Scl != 0 {
-		lay.Scale[0] *= float32(face.Scl)
-		lay.Scale[1] *= float32(face.Scl)
+		scl = face.Scl
 	}
+	factor := float32(scl * s.PortraitScale / s.Scale)
+	lay.Scale[0] *= factor
+	lay.Scale[1] *= factor
 	p := s.Place(lifebar.Element{HasSprite: true, Layout: lay}, air.Frame{}, lifebar.SpriteBox{Axis: face.Axis, Size: face.Size}, pos)
 	v.out.Ops = append(v.out.Ops, Op{Kind: OpFace, Face: portrait, X: float32(p.X), Y: float32(p.Y), W: float32(p.W), H: float32(p.H), FlipX: p.FlipX})
 }

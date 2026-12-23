@@ -37,7 +37,7 @@ const MaxReplays = 10
 // for v2.90.0 and v2.91.0 (characters of another localcoord fight at their
 // size, a button skips the intros, old characters keep their own rules, the
 // fighters act in Ikemen GO's order, the camera moves before the fighters are
-// clamped), 9 for v2.92.0 and v2.93.0 (numbers rounded as Ikemen GO rounds
+// clamped), 9 for v2.92.0 to v2.94.0 (numbers rounded as Ikemen GO rounds
 // them, the pushes at a corner, the order the fighters read the edge in, a
 // helper's own size).
 const ReplayFormat = 9
@@ -82,6 +82,9 @@ func bitsOf(in *input.TickInput) uint16 {
 type ReplaySide struct {
 	Team       mode.TeamMode
 	Characters []string
+	// Palettes are the palette numbers the characters wore; none in a replay
+	// saved before they were chosen, which plays them all in palette 1.
+	Palettes []int
 }
 
 // Replay is a recorded match: what sets it up, and the inputs every slot
@@ -111,13 +114,14 @@ type replayJSON struct {
 type replaySideJSON struct {
 	Team       mode.TeamMode `json:"team"`
 	Characters []string      `json:"characters"`
+	Palettes   []int         `json:"palettes,omitempty"`
 }
 
 // EncodeReplay is the content of r's file.
 func EncodeReplay(r *Replay) ([]byte, error) {
 	file := replayJSON{FormatVersion: ReplayFormat, Mode: r.Mode, Stage: r.Stage, Setup: r.Setup, Inputs: inputsText(r.runs)}
 	for i, s := range r.Sides {
-		file.Sides[i] = replaySideJSON{Team: s.Team, Characters: s.Characters}
+		file.Sides[i] = replaySideJSON{Team: s.Team, Characters: s.Characters, Palettes: s.Palettes}
 	}
 	return json.Marshal(file)
 }
@@ -147,7 +151,10 @@ func ParseReplay(data []byte) (*Replay, error) {
 		if len(s.Characters) < 1 || len(s.Characters) > match.MaxTeamSize || slices.Contains(s.Characters, "") {
 			return nil, fmt.Errorf("side %d: want 1 to %d characters", i+1, match.MaxTeamSize)
 		}
-		r.Sides[i] = ReplaySide{Team: s.Team, Characters: s.Characters}
+		if len(s.Palettes) != 0 && len(s.Palettes) != len(s.Characters) || slices.ContainsFunc(s.Palettes, func(n int) bool { return n < 1 }) {
+			return nil, fmt.Errorf("side %d: want a palette number of 1 or more for each of its %d characters, or none", i+1, len(s.Characters))
+		}
+		r.Sides[i] = ReplaySide{Team: s.Team, Characters: s.Characters, Palettes: s.Palettes}
 	}
 	var err error
 	r.runs, err = parseInputs(file.Inputs)
@@ -270,11 +277,21 @@ type replayPlayer struct {
 	setup Setup
 	// sides are the entries of each side's team, leader first.
 	sides [2][]Entry
-	run   int // the run being played
-	done  int // ticks of it played
+	// palettes are the palettes of each side's team, by member.
+	palettes [2][]int
+	run      int // the run being played
+	done     int // ticks of it played
 	// played is the ticks of the whole replay played.
 	played int
 	held   [match.MaxPlayers]input.TickInput
+}
+
+// palette is the palette member of side wore, 1 when the replay holds none.
+func (p *replayPlayer) palette(side, member int) int {
+	if member >= len(p.palettes[side]) {
+		return 1
+	}
+	return p.palettes[side][member]
 }
 
 // next writes the inputs of the next tick into slots; false when the replay
@@ -509,7 +526,7 @@ func (f *Flow) PlayReplay(r *Replay) {
 		f.fail(fmt.Sprintf("The replay's stage %q is no longer installed.", r.Stage))
 		return
 	}
-	f.replay = &replayPlayer{runs: r.runs, setup: r.Setup, sides: sides}
+	f.replay = &replayPlayer{runs: r.runs, setup: r.Setup, sides: sides, palettes: [2][]int{r.Sides[0].Palettes, r.Sides[1].Palettes}}
 	f.start([2]Entry{sides[0][0], sides[1][0]}, se)
 }
 
@@ -544,6 +561,7 @@ func (f *Flow) replayHead(chars [2]Entry, se Entry, teams [2]Team, setup Setup) 
 		for _, e := range f.teamEntries(chars, side) {
 			head.Sides[side].Characters = append(head.Sides[side].Characters, e.DefPath)
 		}
+		head.Sides[side].Palettes = slices.Clone(f.lastPalettes[side])
 	}
 	return head
 }

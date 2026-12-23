@@ -103,11 +103,11 @@ func TestQuickVersusFrom_DefaultsAndOptions(t *testing.T) {
 }
 
 func TestQuickVersusFrom_UnsupportedOptionsAreNamedNotFatal(t *testing.T) {
-	_, ok, notices, err := QuickVersusFrom(ParseArgs([]string{"kfm", "kfm", "-p3", "kfm", "-tmode1", "1", "-p1.color", "3", "-zzz", "1"}))
+	_, ok, notices, err := QuickVersusFrom(ParseArgs([]string{"kfm", "kfm", "-p3", "kfm", "-tmode1", "1", "-p1.guardPoints", "3", "-zzz", "1"}))
 	if !ok || err != nil {
 		t.Fatalf("ok, err = %v, %v", ok, err)
 	}
-	for _, flag := range []string{"-p3", "-tmode1", "-p1.color", "-zzz"} {
+	for _, flag := range []string{"-p3", "-tmode1", "-p1.guardPoints", "-zzz"} {
 		if !slices.ContainsFunc(notices, func(n string) bool { return strings.Contains(n, flag) }) {
 			t.Errorf("notices = %v, want one naming %s", notices, flag)
 		}
@@ -299,6 +299,43 @@ func TestQuickVersusFrom_ClsnAndBenchAreKnownOptions(t *testing.T) {
 		}
 		if c.flag != "" && cl.Flags[c.flag] != c.want {
 			t.Errorf("%s: %s = %q, want %q", c.name, c.flag, cl.Flags[c.flag], c.want)
+		}
+	}
+}
+
+// -pN.color asks for a palette (main.lua:1060); without it the same character
+// twice wears 1 then 2, as Ikemen GO's quick versus gives them.
+func TestQuickVersusFrom_ReadsThePalettesAsked(t *testing.T) {
+	q, ok, notices, err := QuickVersusFrom(ParseArgs([]string{"-p1", "fighter", "-p2", "fighter", "-p2.color", "4"}))
+	if !ok || err != nil || len(notices) != 0 {
+		t.Fatalf("ok %v, err %v, notices %v", ok, err, notices)
+	}
+	if q.Colors != [2]int{0, 4} {
+		t.Errorf("Colors = %v, want [0 4]", q.Colors)
+	}
+	if _, _, _, err := QuickVersusFrom(ParseArgs([]string{"-p1", "a", "-p2", "b", "-p1.color", "0"})); err == nil {
+		t.Error("-p1.color 0 must be refused: palettes count from 1")
+	}
+}
+
+func TestStartQuickVersus_TheSameCharacterTwiceWearsTwoPalettes(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		args []string
+		want [2]int
+	}{
+		{"no colour asked", []string{"-p1", "fighter", "-p2", "fighter"}, [2]int{1, 2}},
+		{"player 2 asks for 4", []string{"-p1", "fighter", "-p2", "fighter", "-p2.color", "4"}, [2]int{1, 4}},
+		{"two characters", []string{"-p1", "fighter", "-p2", "rival"}, [2]int{1, 1}},
+	} {
+		f := quickFlow(t)
+		q, _, _, _ := QuickVersusFrom(ParseArgs(c.args))
+		f.StartQuickVersus(q)
+		if f.Match == nil {
+			t.Fatalf("%s: no match (%s)", c.name, f.Message)
+		}
+		if got := [2]int{f.Fighters[0].PaletteNo, f.Fighters[1].PaletteNo}; got != c.want {
+			t.Errorf("%s: palettes = %v, want %v", c.name, got, c.want)
 		}
 	}
 }

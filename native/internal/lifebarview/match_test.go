@@ -119,6 +119,27 @@ func TestPowerLevel_FillsAgainstTheFightersPowerMax(t *testing.T) {
 	}
 }
 
+// With levelbars the bar shows the power within its level, and the top level
+// is full at the max: 1000 of 3000 has just filled level 1, so it reads empty.
+func TestPowerLevel_LevelFractionFillsWithinTheLevelReached(t *testing.T) {
+	for _, c := range []struct {
+		p    PowerLevel
+		want float32
+	}{
+		{PowerLevel{Value: 0, Max: 3000}, 0},
+		{PowerLevel{Value: 500, Max: 3000}, 0.5},
+		{PowerLevel{Value: 1000, Max: 3000}, 0},
+		{PowerLevel{Value: 2250, Max: 3000}, 0.25},
+		{PowerLevel{Value: 3000, Max: 3000}, 1},
+		{PowerLevel{Value: 9000, Max: 3000}, 1},
+		{PowerLevel{Value: 0, Max: 0}, 0},
+	} {
+		if got := c.p.LevelFraction(); got != c.want {
+			t.Errorf("%+v.LevelFraction() = %v, want %v", c.p, got, c.want)
+		}
+	}
+}
+
 func TestCallText_PutsTheRoundNumber(t *testing.T) {
 	if got := callText("Round %i", 3, nil); got != "Round 3" {
 		t.Errorf("got %q", got)
