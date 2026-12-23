@@ -1172,6 +1172,7 @@ func (f *Flow) start(chars [2]Entry, se Entry) {
 			_ = m.SetCommonAnimations(raw) // an unreadable file shows no common spark
 		}
 	}
+	m.LimitCommonAnims(FightFxNumbers(f.FS, f.Lifebar))
 	if f.FS != nil {
 		m.BlackShadow = Mugen11Stage(f.FS, se.DefPath, st)
 	}

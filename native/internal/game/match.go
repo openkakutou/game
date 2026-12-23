@@ -399,6 +399,7 @@ type Match struct {
 	maxHealth, lastHealth, quiet [2]int
 	cues                         []Cue           // PlaySnd events not yet drained
 	commonAnims                  []air.Animation // common fightfx, for the sparks
+	fightFx                      map[int]bool    // the numbers Ikemen GO's fightfx has; nil: every one
 	fighterAnims                 [match.MaxPlayers][]air.Animation
 }
 

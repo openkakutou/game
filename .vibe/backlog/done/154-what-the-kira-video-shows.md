@@ -1,5 +1,5 @@
 ---
-status: in_progress
+status: done
 depends_on: []
 ---
 # What the filmed match of Kira shows
@@ -15,5 +15,8 @@ Kira against Kung Fu Man, same keys, filmed tick by tick in both programs on 202
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] The same film shows the thrown fighter with its own sprites and each element on Ikemen GO's tick
-- [ ] Points 3 and 4 are explained, and fixed or given their own item
+- [x] The same film shows the thrown fighter with its own sprites and each element on Ikemen GO's tick
+- [x] Points 3 and 4 are explained, and fixed or given their own item
+
+## Result (2026-12-23)
+v0.63.0, filmed again (films in ~/.cache/kakutou-fidelity/films, `refilm.sh`): the thrown fighter, the elements, the helpers' trans and the gauge are those of Ikemen GO (the gauge was an engine fault, v2.99.1). The [Action] messages and what is left of the two films are item 158.

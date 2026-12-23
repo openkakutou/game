@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: [154]
 ---
 # What the filmed match of Dark Phoenix shows
@@ -13,9 +13,12 @@ Dark Phoenix against Kung Fu Man on JB Jungle, same keys, filmed on 2026-12-23 (
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] The same film shows both wings, no ring, and the display names
-- [ ] What remains different on the film is listed with its cause
+- [x] The same film shows both wings, no ring, and the display names
+- [x] What remains different on the film is listed with its cause
 
 ## Added 2026-12-23
 - The lifebar's portrait keeps the palette chosen at the select screen; Ikemen GO redraws it with the character's current remap (`gi().remappedpal`, fightscreen.go:1924-1927): Dark Phoenix's is green here, red there.
 - Homer against Kung Fu Man with the same inputs: Ikemen GO shows "FIGHT!" at tick 300 while the game is already fighting; at 500 the two matches are different. Cause not looked for (the intro, or the engine).
+
+## Result (2026-12-23)
+v0.63.0: both wings (engine v2.99.1: a helper did not know its own id in its first state's header), no ring (the 19 numbers of the stock fightfx, or the lifebar's own), the display name, and common explods that go at the end of their animation (engine v2.100.0). What is left is item 158; Homer's first tick is in the engine's item 117.

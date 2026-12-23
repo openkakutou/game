@@ -27,6 +27,9 @@ type HUDLifebar struct {
 	// Fonts are the [Files] fonts that loaded, by number; text in a font
 	// missing here is printed in the built-in font.
 	Fonts map[int]*bmfont.Font
+	// FightFxAir is its own [Files] fightfx.air, found beside it or in the content
+	// root; "" when it names none or only common/ holds the name.
+	FightFxAir string
 }
 
 // DiscoverLifebars lists the usable folders of lifebars/, with a notice for
@@ -98,6 +101,7 @@ func loadLifebar(fsys fs.FS, entry lifebar.Entry) (*HUDLifebar, []string) {
 			notices = append(notices, fmt.Sprintf("lifebar %q: sound file %q not found", entry.Name, lb.Files.Sounds))
 		}
 	}
+	hud.FightFxAir = fightFxFile(fsys, entry.Def, lb.Files.FightFxAnimations)
 	fonts := map[int]string{}
 	for n, f := range lb.Files.Fonts {
 		fonts[n] = f.File

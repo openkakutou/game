@@ -134,6 +134,9 @@ func (v *View) drawGhost(m *game.Match, d game.Drawn) {
 // the HitDef's sparkscale.
 func (v *View) drawSpark(m *game.Match, sp game.HitSpark) {
 	anims, sheet := m.CommonAnimations(), SheetCommon
+	if !sp.Own && !m.CommonAnimExists(sp.Anim) {
+		return
+	}
 	if sp.Own {
 		fighter := m.Fighter(sp.Slot)
 		if fighter == nil {

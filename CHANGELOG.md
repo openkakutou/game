@@ -7,9 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.63.0] - 2026-12-23
+
 ### Changed
 
-- The fight follows engine 2.97.0 and 2.98.0: the attacker is pushed back at a screen edge, `Width` and `Height` change the size boxes two fighters are pushed apart by, and a round ends as Ikemen GO ends it. Replays saved by the previous version are refused (their format version is now 12).
+- The fight follows engine 2.97.0 to 2.100.0: the attacker is pushed back at a screen edge, `Width` and `Height` change the size boxes two fighters are pushed apart by, and a round ends as Ikemen GO ends it. Replays saved by the previous version are refused (their format version is now 12).
 - A character that changes its own colours keeps them: a transformation that remaps its palette (Dark Phoenix turning red), the colours an assistant or an explosion has of its own, the colours of an afterimage and of a thrown fighter, in the desktop game and in the browser. The palette a fighter wears is also given to the character as `PalNo`, so the common state that remaps it at the start of a round no longer puts it back to palette 1.
 - In the browser, a fight that is already on screen is no longer held when a moving layer of the stage shows an image for the first time: the image is decoded and the frame is shown at once, with its sounds. The frame that opens a match is held until the stage is decoded, then shown.
 
@@ -17,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Dark Phoenix has her two wings of fire: a character's assistant now knows who it is, who made it and who the enemy is from its first moment, which 227 characters of a real collection read.
+- The gauge Kira draws on the first moment of a fight shows its white bars; they were drawn below the screen.
+- A character no longer shows effects Ikemen GO does not have (blue rings around Dark Phoenix), and the dust of a fall goes when its animation ends.
+- Two computers fight as in Ikemen GO; projectiles start from the right place, throws hold their victim better, and a move entered during the freeze of a super comes out when it ends.
 - A thrown fighter is drawn with its own sprites, size and palette again (a throw of Kira showed a giant Kira in place of Kung Fu Man).
 - An animation shows the element Ikemen GO shows on each tick, not the one after it: Kira's arm and the other animations are no longer a tick early.
 - An assistant under a transparency (Dark Phoenix's fire feathers) is drawn transparent, without the dark halo around it; a fighter or assistant that is made invisible is no longer drawn.
@@ -696,7 +702,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.62.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.63.0...HEAD
+[0.63.0]: https://github.com/openkakutou/game/compare/v0.62.0...v0.63.0
 [0.62.0]: https://github.com/openkakutou/game/compare/v0.61.0...v0.62.0
 [0.61.0]: https://github.com/openkakutou/game/compare/v0.60.0...v0.61.0
 [0.60.0]: https://github.com/openkakutou/game/compare/v0.59.0...v0.60.0
