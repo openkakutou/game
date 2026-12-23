@@ -104,8 +104,11 @@ func TestTeamMatch_TeammatesMoveUnderCPUControlWhileTheLeaderStaysIdle(t *testin
 			seen[slot][f.Match.FighterContext(slot).StateNo] = true
 		}
 	}
-	if len(seen[0]) != 1 || !seen[0][0] {
-		t.Errorf("the leader with no input visited states %v, want only standing", seen[0])
+	for state := range seen[0] {
+		// The enemy's teammate may hit it: 5000 and up are the get-hit states.
+		if state != 0 && state < 5000 {
+			t.Errorf("the leader with no input went to state %d by itself (visited %v)", state, seen[0])
+		}
 	}
 	if len(seen[2]) < 3 {
 		t.Errorf("the CPU teammate visited states %v, want it to act", seen[2])
