@@ -35,8 +35,7 @@ const character = JSON.parse(core.loadCharacter("chars/fighter/fighter.def"));
 assert.equal(character.ok, true, JSON.stringify(character));
 assert.equal(character.character.name, "fighter");
 assert.equal(character.character.animations, undefined);
-assert.equal(character.character.sprites.length > 0, true);
-assert.equal(character.character.sprites[0].sprites[0].width, 57);
+assert.equal(character.character.sprites, undefined, "matchSprites gives them");
 assert.deepEqual(JSON.parse(core.characterName("chars/rival/rival.def")), {
   ok: true,
   name: "rival",
@@ -45,7 +44,7 @@ assert.equal(JSON.parse(core.characterName("chars/ghost/ghost.def")).ok, false);
 const stage = JSON.parse(core.loadStage("stages/arena.def"));
 assert.equal(stage.ok, true, JSON.stringify(stage));
 assert.equal(stage.stage.name, "Training Room");
-assert.equal(stage.stage.elements.length, 3);
+assert.equal(stage.stage.elements, undefined, "the scene's list draws them");
 assert.equal(stage.stage.musicFile, "arena.wav");
 
 const sprites = core.resolveSprites("stages/stage0.sff", [
@@ -65,17 +64,6 @@ const noSheet = core.resolveSprites("stages/ghost.sff", [[0, 0]]);
 assert.equal(noSheet[0].error, "no file stages/ghost.sff mounted");
 assert.equal(core.resolveSprites(1, [])[0].pixels, null);
 assert.equal(core.resolveSprites("stages/stage0.sff", [[0]])[0].pixels, null);
-const opaque = core.resolveUnmaskedSprites("stages/stage0.sff", [
-  [2, 0],
-  [9, 9],
-]);
-assert.equal(opaque[0].width, 12);
-assert.ok(opaque[0].pixels.every((value, i) => i % 4 !== 3 || value === 255));
-assert.match(opaque[1].error, /group 9, image 9/);
-assert.equal(
-  core.resolveUnmaskedSprites("stages/stage0.sff", [[0]])[0].pixels,
-  null,
-);
 assert.equal(JSON.parse(core.loadCharacter()).ok, false);
 
 // The screen flow: the title, then the main menu without Quit.
@@ -152,6 +140,21 @@ assert.deepEqual(versus.defs, [
   "chars/fighter/fighter.def",
   "stages/arena.def",
 ]);
+
+// The match's scene: a list of ops, the sprites it names given once, and the
+// stage's pixels decoded by matchLoad while the page holds the match.
+assert.ok(versus.match.scene.ops.length > 0, "the match draws ops");
+let waiting = versus.match.loading;
+for (let i = 0; waiting > 0 && i < 600; i++) waiting = core.matchLoad(1000);
+assert.equal(waiting, 0, "every stage sprite is decoded");
+const matchSprites = core.matchSprites();
+assert.ok(matchSprites.length > 0, "the match names sprites");
+for (const sprite of matchSprites) {
+  assert.ok(sprite.pixels instanceof Uint8Array);
+  assert.equal(sprite.pixels.length, sprite.width * sprite.height * 4);
+}
+assert.equal(core.matchSprites().length, 0, "each sprite is given once");
+
 const played = JSON.parse(
   core.frame('{"elapsedMs":34,"p1":{"buttons":{"a":true}}}'),
 );
