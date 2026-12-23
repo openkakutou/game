@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - In the web version, two fighters of the same character now wear their own palettes (helpers, projectiles and effects take their owner's), instead of both wearing the first one's.
+- A character's colour effects (`PalFX`) now reach its effects, helpers and projectiles, with their colour, hue and inversion, in the Windows, Mac, Linux and Android games: Ash's power gauge shows its grey "0" as in Ikemen GO, not an orange one. An effect or a helper with its own palette (`ownpal`, `remappal`) is drawn with it. The web version does not draw these colour effects yet.
+- Effects, helpers, projectiles and afterimages are drawn on the layer and at the priority their character asks for, as in Ikemen GO (`layerno`, `under`, `projlayerno`, `projsprpriority`, `SprPriority`): an afterimage is drawn at its fighter's priority less 2, not just under it. In the web version, helpers and projectiles follow it; effects are not drawn there yet.
+- An effect drawn with `addalpha` keeps the stage behind it as much as its second alpha says, as in Ikemen GO (the frame of Ash's power gauge shows the stage dark blue through it, not black).
 
 ## [0.60.0] - 2026-12-23
 

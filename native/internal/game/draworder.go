@@ -17,19 +17,25 @@ const (
 	DrawProjectile
 	DrawExplod
 	DrawSpark
+	// DrawGhost is one ghost of a fighter's afterimage: Slot is its fighter
+	// and Index its place in the fighter's ghosts (Match.GhostOf).
+	DrawGhost
 )
 
 // DrawPass is the moment of the picture a Drawn is drawn at: Ikemen GO draws
-// its sprite list in passes (system.go:3743-3840), the ones of layer 0 and 1.
+// its sprite list in passes, one per layer (system.go:3743-3840).
 type DrawPass int
 
 const (
-	// PassUnder is before the shadows: a fighter or helper asserting drawunder.
-	PassUnder DrawPass = iota
+	// PassBack is layer -1, before the stage's elements of layer 0.
+	PassBack DrawPass = iota
+	// PassUnder is before the shadows: layer 0, a fighter or helper asserting
+	// drawunder, an explod with under.
+	PassUnder
 	// PassMain is over the shadows and under the stage's front layers.
 	PassMain
-	// PassTop is over the stage's front layers: the explods with ontop and the
-	// hit sparks.
+	// PassTop is layer 1, over the stage's front layers: the fighters, helpers,
+	// projectiles and explods of layer 1 (ontop is one), and the hit sparks.
 	PassTop
 )
 
@@ -54,12 +60,19 @@ type Drawn struct {
 	rank     int
 }
 
-// sprPriorityOfProjectile is a projectile's sprpriority when it is thrown
-// (char.go:2748).
-// shortcut: the Projectile controller's projsprpriority and layerno are not
-// given by the engine, so every projectile keeps 3; upgrade when Projectile
-// carries them.
-const sprPriorityOfProjectile = 3
+// passOf is the pass a thing of layer layer is drawn in; under is drawunder or
+// an explod's under, which only layer 0 reads (anim.go:1493).
+func passOf(layer int, under bool) DrawPass {
+	switch {
+	case layer < 0:
+		return PassBack
+	case layer > 0:
+		return PassTop
+	case under:
+		return PassUnder
+	}
+	return PassMain
+}
 
 // DrawOrder puts into dst everything the match draws with a sprite, in the
 // order Ikemen GO draws it, bottom of the picture first, and returns it. It is
@@ -75,11 +88,14 @@ const sprPriorityOfProjectile = 3
 // over a newer one; the explods with ontop are the other way round among
 // themselves (system.go:3153-3166). A hit spark is an explod of the last pass
 // with the lowest priority (char.go:11399-11411).
-// shortcut: no afterimage (the ghosts are drawn by their fighter), no layerno
-// (the Explod and SprPriority controllers', not given by the engine), no
-// explod `under`, no depth (the z axis), and a helper's place in the run order
-// among another player's helpers is its slot's then its own number (Ikemen GO
-// takes its creation order); upgrade as the engine gives them.
+// The passes are the layers: -1, then 0 under the shadows (drawunder, an
+// explod's under) and 0, then 1; a ghost of an afterimage is drawn with its
+// fighter's priority less 2 and a step (recAndCue, char.go:1747-1773), in its
+// fighter's pass, added just before it.
+// shortcut: no depth (the z axis); a ghost takes its fighter's layer as it is
+// now, where Ikemen GO records it; a helper's place in the run order among
+// another player's helpers is its slot's then its own number (Ikemen GO takes
+// its creation order); upgrade as the engine gives them.
 func (m *Match) DrawOrder(dst []Drawn) []Drawn {
 	dst = dst[:0]
 	rank := 0
@@ -93,16 +109,14 @@ func (m *Match) DrawOrder(dst []Drawn) []Drawn {
 			continue
 		}
 		for i, p := range m.Projectiles(slot) {
-			add(Drawn{Kind: DrawProjectile, Pass: PassMain, Slot: slot, Index: i, priority: sprPriorityOfProjectile,
+			add(Drawn{Kind: DrawProjectile, Pass: passOf(p.LayerNo, false), Slot: slot, Index: i, priority: p.SprPriority,
 				Pos: CommonPosition(p.Position, p.LocalScl()), Facing: p.Facing, Scale: p.DrawScale(), Anim: p.Anim, AnimTime: p.AnimTime})
 		}
 	}
 	for _, c := range m.charsInRunOrder() {
-		d := Drawn{Pass: PassMain, Slot: c.slot, Index: c.helper, priority: c.ctx.SprPriority}
-		if c.ctx.Asserted.Has("drawunder") {
-			d.Pass = PassUnder
-		}
+		d := Drawn{Pass: passOf(c.ctx.LayerNo, c.ctx.Asserted.Has("drawunder")), Slot: c.slot, Index: c.helper, priority: c.ctx.SprPriority}
 		if c.helper < 0 {
+			m.addGhosts(c.slot, d, add)
 			d.Kind = DrawFighter
 			d.Index = 0
 		} else {
@@ -114,11 +128,7 @@ func (m *Match) DrawOrder(dst []Drawn) []Drawn {
 		add(d)
 	}
 	for _, e := range m.explodsInDrawOrder() {
-		d := Drawn{Pass: PassMain, Kind: e.kind, Slot: e.slot, Index: e.index, priority: e.priority}
-		if e.onTop || e.kind == DrawSpark {
-			d.Pass = PassTop
-		}
-		add(d)
+		add(Drawn{Pass: e.pass, Kind: e.kind, Slot: e.slot, Index: e.index, priority: e.priority})
 	}
 	slices.SortFunc(dst, func(a, b Drawn) int {
 		if a.Pass != b.Pass {
@@ -197,6 +207,7 @@ type drawnExplod struct {
 	slot, index int
 	age         int
 	onTop       bool
+	pass        DrawPass
 	priority    int
 	order       int
 }
@@ -216,11 +227,12 @@ func (m *Match) explodsInDrawOrder() []drawnExplod {
 			if e.OnTop {
 				priority = 0
 			}
-			m.explodBuf = append(m.explodBuf, drawnExplod{kind: DrawExplod, slot: slot, index: i, age: e.Time, onTop: e.OnTop, priority: priority, order: len(m.explodBuf)})
+			pass := passOf(e.LayerNo, e.Under)
+			m.explodBuf = append(m.explodBuf, drawnExplod{kind: DrawExplod, slot: slot, index: i, age: e.Time, onTop: e.OnTop, pass: pass, priority: priority, order: len(m.explodBuf)})
 		}
 	}
 	for i, s := range m.Sparks.Live {
-		m.explodBuf = append(m.explodBuf, drawnExplod{kind: DrawSpark, slot: s.Slot, index: i, age: s.Age, priority: math.MinInt32, order: len(m.explodBuf)})
+		m.explodBuf = append(m.explodBuf, drawnExplod{kind: DrawSpark, slot: s.Slot, index: i, age: s.Age, pass: PassTop, priority: math.MinInt32, order: len(m.explodBuf)})
 	}
 	slices.SortStableFunc(m.explodBuf, func(a, b drawnExplod) int {
 		if a.onTop != b.onTop {
@@ -239,3 +251,22 @@ func (m *Match) explodsInDrawOrder() []drawnExplod {
 	})
 	return m.explodBuf
 }
+
+// addGhosts adds the ghosts of slot's afterimage, those of the oldest step
+// first, just before its fighter d: each at the priority it was recorded at, or
+// its fighter's less 2 when that is not lower, and a step lower for each step
+// back (recAndCue, char.go:1747-1773).
+func (m *Match) addGhosts(slot int, d Drawn, add func(Drawn)) {
+	m.ghostBuf[slot] = m.Ghosts(slot, m.ghostBuf[slot])
+	ghosts := m.ghostBuf[slot]
+	for k := len(ghosts) - 1; k >= 0; k-- {
+		priority := ghosts[k].Priority
+		if priority >= d.priority {
+			priority = d.priority - 2
+		}
+		add(Drawn{Kind: DrawGhost, Pass: d.Pass, Slot: slot, Index: k, priority: priority - ghosts[k].Step})
+	}
+}
+
+// GhostOf is the ghost a DrawGhost stands for, as DrawOrder last read it.
+func (m *Match) GhostOf(d Drawn) GhostDraw { return m.ghostBuf[d.Slot][d.Index] }

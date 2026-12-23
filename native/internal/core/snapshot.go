@@ -125,7 +125,7 @@ func (s *session) appendDrawnList(b []byte) []byte {
 	b = append(b, '[')
 	first := true
 	for _, d := range s.drawn {
-		if d.Pass == game.PassTop || d.Kind == game.DrawExplod || d.Kind == game.DrawSpark {
+		if d.Kind == game.DrawExplod || d.Kind == game.DrawSpark || d.Kind == game.DrawGhost {
 			continue
 		}
 		if !first {

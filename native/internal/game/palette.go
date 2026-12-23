@@ -166,3 +166,49 @@ func sheetPaletteIndex(table *sff.V2SpriteTable, g, n int) int {
 	}
 	return -1
 }
+
+// ResolveSpriteRemapped is ResolveSprite for a sprite drawn with the palette
+// dst names, the sheet's palette (group, item), instead of its own: what RemapPal
+// does to an explod or a helper with ownpal (forceRemapPal, char.go:9698-9740).
+// A palette the sheet does not have, or one with another colour count than the
+// sprite's own, leaves the sprite as ResolveSprite draws it.
+// shortcut: an SFF v1 sheet has the palettes (1, n) of the .act files only;
+// the remap of the first palette to another is not kept from the fighter's own
+// RemapPal controller (the explod starts from its parent's remap in Ikemen GO).
+func (f *Fighter) ResolveSpriteRemapped(r io.ReaderAt, group, image int, dst Remap) ([]color.RGBA, int, int, error) {
+	table, err := sff.ParseV2(r)
+	if err != nil {
+		return f.resolveV1Remapped(r, group, image, dst)
+	}
+	i, ok := table.Index(group, image)
+	if !ok {
+		return f.ResolveSprite(r, group, image)
+	}
+	index := table.Sprites[i].PaletteIndex
+	if index < 0 || index >= len(table.Palettes) {
+		return f.ResolveSprite(r, group, image)
+	}
+	pal := f.paletteOverride(table, r, dst.Group, dst.Item)
+	if pal == nil || f.paletteDepth(table, dst) != table.Palettes[index].ColorCount {
+		return f.ResolveSprite(r, group, image)
+	}
+	return sff.ResolveSpritePixels(r, group, image, pal)
+}
+
+// paletteDepth is the colour count of the palette dst of the v2 sheet: 256 for
+// an .act.
+func (f *Fighter) paletteDepth(table *sff.V2SpriteTable, dst Remap) int {
+	if dst.Group == 1 && dst.Item >= 1 && dst.Item <= PaletteMax && f.Acts[dst.Item-1] != nil {
+		return 256
+	}
+	return table.Palettes[sheetPaletteIndex(table, dst.Group, dst.Item)].ColorCount
+}
+
+// resolveV1Remapped is ResolveSpriteRemapped for an SFF v1 sheet, which has the
+// .act palettes (1, n) only.
+func (f *Fighter) resolveV1Remapped(r io.ReaderAt, group, image int, dst Remap) ([]color.RGBA, int, int, error) {
+	if dst.Group != 1 || dst.Item < 1 || dst.Item > PaletteMax || f.Acts[dst.Item-1] == nil {
+		return f.ResolveSprite(r, group, image)
+	}
+	return sff.ResolveCharacterSpritePixels(r, group, image, f.Acts[dst.Item-1])
+}

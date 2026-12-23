@@ -305,6 +305,7 @@ type Match struct {
 	// runBuf and explodBuf are DrawOrder's scratch.
 	runBuf    []runChar
 	explodBuf []drawnExplod
+	ghostBuf  [match.MaxPlayers][]GhostDraw
 	sprites   map[*Fighter]*air.SpriteResolver
 	Bounds    stage.StageBoundaries
 	State     match.MatchState
@@ -334,12 +335,10 @@ type Match struct {
 	Sparks Sparks
 	// Shake is the screen shake (EnvShake, FallEnvShake).
 	Shake Shake
-	// PalFX is each fighter's palette effect.
-	PalFX [match.MaxPlayers]PalFX
 	// AfterImages are each fighter's afterimage trail.
 	AfterImages [match.MaxPlayers]AfterImage
 	// Env is the EnvColor screen fill; StagePalFX tints the stage (BGPalFX,
-	// AllPalFX), and AllPalFX the fighters too.
+	// AllPalFX), and AllPalFX what has no effect of its own too.
 	Env        EnvColor
 	StagePalFX PalFX
 	AllPalFX   bool
@@ -547,7 +546,6 @@ func (m *Match) startRound() {
 	m.cues = m.cues[:0]
 	m.Sparks.Live = m.Sparks.Live[:0]
 	m.Shake = Shake{}
-	m.PalFX = [match.MaxPlayers]PalFX{}
 	m.AfterImages = [match.MaxPlayers]AfterImage{}
 	m.Env, m.StagePalFX, m.AllPalFX = EnvColor{}, PalFX{}, false
 	m.LastRound = round.RoundResult{}
@@ -676,9 +674,6 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 	m.syncAnim()
 	m.queueCues(sounds)
 	m.Sparks.Step(m.commonAnims, m.fighterAnims)
-	for i := range m.PalFX {
-		m.PalFX[i].Step()
-	}
 	m.Env.Step()
 	m.StagePalFX.Step()
 	if !m.StagePalFX.Active() {
@@ -700,7 +695,7 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 		if m.Present(slot) {
 			st := m.FighterState(slot)
 			ctx := m.FighterContext(slot)
-			m.AfterImages[slot].Record(Ghost{Anim: m.Anim[slot], Position: CommonPosition(st.Position, ctx.Scl()), Scale: DrawScale(ctx), Facing: st.Facing})
+			m.AfterImages[slot].Record(Ghost{Anim: m.Anim[slot], Position: CommonPosition(st.Position, ctx.Scl()), Scale: DrawScale(ctx), Facing: st.Facing, Priority: ctx.SprPriority})
 		}
 	}
 	m.Sparks.Add(events, sources)
@@ -718,7 +713,8 @@ func (m *Match) startEvents(slot int, events []evaluator.ControllerEvent) {
 		case "EnvShake":
 			m.Shake.Start(e)
 		case "PalFX":
-			m.PalFX[slot].Start(e)
+			// The engine keeps each fighter's own effect (Context.PalFX), a
+			// helper's included: nothing to start here.
 		case "AfterImage":
 			m.AfterImages[slot].Start(e)
 		case "AfterImageTime":

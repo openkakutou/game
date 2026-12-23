@@ -29,6 +29,8 @@ type StageLayers struct {
 	placed []stage.BGPlacement
 	behind []int
 	front  []int
+	// below is how many of the first elements of behind are of a layer under 0.
+	below int
 }
 
 // NewStageLayers starts the simulation of st's controllers. The match makes
@@ -41,6 +43,11 @@ func NewStageLayers(st *stage.Stage) *StageLayers {
 		anims: make([]stage.BGAnimation, n), plays: make([]bool, n),
 	}
 	l.behind, l.front = SplitLayers(st.Elements)
+	for _, i := range l.behind {
+		if st.Elements[i].LayerNo < 0 {
+			l.below++
+		}
+	}
 	return l
 }
 
@@ -53,6 +60,10 @@ func (l *StageLayers) AddSprite(ref stage.SpriteRef, width, height, axisX, axisY
 // the fighters, each back to front.
 func (l *StageLayers) Behind() []int { return l.behind }
 func (l *StageLayers) Front() []int  { return l.front }
+
+// Below are the elements of behind of a layer under 0, which Ikemen GO draws
+// before the sprites of layer -1; the rest of behind is drawn after them.
+func (l *StageLayers) Below() []int { return l.behind[:l.below] }
 
 // StepMatch places every element for the match's tick and camera.
 func (l *StageLayers) StepMatch(m *Match) {

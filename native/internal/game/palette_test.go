@@ -350,3 +350,53 @@ func samePixels(a, b []color.RGBA) bool {
 	}
 	return true
 }
+
+func remapped(t *testing.T, f *Fighter, sheet *bytes.Reader, image int, dst Remap) color.RGBA {
+	t.Helper()
+	px, _, _, err := f.ResolveSpriteRemapped(sheet, 0, image, dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return px[0]
+}
+
+// RemapPal gives every sprite the palette (group, item) of the sheet
+// (forceRemapPal, char.go:9698-9740).
+func TestFighterResolveSpriteRemapped_V2EverySpriteTakesTheNamedPalette(t *testing.T) {
+	f := &Fighter{}
+	sheet := threeBanks(t)
+	want := color.RGBA{G: 20, A: 255}
+	for image := range 4 {
+		if got := remapped(t, f, sheet, image, Remap{On: true, Group: 1, Item: 2}); got != want {
+			t.Errorf("sprite %d = %v, want %v", image, got, want)
+		}
+	}
+	if got, want := remapped(t, f, sheet, 0, Remap{On: true, Group: 2, Item: 1}), (color.RGBA{B: 30, A: 255}); got != want {
+		t.Errorf("sprite 0 with palette (2,1) = %v, want %v", got, want)
+	}
+}
+
+// The palette (1, n) is the .act of that number when the character has one.
+func TestFighterResolveSpriteRemapped_V2ThePaletteOneOfAnActIsTheAct(t *testing.T) {
+	f := &Fighter{}
+	f.Acts[1] = act(7, 8, 9)
+	if got, want := remapped(t, f, threeBanks(t), 2, Remap{On: true, Group: 1, Item: 2}), (color.RGBA{R: 7, G: 8, B: 9, A: 255}); got != want {
+		t.Errorf("sprite = %v, want the act %v", got, want)
+	}
+}
+
+// A palette the sheet does not have, or of another colour count, remaps
+// nothing: the sprite keeps the palette it is drawn with.
+func TestFighterResolveSpriteRemapped_V2UnknownOrOtherDepthPaletteKeepsTheSprite(t *testing.T) {
+	f := &Fighter{}
+	sheet := threeBanks(t)
+	if got, want := remapped(t, f, sheet, 0, Remap{On: true, Group: 9, Item: 9}), (color.RGBA{R: 10, A: 255}); got != want {
+		t.Errorf("unknown palette: sprite = %v, want its own %v", got, want)
+	}
+	short := bank(1, 2, 0, 20, 0)
+	short.ColorCount = 16
+	sheet = v2Sheet(t, []sff.V2WritePalette{bank(1, 1, 10, 0, 0), short, bank(2, 1, 0, 0, 30)})
+	if got, want := remapped(t, f, sheet, 0, Remap{On: true, Group: 1, Item: 2}), (color.RGBA{R: 10, A: 255}); got != want {
+		t.Errorf("16-colour palette: sprite = %v, want its own %v", got, want)
+	}
+}

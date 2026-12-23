@@ -109,7 +109,9 @@ var (
 	TexImage2D                    = gl.TexImage2D
 	TexParameteri                 = gl.TexParameteri
 	TexSubImage2D                 = gl.TexSubImage2D
+	Uniform1f                     = gl.Uniform1f
 	Uniform1i                     = gl.Uniform1i
+	Uniform3f                     = gl.Uniform3f
 	Uniform4f                     = gl.Uniform4f
 	Uniform4fv                    = gl.Uniform4fv
 	UniformMatrix4fv              = gl.UniformMatrix4fv

@@ -48,6 +48,12 @@ const stageUnmaskedSheet = -4
 
 type spriteKey struct{ fighter, group, image int }
 
+// remapKey is a sprite drawn with the palette remap of its sheet.
+type remapKey struct {
+	sprite spriteKey
+	remap  game.Remap
+}
+
 // Renderer draws a game.Flow. It caches sprite textures per match so
 // nothing is decoded or uploaded while the match runs.
 type Renderer struct {
@@ -66,8 +72,11 @@ type Renderer struct {
 	casts []game.Cast
 	// order is the buffer of what the match draws, in order (Match.DrawOrder).
 	order []game.Drawn
-	// ghosts is the buffer of the afterimage ghosts drawn.
-	ghosts []game.GhostDraw
+	// remapped are the sprites drawn with another palette of their sheet
+	// (RemapPal), decoded on first use; sheets are the sprite files they are
+	// decoded from, read on first use. Both are emptied with the sprites.
+	remapped map[remapKey]*Texture
+	sheets   map[int]*bytes.Reader
 	// behind/front are the stage's layer indexes, split once per match.
 	// layers places the stage's 2D layers, tick after tick: one simulation per match.
 	layers *game.StageLayers
@@ -183,6 +192,13 @@ func (r *Renderer) loadSprites(f *game.Flow) {
 		t.Delete()
 	}
 	clear(r.sprites)
+	for _, t := range r.remapped {
+		if t != nil {
+			t.Delete()
+		}
+	}
+	clear(r.remapped)
+	clear(r.sheets)
 	r.loadBodies(f)
 	r.loadedFor = f.Match
 	r.layers = game.NewStageLayers(f.Stage)
@@ -372,35 +388,71 @@ func (r *Renderer) drawCasts(f *game.Flow, groundY, camX float32) {
 	}
 }
 
-// drawGhosts draws slot's afterimage ghosts behind it, oldest first, each
-// tinted as its step asks.
-func (r *Renderer) drawGhosts(f *game.Flow, slot int, groundY, camX float32) {
-	r.ghosts = f.Match.Ghosts(slot, r.ghosts)
-	for k := len(r.ghosts) - 1; k >= 0; k-- {
-		g := r.ghosts[k]
-		// A ghost of a thrown fighter is drawn from the thrower's
-		// animations and sprites, as the fighter is.
-		fighter := f.Match.Fighter(g.Anim.Owner)
-		if fighter == nil {
-			continue
-		}
-		fr, ok := f.Match.AnimFrame(g.Anim)
-		if !ok || fr.IsBlank() {
-			continue
-		}
-		t := r.sprites[spriteKey{f.Match.SheetOf(g.Anim.Owner), fr.Group, fr.Image}]
-		sp, found := spriteMeta(fighter, fr)
-		if t == nil || !found {
-			continue
-		}
-		mirror := game.MirrorOf(g.Facing, fr.Flip)
-		ox := game.SpriteOffsetX(fr.X, sp.Width, sp.AxisX, g.Facing, mirror)
-		oy := game.SpriteOffsetY(fr.Y, t.H, sp.AxisY, mirror)
-		sx := VW/2 + float32(g.Position.X) - camX
-		sy := fighterScreenY(groundY, float32(g.Position.Y))
-		kx, ky := float32(g.Scale[0]), float32(g.Scale[1])
-		r.win.SpriteTintedSized(t, sx+ox*kx, sy+oy*ky, float32(t.W)*kx, float32(t.H)*ky, mirror, f.Match.AfterImages[slot].Additive, g.Mul, g.Add)
+// drawGhost draws the ghost of an afterimage d stands for, tinted as its step
+// asks.
+func (r *Renderer) drawGhost(f *game.Flow, d game.Drawn, groundY, camX float32) {
+	g := f.Match.GhostOf(d)
+	// A ghost of a thrown fighter is drawn from the thrower's
+	// animations and sprites, as the fighter is.
+	fighter := f.Match.Fighter(g.Anim.Owner)
+	if fighter == nil {
+		return
 	}
+	fr, ok := f.Match.AnimFrame(g.Anim)
+	if !ok || fr.IsBlank() {
+		return
+	}
+	t := r.sprites[spriteKey{f.Match.SheetOf(g.Anim.Owner), fr.Group, fr.Image}]
+	sp, found := spriteMeta(fighter, fr)
+	if t == nil || !found {
+		return
+	}
+	mirror := game.MirrorOf(g.Facing, fr.Flip)
+	ox := game.SpriteOffsetX(fr.X, sp.Width, sp.AxisX, g.Facing, mirror)
+	oy := game.SpriteOffsetY(fr.Y, t.H, sp.AxisY, mirror)
+	sx := VW/2 + float32(g.Position.X) - camX
+	sy := fighterScreenY(groundY, float32(g.Position.Y))
+	kx, ky := float32(g.Scale[0]), float32(g.Scale[1])
+	r.win.SpriteTintedSized(t, sx+ox*kx, sy+oy*ky, float32(t.W)*kx, float32(t.H)*ky, mirror, f.Match.AfterImages[d.Slot].Additive, g.Mul, g.Add)
+}
+
+// remappedSprite is the sprite fr of slot's sheet drawn with the palette remap
+// names (RemapPal), t when the sheet has no such palette. It is decoded and
+// uploaded the first time it is asked for.
+func (r *Renderer) remappedSprite(f *game.Flow, slot int, fr air.Frame, remap game.Remap, t *Texture) *Texture {
+	sheet := f.Match.SheetOf(slot)
+	k := remapKey{spriteKey{sheet, fr.Group, fr.Image}, remap}
+	if cached, ok := r.remapped[k]; ok {
+		if cached == nil {
+			return t
+		}
+		return cached
+	}
+	if r.remapped == nil {
+		r.remapped = map[remapKey]*Texture{}
+		r.sheets = map[int]*bytes.Reader{}
+	}
+	r.remapped[k] = nil
+	fighter := f.Match.Member(sheet)
+	if fighter == nil {
+		return t
+	}
+	file := r.sheets[sheet]
+	if file == nil {
+		opened, err := openSprites(f.FS, fighter.SffPath)
+		if err != nil {
+			return t
+		}
+		file = opened
+		r.sheets[sheet] = file
+	}
+	px, wd, ht, err := fighter.ResolveSpriteRemapped(file, fr.Group, fr.Image, remap)
+	if err != nil || wd != t.W || ht != t.H {
+		return t
+	}
+	remappedTexture := NewTexture(px, wd, ht)
+	r.remapped[k] = remappedTexture
+	return remappedTexture
 }
 
 // superDarkness is how dark the stage is drawn: half during a darkening
@@ -434,6 +486,8 @@ func (r *Renderer) drawExplod(f *game.Flow, slot int, e engine.Explod, ground, c
 	// Its place and its size are in its owner's space.
 	scl := e.LocalScl()
 	at := placed{pos: game.CommonPosition(pos, scl), facing: e.Facing, scale: [2]float64{e.Scale[0] * scl, e.Scale[1] * scl}, trans: e.Trans, alpha: e.Alpha}
+	at.tint = f.Match.ExplodTint(slot, e)
+	at.remap = f.Match.ExplodRemap(e)
 	if e.Common {
 		r.drawCommonAnim(f, e.Anim, e.AnimTime, at, groundY, explodX)
 	} else {
@@ -455,11 +509,18 @@ func (r *Renderer) drawPass(f *game.Flow, pass game.DrawPass, screenGround float
 		switch d.Kind {
 		case game.DrawFighter:
 			r.drawFighter(f, d.Slot, groundY, camX, zoom)
+		case game.DrawGhost:
+			r.drawGhost(f, d, groundY, camX)
 		case game.DrawHelper:
 			c := &m.Helpers(d.Slot)[d.Index].Context
-			r.drawOwnAnim(f, d.Slot, c.Anim, c.AnimElapsed, angleDrawn(c.Position, c.Facing, c), groundY, camX)
+			at := angleDrawn(c.Position, c.Facing, c)
+			at.tint = m.HelperTint(d.Slot, d.Index)
+			at.remap = m.HelperRemap(d.Slot, d.Index)
+			r.drawOwnAnim(f, d.Slot, c.Anim, c.AnimElapsed, at, groundY, camX)
 		case game.DrawProjectile:
-			r.drawOwnAnim(f, d.Slot, d.Anim, d.AnimTime, unscaled(d.Pos, d.Facing, d.Scale), groundY, camX)
+			at := unscaled(d.Pos, d.Facing, d.Scale)
+			at.tint = m.ProjectileTint(d.Slot)
+			r.drawOwnAnim(f, d.Slot, d.Anim, d.AnimTime, at, groundY, camX)
 		case game.DrawExplod:
 			r.drawExplod(f, d.Slot, m.Explods(d.Slot)[d.Index], screenGround, r.camY, camX, zoom)
 		case game.DrawSpark:
@@ -500,6 +561,10 @@ type placed struct {
 	alpha [2]int
 	// angle is the counter-clockwise turn in degrees (an AngleDraw).
 	angle float64
+	// tint is the palette effect it is drawn with, remap the palette of its
+	// sheet it is drawn with instead of its own; both zero for none.
+	tint  game.Tint
+	remap game.Remap
 }
 
 // angleDrawn is how a fighter or helper context is drawn at pos, in the
@@ -530,8 +595,45 @@ func (r *Renderer) blit(t *Texture, fr air.Frame, axis [2]int, at placed, ground
 	oy := game.SpriteOffsetY(fr.Y, t.H, axis[1], mirror)
 	x, y := sx+ox*kx, sy+oy*ky
 	w, h := float32(t.W)*kx, float32(t.H)*ky
-	blend, alpha := game.SpriteBlend(at.trans, at.alpha, string(fr.Blend))
-	r.win.SpriteRotated(t, x, y, w, h, mirror, blend, alpha, sx, sy, float32(at.angle))
+	r.win.drawLooked(t, x, y, w, h, mirror, lookOf(at.trans, at.alpha, string(fr.Blend), at.tint), sx, sy, float32(at.angle))
+}
+
+// look is how a sprite is mixed with what is behind it and changed: its blend
+// and opacity, the palette effect it is drawn with, and, for an addalpha whose
+// destination weight is not the complement of its source's, the weight of the
+// backdrop kept under it.
+type look struct {
+	blend    Blend
+	alpha    float32
+	tint     game.Tint
+	darkens  bool
+	backdrop float32
+}
+
+// lookOf is the look of a sprite with the trans type and alphas given (an
+// explod's, or a fighter's Trans), over a frame with frameBlend.
+func lookOf(trans string, alpha [2]int, frameBlend string, tint game.Tint) look {
+	blend, opacity := game.SpriteBlend(trans, alpha, frameBlend)
+	l := look{blend: blend, alpha: opacity, tint: tint}
+	weight, ok := game.AddAlphaBackdrop(trans, alpha)
+	if ok {
+		l.blend, l.alpha = BlendAdd, min(opacity, 1)
+		l.darkens, l.backdrop = true, weight
+	}
+	return l
+}
+
+// drawLooked draws t at x, y, wd by ht as l says, turned deg degrees around
+// px, py.
+func (w *Window) drawLooked(t *Texture, x, y, wd, ht float32, mirror game.Mirror, l look, px, py, deg float32) {
+	if l.darkens {
+		w.SpriteBackdrop(t, x, y, wd, ht, mirror, l.backdrop, px, py, deg)
+	}
+	if l.tint.On {
+		w.SpriteFX(t, x, y, wd, ht, mirror, l.blend, l.alpha, px, py, deg, l.tint)
+		return
+	}
+	w.SpriteRotated(t, x, y, wd, ht, mirror, l.blend, l.alpha, px, py, deg)
 }
 
 // drawOwnAnim draws side's animation anim, animTime ticks in, at a world
@@ -545,6 +647,9 @@ func (r *Renderer) drawOwnAnim(f *game.Flow, slot, anim, animTime int, at placed
 	t := r.sprites[spriteKey{f.Match.SheetOf(slot), fr.Group, fr.Image}]
 	if t == nil {
 		return
+	}
+	if at.remap.On {
+		t = r.remappedSprite(f, slot, fr, at.remap, t)
 	}
 	sp, ok := spriteMeta(fighter, fr)
 	if !ok {
@@ -759,22 +864,30 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 		w.Rect(0, 0, VW, VH, Color{float32(c[0]) / 255, float32(c[1]) / 255, float32(c[2]) / 255, 1})
 	} else {
 		r.drawStageModel(f, false)
-		r.drawLayers(f, r.layers.Behind())
-	}
-	if a := superDarkness(m.State); a > 0 && !env {
-		w.Rect(0, 0, VW, VH, Color{0, 0, 0, a})
+		r.drawLayers(f, r.layers.Below())
 	}
 	if env && !m.Env.Under {
 		w.EndShift()
 		r.drawHUD(f)
 		return
 	}
+	r.order = m.DrawOrder(r.order)
 	// What stands on the stage is scaled by the camera's zoom, about the
 	// view's middle and the ground line the camera's height does not move.
 	w.BeginZoom(float32(zoom.scale), VW/2, float32(zoom.ground))
+	if !env {
+		// The sprites of layer -1 are over the stage's elements of a layer
+		// under 0 and under the others (system.go:3731-3744).
+		r.drawPass(f, game.PassBack, screenGround, groundY, camX, zoom)
+		w.EndZoom()
+		r.drawLayers(f, r.layers.Behind()[len(r.layers.Below()):])
+		if a := superDarkness(m.State); a > 0 {
+			w.Rect(0, 0, VW, VH, Color{0, 0, 0, a})
+		}
+		w.BeginZoom(float32(zoom.scale), VW/2, float32(zoom.ground))
+	}
 	// What Ikemen GO draws before the shadows is drawn under them
 	// (system.go:3751).
-	r.order = m.DrawOrder(r.order)
 	r.drawPass(f, game.PassUnder, screenGround, groundY, camX, zoom)
 	// The shadows and reflections lie on the stage under every fighter
 	// (system.go:3762-3769).
@@ -795,12 +908,11 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 	r.drawHUD(f)
 }
 
-// drawFighter draws the fighter of slot i, its afterimage ghosts behind it.
+// drawFighter draws the fighter of slot i.
 func (r *Renderer) drawFighter(f *game.Flow, i int, groundY, camX float32, zoom zoomView) {
 	m := f.Match
 	w := r.win
 	fs := m.FighterState(i)
-	r.drawGhosts(f, i, groundY, camX)
 	sx, sy := fighterAt(m, i, groundY, camX)
 	body := m.BodyOf(i)
 	switch bodyDrawn(body.Kind, r.bodies[body.Model] != nil) {
@@ -831,24 +943,12 @@ func (r *Renderer) drawFighter(f *game.Flow, i int, groundY, camX float32, zoom 
 		ox := game.SpriteOffsetX(fr.X, sp.Width, sp.AxisX, fs.Facing, mirror)
 		oy := game.SpriteOffsetY(fr.Y, t.H, sp.AxisY, mirror)
 		trans, transAlpha := m.Trans(i)
-		blend, alpha := game.SpriteBlend(trans, transAlpha, string(fr.Blend))
+		tint := m.FighterTint(i)
 		at := angleDrawn(fs.Position, fs.Facing, m.FighterContext(i))
 		kx, ky := float32(at.scale[0]), float32(at.scale[1])
 		x, y := sx+ox*kx, sy+oy*ky
 		wd, ht := float32(t.W)*kx, float32(t.H)*ky
-		switch {
-		case at.angle != 0:
-			// shortcut: a rotated fighter is drawn without its PalFX tint.
-			w.SpriteRotated(t, x, y, wd, ht, mirror, blend, alpha, sx, sy, float32(at.angle))
-		case m.PalFX[i].Active():
-			mul, add := m.PalFX[i].Tint()
-			w.SpriteTintedSized(t, x, y, wd, ht, mirror, blend == BlendAdd, mul, add)
-		case m.AllPalFX:
-			mul, add := m.StagePalFX.Tint()
-			w.SpriteTintedSized(t, x, y, wd, ht, mirror, blend == BlendAdd, mul, add)
-		default:
-			w.SpriteBlended(t, x, y, wd, ht, mirror, blend, alpha)
-		}
+		w.drawLooked(t, x, y, wd, ht, mirror, lookOf(trans, transAlpha, string(fr.Blend), tint), sx, sy, float32(at.angle))
 	case drawPlaceholder: // no sprite available: a placeholder body keeps the fighter visible
 		r.drawPlaceholder(i, sx, sy)
 	}

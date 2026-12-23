@@ -213,10 +213,8 @@ func (m *Match) casters(slot int) []caster {
 		pos, off, _ := m.FighterSpot(slot)
 		c := caster{slot: slot, ctx: ctx, anim: m.Anim[slot], pos: pos, off: off, facing: m.FighterState(slot).Facing}
 		c.palMul, c.palAdd = [3]float32{1, 1, 1}, [3]float32{}
-		if m.PalFX[slot].Active() {
-			c.palMul, c.palAdd = m.PalFX[slot].Tint()
-		} else if m.AllPalFX {
-			c.palMul, c.palAdd = m.StagePalFX.Tint()
+		if t := m.FighterTint(slot); t.On {
+			c.palMul, c.palAdd = t.Mul, t.Add
 		}
 		c.shadowDrop = match.ToCommon(m.program(slot).Constants.Lookup("size.shadowoffset").Float(), ctx.Scl())
 		m.casterBuf = append(m.casterBuf, c)

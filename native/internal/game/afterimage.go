@@ -21,20 +21,23 @@ type Anim struct {
 }
 
 // Ghost is one recorded frame of an afterimage: the fighter's animation,
-// where (in the common space) and facing which way, and the size its sprite
-// is drawn at.
+// where (in the common space) and facing which way, the size its sprite is
+// drawn at, and the sprpriority the fighter had.
 type Ghost struct {
 	Anim     Anim
 	Position match.Position
 	Scale    [2]float64
 	Facing   match.Facing
+	Priority int
 }
 
 // GhostDraw is a ghost to draw, tinted as a PalFX: colours multiplied by Mul
-// then Add added (0..1 scale).
+// then Add added (0..1 scale). Step is how many steps back it is (0 for the
+// newest).
 type GhostDraw struct {
 	Ghost
 	Mul, Add [3]float32
+	Step     int
 }
 
 // AfterImage is a fighter's afterimage trail (Ikemen GO AfterImage,
@@ -157,6 +160,7 @@ func (a *AfterImage) Ghosts(dst []GhostDraw, mugen bool) []GhostDraw {
 		}
 		var d GhostDraw
 		d.Ghost = a.ring[idx]
+		d.Step = step
 		for j := range 3 {
 			d.Mul[j] = float32(math.Floor(mul[j]) / 256)
 			d.Add[j] = float32(add[j] / 255)

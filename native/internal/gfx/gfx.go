@@ -297,7 +297,12 @@ func (w *Window) SpriteSized(t *Texture, x, y, wd, ht float32, mirror game.Mirro
 // sprite queues t over corners (top-left first, clockwise), mirrored as
 // mirror says, with s's shade and blend.
 func (w *Window) sprite(t *Texture, corners [4][2]float32, mirror game.Mirror, sh shade, blend Blend, c Color) {
-	w.use(batchState{tex: t, shade: sh, blend: blend})
+	w.spriteIn(batchState{tex: t, shade: sh, blend: blend}, corners, mirror, c)
+}
+
+// spriteIn is sprite in the batch state s.
+func (w *Window) spriteIn(s batchState, corners [4][2]float32, mirror game.Mirror, c Color) {
+	w.use(s)
 	u0, u1 := float32(0), float32(1)
 	if mirror.H {
 		u0, u1 = 1, 0
@@ -307,6 +312,27 @@ func (w *Window) sprite(t *Texture, corners [4][2]float32, mirror game.Mirror, s
 		v0, v1 = 1, 0
 	}
 	w.quad(corners, u0, v0, u1, v1, c)
+}
+
+// SpriteFX is SpriteRotated changed as fx says, a PalFX: its hue turned, its
+// colours inverted, desaturated, added to and multiplied by it, in Ikemen GO's
+// order, in the one pass.
+func (w *Window) SpriteFX(t *Texture, x, y, wd, ht float32, mirror game.Mirror, blend Blend, alpha, px, py, deg float32, fx game.Tint) {
+	corners := box(x, y, x+wd, y+ht)
+	if deg != 0 {
+		corners = turned(corners, px, py, deg)
+	}
+	w.spriteIn(batchState{tex: t, shade: shadePalFX, blend: blend, fx: fx}, corners, mirror, Color{1, 1, 1, alpha})
+}
+
+// SpriteBackdrop darkens what is behind t, where t is opaque, to weight (0 to 1)
+// of itself: the first pass of an addalpha.
+func (w *Window) SpriteBackdrop(t *Texture, x, y, wd, ht float32, mirror game.Mirror, weight, px, py, deg float32) {
+	corners := box(x, y, x+wd, y+ht)
+	if deg != 0 {
+		corners = turned(corners, px, py, deg)
+	}
+	w.sprite(t, corners, mirror, shadeAddPass, BlendDarken, Color{0, 0, 0, 1 - weight})
 }
 
 // SpriteTinted is Sprite with its colours multiplied by mul and add added
@@ -363,6 +389,7 @@ const (
 	BlendNormal = game.BlendNormal
 	BlendAdd    = game.BlendAdd
 	BlendSub    = game.BlendSub
+	BlendDarken = game.BlendDarken
 )
 
 // SpriteBlended is SpriteSized drawn with blend, its colours weighted by

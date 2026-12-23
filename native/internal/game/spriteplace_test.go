@@ -81,3 +81,28 @@ func TestSpriteOffsetY(t *testing.T) {
 		}
 	}
 }
+
+// Ikemen GO draws addalpha as the backdrop kept at the destination weight plus
+// the sprite at the source weight (render.go:1136-1166, anim.go addalpha):
+// Ash's gauge frame (alpha 256, 30) leaves 30/255 of the stage under it. A
+// complementary pair is what SpriteBlend's one normal pass already gives.
+func TestAddAlphaBackdrop_IsTheDestinationWeightWhenThePairIsNotComplementary(t *testing.T) {
+	for _, c := range []struct {
+		trans string
+		alpha [2]int
+		want  float32
+		ok    bool
+	}{
+		{"addalpha", [2]int{256, 30}, 30.0 / 255, true},
+		{"addalpha", [2]int{100, 200}, 200.0 / 255, true},
+		{"addalpha", [2]int{128, 128}, 0, false},
+		{"addalpha", [2]int{64, 191}, 0, false},
+		{"add", [2]int{256, 30}, 0, false},
+		{"", [2]int{256, 30}, 0, false},
+	} {
+		got, ok := AddAlphaBackdrop(c.trans, c.alpha)
+		if ok != c.ok || got != c.want {
+			t.Errorf("%q %v: %v %v, want %v %v", c.trans, c.alpha, got, ok, c.want, c.ok)
+		}
+	}
+}

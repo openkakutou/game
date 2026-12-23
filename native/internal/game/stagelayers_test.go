@@ -140,6 +140,9 @@ layerno = -1
 	if got := l.Front(); len(got) != 1 || got[0] != 0 {
 		t.Errorf("front = %v, want [0]", got)
 	}
+	if got := l.Below(); len(got) != 1 || got[0] != 2 {
+		t.Errorf("below = %v, want [2] (the element of layer -1, drawn before the sprites of layer -1)", got)
+	}
 }
 
 func TestStageLayersShowTheActionAnAnimControllerGivesAnyElement(t *testing.T) {

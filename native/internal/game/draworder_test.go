@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/openkakutou/engine/v2"
+	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
 )
 
@@ -30,6 +31,8 @@ func drawnNames(list []Drawn) []string {
 			out = append(out, "e"+string(rune('0'+d.Slot))+string(rune('0'+d.Index)))
 		case DrawSpark:
 			out = append(out, "s"+string(rune('0'+d.Index)))
+		case DrawGhost:
+			out = append(out, "a"+string(rune('0'+d.Slot))+string(rune('0'+d.Index)))
 		}
 	}
 	return out
@@ -69,7 +72,7 @@ func TestDrawOrder_AtTheSamePriorityProjectilesAreOverFightersOverExplods(t *tes
 	m.runtimes[0].Context.SprPriority = 3
 	m.runtimes[1].Context.SprPriority = 3
 	m.runtimes[1].Explods = []engine.Explod{{SprPriority: 3}}
-	m.runtimes[1].Projectiles = []engine.Projectile{{}}
+	m.runtimes[1].Projectiles = []engine.Projectile{{SprPriority: 3}}
 	m.runtimes[0].Helpers = []engine.Helper{{}}
 	m.runtimes[0].Helpers[0].Context.SprPriority = 3
 	sameNames(t, m.DrawOrder(nil), "e10", "h00", "f1", "f0", "p10")
@@ -93,7 +96,7 @@ func TestDrawOrder_AnOlderExplodIsOverANewerOne(t *testing.T) {
 // under them.
 func TestDrawOrder_OntopExplodsAreInTheLastPassNewestOverOldestAndSparksUnderThem(t *testing.T) {
 	m := drawnMatch(t)
-	m.runtimes[0].Explods = []engine.Explod{{OnTop: true, Time: 9}, {OnTop: true, Time: 2}}
+	m.runtimes[0].Explods = []engine.Explod{{OnTop: true, LayerNo: 1, Time: 9}, {OnTop: true, LayerNo: 1, Time: 2}}
 	m.Sparks.Live = []HitSpark{{Slot: 1, Age: 1}}
 	list := m.DrawOrder(nil)
 	sameNames(t, list, "f1", "f0", "s0", "e00", "e01")
@@ -147,5 +150,205 @@ func TestDrawOrder_HelpersAndProjectilesComeWithTheirPlaceAndSize(t *testing.T) 
 	}
 	if p.Pos != (match.Position{X: 5, Y: 2}) || p.Scale != [2]float64{1, 1.5} || p.Anim != 9 || p.AnimTime != 2 {
 		t.Errorf("projectile = %+v, want place 5,2 (its ratio 0.5), size 1 by 1.5, anim 9 at 2", p)
+	}
+}
+
+func palFXOf(add int) evaluator.PalFX {
+	p := evaluator.NewPalFX(0)
+	p.Time = -1
+	p.Add = [3]int{add, 0, 0}
+	return p
+}
+
+func addOf(t Tint) float32 { return t.Add[0] * 255 }
+
+// A fighter is drawn with its own PalFX; an explod without ownpal with the one
+// of the fighter that holds its colours: the player (0) or the helper with that
+// serial; with ownpal with its own; one whose holder is gone with none.
+func TestTints_AnExplodTakesItsOwnPalFXOrItsHolders(t *testing.T) {
+	m := drawnMatch(t)
+	m.runtimes[0].Context.PalFX = palFXOf(10)
+	helper := engine.Helper{Serial: 7}
+	helper.Context.PalFX = palFXOf(20)
+	m.runtimes[0].Helpers = []engine.Helper{helper}
+	cases := []struct {
+		name  string
+		e     engine.Explod
+		wantA float32
+		on    bool
+	}{
+		{"the player's", engine.Explod{}, 10, true},
+		{"a helper's", engine.Explod{PalFXOwner: 7}, 20, true},
+		{"its own", engine.Explod{OwnPal: true, PalFX: palFXOf(30), PalFXOwner: 7}, 30, true},
+		{"a helper gone", engine.Explod{PalFXOwner: 99}, 0, false},
+	}
+	for _, c := range cases {
+		got := m.ExplodTint(0, c.e)
+		if got.On != c.on || addOf(got) != c.wantA {
+			t.Errorf("%s: tint = %+v, want on %v add %v", c.name, got, c.on, c.wantA)
+		}
+	}
+	if got := m.FighterTint(0); addOf(got) != 10 {
+		t.Errorf("fighter tint = %+v, want add 10", got)
+	}
+	if got := m.ProjectileTint(0); addOf(got) != 10 {
+		t.Errorf("projectile tint = %+v, want its thrower's, add 10", got)
+	}
+}
+
+func TestTints_AHelperWithOwnpalIsTintedAndRemappedByItself(t *testing.T) {
+	m := drawnMatch(t)
+	m.runtimes[0].Context.PalFX = palFXOf(10)
+	own := engine.Helper{Serial: 1, OwnPal: true, RemapPal: [2]int{1, 3}}
+	own.Context.PalFX = palFXOf(20)
+	shared := engine.Helper{Serial: 2, PalFXOwner: 0, RemapPal: [2]int{1, 4}}
+	shared.Context.PalFX = palFXOf(40) // its controller changes nothing
+	m.runtimes[0].Helpers = []engine.Helper{own, shared}
+	if got := m.HelperTint(0, 0); addOf(got) != 20 {
+		t.Errorf("own helper tint = %+v, want add 20", got)
+	}
+	if got := m.HelperTint(0, 1); addOf(got) != 10 {
+		t.Errorf("sharing helper tint = %+v, want the player's add 10", got)
+	}
+	if r := m.HelperRemap(0, 0); r != (Remap{On: true, Group: 1, Item: 3}) {
+		t.Errorf("own helper remap = %+v, want 1,3", r)
+	}
+	if r := m.HelperRemap(0, 1); r.On {
+		t.Errorf("sharing helper remap = %+v, want none", r)
+	}
+}
+
+func TestTints_AnExplodRemapsOnlyWithItsOwnPaletteAndAPositiveGroupAndItem(t *testing.T) {
+	m := drawnMatch(t)
+	for _, c := range []struct {
+		e    engine.Explod
+		want Remap
+	}{
+		{engine.Explod{OwnPal: true, RemapPal: [2]int{1, 2}}, Remap{On: true, Group: 1, Item: 2}},
+		{engine.Explod{OwnPal: true, RemapPal: [2]int{-1, 0}}, Remap{}},
+		{engine.Explod{OwnPal: true, RemapPal: [2]int{1, -1}}, Remap{}},
+		{engine.Explod{OwnPal: false, RemapPal: [2]int{1, 2}}, Remap{}},
+		{engine.Explod{OwnPal: true, Common: true, RemapPal: [2]int{1, 2}}, Remap{}},
+	} {
+		if got := m.ExplodRemap(c.e); got != c.want {
+			t.Errorf("explod %+v: remap = %+v, want %+v", c.e, got, c.want)
+		}
+	}
+}
+
+// The AllPalFX of the stage tints what has no effect of its own.
+func TestTints_AnAllPalFXTintsASpriteWithoutAnEffectOfItsOwn(t *testing.T) {
+	m := drawnMatch(t)
+	m.AllPalFX = true
+	m.StagePalFX = PalFX{Time: -1, Mul: [3]float64{256, 256, 256}, Add: [3]float64{51, 0, 0}}
+	if got := m.FighterTint(1); !got.On || got.Add[0] != 0.2 {
+		t.Errorf("fighter tint = %+v, want the stage's add 51/255", got)
+	}
+	m.runtimes[1].Context.PalFX = palFXOf(10)
+	if got := m.FighterTint(1); addOf(got) != 10 {
+		t.Errorf("fighter tint = %+v, want its own add 10", got)
+	}
+}
+
+func passes(list []Drawn) []DrawPass {
+	var out []DrawPass
+	for _, d := range list {
+		out = append(out, d.Pass)
+	}
+	return out
+}
+
+// Ikemen GO draws the sprites of layer -1 before the stage's layer 0, those of
+// layer 0 under the shadows when they are `under` and over them otherwise, and
+// those of layer 1 over the stage's front layer (system.go:3743-3840); a
+// layerno is the explod's, the projectile's (projlayerno) or the fighter's
+// (SprPriority controller).
+func TestDrawOrder_TheLayerPutsAnythingInItsPass(t *testing.T) {
+	m := drawnMatch(t)
+	m.runtimes[0].Context.LayerNo = -1
+	m.runtimes[1].Context.LayerNo = 1
+	m.runtimes[0].Explods = []engine.Explod{{LayerNo: -1}, {LayerNo: 0, Under: true}, {LayerNo: 0}, {LayerNo: 1}}
+	m.runtimes[1].Projectiles = []engine.Projectile{{LayerNo: 1, SprPriority: 3}}
+	list := m.DrawOrder(nil)
+	want := []DrawPass{PassBack, PassBack, PassUnder, PassMain, PassTop, PassTop, PassTop}
+	if got := passes(list); len(got) != len(want) {
+		t.Fatalf("passes = %v (%v), want %v", got, drawnNames(list), want)
+	}
+	for i, p := range passes(list) {
+		if p != want[i] {
+			t.Fatalf("passes = %v (%v), want %v", passes(list), drawnNames(list), want)
+		}
+	}
+	// Each pass keeps the rule: a fighter of layer -1 is with the explod of layer -1, the older explod over the newer.
+	sameNames(t, list, "e00", "f0", "e01", "e02", "e03", "f1", "p10")
+}
+
+func TestDrawOrder_AnExplodsPriorityBeatsItsOwnersAndAProjectileTakesItsOwn(t *testing.T) {
+	m := drawnMatch(t)
+	m.runtimes[1].Projectiles = []engine.Projectile{{SprPriority: -4}}
+	m.runtimes[0].Explods = []engine.Explod{{SprPriority: 1}}
+	sameNames(t, m.DrawOrder(nil), "p10", "f1", "f0", "e00")
+}
+
+// A ghost of the afterimage is drawn at the priority its fighter had when it
+// was recorded, or the fighter's less 2 when that is not lower, and one lower
+// for each step back (recAndCue, char.go:1747-1773), so it is under the
+// fighter and over what has a lower priority than it.
+func TestDrawOrder_AGhostIsDrawnAtItsFightersPriorityLessTwoAndAStep(t *testing.T) {
+	m := drawnMatch(t)
+	m.AfterImages[0].Start(aiEvent("AfterImage", map[string][]float64{"time": {-1}, "length": {8}, "framegap": {2}}))
+	for range 10 {
+		m.AfterImages[0].Record(Ghost{})
+	}
+	m.runtimes[0].Explods = []engine.Explod{{SprPriority: -3}}
+	list := m.DrawOrder(nil)
+	// kfm is a MUGEN character: 3 ghosts, at -2, -3 and -4. The explod at -3 ties with the ghost of step 1 and, added after it, is under it.
+	sameNames(t, list, "a02", "e00", "a01", "a00", "f1", "f0")
+}
+
+func TestDrawOrder_AGhostRecordedAtALowerPriorityKeepsIt(t *testing.T) {
+	m := drawnMatch(t)
+	m.runtimes[0].Context.SprPriority = 5
+	m.AfterImages[0].Start(aiEvent("AfterImage", map[string][]float64{"time": {-1}, "length": {5}, "framegap": {2}}))
+	for range 6 {
+		m.AfterImages[0].Record(Ghost{Priority: -10})
+	}
+	var priorities []int
+	for _, d := range m.DrawOrder(nil) {
+		if d.Kind == DrawGhost {
+			priorities = append(priorities, d.priority)
+		}
+	}
+	if len(priorities) != 2 || priorities[0] != -11 || priorities[1] != -10 {
+		t.Errorf("ghost priorities = %v, want -11 then -10 (recorded -10 less the step, bottom first)", priorities)
+	}
+}
+
+// A frame with a trail, a helper, a projectile and explods asks for their
+// order, tints and remaps without allocating once the buffers are warm.
+func TestDrawOrder_AndTheTintsDoNotAllocateOnceWarm(t *testing.T) {
+	m := drawnMatch(t)
+	m.AfterImages[0].Start(aiEvent("AfterImage", map[string][]float64{"time": {-1}, "length": {8}, "framegap": {2}}))
+	for range 10 {
+		m.AfterImages[0].Record(Ghost{})
+	}
+	m.runtimes[0].Context.PalFX = palFXOf(10)
+	m.runtimes[0].Helpers = []engine.Helper{{Serial: 3}}
+	m.runtimes[1].Projectiles = []engine.Projectile{{SprPriority: 3}}
+	m.runtimes[0].Explods = []engine.Explod{{OwnPal: true, PalFX: palFXOf(5), RemapPal: [2]int{1, 2}}, {PalFXOwner: 3}}
+	buf := m.DrawOrder(nil)
+	allocs := testing.AllocsPerRun(50, func() {
+		buf = m.DrawOrder(buf)
+		for _, e := range m.Explods(0) {
+			m.ExplodTint(0, e)
+			m.ExplodRemap(e)
+		}
+		m.FighterTint(0)
+		m.HelperTint(0, 0)
+		m.HelperRemap(0, 0)
+		m.ProjectileTint(1)
+	})
+	if allocs != 0 {
+		t.Errorf("allocations per frame = %v, want 0", allocs)
 	}
 }

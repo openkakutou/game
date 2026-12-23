@@ -13,6 +13,9 @@ const (
 	BlendNormal Blend = iota
 	BlendAdd
 	BlendSub
+	// BlendDarken keeps (1 - the sprite's weight) of what is behind it and adds
+	// nothing: the first pass of an addalpha.
+	BlendDarken
 )
 
 // AdditiveBlend reports whether an .air frame's blend adds the sprite (A,
@@ -28,8 +31,8 @@ func AdditiveBlend(blend string) bool {
 // a sprite (paramTrans): add and
 // add1 add it, addalpha draws it at its source alpha, sub subtracts it, none
 // draws it plainly; without one, the frame's own blend applies.
-// shortcut: add1's halved backdrop and addalpha's destination weight are not
-// applied.
+// shortcut: add1's halved backdrop is not applied, nor addalpha's destination
+// weight (AddAlphaBackdrop) unless the caller asks for it.
 func SpriteBlend(trans string, alpha [2]int, frameBlend string) (Blend, float32) {
 	switch trans {
 	case "add", "add1":
@@ -45,6 +48,23 @@ func SpriteBlend(trans string, alpha [2]int, frameBlend string) (Blend, float32)
 		return BlendAdd, 1
 	}
 	return BlendNormal, 1
+}
+
+// AddAlphaBackdrop is the weight of what is behind a sprite drawn with
+// addalpha when the pair of alphas is not complementary: Ikemen GO keeps that
+// much of the backdrop under the sprite, then adds the sprite at its source
+// weight (render.go:1136-1166), where SpriteBlend's one pass keeps 1 minus the
+// source weight, which is the same for a pair that sums to 256.
+func AddAlphaBackdrop(trans string, alpha [2]int) (weight float32, ok bool) {
+	if trans != "addalpha" {
+		return 0, false
+	}
+	src := min(max(float32(alpha[0])/255, 0), 1)
+	dst := min(max(float32(alpha[1])/255, 0), 1)
+	if diff := src + dst - 1; diff < 3.0/255 && diff > -3.0/255 {
+		return 0, false
+	}
+	return dst, true
 }
 
 // SpriteOffsetX is how far right of the fighter a sprite of width, axis

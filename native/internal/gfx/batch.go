@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unsafe"
 
+	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/game/native/internal/gfx/gl"
 )
 
@@ -30,6 +31,10 @@ const (
 	// shadeGrey is the mean of the texture's three channels times the vertex
 	// colour, with the texture's alpha times the vertex colour's.
 	shadeGrey
+	// shadePalFX is the texture changed as the batch's palFX says (a PalFX):
+	// the hue turned, the colours inverted, desaturated, added to, multiplied,
+	// with the texture's alpha times the vertex colour's.
+	shadePalFX
 )
 
 const vertexShader = gl.ShaderHeader + `layout(location = 0) in vec2 pos;
@@ -49,7 +54,35 @@ const fragmentShader = gl.ShaderHeader + `in vec2 vUV;
 in vec4 vColor;
 uniform sampler2D tex;
 uniform int mode;
+uniform vec3 palAdd;
+uniform vec3 palMul;
+uniform float palGray;
+uniform float palHue;
+uniform int palInvert;
 out vec4 frag;
+
+// Ikemen GO's hue shift (sprite_lib.frag.glsl:19-39).
+vec3 rgbToHsv(vec3 c) {
+	vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
+	vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
+	vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
+	float d = q.x - min(q.w, q.y);
+	float e = 1.0e-10;
+	return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x);
+}
+
+vec3 hsvToRgb(vec3 c) {
+	vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
+	vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
+	return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
+}
+
+vec3 hueShift(vec3 color, float dhue) {
+	vec3 hsv = rgbToHsv(color);
+	hsv.x = mod(hsv.x + dhue, 1.0);
+	return hsvToRgb(hsv);
+}
+
 void main() {
 	if (mode == 0) {
 		frag = vColor;
@@ -59,6 +92,20 @@ void main() {
 		frag = vec4(vColor.rgb, vColor.a * texture(tex, vUV).r);
 	} else if (mode == 3) {
 		frag = vec4(vColor.rgb, vColor.a * texture(tex, vUV).a);
+	} else if (mode == 5) {
+		// Ikemen GO's sprite shader, in its order (sprite_lib.frag.glsl:139-150).
+		vec4 texel = texture(tex, vUV);
+		vec3 c = texel.rgb;
+		if (palHue != 0.0) {
+			c = hueShift(c, palHue);
+		}
+		if (palInvert != 0) {
+			c = vec3(1.0) - c;
+		}
+		c = mix(vec3((c.r + c.g + c.b) / 3.0), c, 1.0 - palGray);
+		c += palAdd;
+		c *= palMul;
+		frag = vec4(c, texel.a * vColor.a);
 	} else {
 		vec4 texel = texture(tex, vUV);
 		float grey = (texel.r + texel.g + texel.b) / 3.0;
@@ -73,6 +120,8 @@ type batchState struct {
 	shade  shade
 	blend  Blend
 	repeat [2]bool // wrap each axis instead of clamping, for tiled images
+	// fx is the palette effect of a shadePalFX batch; the zero value otherwise.
+	fx game.Tint
 }
 
 // pipeline is the one shader program and vertex buffer every draw goes
@@ -80,6 +129,9 @@ type batchState struct {
 type pipeline struct {
 	program, vao, vbo uint32
 	proj, mode        int32 // uniform locations
+	// palAdd, palMul, palGray, palHue and palInvert are those of a palette
+	// effect.
+	palAdd, palMul, palGray, palHue, palInvert int32
 }
 
 // newPipeline compiles the shaders and sets up the vertex layout.
@@ -107,6 +159,11 @@ func newPipeline() (pipeline, error) {
 	gl.UseProgram(program)
 	p.proj = gl.GetUniformLocation(program, gl.Str("proj\x00"))
 	p.mode = gl.GetUniformLocation(program, gl.Str("mode\x00"))
+	p.palAdd = gl.GetUniformLocation(program, gl.Str("palAdd\x00"))
+	p.palMul = gl.GetUniformLocation(program, gl.Str("palMul\x00"))
+	p.palGray = gl.GetUniformLocation(program, gl.Str("palGray\x00"))
+	p.palHue = gl.GetUniformLocation(program, gl.Str("palHue\x00"))
+	p.palInvert = gl.GetUniformLocation(program, gl.Str("palInvert\x00"))
 	gl.Uniform1i(gl.GetUniformLocation(program, gl.Str("tex\x00")), 0)
 	gl.GenVertexArrays(1, &p.vao)
 	gl.BindVertexArray(p.vao)
@@ -255,6 +312,13 @@ func (w *Window) Flush() {
 		w.blend = s.blend
 	}
 	gl.Uniform1i(w.gl.mode, int32(s.shade))
+	if s.shade == shadePalFX {
+		gl.Uniform3f(w.gl.palAdd, s.fx.Add[0], s.fx.Add[1], s.fx.Add[2])
+		gl.Uniform3f(w.gl.palMul, s.fx.Mul[0], s.fx.Mul[1], s.fx.Mul[2])
+		gl.Uniform1f(w.gl.palGray, s.fx.Gray)
+		gl.Uniform1f(w.gl.palHue, s.fx.Hue)
+		gl.Uniform1i(w.gl.palInvert, boolInt(s.fx.Invert))
+	}
 	if s.tex != nil {
 		gl.BindTexture(gl.TEXTURE_2D, s.tex.id)
 		gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrapMode(s.repeat[0]))
@@ -276,6 +340,9 @@ func applyBlend(b Blend) {
 	case BlendSub:
 		gl.BlendEquation(gl.FUNC_REVERSE_SUBTRACT)
 		gl.BlendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ZERO, gl.ONE)
+	case BlendDarken:
+		gl.BlendEquation(gl.FUNC_ADD)
+		gl.BlendFuncSeparate(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE)
 	default:
 		gl.BlendEquation(gl.FUNC_ADD)
 		gl.BlendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE)
