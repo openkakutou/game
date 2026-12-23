@@ -141,16 +141,6 @@ type Remap struct {
 	Group, Item int
 }
 
-// remapOf is the palette an explod or a helper with RemapPal as given
-// remaps to: none when either number is negative (RemapPal not written,
-// forceRemapPal, char.go:9698-9702).
-func remapOf(own bool, pal [2]int) Remap {
-	if !own || pal[0] < 0 || pal[1] < 0 {
-		return Remap{}
-	}
-	return Remap{On: true, Group: pal[0], Item: pal[1]}
-}
-
 // tintOf is the tint a sprite with the effect p is drawn with: its own while
 // it shows, else the stage's AllPalFX when one runs (getFinalPalFx,
 // image.go:167-190).
@@ -189,10 +179,19 @@ func (m *Match) HelperTint(slot, index int) Tint {
 	return m.heldTint(slot, h.PalFXOwner)
 }
 
-// HelperRemap is the palette the helper index of slot is drawn with.
-func (m *Match) HelperRemap(slot, index int) Remap {
+// FighterRemaps are the palette remaps the fighter in slot is drawn with.
+func (m *Match) FighterRemaps(slot int) evaluator.PalRemaps {
+	return m.FighterContext(slot).PalRemaps
+}
+
+// HelperRemaps are the remaps the helper index of slot is drawn with: its own
+// with ownpal, else those of the fighter that holds its colours.
+func (m *Match) HelperRemaps(slot, index int) evaluator.PalRemaps {
 	h := &m.Helpers(slot)[index]
-	return remapOf(h.OwnPal, h.RemapPal)
+	if h.OwnPal {
+		return h.Context.PalRemaps
+	}
+	return m.heldRemaps(slot, h.PalFXOwner)
 }
 
 // ExplodTint is the tint the explod e of slot is drawn with: its own with
@@ -205,13 +204,33 @@ func (m *Match) ExplodTint(slot int, e engine.Explod) Tint {
 	return m.heldTint(slot, e.PalFXOwner)
 }
 
-// ExplodRemap is the palette the explod e is drawn with: a common fightfx
-// one has none (char.go:7441-7442).
-func (m *Match) ExplodRemap(e engine.Explod) Remap {
+// ExplodRemaps are the remaps the explod e of slot is drawn with: its own with
+// ownpal, else those of the fighter that holds its colours; a common fightfx
+// explod has none (char.go:7441-7442).
+func (m *Match) ExplodRemaps(slot int, e engine.Explod) evaluator.PalRemaps {
 	if e.Common {
-		return Remap{}
+		return nil
 	}
-	return remapOf(e.OwnPal, e.RemapPal)
+	if e.OwnPal {
+		return e.PalRemaps
+	}
+	return m.heldRemaps(slot, e.PalFXOwner)
+}
+
+// heldRemaps are the remaps of the fighter holder of slot's player: 0 for the
+// player, else the serial of one of its helpers. A holder that is gone leaves
+// none.
+func (m *Match) heldRemaps(slot, holder int) evaluator.PalRemaps {
+	if holder == 0 {
+		return m.FighterRemaps(slot)
+	}
+	helpers := m.Helpers(slot)
+	for i := range helpers {
+		if helpers[i].Serial == holder {
+			return helpers[i].Context.PalRemaps
+		}
+	}
+	return nil
 }
 
 // heldTint is the tint of the fighter holder of slot's player: 0 for the

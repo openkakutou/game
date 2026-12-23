@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"time"
 
+	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/sff"
@@ -27,6 +28,7 @@ type lazyLoad struct {
 	upload      Upload
 	uploadRemap UploadRemap
 	sheets      [match.MaxPlayers]*fighterSheet
+	palettes    [match.MaxPlayers]*game.SheetPalettes
 	opened      [match.MaxPlayers]bool
 	common      *commonSheet
 	commonOpen  bool
@@ -95,6 +97,35 @@ func (l *lazyLoad) fighterSheet(sheet int) *fighterSheet {
 		l.opened[sheet] = true
 	}
 	return l.sheets[sheet]
+}
+
+// paletteOf is the palette of its sheet the fighter sprite k is drawn with
+// under remaps, the zero Remap for its usual one. The sheet's palettes are read
+// once, a list's table once.
+func (v *View) paletteOf(k Key, remaps evaluator.PalRemaps) game.Remap {
+	if v.lazy == nil || k.Sheet < 0 {
+		return game.Remap{}
+	}
+	palettes := v.lazy.palettesOf(k.Sheet)
+	if palettes == nil {
+		return game.Remap{}
+	}
+	return palettes.Drawn(remaps, k.Group, k.Image)
+}
+
+// palettesOf is the palettes of the sheet of a fighter, read when first asked.
+func (l *lazyLoad) palettesOf(sheet int) *game.SheetPalettes {
+	if sheet < 0 || sheet >= match.MaxPlayers {
+		return nil
+	}
+	if l.palettes[sheet] == nil {
+		opened := l.fighterSheet(sheet)
+		if opened == nil {
+			return nil
+		}
+		l.palettes[sheet] = opened.fighter.SheetPalettes(opened.file)
+	}
+	return l.palettes[sheet]
 }
 
 // openStage tells the stage's layers the size of every sprite of its sheet,

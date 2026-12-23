@@ -61,6 +61,7 @@ func NewTeamMatch(sides [2]TeamSide, st *stage.Stage, setup Setup) (*Match, erro
 	for side := range sides {
 		m.winsNeeded[side] = m.winsFor(match.Side(side))
 	}
+	m.startPalRemaps()
 	m.syncTeam()
 	m.applyStart()
 	m.syncState()
@@ -156,6 +157,9 @@ func (m *Match) syncTeam() {
 		}
 		rt := &m.team.Match.Runtimes[slot]
 		rt.Context.AILevel = m.aiLevel(slot)
+		if fighter := m.Fighter(slot); fighter != nil {
+			rt.Context.PalNo = fighter.PalNo()
+		}
 		if slot < 2 {
 			m.LifeMax[slot] = ts.LifeMax[slot]
 			m.PowerMax[slot] = rt.Context.PowerMax()

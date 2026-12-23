@@ -2,6 +2,7 @@ package matchview
 
 import (
 	"github.com/openkakutou/character/air"
+	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/game/native/internal/game"
 )
 
@@ -25,12 +26,12 @@ func (v *View) sprite(op Op, quad [4][2]float32) {
 // looked adds sprite k, wd by ht with its top left at x, y, turned deg degrees
 // around px, py, as l says: its backdrop darkened first when l asks, then the
 // sprite, with its palette effect when it has one.
-func (v *View) looked(k Key, remap game.Remap, x, y, wd, ht float32, mirror game.Mirror, l look, px, py, deg float32) {
+func (v *View) looked(k Key, remaps evaluator.PalRemaps, x, y, wd, ht float32, mirror game.Mirror, l look, px, py, deg float32) {
 	quad := box(x, y, x+wd, y+ht)
 	if deg != 0 {
 		quad = turned(quad, px, py, deg)
 	}
-	remap = v.usableRemap(k, remap)
+	remap := v.usableRemap(k, v.paletteOf(k, remaps))
 	if l.darkens {
 		v.sprite(Op{Sprite: k, Remap: remap, Mirror: mirror, Shade: ShadeAddPass, Blend: game.BlendDarken, Colour: [4]float32{0, 0, 0, 1 - l.backdrop}}, quad)
 	}
@@ -59,7 +60,7 @@ func (v *View) drawPass(f *game.Flow, pass game.DrawPass) {
 			c := &m.Helpers(d.Slot)[d.Index].Context
 			at := angleDrawn(c.Position, c.Facing, c)
 			at.tint = m.HelperTint(d.Slot, d.Index)
-			at.remap = m.HelperRemap(d.Slot, d.Index)
+			at.remaps = m.HelperRemaps(d.Slot, d.Index)
 			at.offsetFix = d.OffsetFix
 			at.trans, at.alpha = d.Trans, d.TransAlpha
 			if d.Hidden {
@@ -69,6 +70,7 @@ func (v *View) drawPass(f *game.Flow, pass game.DrawPass) {
 		case game.DrawProjectile:
 			at := unscaled(d.Pos, d.Facing, d.Scale)
 			at.tint = m.ProjectileTint(d.Slot)
+			at.remaps = m.FighterRemaps(d.Slot)
 			v.drawOwnAnim(m, d.Slot, game.Anim{No: d.Anim, Time: d.AnimTime, Owner: d.Slot}, at, v.groundY, camX)
 		case game.DrawExplod:
 			v.drawExplod(m, d, m.Explods(d.Slot)[d.Index])
@@ -124,5 +126,5 @@ func (v *View) blit(k Key, size Size, fr air.Frame, at placed, groundY, camX flo
 	oy := game.SpriteOffsetY(game.FrameOffset(fr.Y, fix[1]), size.H, size.AxisY, mirror)
 	x, y := sx+ox*kx, sy+oy*ky
 	w, h := float32(size.W)*kx, float32(size.H)*ky
-	v.looked(k, at.remap, x, y, w, h, mirror, lookOf(at.trans, at.alpha, string(fr.Blend), at.tint), sx, sy, float32(at.angle))
+	v.looked(k, at.remaps, x, y, w, h, mirror, lookOf(at.trans, at.alpha, string(fr.Blend), at.tint), sx, sy, float32(at.angle))
 }

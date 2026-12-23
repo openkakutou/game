@@ -48,7 +48,7 @@ func (v *View) drawFighter(f *game.Flow, d game.Drawn) {
 		kx, ky := float32(at.scale[0]), float32(at.scale[1])
 		x, y := sx+ox*kx, sy+oy*ky
 		wd, ht := float32(size.W)*kx, float32(size.H)*ky
-		v.looked(k, game.Remap{}, x, y, wd, ht, mirror, lookOf(d.Trans, d.TransAlpha, string(fr.Blend), tint), sx, sy, float32(at.angle))
+		v.looked(k, m.FighterRemaps(i), x, y, wd, ht, mirror, lookOf(d.Trans, d.TransAlpha, string(fr.Blend), tint), sx, sy, float32(at.angle))
 	case drawPlaceholder: // no sprite available: a placeholder body keeps the fighter visible
 		v.drawPlaceholder(i, sx, sy)
 	}
@@ -122,9 +122,10 @@ func (v *View) drawGhost(m *game.Match, d game.Drawn) {
 	if m.AfterImages[d.Slot].Additive {
 		blend = game.BlendAdd
 	}
-	v.sprite(Op{Sprite: k, Mirror: mirror, Shade: ShadeTexture, Blend: blend, Colour: [4]float32{g.Mul[0], g.Mul[1], g.Mul[2], 1}}, quad)
+	remap := v.usableRemap(k, v.paletteOf(k, g.Remaps))
+	v.sprite(Op{Sprite: k, Remap: remap, Mirror: mirror, Shade: ShadeTexture, Blend: blend, Colour: [4]float32{g.Mul[0], g.Mul[1], g.Mul[2], 1}}, quad)
 	if g.Add != [3]float32{} {
-		v.sprite(Op{Sprite: k, Mirror: mirror, Shade: ShadeAddPass, Blend: game.BlendAdd, Colour: [4]float32{g.Add[0], g.Add[1], g.Add[2], 1}}, quad)
+		v.sprite(Op{Sprite: k, Remap: remap, Mirror: mirror, Shade: ShadeAddPass, Blend: game.BlendAdd, Colour: [4]float32{g.Add[0], g.Add[1], g.Add[2], 1}}, quad)
 	}
 }
 
@@ -190,7 +191,7 @@ func (v *View) drawExplod(m *game.Match, d game.Drawn, e engine.Explod) {
 	scl := e.LocalScl()
 	at := placed{pos: game.CommonPosition(pos, scl), facing: e.Facing, scale: [2]float64{e.Scale[0] * scl, e.Scale[1] * scl}, trans: e.Trans, alpha: e.Alpha}
 	at.tint = m.ExplodTint(slot, e)
-	at.remap = m.ExplodRemap(e)
+	at.remaps = m.ExplodRemaps(slot, e)
 	if e.Common {
 		v.drawCommonAnim(m, d.Anim, d.AnimTime, at, groundY, explodX)
 	} else {

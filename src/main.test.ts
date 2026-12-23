@@ -778,13 +778,49 @@ describe("the frame loop", () => {
     }
     expect(matchLoad).toHaveBeenCalledTimes(2);
     expect(f.frame).toHaveBeenCalledTimes(1);
-    expect(f.matchRenderer.draw).not.toHaveBeenCalled();
 
-    // Once loaded the match goes on: the next frame is sent, with no time elapsed for the hold.
+    // The frame that was held is shown once loaded: its sounds are not lost.
+    expect(f.matchRenderer.draw).toHaveBeenCalledTimes(1);
+    expect(f.matchRenderer.draw).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ match: loading.match }),
+    );
+
+    // The match goes on: the next frame is sent, with no time elapsed for the hold.
     await runFrame(f, 1048);
     expect(f.frame).toHaveBeenCalledTimes(2);
     expect(f.frame.mock.calls[1]?.[0]).toMatchObject({ elapsedMs: 0 });
+    expect(f.matchRenderer.draw).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not hold a match already on show when an animated layer names a sprite not decoded yet", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    const shown = matchFrame();
+    const named = frameOf({
+      ...matchFrame(),
+      match: matchOf({ loading: 1, tick: 1 }),
+    });
+    f.frame
+      .mockResolvedValueOnce({ ok: true, data: shown })
+      .mockResolvedValueOnce({ ok: true, data: named })
+      .mockResolvedValue({ ok: true, data: matchFrame() });
+    const matchLoad = vi.fn().mockResolvedValue({ ok: true, data: 0 });
+    await renderApp(root, "0.1.0", { ...f.options, matchLoad });
+
+    await runFrame(f, 1000);
     expect(f.matchRenderer.draw).toHaveBeenCalledTimes(1);
+
+    // The frame that names the sprite is shown at once, after the sprite is decoded: its sounds are played, no animation frame passes without a tick and the time it took to decode is the match's.
+    await runFrame(f, 1016);
+    expect(matchLoad).toHaveBeenCalledTimes(1);
+    expect(f.matchRenderer.draw).toHaveBeenCalledTimes(2);
+    expect(f.matchRenderer.draw).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ match: named.match }),
+    );
+    await runFrame(f, 1032);
+    expect(f.frame.mock.calls[2]?.[0]).toMatchObject({ elapsedMs: 16 });
   });
 
   it("draws the match under the draw list when the frame carries one", async () => {

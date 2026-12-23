@@ -55,6 +55,9 @@ type Fighter struct {
 	// PaletteNo is the selected palette number, 1 when unset (0): the match
 	// start gives each fighter one (Flow.start). See ResolveSprite.
 	PaletteNo int
+	// SheetV1 tells that the sprite file is an SFF v1, which a match starts by
+	// remapping the first palette to the selected one (StartRemaps).
+	SheetV1 bool
 	// PalDefaults are the .def's [Info] pal.defaults, as written.
 	PalDefaults []int
 	// PalKeymap is the .def's [Palette Keymap]: the palette each select button
@@ -119,6 +122,7 @@ func loadFighterWith(load programLoader, fsys fs.FS, defName string, searchDirs 
 	}
 	f := &Fighter{Char: c, Cmd: commands, SffPath: joinResolved(fsys, []string{dir}, c.SpriteFile), Program: program, Missing: missing}
 	f.Acts = readActPalettes(fsys, dir, c.Palettes)
+	f.SheetV1 = spriteFileIsV1(fsys, f.SffPath)
 	if raw, err := fs.ReadFile(fsys, defName); err == nil {
 		info := readDefInfo(raw)
 		f.LifebarName = info.lifebarName()
@@ -385,7 +389,9 @@ type Match struct {
 	programs [2]engine.FighterProgram
 	missing  [match.MaxPlayers][]string // state files each character could not find
 	runtimes [2]engine.FighterRuntime
-	tick     int
+	// palRemapsStarted is set once the fighters have the remaps a match starts with.
+	palRemapsStarted bool
+	tick             int
 	// stageTicks is the round's ticks the stage was not frozen in (see StageTicks).
 	stageTicks int
 	// Training life tracking, per side: the full life, the life seen last
@@ -519,6 +525,7 @@ func (m *Match) reset(roundNo int) error {
 	m.roundFightTicks = 0
 	seed := m.State.RandSeed
 	m.runner = nil
+	before := m.palRemapsOfRuntimes()
 	var err error
 	switch {
 	case m.team != nil:
@@ -531,8 +538,50 @@ func (m *Match) reset(roundNo int) error {
 	if err != nil {
 		return err
 	}
+	m.keepPalRemaps(before)
 	m.startRound()
 	return nil
+}
+
+// palRemapsOfRuntimes are the palette remaps the two fighters of a one-on-one
+// match have now: a new round keeps them (char.go:4056-4062), where the
+// engine's round runner starts with none.
+func (m *Match) palRemapsOfRuntimes() [2]evaluator.PalRemaps {
+	var kept [2]evaluator.PalRemaps
+	if m.team != nil {
+		return kept
+	}
+	for i := range m.runtimes {
+		kept[i] = m.runtimes[i].Context.PalRemaps
+	}
+	return kept
+}
+
+// keepPalRemaps gives the fighters of a new round the remaps they had, and
+// those of the match's start to a first round.
+func (m *Match) keepPalRemaps(before [2]evaluator.PalRemaps) {
+	if m.team != nil {
+		return
+	}
+	for i := range m.runtimes {
+		if m.palRemapsStarted {
+			m.runtimes[i].Context.PalRemaps = before[i]
+		} else {
+			m.runtimes[i].Context.PalRemaps = m.members[i][0].StartRemaps()
+		}
+	}
+	m.palRemapsStarted = true
+}
+
+// startPalRemaps gives every fighter of a team match the remaps a match starts
+// with.
+func (m *Match) startPalRemaps() {
+	for slot := range match.MaxPlayers {
+		fighter := m.Fighter(slot)
+		if m.Present(slot) && fighter != nil {
+			m.runtime(slot).Context.PalRemaps = fighter.StartRemaps()
+		}
+	}
 }
 
 // startRound clears what the last round left on show and puts the camera at
@@ -571,6 +620,7 @@ func (m *Match) resetTraining(roundNo int, seed int32) error {
 			return fmt.Errorf("side %d: %w%s", i, err, m.missingNote(i))
 		}
 		rt.Context.AILevel = m.Setup.AILevel[i]
+		rt.Context.PalNo = m.members[i][0].PalNo()
 		m.runtimes[i] = rt
 		state.Fighters[i].StateNo = rt.Context.StateNo
 	}
@@ -594,6 +644,7 @@ func (m *Match) resetRound(roundNo int, seed int32) error {
 	runner.EndsMatch = m.matchEndsWith
 	for i := range runner.Runtimes {
 		runner.Runtimes[i].Context.AILevel = m.Setup.AILevel[i]
+		runner.Runtimes[i].Context.PalNo = m.members[i][0].PalNo()
 	}
 	m.runner = runner
 	m.State, m.runtimes = runner.State, runner.Runtimes
@@ -699,7 +750,7 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 		if m.Present(slot) {
 			st := m.FighterState(slot)
 			ctx := m.FighterContext(slot)
-			m.AfterImages[slot].Record(Ghost{Anim: m.Anim[slot], Position: CommonPosition(st.Position, ctx.Scl()), Scale: DrawScale(ctx), OffsetFix: AnimOffsetFix(ctx), Facing: st.Facing, Priority: ctx.SprPriority})
+			m.AfterImages[slot].Record(Ghost{Anim: m.Anim[slot], Position: CommonPosition(st.Position, ctx.Scl()), Scale: DrawScale(ctx), OffsetFix: AnimOffsetFix(ctx), Facing: st.Facing, Priority: ctx.SprPriority, Remaps: ctx.PalRemaps})
 		}
 	}
 	m.Sparks.Add(events, sources)

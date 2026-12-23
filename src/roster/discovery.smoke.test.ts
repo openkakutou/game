@@ -125,9 +125,12 @@ describe("discoverRoster probing (real game core smoke check)", () => {
       }
       return fetchFixture(filePath);
     };
+    // The loader also reads the common commands of every character.
     const probed = [
+      "chars/fighter/common.cmd",
       "chars/fighter/common1.cns",
       "chars/fighter/common1.cns.zss",
+      "common/common.cmd",
       "common/common1.cns",
       "common/common1.cns.zss",
     ];

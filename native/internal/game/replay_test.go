@@ -180,8 +180,17 @@ func TestParseReplay_RefusesAFileOfTheFormatBeforeTheRoundFlow(t *testing.T) {
 // with v2.91.0 would play another match.
 func TestParseReplay_RefusesAFileSavedBeforeEngine292(t *testing.T) {
 	_, err := ParseReplay([]byte(testReplayOfFormat(8)))
-	if err == nil || err.Error() != "formatVersion 8, want 11" {
-		t.Errorf("err = %v, want formatVersion 8, want 11", err)
+	if err == nil || err.Error() != "formatVersion 8, want 12" {
+		t.Errorf("err = %v, want formatVersion 8, want 12", err)
+	}
+}
+
+// Engine v2.97.0 changed the corner push, the size boxes and the round's end:
+// a file saved with v2.96.0 would play another match.
+func TestParseReplay_RefusesAFileSavedBeforeEngine297(t *testing.T) {
+	_, err := ParseReplay([]byte(testReplayOfFormat(11)))
+	if err == nil || err.Error() != "formatVersion 11, want 12" {
+		t.Errorf("err = %v, want formatVersion 11, want 12", err)
 	}
 }
 

@@ -172,9 +172,7 @@ func sheetPaletteIndex(table *sff.V2SpriteTable, g, n int) int {
 // does to an explod or a helper with ownpal (forceRemapPal, char.go:9698-9740).
 // A palette the sheet does not have, or one with another colour count than the
 // sprite's own, leaves the sprite as ResolveSprite draws it.
-// shortcut: an SFF v1 sheet has the palettes (1, n) of the .act files only;
-// the remap of the first palette to another is not kept from the fighter's own
-// RemapPal controller (the explod starts from its parent's remap in Ikemen GO).
+// The palette a sprite is remapped to comes from SheetPalettes.Drawn.
 func (f *Fighter) ResolveSpriteRemapped(r io.ReaderAt, group, image int, dst Remap) ([]color.RGBA, int, int, error) {
 	table, err := sff.ParseV2(r)
 	if err != nil {
@@ -205,10 +203,15 @@ func (f *Fighter) paletteDepth(table *sff.V2SpriteTable, dst Remap) int {
 }
 
 // resolveV1Remapped is ResolveSpriteRemapped for an SFF v1 sheet, which has the
-// .act palettes (1, n) only.
+// .act palettes (1, n) and, without a first .act, the sheet's own palette as
+// (1, 1).
 func (f *Fighter) resolveV1Remapped(r io.ReaderAt, group, image int, dst Remap) ([]color.RGBA, int, int, error) {
-	if dst.Group != 1 || dst.Item < 1 || dst.Item > PaletteMax || f.Acts[dst.Item-1] == nil {
+	if dst.Group != 1 || dst.Item < 1 || dst.Item > PaletteMax {
 		return f.ResolveSprite(r, group, image)
 	}
-	return sff.ResolveCharacterSpritePixels(r, group, image, f.Acts[dst.Item-1])
+	act := f.Acts[dst.Item-1]
+	if act == nil && dst.Item != 1 {
+		return f.ResolveSprite(r, group, image)
+	}
+	return sff.ResolveCharacterSpritePixels(r, group, image, act)
 }

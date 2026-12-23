@@ -84,10 +84,10 @@ type placed struct {
 	alpha [2]int
 	// angle is the counter-clockwise turn in degrees (an AngleDraw).
 	angle float64
-	// tint is the palette effect it is drawn with, remap the palette of its
-	// sheet it is drawn with instead of its own; both zero for none.
-	tint  game.Tint
-	remap game.Remap
+	// tint is the palette effect it is drawn with, remaps the palette remaps
+	// that choose the palette of its sheet it is drawn with; both zero for none.
+	tint   game.Tint
+	remaps evaluator.PalRemaps
 	// offsetFix is what the frames' AIR offsets are multiplied by when the
 	// animation is another character's (game.AnimOffsetFix); the zero value is 1.
 	offsetFix [2]float64

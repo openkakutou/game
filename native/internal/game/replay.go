@@ -41,8 +41,9 @@ const MaxReplays = 10
 // them, the pushes at a corner, the order the fighters read the edge in, a
 // helper's own size), 10 for v2.95.0 (explods act in the order they run, which
 // NumExplod and the random draws follow), 11 for v2.96.0 (helpers, KO, the
-// computer's cheated commands).
-const ReplayFormat = 11
+// computer's cheated commands), 12 for v2.97.0 (the attacker's corner push,
+// Width and Height, the round's end: no damage after over.hittime, state 5150).
+const ReplayFormat = 12
 
 // replayStemLayout is the UTC date-time a replay's name starts with, which
 // sorts in time order whatever the time zone.

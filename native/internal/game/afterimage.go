@@ -31,6 +31,9 @@ type Ghost struct {
 	OffsetFix [2]float64
 	Facing    match.Facing
 	Priority  int
+	// Remaps are the palette remaps the fighter had when it was recorded: a ghost
+	// keeps the colours it was drawn with (char.go:1770).
+	Remaps evaluator.PalRemaps
 }
 
 // GhostDraw is a ghost to draw, tinted as a PalFX: colours multiplied by Mul

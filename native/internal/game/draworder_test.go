@@ -199,9 +199,11 @@ func TestTints_AnExplodTakesItsOwnPalFXOrItsHolders(t *testing.T) {
 func TestTints_AHelperWithOwnpalIsTintedAndRemappedByItself(t *testing.T) {
 	m := drawnMatch(t)
 	m.runtimes[0].Context.PalFX = palFXOf(10)
-	own := engine.Helper{Serial: 1, OwnPal: true, RemapPal: [2]int{1, 3}}
+	m.runtimes[0].Context.PalRemaps = remapList(nil, [4]int{1, 1, 1, 5})
+	own := engine.Helper{Serial: 1, OwnPal: true}
 	own.Context.PalFX = palFXOf(20)
-	shared := engine.Helper{Serial: 2, PalFXOwner: 0, RemapPal: [2]int{1, 4}}
+	own.Context.PalRemaps = remapList(nil, [4]int{1, 1, 1, 3})
+	shared := engine.Helper{Serial: 2, PalFXOwner: 0}
 	shared.Context.PalFX = palFXOf(40) // its controller changes nothing
 	m.runtimes[0].Helpers = []engine.Helper{own, shared}
 	if got := m.HelperTint(0, 0); addOf(got) != 20 {
@@ -210,28 +212,44 @@ func TestTints_AHelperWithOwnpalIsTintedAndRemappedByItself(t *testing.T) {
 	if got := m.HelperTint(0, 1); addOf(got) != 10 {
 		t.Errorf("sharing helper tint = %+v, want the player's add 10", got)
 	}
-	if r := m.HelperRemap(0, 0); r != (Remap{On: true, Group: 1, Item: 3}) {
-		t.Errorf("own helper remap = %+v, want 1,3", r)
+	if got, want := m.HelperRemaps(0, 0), remapList(nil, [4]int{1, 1, 1, 3}); !equalRemaps(got, want) {
+		t.Errorf("own helper remaps = %v, want %v", got, want)
 	}
-	if r := m.HelperRemap(0, 1); r.On {
-		t.Errorf("sharing helper remap = %+v, want none", r)
+	if got, want := m.HelperRemaps(0, 1), m.FighterRemaps(0); !equalRemaps(got, want) || len(got) != 1 {
+		t.Errorf("sharing helper remaps = %v, want the player's %v", got, want)
 	}
 }
 
-func TestTints_AnExplodRemapsOnlyWithItsOwnPaletteAndAPositiveGroupAndItem(t *testing.T) {
+// A helper without ownpal made by a helper shares the remaps of that helper
+// (the PalFX its maker holds), and one whose holder is gone has none.
+func TestTints_AHelperWithoutOwnpalSharesTheRemapsOfTheHelperThatHoldsThem(t *testing.T) {
 	m := drawnMatch(t)
+	holder := engine.Helper{Serial: 7, OwnPal: true}
+	holder.Context.PalRemaps = remapList(nil, [4]int{1, 1, 1, 4})
+	m.runtimes[0].Helpers = []engine.Helper{holder, {Serial: 8, PalFXOwner: 7}, {Serial: 9, PalFXOwner: 6}}
+	if got, want := m.HelperRemaps(0, 1), remapList(nil, [4]int{1, 1, 1, 4}); !equalRemaps(got, want) {
+		t.Errorf("helper sharing the helper 7's colours: remaps = %v, want %v", got, want)
+	}
+	if got := m.HelperRemaps(0, 2); len(got) != 0 {
+		t.Errorf("helper whose holder is gone: remaps = %v, want none", got)
+	}
+}
+
+func TestTints_AnExplodIsRemappedByItsOwnListOrByTheOneItsHolderKeeps(t *testing.T) {
+	m := drawnMatch(t)
+	m.runtimes[0].Context.PalRemaps = remapList(nil, [4]int{1, 1, 1, 5})
+	mine := remapList(nil, [4]int{1, 1, 1, 2})
 	for _, c := range []struct {
+		name string
 		e    engine.Explod
-		want Remap
+		want evaluator.PalRemaps
 	}{
-		{engine.Explod{OwnPal: true, RemapPal: [2]int{1, 2}}, Remap{On: true, Group: 1, Item: 2}},
-		{engine.Explod{OwnPal: true, RemapPal: [2]int{-1, 0}}, Remap{}},
-		{engine.Explod{OwnPal: true, RemapPal: [2]int{1, -1}}, Remap{}},
-		{engine.Explod{OwnPal: false, RemapPal: [2]int{1, 2}}, Remap{}},
-		{engine.Explod{OwnPal: true, Common: true, RemapPal: [2]int{1, 2}}, Remap{}},
+		{"ownpal", engine.Explod{OwnPal: true, PalRemaps: mine}, mine},
+		{"without ownpal", engine.Explod{PalRemaps: mine}, m.runtimes[0].Context.PalRemaps},
+		{"common fightfx", engine.Explod{OwnPal: true, Common: true, PalRemaps: mine}, nil},
 	} {
-		if got := m.ExplodRemap(c.e); got != c.want {
-			t.Errorf("explod %+v: remap = %+v, want %+v", c.e, got, c.want)
+		if got := m.ExplodRemaps(0, c.e); !equalRemaps(got, c.want) {
+			t.Errorf("%s: remaps = %v, want %v", c.name, got, c.want)
 		}
 	}
 }
@@ -335,17 +353,17 @@ func TestDrawOrder_AndTheTintsDoNotAllocateOnceWarm(t *testing.T) {
 	m.runtimes[0].Context.PalFX = palFXOf(10)
 	m.runtimes[0].Helpers = []engine.Helper{{Serial: 3}}
 	m.runtimes[1].Projectiles = []engine.Projectile{{SprPriority: 3}}
-	m.runtimes[0].Explods = []engine.Explod{{OwnPal: true, PalFX: palFXOf(5), RemapPal: [2]int{1, 2}}, {PalFXOwner: 3}}
+	m.runtimes[0].Explods = []engine.Explod{{OwnPal: true, PalFX: palFXOf(5), PalRemaps: remapList(nil, [4]int{1, 1, 1, 2})}, {PalFXOwner: 3}}
 	buf := m.DrawOrder(nil)
 	allocs := testing.AllocsPerRun(50, func() {
 		buf = m.DrawOrder(buf)
 		for _, e := range m.Explods(0) {
 			m.ExplodTint(0, e)
-			m.ExplodRemap(e)
+			m.ExplodRemaps(0, e)
 		}
 		m.FighterTint(0)
 		m.HelperTint(0, 0)
-		m.HelperRemap(0, 0)
+		m.HelperRemaps(0, 0)
 		m.ProjectileTint(1)
 	})
 	if allocs != 0 {

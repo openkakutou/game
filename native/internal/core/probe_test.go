@@ -11,9 +11,12 @@ import (
 )
 
 // probeChar mounts the fixture fighter's animations, sprites, commands and
-// states under chars/x/ and a def made of the given [Files] lines.
+// states under chars/x/ and a def made of the given [Files] lines, and the
+// common commands every character's loader reads (data/common.cmd, found first
+// in the character's folder).
 func probeChar(t *testing.T, c *Core, files string) {
 	t.Helper()
+	c.Mount("chars/x/common.cmd", []byte(""))
 	for _, ext := range []string{"air", "sff", "cmd", "cns"} {
 		data, err := os.ReadFile(filepath.Join(content, "chars", "fighter", "fighter."+ext))
 		if err != nil {
@@ -45,6 +48,18 @@ func TestMissingFiles_ListsTheStcommonCandidatesOfACnsCharacter(t *testing.T) {
 	c := New()
 	probeChar(t, c, "cmd = x.cmd\ncns = x.cns\nst = x.cns\nstcommon = common1.cns\n")
 	want := []string{"chars/x/common1.cns", "chars/x/common1.cns.zss", "common/common1.cns", "common/common1.cns.zss"}
+	if got := missingOf(t, c, "chars/x/x.def"); !reflect.DeepEqual(got, want) {
+		t.Errorf("files = %v, want %v", got, want)
+	}
+}
+
+// The loader reads the common commands of every character (the names of
+// data/common.cmd), so the web fetches the file with the others.
+func TestMissingFiles_ListsTheCommonCommandsWhenTheyAreNotMounted(t *testing.T) {
+	c := New()
+	probeChar(t, c, "cmd = x.cmd\ncns = x.cns\nst = x.cns\n")
+	delete(c.files, "chars/x/common.cmd")
+	want := []string{"chars/x/common.cmd", "common/common.cmd"}
 	if got := missingOf(t, c, "chars/x/x.def"); !reflect.DeepEqual(got, want) {
 		t.Errorf("files = %v, want %v", got, want)
 	}

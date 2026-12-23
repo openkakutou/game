@@ -379,6 +379,10 @@ func TestTakeMatchSprites_GivesTwoFightersOfOneFileTheirOwnPalette(t *testing.T)
 	}
 	first.Acts[0], first.Acts[1], first.PaletteNo = &red, &blue, 1
 	second.Acts[0], second.Acts[1], second.PaletteNo = &red, &blue, 2
+	// The palettes are given after the match began: its fighters start with the
+	// remaps the palettes they wear ask for.
+	m.FighterContext(0).PalRemaps = first.StartRemaps()
+	m.FighterContext(1).PalRemaps = second.StartRemaps()
 
 	at1010 := (10*57 + 10) * 4
 	sprites := redecode(t, c)

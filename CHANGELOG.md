@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The fight follows engine 2.97.0 and 2.98.0: the attacker is pushed back at a screen edge, `Width` and `Height` change the size boxes two fighters are pushed apart by, and a round ends as Ikemen GO ends it. Replays saved by the previous version are refused (their format version is now 12).
+- A character that changes its own colours keeps them: a transformation that remaps its palette (Dark Phoenix turning red), the colours an assistant or an explosion has of its own, the colours of an afterimage and of a thrown fighter, in the desktop game and in the browser. The palette a fighter wears is also given to the character as `PalNo`, so the common state that remaps it at the start of a round no longer puts it back to palette 1.
+- In the browser, a fight that is already on screen is no longer held when a moving layer of the stage shows an image for the first time: the image is decoded and the frame is shown at once, with its sounds. The frame that opens a match is held until the stage is decoded, then shown.
+
 - In the browser a fight now looks as it does in the desktop game: the hit sparks, the explosions and gauges that characters draw, the afterimages behind a fast fighter, colour changes, transparent and blended sprites, turned and scaled sprites, the shaking of the screen, the darkening of a super move, the shadows and reflections of assistants, and the stage's layers placed in perspective, tiled and cut as the desktop game does (stages wider than the screen included). Fighters with an offset in their animation stand where the desktop game puts them. Drawing the match needs WebGL2, which the 3D fighters already needed; without it the game says so.
 
 ### Fixed

@@ -67,6 +67,7 @@ import {
   startFlow as startFlowDefault,
 } from "./wasm/core-bridge.ts";
 import type {
+  CoreResult,
   FlowEntry,
   FlowFrame,
   FrameRequest,
@@ -523,11 +524,33 @@ async function startGame(
   // The character select reads the attack key a player confirms with: it chooses the palette.
   let onCharacterSelect = false;
 
-  // The stage's sprites of the match just shown wait to be decoded: the match
-  // holds, no frame is sent, until they are.
+  // The stage's sprites of a match about to start wait to be decoded: the match
+  // holds, no frame is sent, until they are, then the frame that was held is
+  // shown (it carries the sounds of its tick).
   let loadingMatch = false;
+  let heldFrame: FlowFrame | null = null;
+  // The match on show: a frame of it that names a sprite not decoded yet is
+  // not held, its sprites are decoded before it is shown.
+  let matchOnShow: number | null = null;
   // The slice of decoding one animation frame pays for, in milliseconds.
   const LOAD_SLICE_MS = 80;
+
+  /** Shows a frame, and notes which match is on show. */
+  async function showFrame(shown: FlowFrame): Promise<void> {
+    await show(shown);
+    matchOnShow = shown.match?.matchGen ?? null;
+  }
+
+  /** Decodes every stage sprite a frame of the match on show named, in slices. */
+  async function decodeStage(): Promise<CoreResult<number>> {
+    let remaining = 1;
+    while (remaining > 0) {
+      const loaded = await matchLoad(LOAD_SLICE_MS);
+      if (!loaded.ok) return loaded;
+      remaining = loaded.data;
+    }
+    return { ok: true, data: 0 };
+  }
 
   async function step(timestamp: number): Promise<void> {
     if (stopped) return;
@@ -542,6 +565,16 @@ async function startGame(
         loadingMatch = false;
         // The time the decoding took is not the match's.
         lastTimestamp = null;
+        const held = heldFrame;
+        heldFrame = null;
+        if (held !== null) {
+          try {
+            await showFrame(held);
+          } catch (err: unknown) {
+            fail(err instanceof Error ? err.message : String(err));
+            return;
+          }
+        }
       }
       rafHandle = requestFrame((ts) => void step(ts));
       return;
@@ -584,11 +617,24 @@ async function startGame(
           { error: notKept },
         );
       }
-      loadingMatch = (played.data.match?.loading ?? 0) > 0;
-      if (loadingMatch) {
+      const pending = played.data.match?.loading ?? 0;
+      const matchGen = played.data.match?.matchGen ?? null;
+      if (pending > 0 && matchGen !== matchOnShow) {
+        loadingMatch = true;
+        heldFrame = played.data;
         prepareMatch(played.data);
+      } else if (pending > 0) {
+        const decoded = await decodeStage();
+        if (stopped) return;
+        if (!decoded.ok) {
+          fail(decoded.error);
+          return;
+        }
+        // The time the decoding took is not the match's.
+        lastTimestamp = timestamp;
+        await showFrame(played.data);
       } else {
-        await show(played.data);
+        await showFrame(played.data);
       }
       inMatch = played.data.screen === "match";
       onStoryboard = played.data.screen === "storyboard";
