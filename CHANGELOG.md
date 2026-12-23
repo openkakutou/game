@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.61.0] - 2026-12-23
+
 ### Changed
 
 - Effects are made, changed and removed in the order the character asks for, as in Ikemen GO. Replays saved by the previous version are refused: the fight's rules changed.
@@ -14,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- One file to download on the release page, for Windows, Mac and Linux: unzip it, put your characters and stages in their folders, and start the program of your system.
 - On the character select, the attack key you confirm a character with chooses its palette, as in Ikemen GO: with Kung Fu Man, the keys of a, b, c, x, y and z give his palettes 4, 5, 6, 1, 2 and 3 as his definition file says; when the other fighter of the same character already wears it, you get the next free one. Enter, Space, a pad button and a tap still confirm without choosing, and take the character's usual palettes. The palettes are kept in the replay. Windows, Mac, Linux and web (keyboard); pad and touch buttons do not choose yet.
 
 ### Fixed
@@ -663,7 +666,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.60.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.61.0...HEAD
+[0.61.0]: https://github.com/openkakutou/game/compare/v0.60.0...v0.61.0
 [0.60.0]: https://github.com/openkakutou/game/compare/v0.59.0...v0.60.0
 [0.59.0]: https://github.com/openkakutou/game/compare/v0.58.0...v0.59.0
 [0.58.0]: https://github.com/openkakutou/game/compare/v0.57.0...v0.58.0
