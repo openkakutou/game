@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The computer fights as in Ikemen GO: it now does the special moves of its character and wakes the character's own artificial intelligence, which most characters bring. In a test of 606 fights it lands 35 hits a fight instead of 21. Lower the difficulty in the options if it is too much.
+- A knocked out fighter is thrown back with the speed its character sets for a K.O. Several helpers (assistants, satellites, feathers) can hit at once, and a helper appears where its owner stood when it was called.
+- Replays saved by the previous version are refused: the fight's rules changed.
+
+### Fixed
+
+- A character no longer plays by itself in a player's hands: many characters look for a difference between two ways of reading the buttons to tell the computer from a player, and always found one.
+- A hit made not to kill (`kill = 0`) no longer kills.
+- Conditions badly written by their author, in 22 characters of the real collection, no longer stop the match.
+
 ## [0.61.0] - 2026-12-23
 
 ### Changed

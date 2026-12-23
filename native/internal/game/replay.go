@@ -40,8 +40,9 @@ const MaxReplays = 10
 // clamped), 9 for v2.92.0 to v2.94.0 (numbers rounded as Ikemen GO rounds
 // them, the pushes at a corner, the order the fighters read the edge in, a
 // helper's own size), 10 for v2.95.0 (explods act in the order they run, which
-// NumExplod and the random draws follow).
-const ReplayFormat = 10
+// NumExplod and the random draws follow), 11 for v2.96.0 (helpers, KO, the
+// computer's cheated commands).
+const ReplayFormat = 11
 
 // replayStemLayout is the UTC date-time a replay's name starts with, which
 // sorts in time order whatever the time zone.
