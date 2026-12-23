@@ -27,8 +27,6 @@ function stageNamed(name: string, spriteFile = ""): StageResult {
         xScale: 1,
         yScale: 1,
       },
-      elements: [],
-      animations: {},
       musicFile: "",
     },
   };

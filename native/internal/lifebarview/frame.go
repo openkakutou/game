@@ -135,5 +135,8 @@ func nameOf(f *game.Fighter) string {
 	if f == nil || f.Char == nil {
 		return ""
 	}
-	return f.Char.Name
+	if f.LifebarName == "" {
+		return f.Char.Name
+	}
+	return f.LifebarName
 }

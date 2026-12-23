@@ -75,22 +75,6 @@ func mannequinModel(t *testing.T) *model3d.Model {
 	return m
 }
 
-func TestSnapshot_ACharacterFrameCarriesItsClipAndTick(t *testing.T) {
-	c, _ := mannequinMatch(t)
-	c.flow.flow.Match.Anim[0].No, c.flow.flow.Match.Anim[0].Time = 0, 35
-	pose := fighterOf(t, frame(t, c, `{}`), 0)["frame"].(map[string]any)["pose"].(map[string]any)
-	if pose["clip"] != "Fight_Idle_Loop" || pose["tick"] != 30.0 {
-		t.Errorf("pose = %v, want Fight_Idle_Loop at tick 30 (the frame shown 35 ticks in)", pose)
-	}
-}
-
-func TestSnapshot_ASpriteFrameCarriesNoPose(t *testing.T) {
-	_, f := matchOn(t, "stages/close.def")
-	if _, has := fighterOf(t, f, 0)["frame"].(map[string]any)["pose"]; has {
-		t.Error("a sprite frame carries a pose")
-	}
-}
-
 func TestModelMesh_GivesTheModelOfASheetAsBinaryData(t *testing.T) {
 	c, _ := mannequinMatch(t)
 	want := mannequinModel(t)
@@ -137,79 +121,36 @@ func TestModelMesh_ReportsASheetWithoutModel(t *testing.T) {
 	}
 }
 
-func TestFighterPose_GivesPlacementThenSkinOfTheFightersBody(t *testing.T) {
+// A 3D body is an op of the scene, with the matrix that places it and the
+// joints it is posed with, which SceneSkin holds: the clip at the tick its
+// frame shows.
+func TestScene_AThreeDBodyCarriesItsPlacementAndItsPoseSkin(t *testing.T) {
 	c, _ := mannequinMatch(t)
 	m := c.flow.flow.Match
 	m.Anim[0].No, m.Anim[0].Time = 0, 35
 	m.Anim[1].No, m.Anim[1].Time = 0, 5
-	f := frame(t, c, `{}`)
+	frame(t, c, `{}`)
+	list := &c.flow.match.list
+	if len(list.Bodies) != 2 {
+		t.Fatalf("%d bodies, want 2", len(list.Bodies))
+	}
 	model := mannequinModel(t)
 	clip, _ := model.Clip("Fight_Idle_Loop")
-	for slot, tick := range []int{30, 0} {
-		fighter := fighterOf(t, f, slot)
-		got, err := c.FighterPose(slot)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if want := 16 + 12*model.JointCount(); len(got) != want {
-			t.Fatalf("slot %d: %d floats, want %d", slot, len(got), want)
-		}
-		x := 160 + fighter["x"].(float64) - c.flow.match.camX
-		y := c.flow.match.ground - fighter["y"].(float64)
-		want := model.Placement(int(fighter["facing"].(float64)), x, y)
-		if !slices.Equal(got[:16], want[:]) {
-			t.Errorf("slot %d placement = %v, want %v", slot, got[:16], want)
+	skin := c.SceneSkin()
+	for _, body := range list.Bodies {
+		tick := 0
+		if body.Sheet == 0 {
+			tick = 30
 		}
 		p := model.NewPose()
 		p.Sample(clip, tick)
-		if !slices.Equal(got[16:], p.Skin()) {
-			t.Errorf("slot %d skin is not the clip at tick %d", slot, tick)
+		if body.SkinLen != 12*model.JointCount() || !slices.Equal(skin[body.Skin:body.Skin+body.SkinLen], p.Skin()) {
+			t.Errorf("sheet %d: skin of %d floats is not the clip at tick %d", body.Sheet, body.SkinLen, tick)
 		}
 	}
-	rightPose, _ := c.FighterPose(0)
-	right := slices.Clone(rightPose)
-	left, _ := c.FighterPose(1)
-	if right[0]*left[0] >= 0 {
-		t.Errorf("facing right and left give the same turn: %v and %v", right[:3], left[:3])
-	}
-}
-
-// char.go:186: a camera 20 view pixels up puts the ground, and the body, 20 rows lower.
-func TestFighterPose_ARaisedCameraLowersTheBody(t *testing.T) {
-	c, _ := mannequinMatch(t)
-	f := frame(t, c, `{}`)
-	c.flow.match.camY = -20
-	fighter := fighterOf(t, f, 0)
-	got, err := c.FighterPose(0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	x := 160 + fighter["x"].(float64) - c.flow.match.camX
-	y := c.flow.match.ground + 20 - fighter["y"].(float64)
-	want := mannequinModel(t).Placement(int(fighter["facing"].(float64)), x, y)
-	if !slices.Equal(got[:16], want[:]) {
-		t.Errorf("placement = %v, want %v", got[:16], want)
-	}
-}
-
-func TestFighterPose_ReportsWhatIsNotAThreeDBody(t *testing.T) {
-	c := New()
-	if _, err := c.FighterPose(0); err == nil {
-		t.Error("no flow: want an error")
-	}
-	c, _ = mannequinMatch(t)
-	c.flow.flow.Match.Anim[1].No = 987654
-	for _, slot := range []int{1, -1, 99} {
-		if _, err := c.FighterPose(slot); err == nil {
-			t.Errorf("slot %d: want an error", slot)
-		}
-	}
-}
-
-func TestFighterPose_AllocatesNothing(t *testing.T) {
-	c, _ := mannequinMatch(t)
-	if n := testing.AllocsPerRun(50, func() { _, _ = c.FighterPose(0) }); n != 0 {
-		t.Errorf("FighterPose allocates %v times per call, want 0", n)
+	// Facing right and left turn the body about the vertical axis the opposite ways.
+	if list.Bodies[0].Placement[0]*list.Bodies[1].Placement[0] >= 0 {
+		t.Errorf("the two bodies turn the same way: %v and %v", list.Bodies[0].Placement[:3], list.Bodies[1].Placement[:3])
 	}
 }
 

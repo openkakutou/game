@@ -28,6 +28,20 @@ func (m *Match) AnimFrame(a Anim) (air.Frame, bool) {
 	return CurrentFrame(m.fighterAnims[a.Owner], a.No, a.Time)
 }
 
+// ShownTime is the time of the animation the tick draws, given the time its
+// counter reads at the tick's end: Ikemen GO sets the draw index, then steps the
+// element (Animation.Action, anim.go:923-932), so what is drawn is the element
+// of the tick before the step; one that has not stepped yet shows its first.
+func ShownTime(elapsed int) int { return max(elapsed-1, 0) }
+
+// DrawnAnim is the animation the fighter of slot is drawn with: Anim at the
+// time of ShownTime. The Clsn boxes and the 3D body keep the engine's time.
+func (m *Match) DrawnAnim(slot int) Anim {
+	a := m.Anim[slot]
+	a.Time = ShownTime(a.Time)
+	return a
+}
+
 // BodyKind is how a fighter's body is drawn this tick.
 type BodyKind int
 

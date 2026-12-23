@@ -88,6 +88,17 @@ type placed struct {
 	// sheet it is drawn with instead of its own; both zero for none.
 	tint  game.Tint
 	remap game.Remap
+	// offsetFix is what the frames' AIR offsets are multiplied by when the
+	// animation is another character's (game.AnimOffsetFix); the zero value is 1.
+	offsetFix [2]float64
+}
+
+// fix is offsetFix, 1 by 1 when it is not set.
+func (p placed) fix() [2]float64 {
+	if p.offsetFix == ([2]float64{}) {
+		return [2]float64{1, 1}
+	}
+	return p.offsetFix
 }
 
 // angleDrawn is how a fighter or helper context is drawn at pos, in the

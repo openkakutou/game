@@ -1,6 +1,8 @@
 package matchview
 
 import (
+	"math"
+
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/game/native/internal/model3d"
@@ -15,7 +17,7 @@ func (v *View) drawCasts(f *game.Flow) {
 	v.casts = m.Casts(v.casts)
 	for _, c := range v.casts {
 		k := Key{m.SheetOf(c.Owner), c.Group, c.Image}
-		if _, found := v.sizes[k]; !found {
+		if _, found := v.size(k); !found {
 			continue
 		}
 		var corners [4][2]float32
@@ -92,7 +94,7 @@ func (v *View) drawLayers(f *game.Flow, idx []int) {
 			sheet = SheetStageOpaque
 		}
 		k := Key{sheet, ref.Group, ref.Image}
-		if _, found := v.sizes[k]; !found {
+		if _, found := v.size(k); !found {
 			continue
 		}
 		clipped := p.ClipX != 0 || p.ClipY != 0 || p.ClipW != ViewWidth || p.ClipH != ViewHeight
@@ -111,19 +113,42 @@ func (v *View) drawLayers(f *game.Flow, idx []int) {
 	}
 }
 
-// addTiles adds every copy of the placed sprite as pass says, colour being
-// the pass's PalFX multiplication, or its addition when addPass.
+// addTiles adds the copies of the placed sprite that the view shows, as pass
+// says, colour being the pass's PalFX multiplication, or its addition when
+// addPass: one op for the run of them (the bounds of the copies that touch the
+// view; the others draw nothing).
 func (v *View) addTiles(k Key, p *stage.BGPlacement, pass game.LayerPass, colour [3]float32, addPass bool) {
 	shade, blend, c := layerPaint(pass, colour, addPass)
+	run := TileRun{
+		X: p.X, Y: p.Y, StepX: p.StepX, StepY: p.StepY, BottomX: p.BottomX, BottomStepX: p.BottomStepX,
+		Width: float32(p.Width), BottomWidth: float32(p.BottomWidth), Height: float32(p.Height), Shift: v.proj.shiftY,
+	}
+	minX, maxX, minY, maxY := math.MaxInt, math.MinInt, math.MaxInt, math.MinInt
 	for ty := p.FirstY; ty < p.FirstY+p.CountY; ty++ {
-		y := p.Y + float64(ty)*p.StepY
 		for tx := p.FirstX; tx < p.FirstX+p.CountX; tx++ {
-			x := p.X + float64(tx)*p.StepX
-			bottomX := p.BottomX + float64(tx)*p.BottomStepX
-			shape := [6]float32{float32(x), float32(p.Width), float32(bottomX), float32(p.BottomWidth), float32(y) + v.proj.shiftY, float32(p.Height)}
-			v.list.Ops = append(v.list.Ops, Op{Kind: OpLayerTile, Sprite: k, Shape: shape, Shade: shade, Blend: blend, Colour: c})
+			shape := run.Shape(tx, ty)
+			if !touchesView(&shape) {
+				continue
+			}
+			minX, maxX = min(minX, tx), max(maxX, tx)
+			minY, maxY = min(minY, ty), max(maxY, ty)
 		}
 	}
+	if minX > maxX {
+		return
+	}
+	run.FirstX, run.CountX, run.FirstY, run.CountY = minX, maxX-minX+1, minY, maxY-minY+1
+	v.list.Ops = append(v.list.Ops, Op{Kind: OpLayerTiles, Sprite: k, Run: run, Shade: shade, Blend: blend, Colour: c})
+}
+
+// touchesView reports whether the quad of a tile (see TileRun.Shape) can
+// draw a pixel of the 320 x 240 view: its bounds, a pixel wide on each side
+// for the rounding of the rows, meet it.
+func touchesView(s *[6]float32) bool {
+	left := min(s[0], s[0]+s[1], s[2], s[2]+s[3])
+	right := max(s[0], s[0]+s[1], s[2], s[2]+s[3])
+	top, bottom := min(s[4], s[4]+s[5]), max(s[4], s[4]+s[5])
+	return right > -1 && left < ViewWidth+1 && bottom > -1 && top < ViewHeight+1
 }
 
 // layerPaint is how one pass of a layer paints its sprite: the sprite's

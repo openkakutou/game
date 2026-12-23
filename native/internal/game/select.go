@@ -17,7 +17,7 @@ import (
 // defInfo is what the select screens read of a .def: its [Info] names and
 // author, and its [Files] sprite file.
 type defInfo struct {
-	name, displayName, author, sprite string
+	name, displayName, lifebarname, author, sprite string
 	// palDefaults are [Info] pal.defaults, in the order written.
 	palDefaults []int
 	// palKeymap is [Palette Keymap]: the palette each button gives, by button
@@ -40,6 +40,19 @@ func (i defInfo) display(fallback string) string {
 		return i.name
 	}
 	return fallback
+}
+
+// lifebarName is the name the fight's lifebar shows, as Ikemen GO's
+// loadDef reads it (char.go:4247-4255): lifebarname, else displayname, else
+// name; empty when the .def names nothing.
+func (i defInfo) lifebarName() string {
+	if i.lifebarname != "" {
+		return i.lifebarname
+	}
+	if i.displayName != "" {
+		return i.displayName
+	}
+	return i.name
 }
 
 // readDefInfo reads the [Info] and [Files] sections of a .def: section and
@@ -67,6 +80,8 @@ func readDefInfo(src []byte) defInfo {
 			setFirst(&info.name, value)
 		case "info.displayname":
 			setFirst(&info.displayName, value)
+		case "info.lifebarname":
+			setFirst(&info.lifebarname, value)
 		case "info.author":
 			setFirst(&info.author, value)
 		case "files.sprite":

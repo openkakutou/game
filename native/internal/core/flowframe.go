@@ -5,6 +5,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/openkakutou/game/native/internal/game"
+	"github.com/openkakutou/game/native/internal/matchview"
 	"github.com/openkakutou/game/native/internal/ui"
 )
 
@@ -130,20 +131,18 @@ func (s *flowSession) appendFrame(b []byte, pack *ui.Pack) []byte {
 	return append(b, `]}`...)
 }
 
-// followMatch points the match view at the flow's match and returns it.
+// followMatch points the match view at the flow's match, composes its draw
+// list for this tick and returns it.
 func (s *flowSession) followMatch() *session {
 	f, m := s.flow, &s.match
 	if m.match != f.Match {
 		m.gen++
-		m.layers = newStageLayers(f)
+		m.pending = nil
+		m.view = matchview.New()
+		m.match = f.Match
+		m.view.LoadLazy(f, m.upload, m.uploadRemap)
 	}
-	m.match, m.stage = f.Match, f.Stage
-	m.layers.StepMatch(f.Match)
-	m.scale = game.StageScale(f.Stage, game.ViewW)
-	m.shift = game.StageGroundShift(f.Stage, m.scale, game.ViewH)
-	m.ground = game.GroundLine(f.Stage, m.scale, m.shift, game.DefaultGround)
-	m.camX, m.camY = game.ViewCamX(f.Match), game.ViewCamY(f.Match)
-	m.zoom = f.Match.CameraZoom()
+	m.view.Match(&m.list, f)
 	m.paused = f.Paused
 	m.demo = f.DemoMatch() != nil
 	m.barsHidden = f.BarsHidden()

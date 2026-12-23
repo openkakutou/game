@@ -93,12 +93,18 @@ func (r *Renderer) paintMatch(f *game.Flow, l *matchview.List) {
 				continue
 			}
 			w.spriteIn(batchState{tex: t, shade: shadeOf(op.Shade), blend: op.Blend, fx: op.Tint}, op.Quad, op.Mirror, Color{op.Colour[0], op.Colour[1], op.Colour[2], op.Colour[3]})
-		case matchview.OpLayerTile:
+		case matchview.OpLayerTiles:
 			t := r.sprites[op.Sprite]
 			if t == nil {
 				continue
 			}
-			w.trapezoid(t, op.Shape, shadeOf(op.Shade), op.Blend, Color{op.Colour[0], op.Colour[1], op.Colour[2], op.Colour[3]})
+			run := &op.Run
+			colour := Color{op.Colour[0], op.Colour[1], op.Colour[2], op.Colour[3]}
+			for ty := run.FirstY; ty < run.FirstY+run.CountY; ty++ {
+				for tx := run.FirstX; tx < run.FirstX+run.CountX; tx++ {
+					w.trapezoid(t, run.Shape(tx, ty), shadeOf(op.Shade), op.Blend, colour)
+				}
+			}
 		case matchview.OpClip:
 			w.Clip(op.Clip[0], op.Clip[1], op.Clip[2], op.Clip[3])
 		case matchview.OpNoClip:

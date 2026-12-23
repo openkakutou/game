@@ -145,11 +145,11 @@ func TestDrawOrder_HelpersAndProjectilesComeWithTheirPlaceAndSize(t *testing.T) 
 			p = d
 		}
 	}
-	if h.Pos != (match.Position{X: 40, Y: 10}) || h.Facing != match.FacingLeft || h.Anim != 7 || h.AnimTime != 3 || math.Abs(h.Scale[0]-0.6) > 1e-6 || math.Abs(h.Scale[1]-0.7) > 1e-6 {
-		t.Errorf("helper = %+v, want place 40,10 facing left, anim 7 at 3, size 0.6 by 0.7", h)
+	if h.Pos != (match.Position{X: 40, Y: 10}) || h.Facing != match.FacingLeft || h.Anim != 7 || h.AnimTime != 2 || math.Abs(h.Scale[0]-0.6) > 1e-6 || math.Abs(h.Scale[1]-0.7) > 1e-6 {
+		t.Errorf("helper = %+v, want place 40,10 facing left, anim 7 drawn at 2 (3 less the tick's step), size 0.6 by 0.7", h)
 	}
-	if p.Pos != (match.Position{X: 5, Y: 2}) || p.Scale != [2]float64{1, 1.5} || p.Anim != 9 || p.AnimTime != 2 {
-		t.Errorf("projectile = %+v, want place 5,2 (its ratio 0.5), size 1 by 1.5, anim 9 at 2", p)
+	if p.Pos != (match.Position{X: 5, Y: 2}) || p.Scale != [2]float64{1, 1.5} || p.Anim != 9 || p.AnimTime != 1 {
+		t.Errorf("projectile = %+v, want place 5,2 (its ratio 0.5), size 1 by 1.5, anim 9 drawn at 1 (2 less the tick's step)", p)
 	}
 }
 

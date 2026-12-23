@@ -10,7 +10,7 @@ require (
 	github.com/openkakutou/fnt v0.3.1
 	github.com/openkakutou/lifebar v0.12.0
 	github.com/openkakutou/screenpack v0.10.0
-	github.com/openkakutou/sff v0.11.0
+	github.com/openkakutou/sff v0.11.1
 	github.com/openkakutou/snd v0.7.2
 	github.com/openkakutou/stage v0.33.0
 	github.com/veandco/go-sdl2 v0.4.40

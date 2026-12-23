@@ -74,28 +74,3 @@ func meshOf(model *model3d.Model) Mesh {
 func meshPrimitive(p *model3d.Primitive, color [4]float32) MeshPrimitive {
 	return MeshPrimitive{Vertices: model3d.Interleave(p), Indices: p.Indices, BaseColor: color}
 }
-
-// FighterPose is the 3D body of the fighter in slot as floats: the 16 of its
-// placement matrix (column-major, in view pixels as the sprites are placed:
-// the fighter's position less the camera, over the ground line the camera's
-// height moves, zoomed with the camera), then the 12 per joint of its skin
-// matrices. It shares the match's pose, so the slice holds until the next
-// call. Models are not scaled by [Size], as sprites are not.
-func (c *Core) FighterPose(slot int) ([]float32, error) {
-	s := c.flow
-	if s == nil || s.flow.Match == nil {
-		return nil, fmt.Errorf("no match shown")
-	}
-	m := s.flow.Match
-	if slot < 0 || slot >= match.MaxPlayers || !m.OnField(slot) {
-		return nil, fmt.Errorf("no fighter in slot %d", slot)
-	}
-	body := m.BodyOf(slot)
-	if body.Kind != game.BodyModel {
-		return nil, fmt.Errorf("the fighter in slot %d shows no 3D body", slot)
-	}
-	placement := m.BodyPlacement(slot, body, game.CameraGround(s.match.ground, s.match.camY), s.match.camX, s.match.ground)
-	n := copy(c.pose[:], placement[:])
-	n += copy(c.pose[n:], body.Skin)
-	return c.pose[:n], nil
-}

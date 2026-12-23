@@ -46,6 +46,13 @@ const (
 // carry what draws them: the place in the common space, the way they face,
 // the size and the animation; a fighter's are read from its context, an
 // explod's and a spark's from the camera and their space.
+//
+// Anim and AnimTime say which element is drawn, at the time Ikemen GO draws it
+// (see ShownTime): a fighter's, a helper's and a projectile's are the tick before
+// their step, an explod's is its own. AnimOwner is the slot whose animations
+// give the frames (a thrown fighter's or a helper's ChangeAnim2: the
+// opponent's) where Slot's sprites draw them; OffsetFix is what the frames'
+// AIR offsets are multiplied by then (AnimOffsetFix).
 type Drawn struct {
 	Kind        DrawKind
 	Pass        DrawPass
@@ -55,6 +62,14 @@ type Drawn struct {
 	Scale       [2]float64
 	Anim        int
 	AnimTime    int
+	AnimOwner   int
+	OffsetFix   [2]float64
+	// Trans and TransAlpha are the fighter's or helper's Trans controller: the
+	// type ("" for its frame's own blend) and alpha it is drawn with. Hidden is
+	// set while it asserts invisible: it casts no sprite (char.go:13590-13617).
+	Trans      string
+	TransAlpha [2]int
+	Hidden     bool
 
 	priority int
 	rank     int
@@ -110,7 +125,7 @@ func (m *Match) DrawOrder(dst []Drawn) []Drawn {
 		}
 		for i, p := range m.Projectiles(slot) {
 			add(Drawn{Kind: DrawProjectile, Pass: passOf(p.LayerNo, false), Slot: slot, Index: i, priority: p.SprPriority,
-				Pos: CommonPosition(p.Position, p.LocalScl()), Facing: p.Facing, Scale: p.DrawScale(), Anim: p.Anim, AnimTime: p.AnimTime})
+				Pos: CommonPosition(p.Position, p.LocalScl()), Facing: p.Facing, Scale: p.DrawScale(), Anim: p.Anim, AnimTime: ShownTime(p.AnimTime), AnimOwner: slot, OffsetFix: [2]float64{1, 1}})
 		}
 	}
 	for _, c := range m.charsInRunOrder() {
@@ -119,16 +134,30 @@ func (m *Match) DrawOrder(dst []Drawn) []Drawn {
 			m.addGhosts(c.slot, d, add)
 			d.Kind = DrawFighter
 			d.Index = 0
+			shown := m.DrawnAnim(c.slot)
+			d.Anim, d.AnimTime, d.AnimOwner = shown.No, shown.Time, shown.Owner
+			d.OffsetFix = AnimOffsetFix(c.ctx)
+			d.Trans, d.TransAlpha, d.Hidden = c.ctx.Trans, c.ctx.TransAlpha, c.ctx.Asserted.Has("invisible")
 		} else {
 			ctx := c.ctx
 			d.Kind = DrawHelper
 			d.Pos, d.Facing, d.Scale = CommonPosition(ctx.Position, ctx.Scl()), ctx.Facing, DrawScale(ctx)
-			d.Anim, d.AnimTime = ctx.Anim, ctx.AnimElapsed
+			d.Anim, d.AnimTime, d.AnimOwner = ctx.Anim, ShownTime(ctx.AnimElapsed), c.slot
+			if ctx.AnimFromOpponent {
+				d.AnimOwner = m.opponentSlot(c.slot)
+			}
+			d.OffsetFix = AnimOffsetFix(ctx)
+			d.Trans, d.TransAlpha, d.Hidden = ctx.Trans, ctx.TransAlpha, ctx.Asserted.Has("invisible")
 		}
 		add(d)
 	}
 	for _, e := range m.explodsInDrawOrder() {
-		add(Drawn{Pass: e.pass, Kind: e.kind, Slot: e.slot, Index: e.index, priority: e.priority})
+		d := Drawn{Pass: e.pass, Kind: e.kind, Slot: e.slot, Index: e.index, priority: e.priority}
+		if e.kind == DrawExplod {
+			x := m.Explods(e.slot)[e.index]
+			d.Anim, d.AnimTime, d.AnimOwner, d.OffsetFix = x.Anim, x.AnimTime, e.slot, [2]float64{1, 1}
+		}
+		add(d)
 	}
 	slices.SortFunc(dst, func(a, b Drawn) int {
 		if a.Pass != b.Pass {

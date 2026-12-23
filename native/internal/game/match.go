@@ -41,6 +41,9 @@ type Fighter struct {
 	Cmd  cmd.CommandFile
 	// SffPath is the name of its sprite file in the content file system.
 	SffPath string
+	// LifebarName is the name the fight's lifebar shows: the .def's lifebarname,
+	// else displayname, else name.
+	LifebarName string
 	// Program is the character's state table, loaded like Ikemen GO does.
 	Program engine.FighterProgram
 	// Missing lists the state files (st, stN, cmd, stcommon entries) found in
@@ -118,6 +121,7 @@ func loadFighterWith(load programLoader, fsys fs.FS, defName string, searchDirs 
 	f.Acts = readActPalettes(fsys, dir, c.Palettes)
 	if raw, err := fs.ReadFile(fsys, defName); err == nil {
 		info := readDefInfo(raw)
+		f.LifebarName = info.lifebarName()
 		f.PalDefaults = info.palDefaults
 		f.PalKeymap = info.palKeymap
 	}
@@ -695,7 +699,7 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 		if m.Present(slot) {
 			st := m.FighterState(slot)
 			ctx := m.FighterContext(slot)
-			m.AfterImages[slot].Record(Ghost{Anim: m.Anim[slot], Position: CommonPosition(st.Position, ctx.Scl()), Scale: DrawScale(ctx), Facing: st.Facing, Priority: ctx.SprPriority})
+			m.AfterImages[slot].Record(Ghost{Anim: m.Anim[slot], Position: CommonPosition(st.Position, ctx.Scl()), Scale: DrawScale(ctx), OffsetFix: AnimOffsetFix(ctx), Facing: st.Facing, Priority: ctx.SprPriority})
 		}
 	}
 	m.Sparks.Add(events, sources)
@@ -865,12 +869,27 @@ func CommonPosition(pos match.Position, scl float64) match.Position {
 }
 
 // DrawScale is the size a fighter's or helper's sprite is drawn at, along x and
-// y: the ratio of its animation's character (Context.DrawScl) times the
-// character's own size.xscale and size.yscale (Ikemen GO char.go:13508-13520).
+// y: its own character's ratio times its own size.xscale and size.yscale (Ikemen
+// GO char.go:13508-13520): a fighter in another character's animation is drawn
+// at its own size.
 func DrawScale(ctx *evaluator.Context) [2]float64 {
-	ratio := ctx.DrawScl()
+	ratio := float64(ctx.Consts.RawLocalScl())
 	xscale, yscale := ctx.Consts.Scales()
 	return [2]float64{ratio * xscale, ratio * yscale}
+}
+
+// AnimOffsetFix is what a frame's AIR offsets are multiplied by when the
+// animation is another character's (a thrown fighter's ChangeAnim2): the
+// animation's character's draw size over the fighter's own (Ikemen GO's
+// airOffsetFix, char.go:13556-13567), where the sprite itself is drawn at the
+// fighter's own size. 1 by 1 for a fighter in its own animation.
+func AnimOffsetFix(ctx *evaluator.Context) [2]float64 {
+	if !ctx.AnimFromOpponent {
+		return [2]float64{1, 1}
+	}
+	own := DrawScale(ctx)
+	shown := ctx.DrawScale()
+	return [2]float64{shown[0] / own[0], shown[1] / own[1]}
 }
 
 // FighterSpot is where the fighter of slot stands in the common space, its

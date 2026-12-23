@@ -543,10 +543,14 @@ func (f *Flow) HasPlayer2Row() bool {
 
 // Setup returns the currently chosen match setup: the setup screen's choices,
 // preselected to the rules (which apply as written when the flow has no
-// matchSetup step). A cpu side is always CPU-driven, a human side never.
+// matchSetup step). A cpu side is always CPU-driven, a human side never. A
+// quick match and a replayed one keep the setup they were started with.
 func (f *Flow) Setup() Setup {
 	if f.quick != nil {
 		return *f.quick
+	}
+	if f.replay != nil {
+		return f.replay.setup
 	}
 	cpu := [2]bool{f.cpuSide(0), f.cpuSide(1)}
 	setup := Setup{Rounds: f.roundOpts[f.RoundIdx], TimeLimitSeconds: f.timeOpts[f.TimeIdx], Training: f.Mode.Rules.Training}

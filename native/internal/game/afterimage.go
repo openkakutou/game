@@ -27,8 +27,10 @@ type Ghost struct {
 	Anim     Anim
 	Position match.Position
 	Scale    [2]float64
-	Facing   match.Facing
-	Priority int
+	// OffsetFix is what the frames' AIR offsets are multiplied by (AnimOffsetFix).
+	OffsetFix [2]float64
+	Facing    match.Facing
+	Priority  int
 }
 
 // GhostDraw is a ghost to draw, tinted as a PalFX: colours multiplied by Mul

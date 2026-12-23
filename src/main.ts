@@ -61,6 +61,7 @@ import {
   coreName,
   frame as frameDefault,
   loadStage as loadStageDefault,
+  matchLoad as matchLoadDefault,
   missingFiles as missingFilesDefault,
   mountFiles as mountFilesDefault,
   startFlow as startFlowDefault,
@@ -100,6 +101,7 @@ export interface RenderAppOptions {
   loadStage?: typeof loadStageDefault;
   startFlow?: typeof startFlowDefault;
   frame?: typeof frameDefault;
+  matchLoad?: typeof matchLoadDefault;
   /** Forwarded to the real bridge's calls when they are not overridden. */
   coreBridgeOptions?: CoreWasmBridgeOptions;
   /** The canvas's 2D context. Defaults to `canvas.getContext("2d")`. */
@@ -153,12 +155,6 @@ const activeStopByRoot = new WeakMap<HTMLElement, () => void>();
 /** Whether any menu input was pressed: players 3 and 4 send theirs only then. */
 function anyPressed(menu: MenuInput): boolean {
   return Object.values(menu).includes(true);
-}
-
-/** The core's name of a character's sprite sheet; none for a 3D character without one, whose sprites never resolve. */
-function sheetName(sff: string | undefined): string {
-  if (sff === undefined) return "";
-  return coreName(sff);
 }
 
 function flowEntry(entry: { id: string; files: { def: string } }): FlowEntry {
@@ -295,6 +291,9 @@ async function startGame(
     ((request) => startFlowDefault(request, bridgeOptions));
   const frame =
     options.frame ?? ((request) => frameDefault(request, bridgeOptions));
+  const matchLoad =
+    options.matchLoad ??
+    ((budgetMs) => matchLoadDefault(budgetMs, bridgeOptions));
 
   status.textContent = t("status.discoveringRoster", "Discovering roster…");
   const rosterManifest = await fetchRosterManifest(options.manifestOptions);
@@ -452,12 +451,6 @@ async function startGame(
 
   const matchRenderer = createMatchRenderer({
     content: {
-      characterSheets: new Map(
-        characters.map((entry): [string, string] => [
-          coreName(entry.files.def),
-          sheetName(entry.files.sff),
-        ]),
-      ),
       stageDefPaths: new Map(
         playableStages.map((entry): [string, string] => [
           coreName(entry.files.def),
@@ -511,6 +504,17 @@ async function startGame(
       await lifebarPainter.paint(context, lifebar, "sample");
   }
 
+  /** The match's files load while its stage's sprites are decoded and the page shows nothing of it. */
+  function prepareMatch(shown: FlowFrame): void {
+    if (shown.match === null || shown.defs === null) return;
+    matchRenderer.prepare({
+      match: shown.match,
+      defs: shown.defs,
+      audio: shown.audio,
+      lifebarShown: shown.lifebar !== null,
+    });
+  }
+
   let lastTimestamp: number | null = null;
   // Only Escape and Start are menu inputs while the match has no screen over it.
   let inMatch = false;
@@ -519,8 +523,29 @@ async function startGame(
   // The character select reads the attack key a player confirms with: it chooses the palette.
   let onCharacterSelect = false;
 
+  // The stage's sprites of the match just shown wait to be decoded: the match
+  // holds, no frame is sent, until they are.
+  let loadingMatch = false;
+  // The slice of decoding one animation frame pays for, in milliseconds.
+  const LOAD_SLICE_MS = 80;
+
   async function step(timestamp: number): Promise<void> {
     if (stopped) return;
+    if (loadingMatch) {
+      const loaded = await matchLoad(LOAD_SLICE_MS);
+      if (stopped) return;
+      if (!loaded.ok) {
+        fail(loaded.error);
+        return;
+      }
+      if (loaded.data === 0) {
+        loadingMatch = false;
+        // The time the decoding took is not the match's.
+        lastTimestamp = null;
+      }
+      rafHandle = requestFrame((ts) => void step(ts));
+      return;
+    }
     let elapsedMs = 0;
     if (lastTimestamp !== null) elapsedMs = timestamp - lastTimestamp;
     lastTimestamp = timestamp;
@@ -559,7 +584,12 @@ async function startGame(
           { error: notKept },
         );
       }
-      await show(played.data);
+      loadingMatch = (played.data.match?.loading ?? 0) > 0;
+      if (loadingMatch) {
+        prepareMatch(played.data);
+      } else {
+        await show(played.data);
+      }
       inMatch = played.data.screen === "match";
       onStoryboard = played.data.screen === "storyboard";
       onCharacterSelect = played.data.screen === "characterSelect";

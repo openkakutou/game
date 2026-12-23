@@ -4,12 +4,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   characterName,
   coreName,
-  fighterPose,
   frame,
   lifebarFace,
   lifebarGlyph,
   loadCharacter,
   loadStage,
+  matchSprites,
   missingFiles,
   modelMesh,
   mountFiles,
@@ -17,16 +17,15 @@ import {
   packSound,
   portrait,
   resetCoreBridgeForTests,
-  resolveFighterSprites,
   resolveSprites,
-  resolveUnmaskedSprites,
+  sceneSkin,
   startFlow,
   storyboardGlyph,
   storyboardMusic,
   storyboardSound,
   storyboardSprite,
 } from "./core-bridge.ts";
-import { MESH_STRIDE } from "./core-types.ts";
+import { MESH_STRIDE, SCENE_OP, SHADE } from "./core-types.ts";
 import type { FlowRequest, FrameRequest } from "./core-types.ts";
 
 // A fake core: the Go runtime glue is replaced by a tiny script whose
@@ -50,15 +49,14 @@ interface FakeCore {
   portrait: ReturnType<typeof vi.fn>;
   lifebarFace: ReturnType<typeof vi.fn>;
   modelMesh: ReturnType<typeof vi.fn>;
-  fighterPose: ReturnType<typeof vi.fn>;
+  matchSprites: ReturnType<typeof vi.fn>;
+  sceneSkin: ReturnType<typeof vi.fn>;
   lifebarGlyph: ReturnType<typeof vi.fn>;
   loadCharacter: ReturnType<typeof vi.fn>;
   characterName: ReturnType<typeof vi.fn>;
   missingFiles: ReturnType<typeof vi.fn>;
   loadStage: ReturnType<typeof vi.fn>;
   resolveSprites: ReturnType<typeof vi.fn>;
-  resolveFighterSprites: ReturnType<typeof vi.fn>;
-  resolveUnmaskedSprites: ReturnType<typeof vi.fn>;
   storyboardSprite: ReturnType<typeof vi.fn>;
   storyboardGlyph: ReturnType<typeof vi.fn>;
   storyboardSound: ReturnType<typeof vi.fn>;
@@ -75,15 +73,14 @@ function installFakeCore(): FakeCore {
     portrait: vi.fn(),
     lifebarFace: vi.fn(),
     modelMesh: vi.fn(),
-    fighterPose: vi.fn(),
+    matchSprites: vi.fn(),
+    sceneSkin: vi.fn(),
     lifebarGlyph: vi.fn(),
     loadCharacter: vi.fn(),
     characterName: vi.fn(),
     missingFiles: vi.fn(),
     loadStage: vi.fn(),
     resolveSprites: vi.fn(),
-    resolveFighterSprites: vi.fn(),
-    resolveUnmaskedSprites: vi.fn(),
     storyboardSprite: vi.fn(),
     storyboardGlyph: vi.fn(),
     storyboardSound: vi.fn(),
@@ -107,30 +104,16 @@ const plainCue = {
   lifebar: false,
 };
 
-/**
- * A layer as the core writes it: its sprite as [group, image, masked], the 17
- * numbers of its placement (a 40 x 30 sprite drawn once at 10, 20, not tiled,
- * not cut: its first copy, its repetition, its window of the 320 x 240 view),
- * then its passes as [shade, blend, weight] triples.
- */
-function layerArray(sprite: number[], passes: number[]): number[] {
-  return [
-    ...sprite,
-    ...[10, 20, 40, 30, 10, 40],
-    ...[0, 1, 40, 40, 0, 1, 30, 0, 0, 320, 240],
-    ...passes,
-  ];
-}
+/** A sprite op as the core writes it: sheet 1, group 5, image 2, a quad, white. */
+const spriteOp = [1, 1, 5, 2, 0, 0, 10, 20, 50, 20, 50, 60, 10, 60, 1, 1, 1, 1];
 
-/** A helper or projectile as the core writes it in `drawn`: drawn like a fighter, from the sheet whose sprites it uses. */
-function helperEntry(overrides: Record<string, unknown> = {}) {
+/** The scene a frame carries: one sprite, one flat colour, one 3D body. */
+function sceneObject(
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> {
   return {
-    sheet: 1,
-    x: 12.5,
-    y: 3,
-    scale: [0.6, 0.7],
-    facing: -1,
-    frame: { group: 7, image: 1, x: 2, y: -4, flip: "H", blend: "" },
+    ops: [[0, 0, 0, 320, 0, 320, 240, 0, 240, 0, 0, 0, 0.5], spriteOp, [6, 0]],
+    bodies: [[0, ...Array.from({ length: 16 }, (_, i) => i), 0, 12]],
     ...overrides,
   };
 }
@@ -149,21 +132,12 @@ function snapshotObject(
     winner: -1,
     roundWinner: -1,
     wins: [0, 0],
-    camX: 0,
-    camY: 0,
-    zoom: 1,
     fighters: [
       {
         slot: 0,
         side: 0,
         sheet: 0,
         standby: false,
-        x: -70,
-        y: 0,
-        scale: [1, 1],
-        facing: 1,
-        animOwner: 0,
-        frame: { group: 0, image: 0, x: 0, y: 0, flip: "", blend: "" },
         stateNo: 0,
         health: 1000,
         power: 0,
@@ -175,12 +149,6 @@ function snapshotObject(
         side: 1,
         sheet: 1,
         standby: false,
-        x: 70,
-        y: 0,
-        scale: [1, 1],
-        facing: -1,
-        animOwner: 1,
-        frame: { group: 0, image: 0, x: 0, y: 0, flip: "", blend: "" },
         stateNo: 0,
         health: 900,
         power: 150,
@@ -188,13 +156,8 @@ function snapshotObject(
         powerMax: 3000,
       },
     ],
-    drawn: [{ fighter: 1 }, helperEntry(), { fighter: 0 }],
-    casts: [castArray()],
     cues: [{ slot: 1, group: 5, sample: 0, ...plainCue }],
-    layers: {
-      behind: [layerArray([1, 0, 0], [0, 0, 1])],
-      front: [layerArray([2, 1, 1], [1, 0, 0.5, 0, 1, 1])],
-    },
+    scene: sceneObject(),
     ...overrides,
   };
 }
@@ -203,13 +166,11 @@ function snapshotObject(
 const hudValues = {
   roundTimerTicks: 5940,
   roundsToWin: [2, 2],
-  stageScale: 0.25,
-  stageShift: 60,
-  groundY: 185,
   paused: false,
   demo: false,
   barsHidden: false,
   matchGen: 1,
+  loading: 0,
 };
 
 /** A frame's lifebar field with one sprite and one text. */
@@ -268,15 +229,6 @@ function frameObject(
   };
 }
 
-/** A shadow as the core writes it: kind, sheet, group, image, the four corners, weight, colour, flags. */
-function castArray(overrides: Record<number, number> = {}): number[] {
-  const cast = [0, 1, 5, 2, -20, 32, 20, 32, 20, 0, -20, 0, 0.5, 0, 0, 0, 1];
-  for (const [index, value] of Object.entries(overrides)) {
-    cast[Number(index)] = value;
-  }
-  return cast;
-}
-
 const sharedFixture = (name: string): string =>
   readFileSync(
     path.resolve(
@@ -314,50 +266,6 @@ beforeEach(() => {
   resetCoreBridgeForTests();
   core = installFakeCore();
 });
-
-const sprite = [1, 0, 1];
-const placement = [
-  10, 20, 40, 30, 10, 40, 0, 1, 40, 40, 0, 1, 30, 0, 0, 320, 240,
-];
-const plain = [0, 0, 1];
-/** Layers the core never writes, each with the one thing wrong. */
-const invalidLayers: [string, unknown][] = [
-  ["a layer has no mask flag", [1, 0]],
-  ["a layer holds a non-integer group", [1.5, 0, 1, ...placement, ...plain]],
-  ["a layer holds a string", ["2", 0, 1, ...placement, ...plain]],
-  ["a layer's mask flag is not 0 or 1", [1, 0, 2, ...placement, ...plain]],
-  [
-    "a layer's width is not finite",
-    [...sprite, 10, 20, null, ...placement.slice(3), ...plain],
-  ],
-  [
-    "a layer repeats a non-whole number of times",
-    [...sprite, ...placement.slice(0, 7), 1.5, ...placement.slice(8), ...plain],
-  ],
-  [
-    "a layer repeats a negative number of times",
-    [...sprite, ...placement.slice(0, 7), -1, ...placement.slice(8), ...plain],
-  ],
-  ["a layer has a pass cut short", [...sprite, ...placement, 0, 0]],
-  [
-    "a layer has three passes",
-    [...sprite, ...placement, 0, 0, 1, 0, 1, 1, 0, 2, 1],
-  ],
-  ["a pass has an unknown shade", [...sprite, ...placement, 3, 0, 1]],
-  ["a pass has an unknown blend", [...sprite, ...placement, 0, 3, 1]],
-  ["a pass's shade is a string", [...sprite, ...placement, "1", 0, 1]],
-  ["a pass's blend is a string", [...sprite, ...placement, 0, "length", 1]],
-  ["a pass weighs more than 1", [...sprite, ...placement, 0, 0, 1.5]],
-  ["a pass weighs less than 0", [...sprite, ...placement, 0, 0, -0.1]],
-  ["a pass's weight is a string", [...sprite, ...placement, 0, 0, "1"]],
-];
-
-/** The frames those layers make, as the table of invalid snapshots has them. */
-const invalidLayerCases: [string, Record<string, unknown>][] =
-  invalidLayers.map(([name, layer]) => [
-    name,
-    { layers: { behind: [], front: [layer] } },
-  ]);
 
 describe("startFlow", () => {
   it("sends the roster, the stages and the view size as JSON", async () => {
@@ -450,11 +358,6 @@ describe("frame", () => {
     });
     expect(result.data.match?.roundsToWin).toEqual([2, 2]);
     expect(result.data.match?.roundTimerTicks).toBe(5940);
-    expect(result.data.match).toMatchObject({
-      stageScale: 0.25,
-      stageShift: 60,
-      groundY: 185,
-    });
     expect(result.data.audio).toEqual({
       master: 100,
       music: 100,
@@ -468,41 +371,17 @@ describe("frame", () => {
     expect(result.data.match?.demo).toBe(false);
     expect(result.data.match?.barsHidden).toBe(false);
     expect(result.data.match?.matchGen).toBe(1);
-    expect(result.data.match?.layers).toEqual({
-      behind: [
-        {
-          group: 1,
-          image: 0,
-          masked: false,
-          x: 10,
-          y: 20,
-          width: 40,
-          height: 30,
-          bottomX: 10,
-          bottomWidth: 40,
-          firstX: 0,
-          countX: 1,
-          stepX: 40,
-          bottomStepX: 40,
-          firstY: 0,
-          countY: 1,
-          stepY: 30,
-          clip: { x: 0, y: 0, width: 320, height: 240 },
-          passes: [{ shade: "sprite", blend: "normal", weight: 1 }],
-        },
-      ],
-      front: [
-        expect.objectContaining({
-          group: 2,
-          image: 1,
-          masked: true,
-          passes: [
-            { shade: "black", blend: "normal", weight: 0.5 },
-            { shade: "sprite", blend: "add", weight: 1 },
-          ],
-        }),
-      ],
-    });
+    expect(result.data.match?.scene.ops.map((op) => op.kind)).toEqual([
+      0, 1, 6,
+    ]);
+    expect(result.data.match?.scene.bodies).toEqual([
+      {
+        sheet: 0,
+        placement: Array.from({ length: 16 }, (_, i) => i),
+        skin: 0,
+        skinLength: 12,
+      },
+    ]);
   });
 
   it("reports an ended round with its outcome, winner and the match result", async () => {
@@ -533,38 +412,14 @@ describe("frame", () => {
     expect(result.data.match?.wins).toEqual([2, 1]);
   });
 
-  it("carries the camera's position and height as the core gave them", async () => {
-    core.frame.mockReturnValue(
-      JSON.stringify(
-        frameObject({
-          match: snapshotObject({
-            ...hudValues,
-            camX: 12,
-            camY: -7.5,
-            zoom: 0.8,
-          }),
-        }),
-      ),
-    );
-
-    const result = await frame(frameRequest, loadOptions);
-
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.data.match?.camX).toBe(12);
-    expect(result.data.match?.camY).toBe(-7.5);
-    expect(result.data.match?.zoom).toBe(0.8);
-  });
-
   it.each([
-    ["a fighter's health is not a number", { fighters: [{ x: 0 }, { x: 0 }] }],
+    [
+      "a fighter's health is not a number",
+      { fighters: [{ slot: 0 }, { slot: 1 }] },
+    ],
     ["there is only one fighter", { fighters: [] }],
     ["the outcome is not one the core defines", { outcome: "flawless" }],
     ["the wins are not a pair of numbers", { wins: [1] }],
-    ["the camera position is missing", { camX: undefined }],
-    ["the camera height is missing", { camY: undefined }],
-    ["the camera zoom is missing", { zoom: undefined }],
-    ["the camera zoom is not positive", { zoom: 0 }],
     [
       "a cue names a fighter slot that does not exist",
       { cues: [{ slot: 8, group: 0, sample: 0, ...plainCue }] },
@@ -609,21 +464,94 @@ describe("frame", () => {
     ["the hidden bars flag is missing", { barsHidden: undefined }],
     ["the hidden bars flag is not a boolean", { barsHidden: "yes" }],
     ["the match identity is missing", { matchGen: undefined }],
+    ["the loading count is missing", { loading: undefined }],
     ["the winner is not a side or -1", { winner: 5 }],
-    ["the layers are missing", { layers: undefined }],
-    ["the layers are a list", { layers: [] }],
-    ["the layers behind are missing", { layers: { front: [] } }],
-    ["the layers in front are missing", { layers: { behind: [] } }],
-    ["a layer is cut short", { layers: { behind: [[1, 0, 1]], front: [] } }],
-    ...invalidLayerCases,
+    ["the scene is missing", { scene: undefined }],
+    ["the scene is a list", { scene: [] }],
+    ["the scene has no ops", { scene: { bodies: [] } }],
+    ["the scene has no bodies", { scene: { ops: [] } }],
+    ["an op is not a list", { scene: sceneObject({ ops: ["sprite"] }) }],
+    ["an op has an unknown code", { scene: sceneObject({ ops: [[9]] }) }],
+    [
+      "a flat colour is cut short",
+      { scene: sceneObject({ ops: [[0, 0, 0, 320, 0]] }) },
+    ],
+    [
+      "a sprite is cut short",
+      { scene: sceneObject({ ops: [spriteOp.slice(0, 17)] }) },
+    ],
+    [
+      "a sprite holds a string",
+      {
+        scene: sceneObject({
+          ops: [[...spriteOp.slice(0, 6), "10", ...spriteOp.slice(7)]],
+        }),
+      },
+    ],
+    [
+      "a sprite's sheet is not a whole number",
+      { scene: sceneObject({ ops: [[1, 1.5, ...spriteOp.slice(2)]] }) },
+    ],
+    [
+      "a sprite has unknown flags",
+      {
+        scene: sceneObject({
+          ops: [[...spriteOp.slice(0, 4), 8, ...spriteOp.slice(5)]],
+        }),
+      },
+    ],
+    [
+      "a sprite has an unknown shade and blend",
+      {
+        scene: sceneObject({
+          ops: [[...spriteOp.slice(0, 5), 16, ...spriteOp.slice(6)]],
+        }),
+      },
+    ],
+    [
+      "a remapped sprite has no remap numbers",
+      {
+        scene: sceneObject({
+          ops: [[...spriteOp.slice(0, 4), 4, ...spriteOp.slice(5)]],
+        }),
+      },
+    ],
+    [
+      "a PalFX sprite has no tint",
+      {
+        scene: sceneObject({
+          ops: [[...spriteOp.slice(0, 5), 3, ...spriteOp.slice(6)]],
+        }),
+      },
+    ],
+    [
+      "a layer tile is cut short",
+      { scene: sceneObject({ ops: [[2, -4, 0, 0, 0, 1, 2, 3]] }) },
+    ],
+    ["a clip is cut short", { scene: sceneObject({ ops: [[3, 0, 8, 320]] }) }],
+    ["a no-clip has a number", { scene: sceneObject({ ops: [[4, 0]] }) }],
+    [
+      "a 3D stage's front flag is not 0 or 1",
+      { scene: sceneObject({ ops: [[5, 2]] }) },
+    ],
+    [
+      "an op draws a body the scene lacks",
+      { scene: sceneObject({ ops: [[6, 3]] }) },
+    ],
+    ["a body is cut short", { scene: sceneObject({ bodies: [[0, 1, 2]] }) }],
+    [
+      "a body's skin offset is negative",
+      {
+        scene: sceneObject({
+          bodies: [[0, ...Array.from({ length: 16 }, () => 0), -1, 12]],
+        }),
+      },
+    ],
     ["the HUD round timer is missing", { roundTimerTicks: undefined }],
     ["the rounds to win are missing", { roundsToWin: undefined }],
     ["the rounds to win are one number", { roundsToWin: 2 }],
     ["the rounds to win hold a string", { roundsToWin: [2, "2"] }],
     ["the rounds to win are three", { roundsToWin: [2, 2, 2] }],
-    ["the stage scale is missing", { stageScale: undefined }],
-    ["the stage shift is not a number", { stageShift: "60" }],
-    ["the ground row is missing", { groundY: undefined }],
   ])(
     "returns an error instead of a frame when %s",
     async (_name, overrides) => {
@@ -651,7 +579,7 @@ describe("frame", () => {
       const base = (
         snapshotObject(hudValues).fighters as Record<string, unknown>[]
       )[0];
-      return { ...base, slot, side: slot % 2, sheet: slot, animOwner: slot };
+      return { ...base, slot, side: slot % 2, sheet: slot };
     };
 
     it("returns every fighter of the field with its slot and side", async () => {
@@ -746,221 +674,6 @@ describe("frame", () => {
       if (result.ok) return;
       expect(result.error).toContain(error);
     });
-  });
-
-  it("returns the slot each fighter's animation is drawn from, and refuses a snapshot without one of 0 to 7", async () => {
-    const withOwner = (animOwner: number | undefined) => {
-      const match = snapshotObject(hudValues);
-      const fighters = match.fighters as Record<string, unknown>[];
-      fighters[1].animOwner = animOwner;
-      return JSON.stringify(frameObject({ match }));
-    };
-    core.frame.mockReturnValue(withOwner(0));
-    const thrown = await frame(frameRequest, loadOptions);
-    expect(thrown.ok).toBe(true);
-    if (!thrown.ok) return;
-    expect(thrown.data.match?.fighters[1].animOwner).toBe(0);
-
-    for (const animOwner of [undefined, 8, -1, 0.5]) {
-      core.frame.mockReturnValue(withOwner(animOwner));
-      const refused = await frame(frameRequest, loadOptions);
-      expect(refused.ok).toBe(false);
-      if (refused.ok) return;
-      expect(refused.error).toContain("animOwner");
-    }
-  });
-
-  it("returns the ratio each fighter's sprite is drawn with, and refuses a snapshot without a positive one", async () => {
-    const withScale = (scale: unknown) => {
-      const match = snapshotObject(hudValues);
-      const fighters = match.fighters as Record<string, unknown>[];
-      fighters[1].scale = scale;
-      return JSON.stringify(frameObject({ match }));
-    };
-    core.frame.mockReturnValue(withScale([0.375, 0.45]));
-    const wide = await frame(frameRequest, loadOptions);
-    expect(wide.ok).toBe(true);
-    if (!wide.ok) return;
-    expect(wide.data.match?.fighters[1].scale).toEqual([0.375, 0.45]);
-
-    for (const scale of [undefined, 0.5, [0.5], [0, 1], [1, -1]]) {
-      core.frame.mockReturnValue(withScale(scale));
-      const refused = await frame(frameRequest, loadOptions);
-      expect(refused.ok).toBe(false);
-      if (refused.ok) return;
-      expect(refused.error).toContain("scale");
-    }
-  });
-
-  it("returns the shadows and reflections the core placed, and refuses a malformed one", async () => {
-    const withCasts = (casts: unknown) => {
-      const match = snapshotObject(hudValues);
-      match.casts = casts;
-      return JSON.stringify(frameObject({ match }));
-    };
-    core.frame.mockReturnValue(
-      withCasts([
-        castArray(),
-        castArray({ 0: 1, 13: 1, 14: 0.5, 15: 0, 16: 2 }),
-      ]),
-    );
-    const result = await frame(frameRequest, loadOptions);
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.data.match?.casts).toEqual([
-      {
-        kind: "shadow",
-        sheet: 1,
-        group: 5,
-        image: 2,
-        corners: [
-          { x: -20, y: 32 },
-          { x: 20, y: 32 },
-          { x: 20, y: 0 },
-          { x: -20, y: 0 },
-        ],
-        weight: 0.5,
-        colour: [0, 0, 0],
-        subtracts: true,
-        additive: false,
-      },
-      expect.objectContaining({
-        kind: "reflection",
-        colour: [1, 0.5, 0],
-        subtracts: false,
-        additive: true,
-      }),
-    ]);
-
-    const malformed = [
-      undefined,
-      [[1, 2]],
-      [castArray({ 0: 2 })],
-      [castArray({ 12: 1.5 })],
-      [castArray({ 13: -0.1 })],
-      [castArray({ 2: 1.5 })],
-    ];
-    for (const casts of malformed) {
-      core.frame.mockReturnValue(withCasts(casts));
-      const refused = await frame(frameRequest, loadOptions);
-      expect(refused.ok).toBe(false);
-    }
-  });
-
-  it("returns what is drawn in the order the core decided, a helper like a fighter, and refuses a malformed entry", async () => {
-    const withDrawn = (drawn: unknown) => {
-      const match = snapshotObject(hudValues);
-      match.drawn = drawn;
-      return JSON.stringify(frameObject({ match }));
-    };
-    core.frame.mockReturnValue(withDrawn(undefined));
-    const none = await frame(frameRequest, loadOptions);
-    expect(none.ok).toBe(false);
-
-    core.frame.mockReturnValue(
-      JSON.stringify(frameObject({ match: snapshotObject(hudValues) })),
-    );
-    const result = await frame(frameRequest, loadOptions);
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.data.match?.drawn).toEqual([
-      { fighter: 1 },
-      {
-        sheet: 1,
-        x: 12.5,
-        y: 3,
-        scale: [0.6, 0.7],
-        facing: -1,
-        frame: { group: 7, image: 1, x: 2, y: -4, flip: "H", blend: "" },
-      },
-      { fighter: 0 },
-    ]);
-
-    const malformed = [
-      [{ fighter: 9 }],
-      [{ fighter: 0.5 }],
-      [helperEntry({ scale: [0, 1] })],
-      [helperEntry({ facing: 0 })],
-      [helperEntry({ x: "1" })],
-      [helperEntry({ sheet: -1 })],
-      [helperEntry({ frame: { group: 1 } })],
-      ["fighter"],
-    ];
-    for (const drawn of malformed) {
-      core.frame.mockReturnValue(withDrawn(drawn));
-      const refused = await frame(frameRequest, loadOptions);
-      expect(refused.ok).toBe(false);
-    }
-  });
-
-  it("returns the frame each fighter shows, null for an animation the character lacks, and refuses a malformed one", async () => {
-    const withFrame = (frameValue: unknown) => {
-      const match = snapshotObject(hudValues);
-      const fighters = match.fighters as Record<string, unknown>[];
-      fighters[1].frame = frameValue;
-      return JSON.stringify(frameObject({ match }));
-    };
-    const shown = { group: 5, image: 2, x: -3, y: 4, flip: "H", blend: "A" };
-    core.frame.mockReturnValue(withFrame(shown));
-    const accepted = await frame(frameRequest, loadOptions);
-    expect(accepted.ok).toBe(true);
-    if (!accepted.ok) return;
-    expect(accepted.data.match?.fighters[1].frame).toEqual(shown);
-
-    core.frame.mockReturnValue(withFrame(null));
-    const unknown = await frame(frameRequest, loadOptions);
-    expect(unknown.ok).toBe(true);
-    if (!unknown.ok) return;
-    expect(unknown.data.match?.fighters[1].frame).toBeNull();
-
-    const malformed = [
-      undefined,
-      "frame",
-      { ...shown, group: "5" },
-      { ...shown, y: undefined },
-      { ...shown, flip: 1 },
-      { ...shown, blend: null },
-    ];
-    for (const value of malformed) {
-      core.frame.mockReturnValue(withFrame(value));
-      const refused = await frame(frameRequest, loadOptions);
-      expect(refused.ok).toBe(false);
-      if (refused.ok) return;
-      expect(refused.error).toContain("fighter 1 has a malformed frame");
-    }
-  });
-
-  it("returns the pose of a 3D frame and refuses a malformed one", async () => {
-    const withFrame = (frameValue: unknown) => {
-      const match = snapshotObject(hudValues);
-      (match.fighters as Record<string, unknown>[])[0].frame = frameValue;
-      return JSON.stringify(frameObject({ match }));
-    };
-    const threeD = {
-      group: -1,
-      image: -1,
-      x: 0,
-      y: 0,
-      flip: "",
-      blend: "",
-      pose: { clip: "Fight_Idle_Loop", tick: 30 },
-    };
-    core.frame.mockReturnValue(withFrame(threeD));
-    const accepted = await frame(frameRequest, loadOptions);
-    expect(accepted.ok).toBe(true);
-    if (!accepted.ok) return;
-    expect(accepted.data.match?.fighters[0].frame?.pose).toEqual({
-      clip: "Fight_Idle_Loop",
-      tick: 30,
-    });
-
-    for (const pose of [null, "idle", { clip: 3, tick: 0 }, { clip: "a" }]) {
-      core.frame.mockReturnValue(withFrame({ ...threeD, pose }));
-      const refused = await frame(frameRequest, loadOptions);
-      expect(refused.ok).toBe(false);
-      if (refused.ok) return;
-      expect(refused.error).toContain("fighter 0 has a malformed frame");
-    }
   });
 
   it("refuses a snapshot whose fighter has no positive lifeMax and powerMax", async () => {
@@ -1455,30 +1168,30 @@ describe("frame, on the replies the core writes", () => {
       roundsToWin: [2, 2],
       roundTimerTicks: 5940,
       timer: 5940,
-      stageScale: 1,
-      stageShift: 0,
-      groundY: 220,
-      layers: {
-        behind: [
-          {
-            group: 0,
-            image: 0,
-            masked: false,
-            width: 320,
-            height: 160,
-            countX: 1,
-            countY: 1,
-            clip: { x: 0, y: 0, width: 320, height: 240 },
-            passes: [plainPass],
-          },
-          { group: 1, image: 0, masked: false, passes: [plainPass] },
-          { group: 2, image: 0, masked: true, passes: [plainPass] },
-        ],
-        front: [],
-      },
     });
-    expect(match.match?.fighters[0]).toMatchObject({ x: -70, facing: 1 });
-    expect(match.match?.fighters[1]).toMatchObject({ x: 70, facing: -1 });
+    // The three layers of the fixture stage (the sky, the cloud and the torch, each drawn once), the shadows and the fighters, as the Go test pins them.
+    const ops = match.match?.scene.ops ?? [];
+    expect(
+      ops
+        .filter((op) => op.kind === SCENE_OP.TILES)
+        .map((op) => [op.sheet, op.group]),
+    ).toEqual([
+      [-4, 0],
+      [-4, 1],
+      [-1, 2],
+    ]);
+    expect(
+      ops
+        .filter((op) => op.kind === SCENE_OP.SPRITE)
+        .map((op) => [op.sheet, op.shade]),
+    ).toEqual([
+      [1, SHADE.ADD_PASS],
+      [0, SHADE.ADD_PASS],
+      [1, SHADE.TEXTURE],
+      [0, SHADE.TEXTURE],
+    ]);
+    expect(match.match?.scene.bodies).toEqual([]);
+    expect(match.match?.fighters.map((f) => f.health)).toEqual([1000, 1000]);
   });
 });
 
@@ -2241,11 +1954,9 @@ describe("loadStage", () => {
       localCoordWidth: 320,
       localCoordHeight: 240,
     },
-    elements: [{ name: "sky", type: "normal" }],
-    animations: { "200": { frames: [], loopStart: 0 } },
   };
 
-  it("returns the stage the core drew, with its animations keyed by action number", async () => {
+  it("returns the stage the core drew: its name, music and sheet", async () => {
     core.loadStage.mockReturnValue(
       JSON.stringify({ ok: true, stage: stageReply }),
     );
@@ -2256,21 +1967,14 @@ describe("loadStage", () => {
     expect(result).toEqual({ ok: true, stage: stageReply });
   });
 
-  it("turns a null element list, a null animation table and a missing music file into empty ones", async () => {
+  it("turns a missing music file into an empty one", async () => {
     const { musicFile: _music, ...bare } = stageReply;
-    core.loadStage.mockReturnValue(
-      JSON.stringify({
-        ok: true,
-        stage: { ...bare, elements: null, animations: null },
-      }),
-    );
+    core.loadStage.mockReturnValue(JSON.stringify({ ok: true, stage: bare }));
 
     const result = await loadStage("stages/quiet.def", loadOptions);
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.stage.elements).toEqual([]);
-    expect(result.stage.animations).toEqual({});
     expect(result.stage.musicFile).toBe("");
   });
 
@@ -2291,81 +1995,6 @@ describe("loadStage", () => {
     const result = await loadStage("s", loadOptions);
 
     expect(result.ok).toBe(false);
-  });
-});
-
-/** A layer drawn plainly: the sprite over what is behind it. */
-const plainPass = { shade: "sprite", blend: "normal", weight: 1 };
-
-describe("resolveUnmaskedSprites", () => {
-  it("asks the core's opaque decoding, not the plain one, and returns one result per request", async () => {
-    const pixels = new Uint8Array([7, 8, 9, 255]);
-    core.resolveUnmaskedSprites.mockReturnValue([
-      { pixels, width: 1, height: 1, error: null },
-      { pixels: null, width: 0, height: 0, error: "no sprite 9,9" },
-    ]);
-
-    const results = await resolveUnmaskedSprites(
-      "stages/s.sff",
-      [
-        [0, 0],
-        [9, 9],
-      ],
-      loadOptions,
-    );
-
-    expect(core.resolveUnmaskedSprites).toHaveBeenCalledWith("stages/s.sff", [
-      [0, 0],
-      [9, 9],
-    ]);
-    expect(core.resolveSprites).not.toHaveBeenCalled();
-    expect(results).toEqual([
-      { ok: true, pixels, width: 1, height: 1 },
-      { ok: false, error: "no sprite 9,9" },
-    ]);
-  });
-
-  it("makes every request an error naming its call when the core throws", async () => {
-    core.resolveUnmaskedSprites.mockImplementation(() => {
-      throw new Error("runtime exited");
-    });
-
-    const results = await resolveUnmaskedSprites(
-      "a.sff",
-      [[0, 0]],
-      loadOptions,
-    );
-
-    expect(results).toEqual([
-      {
-        ok: false,
-        error: "game core resolveUnmaskedSprites failed: runtime exited",
-      },
-    ]);
-  });
-});
-
-describe("resolveFighterSprites", () => {
-  it("asks the core for the sprites of a sheet in the palette of the fighter in a slot", async () => {
-    const pixels = new Uint8Array([1, 2, 3, 4]);
-    core.resolveFighterSprites.mockReturnValue([
-      { pixels, width: 1, height: 1, error: null },
-    ]);
-
-    const results = await resolveFighterSprites(
-      1,
-      "chars/a/a.sff",
-      [[0, 0]],
-      loadOptions,
-    );
-
-    expect(core.resolveFighterSprites).toHaveBeenCalledWith(
-      1,
-      "chars/a/a.sff",
-      [[0, 0]],
-    );
-    expect(core.resolveSprites).not.toHaveBeenCalled();
-    expect(results).toEqual([{ ok: true, pixels, width: 1, height: 1 }]);
   });
 });
 
@@ -2606,56 +2235,94 @@ describe("modelMesh", () => {
   });
 });
 
-describe("fighterPose", () => {
-  it("splits the placement matrix from the skin matrices", async () => {
-    const data = new Float32Array(16 + 24).map((_, i) => i);
-    core.fighterPose.mockReturnValue({ data, error: null });
-
-    const result = await fighterPose(1, loadOptions);
-
-    expect(core.fighterPose).toHaveBeenCalledWith(1);
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(Array.from(result.placement)).toEqual(
-      Array.from({ length: 16 }, (_, i) => i),
-    );
-    expect(Array.from(result.skin)).toEqual(
-      Array.from({ length: 24 }, (_, i) => 16 + i),
-    );
+describe("matchSprites", () => {
+  const raw = (overrides: Record<string, unknown> = {}) => ({
+    sheet: 1,
+    group: 5,
+    image: 2,
+    remapGroup: -1,
+    remapItem: -1,
+    width: 2,
+    height: 1,
+    pixels: new Uint8Array(8),
+    ...overrides,
   });
 
-  it("returns the core's reason for a fighter with no 3D body", async () => {
-    core.fighterPose.mockReturnValue({
-      data: null,
-      error: "the fighter in slot 0 shows no 3D body",
-    });
+  it("hands over the sprites the core decoded since the last call, with their size and remap", async () => {
+    core.matchSprites.mockReturnValue([
+      raw(),
+      raw({ group: 6, remapGroup: 1, remapItem: 3 }),
+    ]);
 
-    expect(await fighterPose(0, loadOptions)).toEqual({
-      ok: false,
-      error: "the fighter in slot 0 shows no 3D body",
+    const result = await matchSprites(loadOptions);
+
+    expect(result).toEqual({
+      ok: true,
+      sprites: [
+        {
+          sheet: 1,
+          group: 5,
+          image: 2,
+          remapGroup: -1,
+          remapItem: -1,
+          width: 2,
+          height: 1,
+          pixels: new Uint8Array(8),
+        },
+        {
+          sheet: 1,
+          group: 6,
+          image: 2,
+          remapGroup: 1,
+          remapItem: 3,
+          width: 2,
+          height: 1,
+          pixels: new Uint8Array(8),
+        },
+      ],
     });
   });
 
-  it("rejects a reply that is not whole joints after the matrix", async () => {
-    for (const data of [
-      null,
-      new Float32Array(16),
-      new Float32Array(16 + 13),
-      [1, 2],
-    ]) {
-      core.fighterPose.mockReturnValue({ data, error: null });
-      expect((await fighterPose(0, loadOptions)).ok).toBe(false);
-    }
+  it("hands over nothing when the core has no new sprite", async () => {
+    core.matchSprites.mockReturnValue([]);
+
+    expect(await matchSprites(loadOptions)).toEqual({ ok: true, sprites: [] });
+  });
+
+  it.each([
+    ["pixels of the wrong length", { pixels: new Uint8Array(7) }],
+    ["pixels that are not bytes", { pixels: [1, 2, 3] }],
+    ["a zero width", { width: 0, pixels: new Uint8Array(0) }],
+    ["a sheet that is not a whole number", { sheet: 0.5 }],
+  ])("refuses a sprite with %s", async (_name, overrides) => {
+    core.matchSprites.mockReturnValue([raw(overrides)]);
+
+    expect((await matchSprites(loadOptions)).ok).toBe(false);
   });
 
   it("returns an error instead of throwing when the core call throws", async () => {
-    core.fighterPose.mockImplementation(() => {
+    core.matchSprites.mockImplementation(() => {
       throw new Error("runtime exited");
     });
 
-    expect(await fighterPose(0, loadOptions)).toEqual({
+    expect(await matchSprites(loadOptions)).toEqual({
       ok: false,
-      error: "game core fighterPose failed: runtime exited",
+      error: "game core matchSprites failed: runtime exited",
     });
+  });
+});
+
+describe("sceneSkin", () => {
+  it("returns the joint matrices of the last frame's bodies", async () => {
+    const skin = new Float32Array([1, 2, 3]);
+    core.sceneSkin.mockReturnValue(skin);
+
+    expect(await sceneSkin(loadOptions)).toBe(skin);
+  });
+
+  it("returns no matrices when the core returns something else", async () => {
+    core.sceneSkin.mockReturnValue(null);
+
+    expect((await sceneSkin(loadOptions)).length).toBe(0);
   });
 });

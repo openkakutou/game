@@ -57,7 +57,7 @@ func TestSpriteOffsetX_FrameFlipKeepsTheAxisAtTheFrameOffset(t *testing.T) {
 		{0, 0, 0, L, false, 0},
 	} {
 		mirror := MirrorOf(c.facing, air.Flip(map[bool]string{true: "H", false: ""}[c.frameH]))
-		if got := SpriteOffsetX(c.frameX, c.width, c.axisX, c.facing, mirror); got != c.want {
+		if got := SpriteOffsetX(float32(c.frameX), c.width, c.axisX, c.facing, mirror); got != c.want {
 			t.Errorf("%+v: got %v", c, got)
 		}
 	}
@@ -76,7 +76,7 @@ func TestSpriteOffsetY(t *testing.T) {
 		{-4, 60, 50, true, -14},
 		{7, 60, 50, true, -3},
 	} {
-		if got := SpriteOffsetY(c.frameY, c.height, c.axisY, Mirror{V: c.flip}); got != c.want {
+		if got := SpriteOffsetY(float32(c.frameY), c.height, c.axisY, Mirror{V: c.flip}); got != c.want {
 			t.Errorf("%+v: got %v", c, got)
 		}
 	}

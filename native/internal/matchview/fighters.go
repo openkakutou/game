@@ -6,10 +6,17 @@ import (
 	"github.com/openkakutou/game/native/internal/game"
 )
 
-// drawFighter adds the fighter of slot i: its 3D body, its sprite, a
-// placeholder when it has nothing to show, or nothing for a blank frame.
-func (v *View) drawFighter(f *game.Flow, i int) {
+// drawFighter adds the fighter d stands for: its 3D body, its sprite, a
+// placeholder when it has nothing to show, or nothing for a blank frame. The
+// frame is the animation owner's (a thrown fighter shows its thrower's), the
+// sprite and its axis the fighter's own, drawn at its own size (Ikemen GO
+// changeAnimEx, char.go:5005-5044, cueDraw, 13508-13567).
+func (v *View) drawFighter(f *game.Flow, d game.Drawn) {
+	if d.Hidden {
+		return
+	}
 	m := f.Match
+	i := d.Slot
 	camX := float32(v.camX)
 	fs := m.FighterState(i)
 	sx, sy := fighterAt(m, i, v.groundY, camX)
@@ -22,25 +29,26 @@ func (v *View) drawFighter(f *game.Flow, i int) {
 		v.drawPlaceholder(i, sx, sy)
 		return
 	}
-	// A thrown fighter may show its thrower's animation, drawn with the
-	// thrower's sprites.
-	anim := m.Anim[i]
+	anim := game.Anim{No: d.Anim, Time: d.AnimTime, Owner: d.AnimOwner}
 	fr, hasFrame := m.AnimFrame(anim)
-	k := Key{m.SheetOf(anim.Owner), fr.Group, fr.Image}
-	size, hasSprite := v.sizes[k]
-	hasSprite = hasSprite && hasFrame && !fr.IsBlank() && m.Fighter(anim.Owner) != nil && size.HasAxis
+	k := Key{m.SheetOf(i), fr.Group, fr.Image}
+	var size Size
+	hasSprite := false
+	if hasFrame && !fr.IsBlank() && m.Fighter(i) != nil {
+		size, hasSprite = v.size(k)
+		hasSprite = hasSprite && size.HasAxis
+	}
 	switch fighterDrawn(hasFrame && fr.IsBlank(), hasSprite) {
 	case drawSprite:
 		mirror := game.MirrorOf(fs.Facing, fr.Flip)
-		ox := game.SpriteOffsetX(fr.X, size.HeaderW, size.AxisX, fs.Facing, mirror)
-		oy := game.SpriteOffsetY(fr.Y, size.H, size.AxisY, mirror)
-		trans, transAlpha := m.Trans(i)
+		ox := game.SpriteOffsetX(game.FrameOffset(fr.X, d.OffsetFix[0]), size.HeaderW, size.AxisX, fs.Facing, mirror)
+		oy := game.SpriteOffsetY(game.FrameOffset(fr.Y, d.OffsetFix[1]), size.H, size.AxisY, mirror)
 		tint := m.FighterTint(i)
 		at := angleDrawn(fs.Position, fs.Facing, m.FighterContext(i))
 		kx, ky := float32(at.scale[0]), float32(at.scale[1])
 		x, y := sx+ox*kx, sy+oy*ky
 		wd, ht := float32(size.W)*kx, float32(size.H)*ky
-		v.looked(k, game.Remap{}, x, y, wd, ht, mirror, lookOf(trans, transAlpha, string(fr.Blend), tint), sx, sy, float32(at.angle))
+		v.looked(k, game.Remap{}, x, y, wd, ht, mirror, lookOf(d.Trans, d.TransAlpha, string(fr.Blend), tint), sx, sy, float32(at.angle))
 	case drawPlaceholder: // no sprite available: a placeholder body keeps the fighter visible
 		v.drawPlaceholder(i, sx, sy)
 	}
@@ -81,24 +89,29 @@ func (v *View) drawPlaceholder(slot int, x, y float32) {
 // sprite's shape.
 func (v *View) drawGhost(m *game.Match, d game.Drawn) {
 	g := m.GhostOf(d)
-	// A ghost of a thrown fighter is drawn from the thrower's
-	// animations and sprites, as the fighter is.
-	fighter := m.Fighter(g.Anim.Owner)
-	if fighter == nil {
+	// A ghost of a thrown fighter is drawn from the thrower's animation and the
+	// fighter's own sprites, as the fighter is, at the element the fighter showed.
+	if m.Fighter(d.Slot) == nil {
 		return
 	}
-	fr, ok := m.AnimFrame(g.Anim)
+	shown := g.Anim
+	shown.Time = game.ShownTime(shown.Time)
+	fr, ok := m.AnimFrame(shown)
 	if !ok || fr.IsBlank() {
 		return
 	}
-	k := Key{m.SheetOf(g.Anim.Owner), fr.Group, fr.Image}
-	size, found := v.sizes[k]
+	k := Key{m.SheetOf(d.Slot), fr.Group, fr.Image}
+	size, found := v.size(k)
 	if !found || !size.HasAxis {
 		return
 	}
 	mirror := game.MirrorOf(g.Facing, fr.Flip)
-	ox := game.SpriteOffsetX(fr.X, size.HeaderW, size.AxisX, g.Facing, mirror)
-	oy := game.SpriteOffsetY(fr.Y, size.H, size.AxisY, mirror)
+	fix := g.OffsetFix
+	if fix == ([2]float64{}) {
+		fix = [2]float64{1, 1}
+	}
+	ox := game.SpriteOffsetX(game.FrameOffset(fr.X, fix[0]), size.HeaderW, size.AxisX, g.Facing, mirror)
+	oy := game.SpriteOffsetY(game.FrameOffset(fr.Y, fix[1]), size.H, size.AxisY, mirror)
 	sx := ViewWidth/2 + float32(g.Position.X) - float32(v.camX)
 	sy := fighterScreenY(v.groundY, float32(g.Position.Y))
 	kx, ky := float32(g.Scale[0]), float32(g.Scale[1])
@@ -132,7 +145,7 @@ func (v *View) drawSpark(m *game.Match, sp game.HitSpark) {
 		return
 	}
 	k := Key{sheet, fr.Group, fr.Image}
-	size, found := v.sizes[k]
+	size, found := v.size(k)
 	if !found || !size.HasAxis {
 		return
 	}
@@ -141,8 +154,8 @@ func (v *View) drawSpark(m *game.Match, sp game.HitSpark) {
 	sx := ViewWidth/2 + float32(at.X) - float32(v.camX)
 	sy := fighterScreenY(v.groundY, float32(at.Y))
 	kx, ky := float32(sp.DrawScl*sp.Scale[0]), float32(sp.DrawScl*sp.Scale[1])
-	ox := game.SpriteOffsetX(fr.X, size.W, size.AxisX, sp.Facing, mirror)
-	oy := game.SpriteOffsetY(fr.Y, size.H, size.AxisY, mirror)
+	ox := game.SpriteOffsetX(float32(fr.X), size.W, size.AxisX, sp.Facing, mirror)
+	oy := game.SpriteOffsetY(float32(fr.Y), size.H, size.AxisY, mirror)
 	blend := game.BlendNormal
 	if game.AdditiveBlend(string(fr.Blend)) {
 		blend = game.BlendAdd
@@ -155,7 +168,8 @@ func (v *View) drawSpark(m *game.Match, sp game.HitSpark) {
 // the others with its side's sprites, over the ground (camera at 0) moved by
 // the camera's height as its space asks.
 // shortcut: vfacing (upside down) is not drawn.
-func (v *View) drawExplod(m *game.Match, slot int, e engine.Explod) {
+func (v *View) drawExplod(m *game.Match, d game.Drawn, e engine.Explod) {
+	slot := d.Slot
 	camera := m.EngineCamera()
 	camX := float32(v.camX)
 	// A screen-space explod is placed on the screen, out of the zoom and
@@ -178,9 +192,9 @@ func (v *View) drawExplod(m *game.Match, slot int, e engine.Explod) {
 	at.tint = m.ExplodTint(slot, e)
 	at.remap = m.ExplodRemap(e)
 	if e.Common {
-		v.drawCommonAnim(m, e.Anim, e.AnimTime, at, groundY, explodX)
+		v.drawCommonAnim(m, d.Anim, d.AnimTime, at, groundY, explodX)
 	} else {
-		v.drawOwnAnim(m, slot, e.Anim, e.AnimTime, at, groundY, explodX)
+		v.drawOwnAnim(m, slot, game.Anim{No: d.Anim, Time: d.AnimTime, Owner: slot}, at, groundY, explodX)
 	}
 	v.proj = kept
 }

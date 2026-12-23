@@ -2,34 +2,29 @@
 // `core-wasm_exec.js`, instantiates `core.wasm` and wraps the global
 // `OpenKakutouCore` calls in typed, never-throwing functions. Injectable
 // fetch, `Function`-executed glue, unawaited `go.run`.
-// Every core call but `resolveSprites`, `packFile`, `packSound`, `portrait`, `lifebarFace`, `lifebarGlyph`, `storyboardSprite`, `storyboardGlyph`, `storyboardMusic`, `modelMesh` and `fighterPose` returns a
+// Every core call but `resolveSprites`, `packFile`, `packSound`, `portrait`, `lifebarFace`, `lifebarGlyph`, `storyboardSprite`, `storyboardGlyph`, `storyboardMusic`, `modelMesh`, `matchSprites` and `sceneSkin` returns a
 // JSON string, either `{"ok":true,...}` or `{"ok":false,"error":{"reason"}}`;
 // this bridge parses it and validates the frame, so what reaches the UI is
 // always well formed.
 import type {
-  Cast,
   CoreResult,
   DrawOp,
-  DrawnSnapshot,
-  ExtraSprite,
   FighterSnapshot,
   FlowFrame,
   FlowMatch,
   FlowRequest,
   FrameRequest,
-  LayerPass,
   LifebarFrame,
   MatchDefs,
   MatchSnapshot,
+  MatchSprite,
   MenuCue,
   MeshPrimitive,
   ModelMesh,
   PackSource,
-  Point,
   RoundOutcome,
   SavedFile,
   SoundCue,
-  StageLayer,
   StoryboardFrame,
   StoryboardMusicCommand,
   StoryboardSoundCue,
@@ -38,14 +33,13 @@ import {
   LIFEBAR_OP,
   MAX_FIGHTERS,
   MESH_STRIDE,
-  POSE_JOINT_FLOATS,
-  POSE_PLACEMENT_FLOATS,
   STORYBOARD_BLEND,
   STORYBOARD_OP,
   STORYBOARD_RECT_LENGTH,
   storyboardGlyphParts,
   storyboardSpriteParts,
 } from "./core-types.ts";
+import { parseScene } from "./scene-parse.ts";
 import type { StageResult, StageSummary } from "./stage-types.ts";
 import type {
   CharacterResult,
@@ -82,10 +76,9 @@ interface OpenKakutouCoreGlobal {
     primitives: RawMeshPrimitive[] | null;
     error: string | null;
   };
-  fighterPose(slot: number): {
-    data: Float32Array | null;
-    error: string | null;
-  };
+  matchSprites(): RawMatchSprite[];
+  matchLoad(budgetMs: number): number;
+  sceneSkin(): Float32Array;
   lifebarGlyph(
     font: number,
     bank: number,
@@ -110,15 +103,18 @@ interface OpenKakutouCoreGlobal {
     sheet: string,
     refs: [number, number][],
   ): RawSpritePixelResult[] | null;
-  resolveFighterSprites(
-    slot: number,
-    sheet: string,
-    refs: [number, number][],
-  ): RawSpritePixelResult[] | null;
-  resolveUnmaskedSprites(
-    sheet: string,
-    refs: [number, number][],
-  ): RawSpritePixelResult[] | null;
+}
+
+/** One sprite of `matchSprites` as the core returns it. */
+interface RawMatchSprite {
+  sheet: unknown;
+  group: unknown;
+  image: unknown;
+  remapGroup: unknown;
+  remapItem: unknown;
+  width: unknown;
+  height: unknown;
+  pixels: unknown;
 }
 
 interface RawMeshPrimitive {
@@ -324,42 +320,9 @@ function isSlot(value: unknown): value is number {
   );
 }
 
-function isFighterFrame(value: unknown): boolean {
-  if (value === null) return true;
-  if (!isRecord(value)) return false;
-  return (
-    isFiniteNumber(value.group) &&
-    isFiniteNumber(value.image) &&
-    isFiniteNumber(value.x) &&
-    isFiniteNumber(value.y) &&
-    typeof value.flip === "string" &&
-    typeof value.blend === "string" &&
-    (value.pose === undefined || isFramePose(value.pose))
-  );
-}
-
-function isFramePose(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    typeof value.clip === "string" &&
-    isFiniteNumber(value.tick)
-  );
-}
-
-/** A sprite's size along x and y: two positive numbers. */
-function isScale(value: unknown): boolean {
-  return (
-    Array.isArray(value) &&
-    value.length === 2 &&
-    value.every((n) => isFiniteNumber(n) && n > 0)
-  );
-}
-
 function parseFighter(value: unknown, index: number): FighterSnapshot | string {
   if (!isRecord(value)) return `fighter ${index} is not an object`;
   const numbers = [
-    "x",
-    "y",
     "stateNo",
     "health",
     "power",
@@ -371,9 +334,6 @@ function parseFighter(value: unknown, index: number): FighterSnapshot | string {
       return `fighter ${index} has no numeric ${key}`;
     }
   }
-  if (value.facing !== 1 && value.facing !== -1) {
-    return `fighter ${index} has no facing of 1 or -1`;
-  }
   if (!isSlot(value.slot) || value.side !== (value.slot as number) % 2) {
     return `fighter ${index} has no slot with its side`;
   }
@@ -383,15 +343,6 @@ function parseFighter(value: unknown, index: number): FighterSnapshot | string {
   if (typeof value.standby !== "boolean") {
     return `fighter ${index} has no standby flag`;
   }
-  if (!isSlot(value.animOwner)) {
-    return `fighter ${index} has no animOwner slot`;
-  }
-  if (!isFighterFrame(value.frame)) {
-    return `fighter ${index} has a malformed frame`;
-  }
-  if (!isScale(value.scale)) {
-    return `fighter ${index} has no positive scale of two numbers`;
-  }
   if ((value.health as number) < 0 || (value.power as number) < 0) {
     return `fighter ${index} has a negative health or power`;
   }
@@ -399,162 +350,6 @@ function parseFighter(value: unknown, index: number): FighterSnapshot | string {
     return `fighter ${index} has no positive lifeMax and powerMax`;
   }
   return value as unknown as FighterSnapshot;
-}
-
-/** One thing of the drawing order as the core writes it (`appendDrawn`), or the reason it is not valid. */
-function parseDrawn(value: unknown): DrawnSnapshot | string {
-  const reason = "a drawn thing of the match snapshot is not valid";
-  if (!isRecord(value)) return reason;
-  if ("fighter" in value) {
-    return isSlot(value.fighter)
-      ? { fighter: value.fighter as number }
-      : reason;
-  }
-  if (!isSlot(value.sheet)) return reason;
-  if (!isFiniteNumber(value.x) || !isFiniteNumber(value.y)) return reason;
-  if (value.facing !== 1 && value.facing !== -1) return reason;
-  if (!isScale(value.scale)) return reason;
-  if (!isFighterFrame(value.frame)) return reason;
-  return value as unknown as ExtraSprite;
-}
-
-const LAYER_SHADES = ["sprite", "black", "grey"] as const;
-const LAYER_BLENDS = ["normal", "add", "sub"] as const;
-const MAX_LAYER_PASSES = 2;
-
-/** The numbers before a layer's passes: see `StageLayer` and the core's `appendLayers`. */
-const LAYER_NUMBERS = 20;
-type LayerNumbers = [
-  ...[number, number, number, number, number, number, number, number, number],
-  ...[number, number, number, number, number, number, number],
-  ...[number, number, number, number],
-];
-
-/**
- * A stage layer as the core writes it: `[group, image, masked, x, y, width,
- * height, bottomX, bottomWidth, firstX, countX, stepX, bottomStepX, firstY,
- * countY, stepY, clipX, clipY, clipW, clipH, ...passes]`, masked 0 or 1 and
- * each pass `[shade, blend, weight]` (shade 0 sprite, 1 black, 2 grey; blend 0
- * normal, 1 add, 2 subtract; weight 0 to 1), at most two. The reason it is not
- * one, otherwise.
- */
-function parseLayer(value: unknown): StageLayer | string {
-  const reason = "a layer of the match snapshot is not a valid stage layer";
-  if (!Array.isArray(value) || value.length < LAYER_NUMBERS) return reason;
-  const numbers = value.slice(0, LAYER_NUMBERS) as unknown[];
-  const rest = value.slice(LAYER_NUMBERS) as unknown[];
-  if (!numbers.every(Number.isFinite)) return reason;
-  const [
-    group,
-    image,
-    masked,
-    x,
-    y,
-    width,
-    height,
-    bottomX,
-    bottomWidth,
-    firstX,
-    countX,
-    stepX,
-    bottomStepX,
-    firstY,
-    countY,
-    stepY,
-    clipX,
-    clipY,
-    clipWidth,
-    clipHeight,
-  ] = numbers as LayerNumbers;
-  for (const whole of [group, image, firstX, countX, firstY, countY]) {
-    if (!Number.isInteger(whole)) return reason;
-  }
-  if (masked !== 0 && masked !== 1) return reason;
-  if (countX < 0 || countY < 0) return reason;
-  if (rest.length % 3 !== 0 || rest.length > 3 * MAX_LAYER_PASSES) {
-    return reason;
-  }
-  const passes: LayerPass[] = [];
-  for (let i = 0; i < rest.length; i += 3) {
-    if (!Number.isInteger(rest[i]) || !Number.isInteger(rest[i + 1])) {
-      return reason;
-    }
-    const shade = LAYER_SHADES[rest[i] as number];
-    const blend = LAYER_BLENDS[rest[i + 1] as number];
-    const weight = rest[i + 2];
-    if (shade === undefined || blend === undefined) return reason;
-    if (typeof weight !== "number" || !(weight >= 0 && weight <= 1)) {
-      return reason;
-    }
-    passes.push({ shade, blend, weight });
-  }
-  return {
-    group,
-    image,
-    masked: masked === 1,
-    x,
-    y,
-    width,
-    height,
-    bottomX,
-    bottomWidth,
-    firstX,
-    countX,
-    stepX,
-    bottomStepX,
-    firstY,
-    countY,
-    stepY,
-    clip: { x: clipX, y: clipY, width: clipWidth, height: clipHeight },
-    passes,
-  };
-}
-
-/** The layers of one side of the fighters as the core writes them, or the reason they are not valid. */
-function parseLayerList(value: unknown): StageLayer[] | string {
-  if (!Array.isArray(value)) return "match snapshot has no layers list";
-  const layers: StageLayer[] = [];
-  for (const raw of value) {
-    const layer = parseLayer(raw);
-    if (typeof layer === "string") return layer;
-    layers.push(layer);
-  }
-  return layers;
-}
-
-const CAST_LENGTH = 17;
-
-/** One shadow or reflection as the core writes it (`native/internal/core/snapshot.go`, appendCasts), or the reason it is not valid. */
-function parseCast(value: unknown): Cast | string {
-  const reason = "a shadow or reflection of the match snapshot is not valid";
-  if (!Array.isArray(value) || value.length !== CAST_LENGTH) return reason;
-  if (!value.every(isFiniteNumber)) return reason;
-  const n = value as number[];
-  const [kind, sheet, group, image] = n as [number, number, number, number];
-  if (kind !== 0 && kind !== 1) return reason;
-  for (const whole of [sheet, group, image, n[16] as number]) {
-    if (!Number.isInteger(whole)) return reason;
-  }
-  const weight = n[12] as number;
-  const colour = [n[13], n[14], n[15]] as [number, number, number];
-  if (weight < 0 || weight > 1) return reason;
-  if (colour.some((channel) => channel < 0 || channel > 1)) return reason;
-  const flags = n[16] as number;
-  const corner = (i: number): Point => ({
-    x: n[4 + 2 * i] as number,
-    y: n[5 + 2 * i] as number,
-  });
-  return {
-    kind: kind === 0 ? "shadow" : "reflection",
-    sheet,
-    group,
-    image,
-    corners: [corner(0), corner(1), corner(2), corner(3)],
-    weight,
-    colour,
-    subtracts: (flags & 1) !== 0,
-    additive: (flags & 2) !== 0,
-  };
 }
 
 function parseCue(value: unknown): SoundCue | string {
@@ -577,17 +372,11 @@ function parseCue(value: unknown): SoundCue | string {
 function parseSnapshot(
   reply: Record<string, unknown>,
 ): CoreResult<MatchSnapshot> {
-  const counters = ["tick", "round", "timer", "camX", "camY", "zoom"] as const;
+  const counters = ["tick", "round", "timer"] as const;
   for (const key of counters) {
     if (!isFiniteNumber(reply[key])) {
       return { ok: false, error: `match snapshot has no numeric ${key}` };
     }
-  }
-  if ((reply.zoom as number) <= 0) {
-    return {
-      ok: false,
-      error: "match snapshot has a zoom that is not positive",
-    };
   }
   if (
     typeof reply.roundEnded !== "boolean" ||
@@ -640,24 +429,6 @@ function parseSnapshot(
       error: "match snapshot does not start with the fighters of slots 0 and 1",
     };
   }
-  if (!Array.isArray(reply.drawn)) {
-    return { ok: false, error: "match snapshot has no drawn list" };
-  }
-  const drawn: DrawnSnapshot[] = [];
-  for (const raw of reply.drawn) {
-    const entry = parseDrawn(raw);
-    if (typeof entry === "string") return { ok: false, error: entry };
-    drawn.push(entry);
-  }
-  if (!Array.isArray(reply.casts)) {
-    return { ok: false, error: "match snapshot has no casts list" };
-  }
-  const casts: Cast[] = [];
-  for (const raw of reply.casts) {
-    const cast = parseCast(raw);
-    if (typeof cast === "string") return { ok: false, error: cast };
-    casts.push(cast);
-  }
   if (!Array.isArray(reply.cues)) {
     return { ok: false, error: "match snapshot has no cues list" };
   }
@@ -667,13 +438,8 @@ function parseSnapshot(
     if (typeof cue === "string") return { ok: false, error: cue };
     cues.push(cue);
   }
-  if (!isRecord(reply.layers)) {
-    return { ok: false, error: "match snapshot has no layers" };
-  }
-  const behind = parseLayerList(reply.layers.behind);
-  if (typeof behind === "string") return { ok: false, error: behind };
-  const front = parseLayerList(reply.layers.front);
-  if (typeof front === "string") return { ok: false, error: front };
+  const scene = parseScene(reply.scene);
+  if (typeof scene === "string") return { ok: false, error: scene };
   return {
     ok: true,
     data: {
@@ -686,14 +452,9 @@ function parseSnapshot(
       winner: reply.winner as MatchSnapshot["winner"],
       roundWinner: reply.roundWinner as MatchSnapshot["roundWinner"],
       wins: [wins[0], wins[1]],
-      camX: reply.camX as number,
-      camY: reply.camY as number,
-      zoom: reply.zoom as number,
       fighters,
-      drawn,
-      casts,
       cues,
-      layers: { behind, front },
+      scene,
     },
   };
 }
@@ -1029,13 +790,7 @@ function parseFrameMatch(raw: unknown): CoreResult<FlowMatch | null> {
     return { ok: false, error: "frame match is not an object" };
   const snapshot = parseSnapshot(raw);
   if (!snapshot.ok) return snapshot;
-  for (const key of [
-    "roundTimerTicks",
-    "stageScale",
-    "stageShift",
-    "groundY",
-    "matchGen",
-  ] as const) {
+  for (const key of ["roundTimerTicks", "matchGen", "loading"] as const) {
     if (!isFiniteNumber(raw[key])) {
       return { ok: false, error: `frame match has no numeric ${key}` };
     }
@@ -1064,13 +819,11 @@ function parseFrameMatch(raw: unknown): CoreResult<FlowMatch | null> {
       ...snapshot.data,
       roundTimerTicks: raw.roundTimerTicks as number,
       roundsToWin: [roundsToWin[0], roundsToWin[1]],
-      stageScale: raw.stageScale as number,
-      stageShift: raw.stageShift as number,
-      groundY: raw.groundY as number,
       paused: raw.paused,
       demo: raw.demo,
       barsHidden: raw.barsHidden,
       matchGen: raw.matchGen as number,
+      loading: raw.loading as number,
     },
   };
 }
@@ -1406,42 +1159,89 @@ function textureFits(p: RawMeshPrimitive): boolean {
   );
 }
 
-/** A fighter's 3D body this frame: the placement matrix then the skin matrices, or the reason it has none. */
-export type FighterPoseResult =
-  | { ok: true; placement: Float32Array; skin: Float32Array }
+/** The sprites of the match the frames drew since the last call, each once, or the reason they could not be had. */
+export type MatchSpritesResult =
+  | { ok: true; sprites: MatchSprite[] }
   | { ok: false; error: string };
 
-/** The placement matrix and the skin matrices of the 3D body of the fighter in `slot`, from the frame the core just played. */
-export async function fighterPose(
-  slot: number,
+function matchSpriteOf(raw: RawMatchSprite): MatchSprite | null {
+  const { sheet, group, image, remapGroup, remapItem, width, height, pixels } =
+    raw;
+  const integers = [sheet, group, image, remapGroup, remapItem, width, height];
+  if (!integers.every((n) => Number.isInteger(n))) return null;
+  if (!(pixels instanceof Uint8Array)) return null;
+  if ((width as number) <= 0 || (height as number) <= 0) return null;
+  if (pixels.length !== (width as number) * (height as number) * 4) return null;
+  return {
+    sheet: sheet as number,
+    group: group as number,
+    image: image as number,
+    remapGroup: remapGroup as number,
+    remapItem: remapItem as number,
+    width: width as number,
+    height: height as number,
+    pixels,
+  };
+}
+
+/** The sprites the last frames' scenes named which the page has not been given: decode once, keep until the match ends (a sprite is named by its sheet, group, image and remap). */
+export async function matchSprites(
   options: CoreWasmBridgeOptions = {},
-): Promise<FighterPoseResult> {
+): Promise<MatchSpritesResult> {
   const ready = await ensureGoRuntimeReadyOrError(options);
   if (!ready.ok) return ready;
-  let raw: { data: Float32Array | null; error: string | null };
+  let raw: RawMatchSprite[];
   try {
-    raw = getCore().fighterPose(slot);
+    raw = getCore().matchSprites();
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
-    return { ok: false, error: `game core fighterPose failed: ${message}` };
+    return { ok: false, error: `game core matchSprites failed: ${message}` };
   }
-  if (raw.error !== null) return { ok: false, error: raw.error };
-  const data = raw.data;
-  if (
-    !(data instanceof Float32Array) ||
-    data.length < POSE_PLACEMENT_FLOATS + POSE_JOINT_FLOATS ||
-    (data.length - POSE_PLACEMENT_FLOATS) % POSE_JOINT_FLOATS !== 0
-  ) {
-    return {
-      ok: false,
-      error: "game core fighterPose returned neither a pose nor an error",
-    };
+  if (!Array.isArray(raw)) {
+    return { ok: false, error: "game core matchSprites returned no list" };
   }
-  return {
-    ok: true,
-    placement: data.subarray(0, POSE_PLACEMENT_FLOATS),
-    skin: data.subarray(POSE_PLACEMENT_FLOATS),
-  };
+  const sprites: MatchSprite[] = [];
+  for (const one of raw) {
+    const sprite = matchSpriteOf(one);
+    if (sprite === null) {
+      return {
+        ok: false,
+        error: "game core matchSprites returned a sprite that is not valid",
+      };
+    }
+    sprites.push(sprite);
+  }
+  return { ok: true, sprites };
+}
+
+/** Decodes some of the stage's sprites that the last frame's scene names, for about `budgetMs`, and says how many still wait: the page calls it instead of a frame while `match.loading` is above 0, so the match holds still. */
+export async function matchLoad(
+  budgetMs: number,
+  options: CoreWasmBridgeOptions = {},
+): Promise<CoreResult<number>> {
+  const ready = await ensureGoRuntimeReadyOrError(options);
+  if (!ready.ok) return ready;
+  let remaining: unknown;
+  try {
+    remaining = getCore().matchLoad(budgetMs);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { ok: false, error: `game core matchLoad failed: ${message}` };
+  }
+  if (!isFiniteNumber(remaining)) {
+    return { ok: false, error: "game core matchLoad returned no number" };
+  }
+  return { ok: true, data: remaining };
+}
+
+/** The joint matrices of the 3D bodies of the last frame's scene (`SceneBody.skin` and `skinLength` index it). */
+export async function sceneSkin(
+  options: CoreWasmBridgeOptions = {},
+): Promise<Float32Array> {
+  const ready = await ensureGoRuntimeReadyOrError(options);
+  if (!ready.ok) return new Float32Array(0);
+  const skin: unknown = getCore().sceneSkin();
+  return skin instanceof Float32Array ? skin : new Float32Array(0);
 }
 
 /** The RGBA pixels of lifebar portrait number `portrait` (a face op's first number: a sheet, plus 8 for a Turns teammate's face) in the lifebar shown by the last frame (a new match has new faces). */
@@ -1649,8 +1449,6 @@ export async function loadStage(
     ok: true,
     stage: {
       ...stage,
-      elements: stage.elements ?? [],
-      animations: stage.animations ?? {},
       musicFile: stage.musicFile ?? "",
     },
   };
@@ -1698,44 +1496,8 @@ export function resolveSprites(
   );
 }
 
-/**
- * `resolveSprites` for the sheet of the fighter in `slot` of the match shown
- * (the sheet index of the snapshot), in that fighter's palette: two fighters
- * of one character share a sprite file and each wears its own.
- */
-export function resolveFighterSprites(
-  slot: number,
-  sheet: string,
-  requests: readonly (readonly [number, number])[],
-  options: CoreWasmBridgeOptions = {},
-): Promise<SpritePixelResult[]> {
-  return resolveSpritesCall(
-    "resolveFighterSprites",
-    (core, refs) => core.resolveFighterSprites(slot, sheet, refs),
-    requests,
-    options,
-  );
-}
-
-/**
- * `resolveSprites` for a stage layer drawn with mask -1: every pixel opaque,
- * palette index 0 in its own colour.
- */
-export function resolveUnmaskedSprites(
-  sheet: string,
-  requests: readonly (readonly [number, number])[],
-  options: CoreWasmBridgeOptions = {},
-): Promise<SpritePixelResult[]> {
-  return resolveSpritesCall(
-    "resolveUnmaskedSprites",
-    (core, refs) => core.resolveUnmaskedSprites(sheet, refs),
-    requests,
-    options,
-  );
-}
-
 async function resolveSpritesCall(
-  call: "resolveSprites" | "resolveFighterSprites" | "resolveUnmaskedSprites",
+  call: "resolveSprites",
   resolve: (
     core: OpenKakutouCoreGlobal,
     refs: [number, number][],

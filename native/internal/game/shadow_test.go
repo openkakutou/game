@@ -15,7 +15,7 @@ import (
 
 // A 40 by 80 sprite with its axis at the feet, standing at x 100 on the ground.
 func TestSpriteCorners_AFighterStandingOnTheGround(t *testing.T) {
-	c := SpriteCorners(air.Frame{}, 40, 80, 20, 80, match.FacingRight, [2]float64{1, 1}, 0, 100, 0)
+	c := SpriteCorners(air.Frame{}, 40, 80, 20, 80, match.FacingRight, [2]float64{1, 1}, 0, 100, 0, [2]float64{1, 1})
 	want := [4][2]float64{{80, -80}, {120, -80}, {120, 0}, {80, 0}}
 	if c != want {
 		t.Errorf("corners = %v, want %v", c, want)
@@ -23,13 +23,13 @@ func TestSpriteCorners_AFighterStandingOnTheGround(t *testing.T) {
 }
 
 func TestSpriteCorners_FacingLeftSwapsTheTextureCornersAndScaleAndAngleTurnAboutTheAnchor(t *testing.T) {
-	c := SpriteCorners(air.Frame{}, 40, 80, 10, 80, match.FacingLeft, [2]float64{2, 1}, 0, 100, 0)
+	c := SpriteCorners(air.Frame{}, 40, 80, 10, 80, match.FacingLeft, [2]float64{2, 1}, 0, 100, 0, [2]float64{1, 1})
 	// Facing left the axis is 30 from the sprite's right edge: the sprite spans x 40..120 at scale 2... from 100-60 to 100+20.
 	want := [4][2]float64{{120, -80}, {40, -80}, {40, 0}, {120, 0}}
 	if c != want {
 		t.Errorf("left corners = %v, want %v", c, want)
 	}
-	r := SpriteCorners(air.Frame{}, 40, 80, 20, 80, match.FacingRight, [2]float64{1, 1}, 90, 100, 0)
+	r := SpriteCorners(air.Frame{}, 40, 80, 20, 80, match.FacingRight, [2]float64{1, 1}, 90, 100, 0, [2]float64{1, 1})
 	// A quarter turn counter-clockwise: the sprite's top (80 above the anchor) is now to the left.
 	if !near(r[0][0], 20) || !near(r[0][1], 20) || !near(r[2][0], 100) || !near(r[2][1], -20) {
 		t.Errorf("turned corners = %v", r)
@@ -37,7 +37,7 @@ func TestSpriteCorners_FacingLeftSwapsTheTextureCornersAndScaleAndAngleTurnAbout
 }
 
 func TestImageSpot_ShadowIsTheSpriteUpsideDownBelowTheFeetAtTheStagesScale(t *testing.T) {
-	body := SpriteCorners(air.Frame{}, 40, 80, 20, 80, match.FacingRight, [2]float64{1, 1}, 0, 100, 0)
+	body := SpriteCorners(air.Frame{}, 40, 80, 20, 80, match.FacingRight, [2]float64{1, 1}, 0, 100, 0, [2]float64{1, 1})
 	// The default shadow (y scale 0.4) of a fighter on the ground.
 	got := imageSpot{ax: 100, ay: 0, xscale: 1, yscale: 0.4}.laid(body, 100, 0)
 	want := [4][2]float64{{80, 32}, {120, 32}, {120, 0}, {80, 0}}

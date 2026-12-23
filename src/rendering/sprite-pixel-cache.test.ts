@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { spriteKey } from "./scene-composition.ts";
-import { createSpritePixelCache } from "./sprite-pixel-cache.ts";
+import { createSpritePixelCache, spriteKey } from "./sprite-pixel-cache.ts";
 
 const sheet = "chars/a/a.sff";
 

@@ -42,13 +42,12 @@ const (
 	// Blend how it mixes with what is behind, Colour what it is multiplied by
 	// (its alpha is the opacity) and Tint the palette effect of ShadePalFX.
 	OpSprite
-	// OpLayerTile draws the sprite Sprite of a stage layer over Shape, which is
-	// x, width, bottomX, bottomWidth, y and height: the top edge from x to
-	// x+width at y, the bottom edge from bottomX to bottomX+bottomWidth at
-	// y+height; each row of the quad shows the texture's whole width between
-	// its edges, as a floor in perspective. A negative width or height
-	// mirrors the sprite. Shade, Blend and Colour are an OpSprite's.
-	OpLayerTile
+	// OpLayerTiles draws the copies of the sprite Sprite of a stage layer that
+	// Run says, each a trapezoid (see TileRun.Shape) whose rows show the
+	// texture's whole width between its edges, as a floor in perspective. Shade,
+	// Blend and Colour are an OpSprite's. Only the copies that touch the view are
+	// in it.
+	OpLayerTiles
 	// OpClip limits the ops that follow to Clip, x, y, width and height, until
 	// the next OpClip or OpNoClip.
 	OpClip
@@ -87,7 +86,7 @@ type Op struct {
 	Sprite Key
 	Remap  game.Remap
 	Quad   [4][2]float32
-	Shape  [6]float32
+	Run    TileRun
 	Mirror game.Mirror
 	Shade  Shade
 	Blend  game.Blend
@@ -98,6 +97,31 @@ type Op struct {
 	Front bool
 	// Body is an OpBody's index in List.Bodies.
 	Body int
+}
+
+// TileRun is a run of copies of a stage layer's sprite: the stage library's
+// placement (stage.BGPlacement) cut to the copies the view shows. Copy (tx, ty),
+// FirstX <= tx < FirstX+CountX and FirstY <= ty < FirstY+CountY, row by row, is
+// Shape(tx, ty).
+type TileRun struct {
+	// X, Y and BottomX are the first copy's left edge, top row and bottom left
+	// edge; StepX, StepY and BottomStepX how far each next copy moves them.
+	X, Y, StepX, StepY, BottomX, BottomStepX float64
+	FirstX, CountX, FirstY, CountY           int
+	// Width, BottomWidth and Height are a copy's top width, bottom width and
+	// height: a negative width or height mirrors the sprite. Shift is the
+	// screen shake added to its y.
+	Width, BottomWidth, Height, Shift float32
+}
+
+// Shape is copy (tx, ty): x, width, bottomX, bottomWidth, y and height, the top
+// edge from x to x+width at y and the bottom edge from bottomX to
+// bottomX+bottomWidth at y+height, in the view's pixels.
+func (r *TileRun) Shape(tx, ty int) [6]float32 {
+	x := r.X + float64(tx)*r.StepX
+	y := r.Y + float64(ty)*r.StepY
+	bottomX := r.BottomX + float64(tx)*r.BottomStepX
+	return [6]float32{float32(x), r.Width, float32(bottomX), r.BottomWidth, float32(y) + r.Shift, r.Height}
 }
 
 // Body is a fighter's 3D model drawn at a place: Sheet names the fighter whose
@@ -141,7 +165,9 @@ func (l *List) reset() {
 // stage's layers, its 3D model) and the buffers it reuses.
 type View struct {
 	loadedFor *game.Match
-	sizes     map[Key]Size
+	// lazy is set for a view loaded with LoadLazy.
+	lazy  *lazyLoad
+	sizes map[Key]Size
 	// layers places the stage's 2D layers, tick after tick: one simulation per match.
 	layers *game.StageLayers
 	// model is the match's 3D stage model, nil for a 2D stage or one whose

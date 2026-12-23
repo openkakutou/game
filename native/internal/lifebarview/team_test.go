@@ -342,6 +342,7 @@ func teamMatchOf(t *testing.T, teams [2]game.Team) (*game.Flow, *View) {
 	named := func(name string) *game.Fighter {
 		c, f := *kfm.Char, *kfm
 		c.Name = name
+		f.LifebarName = name
 		f.Char = &character.Character{}
 		*f.Char = c
 		return &f

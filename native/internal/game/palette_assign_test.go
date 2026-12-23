@@ -207,3 +207,26 @@ func TestLoadFighter_ReadsThePaletteKeymapOfTheDef(t *testing.T) {
 		t.Errorf("PalKeymap = %v, want %v", f.PalKeymap, kfmKeymap)
 	}
 }
+
+func TestReadDefInfo_TheLifebarNameIsLifebarnameThenDisplaynameThenName(t *testing.T) {
+	for _, c := range []struct{ name, info, want string }{
+		{"lifebarname first", "name = \"Phoenix\"\ndisplayname = \"Dark Phoenix\"\nlifebarname = \"DP\"", "DP"},
+		{"displayname when there is no lifebarname", "name = \"Phoenix\"\ndisplayname = \"Dark Phoenix\"", "Dark Phoenix"},
+		{"name when there is neither", "name = \"Phoenix\"", "Phoenix"},
+		{"nothing when the .def names nothing", "author = \"x\"", ""},
+	} {
+		if got := readDefInfo([]byte("[Info]\n" + c.info + "\n")).lifebarName(); got != c.want {
+			t.Errorf("%s: lifebarName() = %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestLoadFighter_HasTheNameTheLifebarShows(t *testing.T) {
+	f, err := LoadFighter(os.DirFS(reference), "chars/kfm/kfm.def", "common")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.LifebarName != "Kung Fu Man" {
+		t.Errorf("LifebarName = %q, want the .def's", f.LifebarName)
+	}
+}

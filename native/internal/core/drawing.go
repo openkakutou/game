@@ -6,7 +6,6 @@ import (
 	"image/color"
 
 	"github.com/openkakutou/character"
-	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/sff"
 	"github.com/openkakutou/stage"
@@ -15,19 +14,16 @@ import (
 // drawnCharacter is the part of a loaded character the web draws with; the
 // field names are character.Character's own JSON names.
 type drawnCharacter struct {
-	Name    string                 `json:"name"`
-	Sprites []sff.SpriteGroup      `json:"sprites"`
-	Sounds  []character.SoundGroup `json:"sounds"`
+	Name   string                 `json:"name"`
+	Sounds []character.SoundGroup `json:"sounds"`
 }
 
 // drawnStage is the part of a loaded stage the web draws with, under
 // stage.Stage's own JSON names.
 type drawnStage struct {
-	Name       string                    `json:"name"`
-	MusicFile  string                    `json:"musicFile"`
-	BGdef      stage.BGdef               `json:"bgDef"`
-	Elements   []stage.BGElement         `json:"elements"`
-	Animations map[int]stage.BGAnimation `json:"animations"`
+	Name      string      `json:"name"`
+	MusicFile string      `json:"musicFile"`
+	BGdef     stage.BGdef `json:"bgDef"`
 }
 
 // LoadCharacter replies {"ok":true,"character":{name, sprites, sounds}} for a
@@ -38,19 +34,11 @@ func (c *Core) LoadCharacter(def string) string {
 		return fail("cannot load character %q: %v", def, err)
 	}
 	emptyListsForJSON(ch)
-	return reply("character", drawnCharacter{ch.Name, ch.Sprites, ch.Sounds})
+	return reply("character", drawnCharacter{ch.Name, ch.Sounds})
 }
 
 // emptyListsForJSON turns every nil list the web reads into an empty one: its types have no null.
 func emptyListsForJSON(ch *character.Character) {
-	if ch.Sprites == nil {
-		ch.Sprites = []sff.SpriteGroup{}
-	}
-	for i := range ch.Sprites {
-		if ch.Sprites[i].Sprites == nil {
-			ch.Sprites[i].Sprites = []sff.Sprite{}
-		}
-	}
 	if ch.Sounds == nil {
 		ch.Sounds = []character.SoundGroup{}
 	}
@@ -85,7 +73,7 @@ func (c *Core) LoadStage(def string) string {
 	if err != nil {
 		return fail("cannot load stage %q: %v", def, err)
 	}
-	return reply("stage", drawnStage{st.Name, st.MusicFile, st.BGdef, st.Elements, st.Animations})
+	return reply("stage", drawnStage{st.Name, st.MusicFile, st.BGdef})
 }
 
 // reply is {"ok":true,key:value}.
@@ -115,30 +103,6 @@ func (c *Core) ResolveSprites(sheet string, refs [][2]int) []SpritePixels {
 	})
 }
 
-// ResolveFighterSprites is ResolveSprites for the sheet of the member of the
-// match in slot (the sheet index of the snapshot, 2*member+side), drawn with
-// that fighter's selected palette: two fighters of one character share a sprite
-// file and each wears its own. A slot without a fighter, or before a match,
-// decodes the sheet's own palette.
-func (c *Core) ResolveFighterSprites(slot int, sheet string, refs [][2]int) []SpritePixels {
-	fighter := c.memberOfSheet(slot)
-	if fighter == nil {
-		return c.ResolveSprites(sheet, refs)
-	}
-	return c.resolveSprites(sheet, refs, func(r *bytes.Reader, ref [2]int) ([]color.RGBA, int, int, error) {
-		return fighter.ResolveSprite(r, ref[0], ref[1])
-	})
-}
-
-// ResolveUnmaskedSprites is ResolveSprites for a stage's layers drawn with
-// mask -1: every pixel opaque, palette index 0 in its own colour
-// (game.UnmaskedSpritePixels).
-func (c *Core) ResolveUnmaskedSprites(sheet string, refs [][2]int) []SpritePixels {
-	return c.resolveSprites(sheet, refs, func(r *bytes.Reader, ref [2]int) ([]color.RGBA, int, int, error) {
-		return game.UnmaskedSpritePixels(r, ref[0], ref[1])
-	})
-}
-
 func (c *Core) resolveSprites(sheet string, refs [][2]int, decode func(*bytes.Reader, [2]int) ([]color.RGBA, int, int, error)) []SpritePixels {
 	out := make([]SpritePixels, len(refs))
 	file, ok := c.files[sheet]
@@ -158,18 +122,6 @@ func (c *Core) resolveSprites(sheet string, refs [][2]int, decode func(*bytes.Re
 		out[i] = SpritePixels{Pixels: rgbaBytes(pixels), Width: w, Height: h}
 	}
 	return out
-}
-
-// memberOfSheet is the fighter of the match shown in that sheet index, nil
-// when there is none and before a match.
-func (c *Core) memberOfSheet(slot int) *game.Fighter {
-	if slot < 0 || slot >= match.MaxPlayers {
-		return nil
-	}
-	if c.flow == nil || c.flow.flow == nil || c.flow.flow.Match == nil {
-		return nil
-	}
-	return c.flow.flow.Match.Member(slot)
 }
 
 func rgbaBytes(pixels []color.RGBA) []byte {

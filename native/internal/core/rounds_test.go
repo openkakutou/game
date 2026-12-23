@@ -49,8 +49,8 @@ func TestRounds_ATimeoutWithNoDamageIsADrawAndTheNextRoundRestartsTheLayers(t *t
 	if w := f.Match["wins"].([]any); w[0] != 0.0 || w[1] != 0.0 {
 		t.Errorf("wins = %v, want 0-0 for a draw", w)
 	}
-	// The torch (3 sprites: 10 ticks of image 0, 5 of image 1, looping) is on the tick's own image.
-	if got, want := layersOf(t, f.Match)[2], [2]int{2, int(f.Match["tick"].(float64)) % 15 / 10}; got != want {
+	// The torch (3 sprites: 10 ticks of image 0, 5 of image 1, looping) is fixed on the screen here (delta 0): it is on the tick's own image.
+	if got, want := torchOf(t, f.Match), [2]int{2, int(f.Match["tick"].(float64)) % 15 / 10}; got != want {
 		t.Errorf("torch at the round end = %v, want %v", got, want)
 	}
 
@@ -58,9 +58,11 @@ func TestRounds_ATimeoutWithNoDamageIsADrawAndTheNextRoundRestartsTheLayers(t *t
 	if f.Match["roundEnded"] != false || f.Match["timer"].(float64) <= 0 {
 		t.Errorf("round 2 = %v, want a fresh round", f.Match)
 	}
-	if tick := f.Match["tick"].(float64); tick > 5 {
+	tick := f.Match["tick"].(float64)
+	if tick > 5 {
 		t.Fatalf("tick = %v at the first frame of round 2, want it restarted", tick)
-	} else if got, want := layersOf(t, f.Match)[2], [2]int{2, int(tick) % 15 / 10}; got != want {
+	}
+	if got, want := torchOf(t, f.Match), [2]int{2, int(tick) % 15 / 10}; got != want {
 		t.Errorf("torch at tick %v of round 2 = %v, want %v (restarted)", tick, got, want)
 	}
 }
@@ -367,4 +369,29 @@ func TestFrame_AcceptsAWellFormedRequestForPlayers3And4(t *testing.T) {
 	if got := c.Frame(`{"p3":{"up":true},"p4":{"buttons":{"a":true}},"menu3":{"up":true},"menu4":{}}`); !strings.Contains(got, `"ok":true`) {
 		t.Errorf("refused: %.120s", got)
 	}
+}
+
+// layersOf is the group and image of each stage tile the scene draws, in order.
+func layersOf(t *testing.T, match map[string]any) [][2]int {
+	t.Helper()
+	var out [][2]int
+	for _, op := range match["scene"].(map[string]any)["ops"].([]any) {
+		fields := op.([]any)
+		if fields[0] == 2.0 {
+			out = append(out, [2]int{int(fields[2].(float64)), int(fields[3].(float64))})
+		}
+	}
+	return out
+}
+
+// torchOf is the group and image of the torch (sprite group 2) among the stage's tiles; the cloud, whose copies the view does not show, is not sent.
+func torchOf(t *testing.T, match map[string]any) [2]int {
+	t.Helper()
+	for _, l := range layersOf(t, match) {
+		if l[0] == 2 {
+			return l
+		}
+	}
+	t.Fatalf("no torch among %v", layersOf(t, match))
+	return [2]int{}
 }

@@ -1,30 +1,7 @@
 // Typed mirror of what the game core replies to `loadCharacter` and
 // `resolveSprites` (`native/internal/core/drawing.go`): the character's
-// name, sprite metadata and sounds, under the field names of
-// the `character` and `sff` libraries' own JSON tags.
-
-/** A frame's mirroring axis (`air.Flip`): "" none, "H" horizontal, "V" vertical, "HV" both. */
-export type Flip = "" | "H" | "V" | "HV";
-
-/** A frame's blending mode token (`air.BlendMode`), e.g. "A" additive, "S" subtractive. "" means normal blending. */
-export type BlendMode = string;
-
-/** A single sprite's metadata (`sff.Sprite`) — dimensions and axis (pivot) point, never decoded pixel data (see `resolveSprites` for that). */
-export interface Sprite {
-  group: number;
-  image: number;
-  width: number;
-  height: number;
-  axisX: number;
-  axisY: number;
-  palette: number;
-}
-
-/** A group of sprites sharing the same `group` index (`sff.SpriteGroup`). */
-export interface SpriteGroup {
-  index: number;
-  sprites: Sprite[];
-}
+// name and sounds, under the field names of the `character` library's own
+// JSON tags.
 
 /**
  * One decoded MUGEN/Ikemen GO sound effect (`character.Sound`), keyed by
@@ -53,10 +30,9 @@ export interface SoundGroup {
   sounds: Sound[];
 }
 
-/** A loaded character's data the web draws and plays with: its name, sprite metadata (for placement/axis lookup) and its decoded sound effects (backlog item 013). A character with no sound file legitimately has an empty `sounds` array — not an error. */
+/** A loaded character's data the web plays with: its name and its decoded sound effects (backlog item 013). A character with no sound file legitimately has an empty `sounds` array — not an error. How it is drawn is the core's: the frame's scene. */
 export interface CharacterSummary {
   name: string;
-  sprites: SpriteGroup[];
   sounds: SoundGroup[];
 }
 

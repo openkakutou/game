@@ -5,10 +5,10 @@
 // globalThis.OpenKakutouCore with:
 //
 //	mount(name, bytes)    add a file (Uint8Array) under a slash name from the game root
-//	loadCharacter(def)    {name, sprites, sounds} of a mounted character .def
+//	loadCharacter(def)    {name, sounds} of a mounted character .def
 //	characterName(def)    {name} only, for the roster
 //	missingFiles(def)     {files} the character loader looked for under their exact path and did not find
-//	loadStage(def)        {name, musicFile, bgDef, elements, animations} of a mounted stage .def
+//	loadStage(def)        {name, musicFile, bgDef} of a mounted stage .def
 //	startFlow(json)       {characters:[{id,files:{def}}], stages:[...], viewWidth, viewHeight}: the game's screen flow
 //	frame(json)           {menu:{up,down,left,right,confirm,back,pause}, p1, p2, elapsedMs}: the held
 //	                      match inputs are {up,down,left,right,buttons:{a:true,...}}; replies with
@@ -30,22 +30,24 @@
 //	modelMesh(sheet)      {jointCount, primitives:[{vertices: Float32Array, indices: Uint32Array,
 //	                      baseColor: Float32Array, texture: Uint8Array|null (RGBA), texWidth, texHeight}], error}:
 //	                      the 3D model of a sheet of the match shown, once
-//	fighterPose(slot)     {data: Float32Array|null, error}: the 16 floats of a fighter's placement matrix then
-//	                      its skin matrices (12 per joint), every frame
+//	matchLoad(budgetMs)   the number of the stage's sprites still to decode, after decoding some for budgetMs (80 when none given), at least one: the page calls it, and no frame, while the last frame said match.loading > 0
+//	matchSprites()        [{sheet, group, image, remapGroup, remapItem, pixels: Uint8Array, width, height}]: the
+//	                      sprites of the match the frames drew since the last call, each once, decoded in the
+//	                      palette of its fighter (remapGroup is -1 for a sprite that is not remapped); the
+//	                      frame's scene names them
+//	sceneSkin()           Float32Array: the joint matrices of the 3D bodies of the last frame's scene
 //	resolveSprites(sheet, refs)  refs is [[group, image], ...]; returns an array of
 //	                      {pixels: Uint8Array|null, width, height, error: string|null}
-//	resolveFighterSprites(slot, sheet, refs)  the same, in the palette of the fighter of the match in that
-//	                      sheet index (2*member+side): two fighters of one character share a sprite file
-//	resolveUnmaskedSprites(sheet, refs)  the same for a stage layer drawn with mask -1: opaque, palette index 0 in its own colour
 //
 // Every function returns a JSON string, {"ok":true,...} or
-// {"ok":false,"error":{"reason"}}, and never throws, except resolveSprites, resolveFighterSprites, resolveUnmaskedSprites,
-// packFile, packSound, portrait, lifebarFace, lifebarGlyph, storyboardSprite, storyboardGlyph, storyboardMusic, modelMesh and fighterPose: their bytes are not JSON, so they return the objects
+// {"ok":false,"error":{"reason"}}, and never throws, except resolveSprites, matchSprites, sceneSkin,
+// packFile, packSound, portrait, lifebarFace, lifebarGlyph, storyboardSprite, storyboardGlyph, storyboardMusic and modelMesh: their bytes are not JSON, so they return the objects
 // above (a bad call is an error string, or one entry with an error). See package core.
 package main
 
 import (
 	"syscall/js"
+	"time"
 	"unsafe"
 
 	"github.com/openkakutou/game/native/internal/core"
@@ -131,15 +133,33 @@ func modelMesh(_ js.Value, args []js.Value) any {
 	return map[string]any{"jointCount": mesh.JointCount, "primitives": primitives, "error": nil}
 }
 
-func fighterPose(_ js.Value, args []js.Value) any {
-	if len(args) != 1 || args[0].Type() != js.TypeNumber {
-		return map[string]any{"data": nil, "error": "fighterPose(slot) takes a number"}
+func matchSprites(_ js.Value, _ []js.Value) any {
+	taken := c.TakeMatchSprites()
+	out := make([]any, len(taken))
+	for i, sp := range taken {
+		remapGroup, remapItem := -1, -1
+		if sp.Remap.On {
+			remapGroup, remapItem = sp.Remap.Group, sp.Remap.Item
+		}
+		out[i] = map[string]any{
+			"sheet": sp.Key.Sheet, "group": sp.Key.Group, "image": sp.Key.Image,
+			"remapGroup": remapGroup, "remapItem": remapItem,
+			"pixels": bytesToJS(sp.Pixels), "width": sp.Width, "height": sp.Height,
+		}
 	}
-	pose, err := c.FighterPose(args[0].Int())
-	if err != nil {
-		return map[string]any{"data": nil, "error": err.Error()}
+	return out
+}
+
+func matchLoad(_ js.Value, args []js.Value) any {
+	budget := 80 * time.Millisecond
+	if len(args) == 1 && args[0].Type() == js.TypeNumber {
+		budget = time.Duration(args[0].Float() * float64(time.Millisecond))
 	}
-	return map[string]any{"data": floatsToJS(pose), "error": nil}
+	return c.MatchLoad(budget)
+}
+
+func sceneSkin(_ js.Value, _ []js.Value) any {
+	return floatsToJS(c.SceneSkin())
 }
 
 func packFile(_ js.Value, args []js.Value) any {
@@ -263,21 +283,6 @@ func resolveSprites(_ js.Value, args []js.Value) any {
 	return resolveSpritesWith("resolveSprites", c.ResolveSprites, args)
 }
 
-func resolveUnmaskedSprites(_ js.Value, args []js.Value) any {
-	return resolveSpritesWith("resolveUnmaskedSprites", c.ResolveUnmaskedSprites, args)
-}
-
-func resolveFighterSprites(_ js.Value, args []js.Value) any {
-	if len(args) != 3 || args[0].Type() != js.TypeNumber {
-		return spriteFailure("resolveFighterSprites(slot, sheet, refs) takes a number, a string and an array of [group, image] pairs")
-	}
-	slot := args[0].Int()
-	resolve := func(sheet string, refs [][2]int) []core.SpritePixels {
-		return c.ResolveFighterSprites(slot, sheet, refs)
-	}
-	return resolveSpritesWith("resolveFighterSprites", resolve, args[1:])
-}
-
 func resolveSpritesWith(name string, resolve func(string, [][2]int) []core.SpritePixels, args []js.Value) any {
 	if len(args) != 2 || args[0].Type() != js.TypeString {
 		return spriteFailure(name + "(sheet, refs) takes a string and an array of [group, image] pairs")
@@ -296,27 +301,27 @@ func resolveSpritesWith(name string, resolve func(string, [][2]int) []core.Sprit
 
 func main() {
 	js.Global().Set("OpenKakutouCore", js.ValueOf(map[string]any{
-		"mount":                  js.FuncOf(mount),
-		"loadCharacter":          js.FuncOf(stringCall("loadCharacter", c.LoadCharacter)),
-		"characterName":          js.FuncOf(stringCall("characterName", c.CharacterName)),
-		"missingFiles":           js.FuncOf(stringCall("missingFiles", c.MissingFiles)),
-		"loadStage":              js.FuncOf(stringCall("loadStage", c.LoadStage)),
-		"resolveSprites":         js.FuncOf(resolveSprites),
-		"resolveFighterSprites":  js.FuncOf(resolveFighterSprites),
-		"resolveUnmaskedSprites": js.FuncOf(resolveUnmaskedSprites),
-		"modelMesh":              js.FuncOf(modelMesh),
-		"fighterPose":            js.FuncOf(fighterPose),
-		"startFlow":              js.FuncOf(startFlow),
-		"frame":                  js.FuncOf(frame),
-		"packFile":               js.FuncOf(packFile),
-		"packSound":              js.FuncOf(packSound),
-		"portrait":               js.FuncOf(portrait),
-		"lifebarFace":            js.FuncOf(lifebarFace),
-		"lifebarGlyph":           js.FuncOf(lifebarGlyph),
-		"storyboardSprite":       js.FuncOf(storyboardSprite),
-		"storyboardGlyph":        js.FuncOf(storyboardGlyph),
-		"storyboardSound":        js.FuncOf(storyboardSound),
-		"storyboardMusic":        js.FuncOf(storyboardMusic),
+		"mount":            js.FuncOf(mount),
+		"loadCharacter":    js.FuncOf(stringCall("loadCharacter", c.LoadCharacter)),
+		"characterName":    js.FuncOf(stringCall("characterName", c.CharacterName)),
+		"missingFiles":     js.FuncOf(stringCall("missingFiles", c.MissingFiles)),
+		"loadStage":        js.FuncOf(stringCall("loadStage", c.LoadStage)),
+		"resolveSprites":   js.FuncOf(resolveSprites),
+		"matchSprites":     js.FuncOf(matchSprites),
+		"matchLoad":        js.FuncOf(matchLoad),
+		"sceneSkin":        js.FuncOf(sceneSkin),
+		"modelMesh":        js.FuncOf(modelMesh),
+		"startFlow":        js.FuncOf(startFlow),
+		"frame":            js.FuncOf(frame),
+		"packFile":         js.FuncOf(packFile),
+		"packSound":        js.FuncOf(packSound),
+		"portrait":         js.FuncOf(portrait),
+		"lifebarFace":      js.FuncOf(lifebarFace),
+		"lifebarGlyph":     js.FuncOf(lifebarGlyph),
+		"storyboardSprite": js.FuncOf(storyboardSprite),
+		"storyboardGlyph":  js.FuncOf(storyboardGlyph),
+		"storyboardSound":  js.FuncOf(storyboardSound),
+		"storyboardMusic":  js.FuncOf(storyboardMusic),
 	}))
 	select {}
 }

@@ -49,6 +49,7 @@ func teamOfTwoMatch(t *testing.T, team game.Team, load func(fs.FS, string, ...st
 		}
 		c := *kfm.Char
 		c.Name = name
+		kfm.LifebarName = name
 		kfm.Char = &character.Character{}
 		*kfm.Char = c
 		return kfm

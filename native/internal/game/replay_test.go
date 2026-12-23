@@ -629,3 +629,15 @@ func TestReplay_KeepsThePalettesOfTheFighters(t *testing.T) {
 		t.Fatalf("a replay without palettes plays in %v, want 1 and 1", [2]int{f.Fighters[0].PaletteNo, f.Fighters[1].PaletteNo})
 	}
 }
+
+func TestReplay_TheSetupOfAReplayedMatchIsTheReplays(t *testing.T) {
+	f := versusReplayFlow(t, false)
+	playMatch(t, f, 6000)
+	rep := f.Replays.List()[0].Replay
+	// A flow with no round or time options, as the one -replay builds before any setup screen exists.
+	f.roundOpts, f.timeOpts = nil, nil
+	f.PlayReplay(rep)
+	if got := f.Setup(); got != rep.Setup {
+		t.Errorf("Setup() = %+v, want the replay's %+v", got, rep.Setup)
+	}
+}

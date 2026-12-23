@@ -18,6 +18,8 @@ github.com/openkakutou/screenpack v0.10.0 h1:ECN3rzeeSjgZa2KwLvjmyWy+QbrGIszXpy2
 github.com/openkakutou/screenpack v0.10.0/go.mod h1:MC9xU1YkLRl3OYYH6u2PHiSaiRLLvd8IMdmq1NNnf1I=
 github.com/openkakutou/sff v0.11.0 h1:dOaeQGk7XQzBNDA8jF1E5z4FMHiNCfjyMgbpKqvGB9c=
 github.com/openkakutou/sff v0.11.0/go.mod h1:82EBFkUd/eXXNgfvrHvk2ITwul+X3IEao9jwYGQL44U=
+github.com/openkakutou/sff v0.11.1 h1:PrxZtkHTfgf1silOD/a4LQeBBmOu1OiseSrTIKjodlA=
+github.com/openkakutou/sff v0.11.1/go.mod h1:82EBFkUd/eXXNgfvrHvk2ITwul+X3IEao9jwYGQL44U=
 github.com/openkakutou/snd v0.7.2 h1:CZdAs+a6E6Zp2HSIe9xMXu23vjQk3t6855E6B77kVzU=
 github.com/openkakutou/snd v0.7.2/go.mod h1:fAAbJE/dewexjPY3NyPhmxrYhr2sSPe5wprBVnJwHiw=
 github.com/openkakutou/stage v0.33.0 h1:B1Fos1f0KvE0j06QeBVdCS89x4i7Zb1mpX+UL+ht5PQ=

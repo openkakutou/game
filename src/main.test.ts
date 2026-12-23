@@ -57,8 +57,6 @@ function okLoadStage(name: string, spriteFile = "") {
           xScale: 1,
           yScale: 1,
         },
-        elements: [],
-        animations: {},
         musicFile: "",
       },
     }),
@@ -69,13 +67,11 @@ function matchOf(overrides: Partial<FlowMatch> = {}): FlowMatch {
   return {
     roundTimerTicks: 5940,
     roundsToWin: [2, 2],
-    stageScale: 1,
-    stageShift: 0,
-    groundY: 200,
     paused: false,
     demo: false,
     barsHidden: false,
     matchGen: 1,
+    loading: 0,
     tick: 0,
     round: 1,
     timer: 5940,
@@ -85,14 +81,9 @@ function matchOf(overrides: Partial<FlowMatch> = {}): FlowMatch {
     winner: -1,
     roundWinner: -1,
     wins: [0, 0],
-    camX: 0,
-    camY: 0,
-    zoom: 1,
     fighters: [] as never,
-    drawn: [],
-    casts: [],
     cues: [],
-    layers: { behind: [], front: [] },
+    scene: { ops: [], bodies: [] },
     ...overrides,
   };
 }
@@ -183,7 +174,11 @@ function fakes() {
   const lifebarPainter = { paint: vi.fn(async () => {}) };
   const storyboardPainter = { paint: vi.fn(async () => {}) };
   const storyboardAudio = { play: vi.fn(), setVolumes: vi.fn(), stop: vi.fn() };
-  const matchRenderer = { draw: vi.fn(async () => {}), end: vi.fn() };
+  const matchRenderer = {
+    draw: vi.fn(async () => {}),
+    prepare: vi.fn(),
+    end: vi.fn(),
+  };
   const rendererOptions: MatchRendererOptions[] = [];
   const context = { clearRect: vi.fn() };
   const savedStore = {
@@ -596,16 +591,13 @@ describe("starting the game", () => {
     expect(f.options.requestAnimationFrame).not.toHaveBeenCalled();
   });
 
-  it("hands the match renderer the sprite sheet of each character and the path of each stage's .def", async () => {
+  it("hands the match renderer the path of each stage's .def", async () => {
     const root = document.createElement("div");
     const f = fakes();
 
     await renderApp(root, "0.1.0", f.options);
 
     const content = f.rendererOptions[0].content;
-    expect(content.characterSheets.get("roster/ryu/character.def")).toBe(
-      "roster/ryu/character.sff",
-    );
     expect(content.stageDefPaths.get("stages/training-room/stage.def")).toBe(
       "stages/training-room/stage.def",
     );
@@ -750,6 +742,49 @@ describe("the frame loop", () => {
     await runFrame(f, 1000);
 
     expect(f.menuAudio.play).not.toHaveBeenCalled();
+  });
+
+  it("holds the match and shows nothing of it while the stage's sprites are decoded in slices", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    const loading = frameOf({
+      ...matchFrame(),
+      match: matchOf({ loading: 3 }),
+    });
+    const loaded = matchFrame();
+    f.frame
+      .mockResolvedValueOnce({ ok: true, data: loading })
+      .mockResolvedValue({ ok: true, data: loaded });
+    const matchLoad = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, data: 2 })
+      .mockResolvedValueOnce({ ok: true, data: 0 });
+    await renderApp(root, "0.1.0", { ...f.options, matchLoad });
+
+    await runFrame(f, 1000);
+    expect(f.matchRenderer.draw).not.toHaveBeenCalled();
+    // The match's files load meanwhile.
+    expect(f.matchRenderer.prepare).toHaveBeenCalledWith(
+      expect.objectContaining({ match: loading.match }),
+    );
+    expect(matchLoad).not.toHaveBeenCalled();
+
+    // Two animation frames decode the slices; no frame is sent to the core.
+    for (const timestamp of [1016, 1032]) {
+      f.rafCallbacks.shift()?.(timestamp);
+      await vi.waitFor(() => {
+        expect(f.rafCallbacks.length).toBe(1);
+      });
+    }
+    expect(matchLoad).toHaveBeenCalledTimes(2);
+    expect(f.frame).toHaveBeenCalledTimes(1);
+    expect(f.matchRenderer.draw).not.toHaveBeenCalled();
+
+    // Once loaded the match goes on: the next frame is sent, with no time elapsed for the hold.
+    await runFrame(f, 1048);
+    expect(f.frame).toHaveBeenCalledTimes(2);
+    expect(f.frame.mock.calls[1]?.[0]).toMatchObject({ elapsedMs: 0 });
+    expect(f.matchRenderer.draw).toHaveBeenCalledTimes(1);
   });
 
   it("draws the match under the draw list when the frame carries one", async () => {

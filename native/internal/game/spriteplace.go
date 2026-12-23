@@ -71,8 +71,8 @@ func AddAlphaBackdrop(trans string, alpha [2]int) (weight float32, ok bool) {
 // axisX and frame offset frameX starts. Only facing negates the frame offset
 // (the frame's own H cancels out, as in Ikemen GO); the mirror decides which
 // side of the axis the sprite extends further.
-func SpriteOffsetX(frameX, width, axisX int, facing match.Facing, mirror Mirror) float32 {
-	x := float32(frameX)
+func SpriteOffsetX(frameX float32, width, axisX int, facing match.Facing, mirror Mirror) float32 {
+	x := frameX
 	if facing == match.FacingLeft {
 		x = -x
 	}
@@ -84,9 +84,9 @@ func SpriteOffsetX(frameX, width, axisX int, facing match.Facing, mirror Mirror)
 
 // SpriteOffsetY is SpriteOffsetX's twin down the view: the frame offset is
 // never negated; mirrored vertically the sprite hangs below the axis row.
-func SpriteOffsetY(frameY, height, axisY int, mirror Mirror) float32 {
+func SpriteOffsetY(frameY float32, height, axisY int, mirror Mirror) float32 {
 	if mirror.V {
-		return float32(frameY - (height - axisY))
+		return frameY - float32(height-axisY)
 	}
-	return float32(frameY - axisY)
+	return frameY - float32(axisY)
 }

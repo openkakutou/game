@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
@@ -89,7 +90,7 @@ func TestMatch_DrawsTheStageThenTheFightersInDrawOrder(t *testing.T) {
 	v.Match(&l, f)
 	firstFighter, lastLayer := -1, -1
 	for i, op := range l.Ops {
-		if op.Kind == OpLayerTile {
+		if op.Kind == OpLayerTiles {
 			lastLayer = i
 		}
 		if op.Kind == OpSprite && op.Sprite.Sheet >= 0 && firstFighter < 0 {
@@ -172,7 +173,7 @@ func TestMatch_ASuperPauseDarkensTheStageUnderTheFighters(t *testing.T) {
 		switch {
 		case op.Kind == OpRect && op.Colour == [4]float32{0, 0, 0, 0.5}:
 			dark = i
-		case op.Kind == OpLayerTile && dark < 0:
+		case op.Kind == OpLayerTiles && dark < 0:
 			lastLayer = i
 		case op.Kind == OpSprite && op.Sprite.Sheet >= 0 && firstFighter < 0:
 			firstFighter = i
@@ -202,7 +203,7 @@ func TestMatch_AnEnvColorFillsTheViewAndHidesTheFightersUnlessUnder(t *testing.T
 		t.Errorf("under: %d ops, first %v, want the fill then the fighters", len(l.Ops), l.Ops[0].Kind)
 	}
 	for _, op := range l.Ops {
-		if op.Kind == OpLayerTile {
+		if op.Kind == OpLayerTiles {
 			t.Error("the stage's layers are drawn under an EnvColor")
 		}
 	}
@@ -330,5 +331,294 @@ func BenchmarkMatch_ComposesAFrame(b *testing.B) {
 	b.ResetTimer()
 	for range b.N {
 		v.Match(&l, f)
+	}
+}
+
+// lazyView is the view of f loaded lazily, with what it was handed to upload.
+func lazyView(f *game.Flow, uploaded map[Key][2]int) *View {
+	v := New()
+	v.LoadLazy(f, func(k Key, _ []color.RGBA, w, h int) { uploaded[k] = [2]int{w, h} }, func(Key, game.Remap, []color.RGBA, int, int) {})
+	return v
+}
+
+// A lazy view decodes a fighter's sprite when the match first draws it, and
+// composes the very list a view that decoded everything up front composes.
+func TestLoadLazy_ComposesTheSameListAsLoadAndDecodesOnlyWhatIsDrawn(t *testing.T) {
+	eager, f, all := kfmFlow(t, 60)
+	var want List
+	eager.Match(&want, f)
+
+	uploaded := map[Key][2]int{}
+	lazy := lazyView(f, uploaded)
+	for k := range uploaded {
+		if k.Sheet >= 0 || k.Sheet == SheetStage || k.Sheet == SheetStageOpaque {
+			t.Fatalf("sprite %+v decoded before anything is drawn", k)
+		}
+	}
+	var got List
+	lazy.Match(&got, f)
+	if len(got.Ops) != len(want.Ops) {
+		t.Fatalf("%d ops, want %d", len(got.Ops), len(want.Ops))
+	}
+	for i := range want.Ops {
+		if got.Ops[i] != want.Ops[i] {
+			t.Fatalf("op %d = %+v, want %+v", i, got.Ops[i], want.Ops[i])
+		}
+	}
+	fighters := 0
+	for k := range uploaded {
+		if k.Sheet >= 0 {
+			fighters++
+		}
+	}
+	if fighters == 0 || fighters >= 10 || fighters >= len(all)/10 {
+		t.Errorf("%d fighter sprites decoded for one frame, of %d the match has", fighters, len(all))
+	}
+}
+
+// The second frame of a lazy view decodes nothing and allocates nothing.
+func TestLoadLazy_AllocatesNothingOnceTheSpritesAreDecoded(t *testing.T) {
+	_, f, _ := kfmFlow(t, 60)
+	v := lazyView(f, map[Key][2]int{})
+	var l List
+	v.Match(&l, f)
+	if got := testing.AllocsPerRun(20, func() { v.Match(&l, f) }); got != 0 {
+		t.Errorf("a frame allocates %v times, want 0", got)
+	}
+}
+
+// A remap is decoded once, the first time an op asks for it, and a view that
+// is not lazy leaves it to its painter.
+func TestLoadLazy_ARemapIsDecodedOnceAndAnEagerViewLeavesItAlone(t *testing.T) {
+	_, f, _ := kfmFlow(t, 60)
+	remaps := 0
+	v := New()
+	v.LoadLazy(f, func(Key, []color.RGBA, int, int) {}, func(Key, game.Remap, []color.RGBA, int, int) { remaps++ })
+	var l List
+	v.Match(&l, f)
+	fr, _ := f.Match.AnimFrame(f.Match.Anim[0])
+	k := Key{Sheet: f.Match.SheetOf(0), Group: fr.Group, Image: fr.Image}
+	remap := game.Remap{On: true, Group: 1, Item: 1}
+	for range 3 {
+		if got := v.usableRemap(k, remap); got != remap {
+			t.Fatalf("remap = %+v, want %+v", got, remap)
+		}
+	}
+	if remaps != 1 {
+		t.Errorf("remapped sprite handed over %d times, want once", remaps)
+	}
+	if got := New().usableRemap(k, remap); got != remap {
+		t.Errorf("an eager view changed the remap: %+v", got)
+	}
+}
+
+// kfm's stand animation (action 0) shows sprite 0,0 for 10 ticks, 0,1 for 7, then 0,2.
+// The tick's counter is read at its end: the element drawn is the one of the
+// tick before the step (Ikemen GO draws the index Animation.Action sets before
+// it steps), a tick earlier than the counter says.
+func TestMatch_DrawsTheElementOfTheTickBeforeTheStep(t *testing.T) {
+	v, f, _ := kfmFlow(t, 60)
+	for _, c := range []struct{ time, image int }{{1, 0}, {10, 0}, {11, 1}, {17, 1}, {18, 2}} {
+		f.Match.Anim[0] = game.Anim{No: 0, Time: c.time, Owner: 0}
+		var l List
+		v.Match(&l, f)
+		got := -1
+		for _, op := range sprites(&l, 0) {
+			got = op.Sprite.Image
+		}
+		if got != c.image {
+			t.Errorf("counter at %d: sprite 0,%d drawn, want 0,%d", c.time, got, c.image)
+		}
+	}
+}
+
+// A thrown fighter plays its thrower's animation with its own sprites: the
+// ops name its own sheet, whatever animation owner the frame comes from.
+func TestMatch_AThrownFighterIsDrawnWithItsOwnSprites(t *testing.T) {
+	v, f, _ := kfmFlow(t, 60)
+	f.Match.Anim[1] = game.Anim{No: 0, Time: 20, Owner: 0}
+	var l List
+	v.Match(&l, f)
+	own, others := 0, 0
+	for _, op := range sprites(&l, 1) {
+		if op.Sprite.Group == 0 && op.Quad[0][0] > 160 {
+			own++
+		}
+	}
+	for _, op := range l.Ops {
+		if op.Kind == OpSprite && op.Shade == ShadeTexture && op.Sprite.Sheet == 0 && op.Sprite.Group == 0 && op.Quad[0][0] > 160 {
+			others++
+		}
+	}
+	if own == 0 || others != 0 {
+		t.Errorf("%d ops of player 2's own sheet and %d of its thrower's on player 2's side, want its own only", own, others)
+	}
+}
+
+// The shadow of a thrown fighter is cast from its own sprites too.
+func TestMatch_AThrownFightersShadowIsCastFromItsOwnSprites(t *testing.T) {
+	v, f, _ := kfmFlow(t, 60)
+	f.Stage.Shadow.Intensity, f.Stage.Shadow.XScale, f.Stage.Shadow.YScale, f.Stage.Shadow.YDelta = 96, 1, 0.3, 1
+	f.Match.Anim[1] = game.Anim{No: 0, Time: 20, Owner: 0}
+	var l List
+	v.Match(&l, f)
+	shadows := map[int]int{}
+	for _, op := range l.Ops {
+		if op.Kind == OpSprite && op.Shade == ShadeAddPass && op.Blend == game.BlendNormal && op.Sprite.Sheet >= 0 {
+			shadows[op.Sprite.Sheet]++
+		}
+	}
+	if shadows[0] != 1 || shadows[1] != 1 {
+		t.Errorf("shadows by sheet = %v, want one each", shadows)
+	}
+}
+
+// A sprite no animation of the fighter names, which a thrower's animation can
+// ask of its own sheet, is decoded when it is first drawn, whichever way the
+// view was loaded.
+func TestLoad_ADecodesASpriteNoAnimationNamedWhenItIsFirstDrawn(t *testing.T) {
+	v, f, _ := kfmFlow(t, 0)
+	k := Key{Sheet: 0, Group: 0, Image: 0}
+	delete(v.sizes, k)
+	decoded := 0
+	v.lazy.upload = func(Key, []color.RGBA, int, int) { decoded++ }
+	if _, found := v.size(k); !found || decoded != 1 {
+		t.Fatalf("found %v after %d decodings, want it found after one", found, decoded)
+	}
+	v.size(k)
+	if decoded != 1 {
+		t.Errorf("decoded %d times, want once", decoded)
+	}
+	_ = f
+}
+
+// A fighter under a Trans controller is drawn with its type and alpha, one
+// that asserts invisible not at all: the same rule a helper follows (the
+// context's, game.Drawn).
+func TestMatch_ATransAndAnInvisibleFighterFollowTheirContext(t *testing.T) {
+	v, f, _ := kfmFlow(t, 60)
+	f.Match.FighterContext(0).Trans, f.Match.FighterContext(0).TransAlpha = "add", [2]int{255, 255}
+	if err := f.Match.FighterContext(1).Asserted.Set("invisible", true); err != nil {
+		t.Fatal(err)
+	}
+	var l List
+	v.Match(&l, f)
+	one := sprites(&l, 0)
+	var stand *Op
+	for i := range one {
+		if one[i].Sprite.Group == 0 {
+			stand = &one[i]
+		}
+	}
+	if stand == nil || stand.Blend != game.BlendAdd {
+		t.Fatalf("player 1's stand sprite = %+v, want drawn with an add blend", stand)
+	}
+	for _, op := range sprites(&l, 1) {
+		if op.Sprite.Group == 0 {
+			t.Errorf("player 2 asserts invisible and is drawn: %+v", op)
+		}
+	}
+}
+
+// The copies of a layer are one op, and a copy no pixel of the view can show
+// is not in it: a layer tiled across a stage 1000 units wide sends the copies of
+// the screen only.
+func TestMatch_ALayersCopiesAreOneRunOfTheOnesTheViewShows(t *testing.T) {
+	v, f, _ := kfmFlow(t, 60)
+	var l List
+	v.Match(&l, f)
+	for _, op := range l.Ops {
+		if op.Kind != OpLayerTiles {
+			continue
+		}
+		r := &op.Run
+		for ty := r.FirstY; ty < r.FirstY+r.CountY; ty++ {
+			for tx := r.FirstX; tx < r.FirstX+r.CountX; tx++ {
+				s := r.Shape(tx, ty)
+				if !touchesView(&s) {
+					// the run is the bounds of the visible copies: only a copy at its corner may miss
+					if (tx != r.FirstX && tx != r.FirstX+r.CountX-1) && (ty != r.FirstY && ty != r.FirstY+r.CountY-1) {
+						t.Errorf("copy %d,%d of the run is outside the view: %v", tx, ty, s)
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestTouchesView(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		shape [6]float32
+		want  bool
+	}{
+		{"inside", [6]float32{10, 20, 10, 20, 10, 20}, true},
+		{"left of the view", [6]float32{-50, 20, -50, 20, 10, 20}, false},
+		{"right of the view", [6]float32{330, 20, 330, 20, 10, 20}, false},
+		{"above the view", [6]float32{10, 20, 10, 20, -50, 20}, false},
+		{"below the view", [6]float32{10, 20, 10, 20, 250, 20}, false},
+		{"a trapezoid whose bottom edge reaches in", [6]float32{-60, 20, -10, 80, 10, 20}, true},
+		{"a mirrored copy (negative width) reaching in", [6]float32{10, -30, 10, -30, 10, 20}, true},
+		{"a mirrored copy (negative height) reaching in", [6]float32{10, 20, 10, 20, 20, -40}, true},
+		{"just over the edge, within the pixel kept for the rows", [6]float32{320.5, 20, 320.5, 20, 10, 20}, true},
+	} {
+		if got := touchesView(&c.shape); got != c.want {
+			t.Errorf("%s: touchesView = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestTileRun_ShapeIsTheCopyAStepAwayWithTheShakeAdded(t *testing.T) {
+	r := TileRun{X: 10, Y: 20, StepX: 16, StepY: 8, BottomX: 12, BottomStepX: 14, Width: 15, BottomWidth: 13, Height: 7, Shift: 3}
+	want := [6]float32{10 + 2*16, 15, 12 + 2*14, 13, 20 + 3*8 + 3, 7}
+	if got := r.Shape(2, 3); got != want {
+		t.Errorf("Shape(2, 3) = %v, want %v", got, want)
+	}
+}
+
+// A lazy view composes the stage's layers from the sizes in the sheet's
+// headers and decodes their pixels afterwards, a slice at a time: the frame
+// that first draws the stage does not wait for them.
+func TestLoadLazy_TheStagePixelsAreDecodedInSlicesAfterTheFrame(t *testing.T) {
+	_, f, _ := kfmFlow(t, 60)
+	uploaded := map[Key][2]int{}
+	v := lazyView(f, uploaded)
+	var l List
+	v.Match(&l, f)
+	stageSprites := func() int {
+		n := 0
+		for k := range uploaded {
+			if k.Sheet == SheetStage || k.Sheet == SheetStageOpaque {
+				n++
+			}
+		}
+		return n
+	}
+	if stageSprites() != 0 {
+		t.Fatalf("%d stage sprites decoded by the frame, want none", stageSprites())
+	}
+	pending := v.StagePending()
+	if pending < 2 {
+		t.Fatalf("%d stage sprites wait for their pixels, want the sprites the layers draw (at least 2)", pending)
+	}
+	// A slice decodes at least one sprite, so a call always makes progress.
+	if got := v.DecodeStage(0); got != pending-1 {
+		t.Errorf("DecodeStage(0) left %d, want %d", got, pending-1)
+	}
+	for v.DecodeStage(time.Hour) > 0 {
+	}
+	if got := stageSprites(); got != pending {
+		t.Errorf("%d stage sprites handed over, want %d", got, pending)
+	}
+	for k, size := range uploaded {
+		if k.Sheet != SheetStage && k.Sheet != SheetStageOpaque {
+			continue
+		}
+		if want := v.sizes[k]; size != [2]int{want.W, want.H} {
+			t.Errorf("sprite %+v decoded %v, its size in the list is %dx%d", k, size, want.W, want.H)
+		}
+	}
+	if v.StagePending() != 0 {
+		t.Errorf("%d still pending after the last slice", v.StagePending())
 	}
 }

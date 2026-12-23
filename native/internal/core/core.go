@@ -16,31 +16,27 @@ import (
 	"testing/fstest"
 
 	"github.com/openkakutou/game/native/internal/game"
-	"github.com/openkakutou/game/native/internal/model3d"
-	"github.com/openkakutou/stage"
+	"github.com/openkakutou/game/native/internal/matchview"
 )
 
 // Core holds the mounted content and the screen flow.
 type Core struct {
 	files fstest.MapFS
 	flow  *flowSession // nil until StartFlow
-	// pose is FighterPose's reply: a placement matrix and the skin of a
-	// model of at most model3d.MaxJoints joints.
-	pose [16 + 12*model3d.MaxJoints]float32
 }
 
-// session is the flow's match as the frame's snapshot reads it.
+// session is the flow's match as the frame reads it: its draw list and the
+// sprites that list names which the page has not been given yet.
 type session struct {
 	match *game.Match
-	// stage is the match's stage; its elements give the layers.
-	stage *stage.Stage
-	// layers places the stage's elements for the snapshot's tick; nil before a
-	// match.
-	layers *game.StageLayers
-	// The fit of the match in the native 320x240 view, by the native
-	// renderer's own functions: the stage scale, the shift that bottom-aligns
-	// the stage, the row of the ground, and the camera in view pixels (its height before the zoom) and its zoom.
-	scale, shift, ground, camX, camY, zoom float64
+	// view composes the match into list, once a frame (matchview); nil before
+	// a match. It decodes a sprite the first time the match draws it and puts
+	// it in pending.
+	view *matchview.View
+	list matchview.List
+	// pending are the sprites decoded since the page last took them
+	// (TakeMatchSprites).
+	pending []MatchSprite
 	// paused is the flow's pause: the sound holds while it is set.
 	paused bool
 	// demo is set while the match is the title's demo: it plays no stage music.
@@ -52,10 +48,6 @@ type session struct {
 	// one (a rematch, a restart), as the native player's MusicChange sees it.
 	gen  int
 	cues []game.Cue
-	// casts is the buffer of the shadows and reflections of the snapshot.
-	casts []game.Cast
-	// drawn is the buffer of what the snapshot says to draw, in order.
-	drawn []game.Drawn
 	// roundTimerTicks and roundsToWin (by side) are what the HUD needs once per
 	// match.
 	roundTimerTicks int

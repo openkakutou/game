@@ -3,8 +3,6 @@
 // bridge sends and the frame each call returns. Field names match
 // the Go side's JSON exactly.
 
-import type { BlendMode, Flip } from "./types.ts";
-
 /** Which way a fighter faces: 1 right, -1 left. */
 export type Facing = 1 | -1;
 
@@ -23,24 +21,6 @@ export interface TickInput {
 
 /** How the round just played ended; "none" while it is still being fought. */
 export type RoundOutcome = "none" | "ko" | "doubleKo" | "timeout" | "draw";
-
-/** The frame a fighter's animation shows. A negative `group` or `image` is MUGEN's "no sprite shown" sentinel. */
-export interface FighterFrame {
-  group: number;
-  image: number;
-  x: number;
-  y: number;
-  flip: Flip;
-  blend: BlendMode;
-  /** Set on a 3D frame only (group and image are -1): the clip of the owner's model and the tick in it. */
-  pose?: FramePose;
-}
-
-/** The 3D part of a frame: a clip of the character's model and the position in it, in game ticks (1/60 s). */
-export interface FramePose {
-  clip: string;
-  tick: number;
-}
 
 /** Floats of one vertex in `MeshPrimitive.vertices`: position (3), normal (3), joint indices (4), weights (4), colour (4), UV (2). */
 export const MESH_STRIDE = 20;
@@ -74,79 +54,22 @@ export const POSE_JOINT_FLOATS = 12;
 /** The most fighters on the field: slot `2k + side` is member k of a side. */
 export const MAX_FIGHTERS = 8;
 
-/** One fighter's state to draw: position in stage pixels (y up, 0 is the ground), the slot whose animations and sprites it is drawn from, health and power. */
+/** One fighter's state for the HUD and the sounds: health and power, and which character it is. Where and how it is drawn is the frame's scene. */
 export interface FighterSnapshot {
   /** The fighter's place on the field: 0 and 1 are the first members of the two sides, 2 and 3 the second ones, and so on. A one-on-one match has slots 0 and 1. */
   slot: number;
   /** The side it fights for (slot modulo 2). */
   side: Side;
-  /** Where the fighter stands in the space the camera is in (the core has put a character written in another localcoord there). */
-  x: number;
-  y: number;
-  /** The size the core draws the fighter's sprite at, along x and y: the character's localcoord ratio times its size.xscale and size.yscale, [1, 1] for a 320-wide character with none. */
-  scale: [number, number];
-  facing: Facing;
   /** The member of the match whose character this fighter is, as `2 * member + side`: its slot, except when a Turns side sends its next member in. `MatchDefs` names the character of each sheet. */
   sheet: number;
   /** A Tag partner waiting out of the fight: it is listed for the HUD and not drawn. */
   standby: boolean;
-  /** The fighter's own slot, or its opponent's when it shows the thrower's animation (a thrown fighter, ChangeAnim2). */
-  animOwner: number;
-  /** The frame its animation shows now, resolved by the core from the owner's animations; null when the owner has no such animation. */
-  frame: FighterFrame | null;
   stateNo: number;
   health: number;
   power: number;
   /** The character's life and power caps (its [Data] life and power): a full bar. */
   lifeMax: number;
   powerMax: number;
-}
-
-/**
- * What the match draws over the shadows, one thing after the other, bottom of
- * the picture first, in the order the game core decided for both builds
- * (`game.Match.DrawOrder`): a fighter, by its slot, or a helper or projectile,
- * drawn like a fighter.
- */
-export type DrawnSnapshot = { fighter: number } | ExtraSprite;
-
-/** A helper's or a projectile's sprite: the sheet it is drawn from, where it stands in the space the camera is in, the size it is drawn at, its facing and the frame its animation shows (null when the sheet has no such animation). */
-export interface ExtraSprite {
-  sheet: number;
-  x: number;
-  y: number;
-  scale: [number, number];
-  facing: Facing;
-  frame: FighterFrame | null;
-}
-
-/**
- * A shadow or a reflection of a fighter's sprite, placed by the game core
- * (`game.Cast`, from the stage's [Shadow] and [Reflection]): the sprite of
- * `sheet` and where its corners land, in the camera's space (x) and down from
- * the fighters' ground line (y), the way the match draws a fighter's.
- */
-export interface Cast {
-  kind: "shadow" | "reflection";
-  sheet: number;
-  group: number;
-  image: number;
-  /** Where the texture's top left, top right, bottom right and bottom left corners land. */
-  corners: [Point, Point, Point, Point];
-  /** A shadow's darkening towards `colour`, or a reflection's opacity, from 0 to 1. */
-  weight: number;
-  /** A shadow's tint, or the reflection's colour multiplier, from 0 to 1 each. */
-  colour: [number, number, number];
-  /** A shadow whose colour is also subtracted where the sprite is. */
-  subtracts: boolean;
-  /** A reflection drawn additively. */
-  additive: boolean;
-}
-
-/** A point of the view. */
-export interface Point {
-  x: number;
-  y: number;
 }
 
 /** A sound a fighter triggered this tick (`PlaySnd`): the same (group, sample) reference its decoded sounds are keyed by. */
@@ -182,67 +105,156 @@ export interface MatchSnapshot {
   /** Who won the round that just ended: -1 for a draw or while fighting. */
   roundWinner: -1 | Side;
   wins: [number, number];
-  /** Where the camera looks, in stage pixels (the middle of the view). */
-  camX: number;
-  /** How far down the camera looks, in view pixels: negative while it follows a fighter up. */
-  camY: number;
-  /** The camera's zoom: 1 for a stage that does not zoom, below 1 zoomed out. `camY` is before it scales the picture. */
-  zoom: number;
   /** Every fighter on the field, by slot: 2 to 8, the first two being slots 0 and 1 (the sides' first members, which the HUD reads). */
   fighters: FighterSnapshot[];
-  /** What is drawn over the shadows, in drawing order: the fighters, the helpers and the projectiles. The explods and hit sparks are not in it: the web does not draw them yet. */
-  drawn: DrawnSnapshot[];
-  /** The fighters' shadows and reflections, in the order they are drawn: reflections first, each over what is behind it, under the fighters. */
-  casts: Cast[];
   cues: SoundCue[];
-  /** The stage's layers to draw at this tick, placed by the game core (`game.StageLayers`, from the stage library). */
-  layers: StageLayers;
+  /** The match's picture at this tick, composed by the game core for both builds (`native/internal/matchview`). */
+  scene: Scene;
 }
 
-/** One drawing pass of a stage layer: which colours of its sprite, how they mix with what is behind, and the weight they multiply the sprite's alpha by (0 to 1). */
-export interface LayerPass {
-  shade: "sprite" | "black" | "grey";
-  blend: "normal" | "add" | "sub";
-  weight: number;
-}
+/** The codes of a scene op, the first number of each (the Go side's `matchview.Kind`). */
+export const SCENE_OP = {
+  RECT: 0,
+  SPRITE: 1,
+  TILES: 2,
+  CLIP: 3,
+  NO_CLIP: 4,
+  STAGE_MODEL: 5,
+  BODY: 6,
+} as const;
 
-/** The stage layers drawn at a tick, each back to front: those behind the fighters and those in front of them. A layer that draws nothing at this tick is not in the lists. */
-export interface StageLayers {
-  behind: StageLayer[];
-  front: StageLayer[];
+/** How a sprite's texture makes its colour (the Go side's `matchview.Shade`). */
+export const SHADE = {
+  /** The texture times the colour. */
+  TEXTURE: 0,
+  /** The colour alone, through the texture's opacity. */
+  ADD_PASS: 1,
+  /** The mean of the texture's three channels times the colour. */
+  GREY: 2,
+  /** The texture changed by the tint (hue, inversion, desaturation, then added to and multiplied). */
+  PAL_FX: 3,
+} as const;
+
+/** How a draw mixes with what is behind it (the Go side's `game.Blend`). */
+export const BLEND = {
+  NORMAL: 0,
+  ADD: 1,
+  /** What is behind less the source. */
+  SUB: 2,
+  /** What is behind kept at (1 - the source's alpha), nothing added. */
+  DARKEN: 3,
+} as const;
+
+/** Eight numbers: the x and y of a quad's top left, top right, bottom right and bottom left corner, in the 320 x 240 view. */
+export type Quad = readonly number[];
+
+/** The palette effect of a sprite of shade `SHADE.PAL_FX`. */
+export interface SceneTint {
+  mul: readonly [number, number, number];
+  add: readonly [number, number, number];
+  /** 0 keeps the colours, 1 turns them grey. */
+  gray: number;
+  /** The hue turned, in turns. */
+  hue: number;
+  invert: boolean;
 }
 
 /**
- * A stage layer at a tick, in the 320 x 240 view's pixels, as the stage
- * library places it: the sprite of the stage's sheet, whether palette index 0
- * is transparent (when not, its pixels come from `resolveUnmaskedSprites`),
- * where its first copy is, how it is repeated, the window it is cut to and its
- * drawing passes in order. A copy spans `width` and `height` from `x`, `y`
- * (negative: the sprite is mirrored); its bottom edge spans `bottomWidth` from
- * `bottomX`, which differs from the top edge's for a parallax layer. Copy
- * `(i, j)`, `firstX <= i < firstX + countX` and `firstY <= j < firstY + countY`,
- * is `i * stepX` (its bottom edge, `i * bottomStepX`) to the right and `j *
- * stepY` below the first.
+ * One thing of the match's picture, in drawing order, later on top, every
+ * position in pixels of the 320 x 240 view with the camera, the zoom and the
+ * shake applied: a painter draws what it is given and places nothing
+ * (`.vibe/decisions/059`). Colours are red, green, blue, alpha in 0..1.
  */
-export interface StageLayer {
-  group: number;
-  image: number;
-  masked: boolean;
+export type SceneOp =
+  | { kind: typeof SCENE_OP.RECT; quad: Quad; colour: readonly number[] }
+  | {
+      kind: typeof SCENE_OP.SPRITE;
+      /** The sprite: its sheet (a fighter's `FighterSnapshot.sheet`, -1 the stage's, -4 the stage's opaque, -3 the common effects), group and image. */
+      sheet: number;
+      group: number;
+      image: number;
+      /** Read the texture right to left, or bottom to top. */
+      mirrorH: boolean;
+      mirrorV: boolean;
+      /** The palette of the sprite's sheet it is drawn in, or null for its own. */
+      remap: { group: number; item: number } | null;
+      shade: number;
+      blend: number;
+      quad: Quad;
+      colour: readonly number[];
+      tint: SceneTint | null;
+    }
+  | {
+      kind: typeof SCENE_OP.TILES;
+      sheet: number;
+      group: number;
+      image: number;
+      shade: number;
+      blend: number;
+      /** The copies of a layer's sprite the view shows: see `TileRun`. */
+      run: TileRun;
+      colour: readonly number[];
+    }
+  | {
+      kind: typeof SCENE_OP.CLIP;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    }
+  | { kind: typeof SCENE_OP.NO_CLIP }
+  | { kind: typeof SCENE_OP.STAGE_MODEL; front: boolean }
+  | { kind: typeof SCENE_OP.BODY; body: number };
+
+/**
+ * A run of copies of a stage layer's sprite. Copy `(tx, ty)`, `firstX <= tx <
+ * firstX + countX` and `firstY <= ty < firstY + countY`, row by row, is the
+ * trapezoid whose top edge runs from `x + tx * stepX` for `width` at `y + ty *
+ * stepY + shift`, and whose bottom edge runs from `bottomX + tx * bottomStepX`
+ * for `bottomWidth`, `height` lower (a negative width or height mirrors the
+ * sprite); each row of it shows the texture's whole width between its edges.
+ */
+export interface TileRun {
   x: number;
   y: number;
-  width: number;
-  height: number;
+  stepX: number;
+  stepY: number;
   bottomX: number;
-  bottomWidth: number;
+  bottomStepX: number;
   firstX: number;
   countX: number;
-  stepX: number;
-  bottomStepX: number;
   firstY: number;
   countY: number;
-  stepY: number;
-  clip: { x: number; y: number; width: number; height: number };
-  passes: LayerPass[];
+  width: number;
+  bottomWidth: number;
+  height: number;
+  shift: number;
+}
+
+/** A fighter's 3D body: the sheet of its model, the 16 floats of the matrix that places it in the view, and where its joint matrices are in `sceneSkin()` (12 floats a joint). */
+export interface SceneBody {
+  sheet: number;
+  placement: readonly number[];
+  skin: number;
+  skinLength: number;
+}
+
+/** The match's picture at a tick. */
+export interface Scene {
+  ops: SceneOp[];
+  bodies: SceneBody[];
+}
+
+/** A sprite of the match decoded for the page, straight-alpha RGBA row-major (`width * height * 4` bytes): the sprite of `sheet`, `group` and `image`, in the palette of the sheet it is remapped to when `remapGroup` is not -1. */
+export interface MatchSprite {
+  sheet: number;
+  group: number;
+  image: number;
+  remapGroup: number;
+  remapItem: number;
+  width: number;
+  height: number;
+  pixels: Uint8Array;
 }
 
 /** A match shown by a frame: the state to draw plus the values the HUD needs once. */
@@ -250,10 +262,6 @@ export interface FlowMatch extends MatchSnapshot {
   roundTimerTicks: number;
   /** The round wins each side needs to win the match: the same for both, but against a Turns side, whose opponent needs one per member. */
   roundsToWin: [number, number];
-  /** How the match fits the native 320x240 view, by the native renderer's own functions: how many view pixels one stage unit spans, how far down the stage is drawn, and the row of the fighters' ground. `camX` and `camY` are in view pixels. */
-  stageScale: number;
-  stageShift: number;
-  groundY: number;
   /** The flow is paused: the sound holds. */
   paused: boolean;
   /** The match is the title's demo: it plays its sounds but no stage music. */
@@ -262,6 +270,8 @@ export interface FlowMatch extends MatchSnapshot {
   barsHidden: boolean;
   /** Which match this is: it changes when the flow starts another one (a rematch, a restart), even over the same files. */
   matchGen: number;
+  /** How many of the stage's sprites still wait to be decoded (`matchLoad`): while it is above 0 the page shows nothing of the match and sends no frame. */
+  loading: number;
 }
 
 /** The volumes of the settings, from 0 to 100; the master multiplies the music and the effects. */

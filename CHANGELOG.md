@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- In the browser a fight now looks as it does in the desktop game: the hit sparks, the explosions and gauges that characters draw, the afterimages behind a fast fighter, colour changes, transparent and blended sprites, turned and scaled sprites, the shaking of the screen, the darkening of a super move, the shadows and reflections of assistants, and the stage's layers placed in perspective, tiled and cut as the desktop game does (stages wider than the screen included). Fighters with an offset in their animation stand where the desktop game puts them. Drawing the match needs WebGL2, which the 3D fighters already needed; without it the game says so.
+
+### Fixed
+
+- A thrown fighter is drawn with its own sprites, size and palette again (a throw of Kira showed a giant Kira in place of Kung Fu Man).
+- An animation shows the element Ikemen GO shows on each tick, not the one after it: Kira's arm and the other animations are no longer a tick early.
+- An assistant under a transparency (Dark Phoenix's fire feathers) is drawn transparent, without the dark halo around it; a fighter or assistant that is made invisible is no longer drawn.
+- The lifebar shows the name Ikemen GO shows: the character's `lifebarname`, else its `displayname`, else its `name` (Dark Phoenix showed "Phoenix").
+- Playing a replay with the built-in bars (no lifebar installed) no longer crashes the desktop game.
+
 ## [0.62.0] - 2026-12-23
 
 ### Changed

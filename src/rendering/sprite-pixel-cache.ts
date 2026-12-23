@@ -9,8 +9,18 @@
 // populate a shared one keyed only by `(group, image)`. Sheets are named
 // by their name in the core's file system and must be mounted before the
 // first `resolveMissing`: a failed request is never retried.
-import { spriteKey } from "./scene-composition.ts";
-import type { ResolvedSpritePixels } from "./scene-composition.ts";
+
+/** A decoded sprite: straight-alpha RGBA, row-major (`width * height * 4` bytes). */
+export interface ResolvedSpritePixels {
+  pixels: Uint8Array;
+  width: number;
+  height: number;
+}
+
+/** The key of a `(group, image)` sprite in a sheet's cache. */
+export function spriteKey(group: number, image: number): string {
+  return `${group},${image}`;
+}
 
 /** Structural shape of `wasm/core-bridge.ts`'s `resolveSprites` — this module does not import the bridge, so a test can hand it any function of this shape. */
 export type ResolveSpritesFn = (

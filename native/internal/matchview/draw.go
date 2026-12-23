@@ -30,6 +30,7 @@ func (v *View) looked(k Key, remap game.Remap, x, y, wd, ht float32, mirror game
 	if deg != 0 {
 		quad = turned(quad, px, py, deg)
 	}
+	remap = v.usableRemap(k, remap)
 	if l.darkens {
 		v.sprite(Op{Sprite: k, Remap: remap, Mirror: mirror, Shade: ShadeAddPass, Blend: game.BlendDarken, Colour: [4]float32{0, 0, 0, 1 - l.backdrop}}, quad)
 	}
@@ -51,7 +52,7 @@ func (v *View) drawPass(f *game.Flow, pass game.DrawPass) {
 		}
 		switch d.Kind {
 		case game.DrawFighter:
-			v.drawFighter(f, d.Slot)
+			v.drawFighter(f, d)
 		case game.DrawGhost:
 			v.drawGhost(m, d)
 		case game.DrawHelper:
@@ -59,32 +60,37 @@ func (v *View) drawPass(f *game.Flow, pass game.DrawPass) {
 			at := angleDrawn(c.Position, c.Facing, c)
 			at.tint = m.HelperTint(d.Slot, d.Index)
 			at.remap = m.HelperRemap(d.Slot, d.Index)
-			v.drawOwnAnim(m, d.Slot, c.Anim, c.AnimElapsed, at, v.groundY, camX)
+			at.offsetFix = d.OffsetFix
+			at.trans, at.alpha = d.Trans, d.TransAlpha
+			if d.Hidden {
+				continue
+			}
+			v.drawOwnAnim(m, d.Slot, game.Anim{No: d.Anim, Time: d.AnimTime, Owner: d.AnimOwner}, at, v.groundY, camX)
 		case game.DrawProjectile:
 			at := unscaled(d.Pos, d.Facing, d.Scale)
 			at.tint = m.ProjectileTint(d.Slot)
-			v.drawOwnAnim(m, d.Slot, d.Anim, d.AnimTime, at, v.groundY, camX)
+			v.drawOwnAnim(m, d.Slot, game.Anim{No: d.Anim, Time: d.AnimTime, Owner: d.Slot}, at, v.groundY, camX)
 		case game.DrawExplod:
-			v.drawExplod(m, d.Slot, m.Explods(d.Slot)[d.Index])
+			v.drawExplod(m, d, m.Explods(d.Slot)[d.Index])
 		case game.DrawSpark:
 			v.drawSpark(m, m.Sparks.Live[d.Index])
 		}
 	}
 }
 
-// drawOwnAnim adds side's animation anim, animTime ticks in, at a world
-// position and facing, with side's sprites.
-func (v *View) drawOwnAnim(m *game.Match, slot, anim, animTime int, at placed, groundY, camX float32) {
-	fighter := m.Fighter(slot)
-	if fighter == nil {
+// drawOwnAnim adds the animation anim (its frames are the animations of
+// anim.Owner's character, a helper's ChangeAnim2 the opponent's) at a world
+// position and facing, with the sprites of the fighter in slot.
+func (v *View) drawOwnAnim(m *game.Match, slot int, anim game.Anim, at placed, groundY, camX float32) {
+	if m.Fighter(slot) == nil {
 		return
 	}
-	fr, ok := game.CurrentFrame(fighter.Char.Animations, anim, animTime)
+	fr, ok := m.AnimFrame(anim)
 	if !ok || fr.IsBlank() {
 		return
 	}
 	k := Key{m.SheetOf(slot), fr.Group, fr.Image}
-	size, found := v.sizes[k]
+	size, found := v.size(k)
 	if !found || !size.HasAxis {
 		return
 	}
@@ -99,7 +105,7 @@ func (v *View) drawCommonAnim(m *game.Match, anim, animTime int, at placed, grou
 		return
 	}
 	k := Key{SheetCommon, fr.Group, fr.Image}
-	size, found := v.sizes[k]
+	size, found := v.size(k)
 	if !found || !size.HasAxis {
 		return
 	}
@@ -113,8 +119,9 @@ func (v *View) blit(k Key, size Size, fr air.Frame, at placed, groundY, camX flo
 	kx, ky := float32(at.scale[0]), float32(at.scale[1])
 	sx := ViewWidth/2 + float32(at.pos.X) - camX
 	sy := fighterScreenY(groundY, float32(at.pos.Y))
-	ox := game.SpriteOffsetX(fr.X, size.W, size.AxisX, at.facing, mirror)
-	oy := game.SpriteOffsetY(fr.Y, size.H, size.AxisY, mirror)
+	fix := at.fix()
+	ox := game.SpriteOffsetX(game.FrameOffset(fr.X, fix[0]), size.W, size.AxisX, at.facing, mirror)
+	oy := game.SpriteOffsetY(game.FrameOffset(fr.Y, fix[1]), size.H, size.AxisY, mirror)
 	x, y := sx+ox*kx, sy+oy*ky
 	w, h := float32(size.W)*kx, float32(size.H)*ky
 	v.looked(k, at.remap, x, y, w, h, mirror, lookOf(at.trans, at.alpha, string(fr.Blend), at.tint), sx, sy, float32(at.angle))

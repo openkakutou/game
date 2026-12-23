@@ -10,25 +10,24 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { PLAYER_COUNT } from "../input/pad-assignment.ts";
 import {
   characterName,
-  fighterPose,
   frame,
   lifebarFace,
   lifebarGlyph,
   loadCharacter,
   loadStage,
+  matchSprites,
   modelMesh,
   mountFiles,
   packFile,
   packSound,
   portrait,
   resetCoreBridgeForTests,
-  resolveFighterSprites,
   resolveSprites,
-  resolveUnmaskedSprites,
+  sceneSkin,
   startFlow,
 } from "./core-bridge.ts";
 import type { CoreFile } from "./core-bridge.ts";
-import { LIFEBAR_OP } from "./core-types.ts";
+import { LIFEBAR_OP, SCENE_OP, SHADE } from "./core-types.ts";
 import type {
   FlowFrame,
   FrameRequest,
@@ -285,18 +284,17 @@ describe("the real game core's screen flow through the bridge", () => {
     });
     expect(shown.match?.round).toBe(1);
     expect(shown.match?.roundsToWin).toEqual([2, 2]);
-    expect(shown.match?.fighters[1]).toMatchObject({
-      health: 1000,
-      facing: -1,
-    });
-    expect(shown.match?.fighters[0].frame).toEqual({
-      group: 0,
-      image: 0,
-      x: 0,
-      y: 0,
-      flip: "",
-      blend: "",
-    });
+    expect(shown.match?.fighters[1]).toMatchObject({ health: 1000 });
+    // The scene draws both fighters' stand sprite, player 2's under player 1's.
+    const fighterSprites = (shown.match?.scene.ops ?? []).flatMap((op) =>
+      op.kind === SCENE_OP.SPRITE && op.sheet >= 0 && op.shade === SHADE.TEXTURE
+        ? [[op.sheet, op.group, op.image]]
+        : [],
+    );
+    expect(fighterSprites).toEqual([
+      [1, 0, 0],
+      [0, 0, 0],
+    ]);
     const first = shown.match?.tick ?? -1;
 
     const later = await play({}, 34);
@@ -383,24 +381,50 @@ describe("the real game core's screen flow through the bridge", () => {
 
   it("carries, in every frame, the sprite each stage element shows: the animated element follows its animation as the ticks pass", async () => {
     let shown = await playToMatch();
+    const tiles = (frame: FlowFrame) =>
+      (frame.match?.scene.ops ?? []).flatMap((op) =>
+        op.kind === SCENE_OP.TILES ? [op] : [],
+      );
 
     // arena.def: sky and cloud are static, the torch plays action 200:
-    // sprite 2,0 for 10 ticks, then 2,1 for 5 ticks, looping.
-    expect(shown.match?.layers.behind).toHaveLength(3);
-    for (let i = 0; i < 200 && (shown.match?.tick ?? 0) < 12; i++) {
+    // sprite 2,0 for 10 ticks, then 2,1 for 5 ticks, looping. Only the copies
+    // the view shows are sent, so the torch is checked in the frames it shows.
+    expect(tiles(shown)).toHaveLength(3);
+    const seen: number[][] = [];
+    for (let i = 0; i < 200 && (shown.match?.tick ?? 0) < 30; i++) {
+      const torch = tiles(shown).find((op) => op.group === 2);
+      if (torch !== undefined) {
+        expect([torch.sheet, torch.group]).toEqual([-1, 2]);
+        expect(torch.colour).toEqual([1, 1, 1, 1]);
+        seen.push([shown.match?.tick ?? -1, torch.image]);
+      }
       shown = await play({}, 16.7);
     }
-    expect(shown.match?.tick).toBe(12);
-    // The torch follows the camera (delta 1), so its 12 x 20 sprite is drawn at the camera's zoom.
-    const zoom = shown.match?.zoom ?? 0;
-    expect(shown.match?.layers.behind[2]).toMatchObject({
-      group: 2,
-      image: 1,
-      masked: true,
-      passes: [{ shade: "sprite", blend: "normal", weight: 1 }],
-    });
-    expect(shown.match?.layers.behind[2]?.width).toBeCloseTo(12 * zoom, 9);
-    expect(shown.match?.layers.behind[2]?.height).toBeCloseTo(20 * zoom, 9);
+    expect(seen.length).toBeGreaterThan(0);
+    for (const [tick, image] of seen) {
+      expect(image, `torch image at tick ${tick}`).toBe(
+        (tick % 15) / 10 < 1 ? 0 : 1,
+      );
+    }
+  });
+
+  it("hands over each sprite the match draws once, decoded, and none again for the next frame", async () => {
+    await playToMatch();
+    const first = await matchSprites(realCore);
+
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    const keys = first.sprites.map((s) => `${s.sheet},${s.group},${s.image}`);
+    expect(keys).toContain("0,0,0");
+    expect(keys).toContain("1,0,0");
+    expect(new Set(keys).size).toBe(keys.length);
+    const fighter = first.sprites.find((s) => s.sheet === 0);
+    expect([fighter?.width, fighter?.height]).toEqual([57, 103]);
+    expect(fighter?.pixels).toHaveLength(57 * 103 * 4);
+
+    await play({}, 16.7);
+    const again = await matchSprites(realCore);
+    expect(again).toEqual({ ok: true, sprites: [] });
   });
 });
 
@@ -420,20 +444,13 @@ describe("the real game core's drawing data through the bridge", () => {
     expect(result.error).toContain("chars/nobody/nobody.def");
   });
 
-  it("loads a character's sprite metadata as the fixture's own files declare them", async () => {
+  it("loads a character's name and sounds as the fixture's own files declare them", async () => {
     const loaded = await loadCharacter("chars/fighter/fighter.def", realCore);
 
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
     const { character } = loaded;
     expect(character.name).toBe("fighter");
-    // The sprite file's own header: 57x103, axis (25, 99).
-    expect(character.sprites[0].sprites[0]).toMatchObject({
-      width: 57,
-      height: 103,
-      axisX: 25,
-      axisY: 99,
-    });
     expect(character.sounds).toEqual([]);
   });
 
@@ -458,7 +475,7 @@ describe("the real game core's drawing data through the bridge", () => {
     expect(sound.pcm.slice(1000, 1004)).toEqual([-3072, -4096, -768, -512]);
   });
 
-  it("loads a stage's name, music file, settings, elements in .def order and animation blocks keyed by action number", async () => {
+  it("loads a stage's name, music file and settings", async () => {
     const loaded = await loadStage("stages/arena.def", realCore);
 
     expect(loaded.ok).toBe(true);
@@ -472,12 +489,6 @@ describe("the real game core's drawing data through the bridge", () => {
       localCoordHeight: 240,
       zOffset: 220,
     });
-    expect(stage.elements.map((e) => [e.name, e.type])).toEqual([
-      ["sky", "normal"],
-      ["cloud", "parallax"],
-      ["torch", "anim"],
-    ]);
-    expect(stage.animations["200"].frames.map((f) => f.time)).toEqual([10, 5]);
   });
 
   it("refuses a stage that was never mounted, naming it", async () => {
@@ -526,22 +537,6 @@ describe("the real game core's drawing data through the bridge", () => {
     expect([...torch.pixels.slice(0, 3)]).toEqual([240, 130, 30]);
     expect([sky.width, sky.height]).toEqual([320, 160]);
     expect([...sky.pixels.slice(0, 3)]).toEqual([90, 150, 230]);
-  });
-
-  it("decodes a stage sprite opaque for a layer with mask -1, the same size as the plain decoding", async () => {
-    const [torch, missing] = await resolveUnmaskedSprites(
-      "stages/stage0.sff",
-      [
-        [2, 0],
-        [9, 9],
-      ],
-      realCore,
-    );
-
-    expect(missing?.ok).toBe(false);
-    if (!torch?.ok) throw new Error("the torch sprite did not decode");
-    expect([torch.width, torch.height]).toEqual([12, 20]);
-    expect([...torch.pixels.slice(0, 4)]).toEqual([240, 130, 30, 255]);
   });
 
   it("makes every request an error naming the sheet when it was never mounted", async () => {
@@ -608,7 +603,7 @@ describe("the real game core's 3D character through the bridge", () => {
     expect(shown.screen).toBe("match");
   }
 
-  it("sends the mannequin's mesh once and its pose every frame, and refuses a sheet that has no model", async () => {
+  it("sends the mannequin's mesh once and its bodies in the scene every frame, and refuses a sheet that has no model", async () => {
     await playMannequinMatch();
 
     const mesh = await modelMesh(0, realCore);
@@ -617,14 +612,20 @@ describe("the real game core's 3D character through the bridge", () => {
     expect(mesh.jointCount).toBeGreaterThan(1);
     expect(mesh.primitives.length).toBeGreaterThan(0);
 
-    const pose = await fighterPose(0, realCore);
-    expect(pose.ok).toBe(true);
-    if (!pose.ok) return;
-    expect(pose.placement).toHaveLength(16);
-    expect(pose.skin).toHaveLength(12 * mesh.jointCount);
+    const shown = await play({}, 16.7);
+    const scene = shown.match?.scene;
+    expect(scene?.bodies).toHaveLength(2);
+    const skin = await sceneSkin(realCore);
+    for (const body of scene?.bodies ?? []) {
+      expect(body.placement).toHaveLength(16);
+      expect(body.skinLength).toBe(12 * mesh.jointCount);
+      expect(body.skin + body.skinLength).toBeLessThanOrEqual(skin.length);
+    }
+    expect(
+      (scene?.ops ?? []).filter((op) => op.kind === SCENE_OP.BODY),
+    ).toHaveLength(2);
 
     expect((await modelMesh(5, realCore)).ok).toBe(false);
-    expect((await fighterPose(7, realCore)).ok).toBe(false);
   });
 });
 
@@ -669,11 +670,13 @@ describe("a mirror match: two fighters of one character with two palettes", () =
     const sheet = "chars/twin/twin.sff";
     const at = (10 * 57 + 10) * 4;
 
-    const [one] = await resolveFighterSprites(0, sheet, [[0, 0]], realCore);
-    const [two] = await resolveFighterSprites(1, sheet, [[0, 0]], realCore);
+    const taken = await matchSprites(realCore);
+    if (!taken.ok) throw new Error(taken.error);
+    const one = taken.sprites.find((s) => s.sheet === 0 && s.group === 0);
+    const two = taken.sprites.find((s) => s.sheet === 1 && s.group === 0);
     const [plain] = await resolveSprites(sheet, [[0, 0]], realCore);
 
-    if (!one.ok || !two.ok || !plain.ok) throw new Error("a sprite failed");
+    if (!one || !two || !plain.ok) throw new Error("a sprite is missing");
     expect(Array.from(one.pixels.slice(at, at + 4))).toEqual([200, 0, 0, 255]);
     expect(Array.from(two.pixels.slice(at, at + 4))).toEqual([0, 0, 200, 255]);
     expect(Array.from(plain.pixels.slice(at, at + 4))).toEqual([
@@ -692,15 +695,16 @@ describe("a mirror match: two fighters of one character with two palettes", () =
       "b",
     );
     expect(shown.screen).toBe("match");
-    const sheet = "chars/twin/twin.sff";
     const at = (10 * 57 + 10) * 4;
 
-    const [one] = await resolveFighterSprites(0, sheet, [[0, 0]], realCore);
-    const [two] = await resolveFighterSprites(1, sheet, [[0, 0]], realCore);
+    const taken = await matchSprites(realCore);
+    if (!taken.ok) throw new Error(taken.error);
+    const one = taken.sprites.find((s) => s.sheet === 0 && s.group === 0);
+    const two = taken.sprites.find((s) => s.sheet === 1 && s.group === 0);
 
     // Button b is palette 2 (this character writes no keymap): blue. Player 2
     // confirmed with no button and takes its first default free, 1: red.
-    if (!one.ok || !two.ok) throw new Error("a sprite failed");
+    if (!one || !two) throw new Error("a sprite is missing");
     expect(Array.from(one.pixels.slice(at, at + 4))).toEqual([0, 0, 200, 255]);
     expect(Array.from(two.pixels.slice(at, at + 4))).toEqual([200, 0, 0, 255]);
   });
