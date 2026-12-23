@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.60.0] - 2026-12-23
+
 ### Added
 
 - Fighters and their helpers now cast the shadow and the reflection the stage asks for, in the Windows, Mac, Linux, Android and web games, as Ikemen GO draws them: under every fighter and over the stage's backgrounds, longer or shorter as the stage says, fading as a fighter jumps, white or black as the stage's version of MUGEN decides (Church Beach), and overlapping shadows darken twice. Shadows and reflections of effects (explods, projectiles) and the settings a character's own code gives them (ModifyShadow, ModifyReflection) are not drawn yet.
@@ -645,7 +647,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.59.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.60.0...HEAD
+[0.60.0]: https://github.com/openkakutou/game/compare/v0.59.0...v0.60.0
 [0.59.0]: https://github.com/openkakutou/game/compare/v0.58.0...v0.59.0
 [0.58.0]: https://github.com/openkakutou/game/compare/v0.57.0...v0.58.0
 [0.57.0]: https://github.com/openkakutou/game/compare/v0.56.0...v0.57.0
