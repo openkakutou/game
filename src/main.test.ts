@@ -628,7 +628,7 @@ describe("the page around the game", () => {
       expect(vi.mocked(f.options.startFlow)).toHaveBeenCalledTimes(2);
     });
     const request = vi.mocked(f.options.startFlow).mock.calls[1]?.[0];
-    expect(request?.characters.map((entry) => entry.id)).toContain("kira");
+    expect(request?.characters.map((entry) => entry.id)).toContain("k");
   });
 });
 
