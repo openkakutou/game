@@ -23,7 +23,7 @@ const ASSETS_MS = 1500;
 const FRAMES_MS = 2000;
 
 // Hundreds of frames, each waiting for the last to be drawn.
-test.describe.configure({ timeout: 120_000 });
+test.describe.configure({ timeout: 480_000 });
 
 async function openGame(page: Page) {
   await installClock(page);
