@@ -1765,8 +1765,21 @@ export interface StageModelLoadOptions extends CoreWasmBridgeOptions {
   yieldToPage?: () => Promise<void>;
 }
 
+// A message to oneself is a task of its own that the browser does not delay,
+// where a nested setTimeout(0) is held back to 4 ms after a few turns.
+let turns: MessageChannel | null = null;
+const waiting: (() => void)[] = [];
 const nextMacrotask = (): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, 0));
+  new Promise((resolve) => {
+    if (turns === null) {
+      turns = new MessageChannel();
+      turns.port1.onmessage = () => {
+        waiting.shift()?.();
+      };
+    }
+    waiting.push(resolve);
+    turns.port2.postMessage(null);
+  });
 
 /**
  * Gives the core the `.glb` of the match's 3D stage, which reads its geometry

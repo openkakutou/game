@@ -103,6 +103,8 @@ export interface MatchRenderer {
   takeSprites(): Promise<void>;
   /** Whether a match started by `prepare` is still loading its files (a 3D stage's model among them). */
   isPreparing(): boolean;
+  /** How far the loading of the match's files is, from 0 to 1 (the 3D model's reading, then its textures). */
+  loadProgress(): number;
   /** The flow left the match: stops its audio, frees its sprites and removes its HUD. Idempotent. */
   end(): void;
 }
@@ -171,6 +173,9 @@ export function createMatchRenderer(
   // The painter of the 3D stage, until its textures are all uploaded.
   let stagePainter: StagePainter | null = null;
   let preparation: Preparation = { state: "loading" };
+  // How far the 3D model's reading is, from 0 to 1, and the textures to upload at the start of their upload.
+  let modelRead = 0;
+  let texturesTotal = 0;
 
   /**
    * The stage's 3D model, when it has one: its file is fetched now, never with
@@ -192,7 +197,12 @@ export function createMatchRenderer(
           return fetched;
         },
       );
-      const loaded = await loadStageModel(name, bytes);
+      modelRead = 0;
+      const loaded = await loadStageModel(name, bytes, {
+        onProgress: (fraction) => {
+          modelRead = fraction;
+        },
+      });
       if (!loaded.ok) {
         onProblem(loaded.error);
         return null;
@@ -319,6 +329,17 @@ export function createMatchRenderer(
     return waiting;
   }
 
+  /** How far the match's loading is, from 0 to 1: the model's reading is its first 70 %, its textures the rest. */
+  function loadProgress(): number {
+    if (stagePainter !== null && texturesTotal > 0) {
+      const uploaded = 1 - stagePainter.pending() / texturesTotal;
+      return 0.7 + 0.3 * uploaded;
+    }
+    if (preparing) return 0.7 * modelRead;
+    if (currentKey === null) return 0;
+    return 1;
+  }
+
   /** Uploads one texture of the 3D stage a call; the match is prepared once all are. */
   function uploadStageTexture(): void {
     if (stagePainter === null) return;
@@ -343,6 +364,7 @@ export function createMatchRenderer(
       );
       matchGl.setStage(painter, stageFrame);
       stagePainter = painter;
+      texturesTotal = painter.pending();
     } catch (err: unknown) {
       onProblem(
         `The stage's 3D model could not be drawn: ${err instanceof Error ? err.message : String(err)}`,
@@ -466,6 +488,7 @@ export function createMatchRenderer(
     },
     takeSprites,
     isPreparing: () => preparing,
+    loadProgress,
     end,
   };
 }

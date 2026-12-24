@@ -193,6 +193,7 @@ function fakes() {
     prepare: vi.fn(),
     takeSprites: vi.fn(async () => {}),
     isPreparing: vi.fn(() => false),
+    loadProgress: vi.fn(() => 1),
     end: vi.fn(),
   };
   const rendererOptions: MatchRendererOptions[] = [];
@@ -993,6 +994,74 @@ describe("the frame loop", () => {
     expect(f.frame).toHaveBeenCalledTimes(2);
     expect(f.frame.mock.calls[1]?.[0]).toMatchObject({ elapsedMs: 0 });
     expect(f.matchRenderer.draw).toHaveBeenCalledTimes(2);
+  });
+
+  it("moves the loading bar with the 3D model's reading once the sprites are decoded", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    f.frame
+      .mockResolvedValueOnce({
+        ok: true,
+        data: frameOf({ ...matchFrame(), match: matchOf({ loading: 1 }) }),
+      })
+      .mockResolvedValue({ ok: true, data: matchFrame() });
+    const matchLoad = vi.fn().mockResolvedValue({ ok: true, data: 0 });
+    f.matchRenderer.isPreparing
+      .mockReturnValueOnce(true)
+      .mockReturnValueOnce(true)
+      .mockReturnValue(false);
+    f.matchRenderer.loadProgress.mockReturnValueOnce(0.25);
+    await renderApp(root, "0.1.0", { ...f.options, matchLoad });
+    await runFrame(f, 1000);
+
+    f.rafCallbacks.shift()?.(1016);
+    await vi.waitFor(() => {
+      expect(f.rafCallbacks.length).toBe(1);
+    });
+
+    const filled = f.context.fillRect.mock.calls
+      .filter((call) => call[3] === LOADING_BAR.height)
+      .filter((_call, index) => index % 2 === 1)
+      .map((call) => call[2]);
+    // Half of the bar is the sprites, done; a quarter of the other half is read.
+    expect(filled.at(-1)).toBeCloseTo(LOADING_BAR.width * 0.625);
+  });
+
+  it("holds a new match while its files load, with the bar moving, and shows it when they are in", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    f.frame.mockResolvedValue({ ok: true, data: matchFrame() });
+    const matchLoad = vi.fn().mockResolvedValue({ ok: true, data: 0 });
+    f.matchRenderer.isPreparing
+      .mockReturnValueOnce(true) // after the first frame is shown
+      .mockReturnValueOnce(true) // a slice later, loading still
+      .mockReturnValueOnce(true)
+      .mockReturnValue(false);
+    f.matchRenderer.loadProgress.mockReturnValue(0.5);
+    await renderApp(root, "0.1.0", { ...f.options, matchLoad });
+
+    await runFrame(f, 1000);
+    expect(f.frame).toHaveBeenCalledTimes(1);
+
+    // The next animation frame loads, it does not play the match.
+    f.rafCallbacks.shift()?.(1016);
+    await vi.waitFor(() => {
+      expect(f.rafCallbacks.length).toBe(1);
+    });
+    expect(f.frame).toHaveBeenCalledTimes(1);
+    const filled = f.context.fillRect.mock.calls
+      .filter((call) => call[3] === LOADING_BAR.height)
+      .filter((_call, index) => index % 2 === 1)
+      .map((call) => call[2]);
+    expect(filled.at(-1)).toBeCloseTo(LOADING_BAR.width * 0.75);
+
+    // Once the files are in, the held frame is shown again and the match plays.
+    f.rafCallbacks.shift()?.(1032);
+    await vi.waitFor(() => {
+      expect(f.matchRenderer.draw).toHaveBeenCalledTimes(2);
+    });
+    await runFrame(f, 1048);
+    expect(f.frame).toHaveBeenCalledTimes(2);
   });
 
   it("does not hold a match already on show when an animated layer names a sprite not decoded yet", async () => {
