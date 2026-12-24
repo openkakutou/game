@@ -28,9 +28,10 @@ const (
 // ticks) after, shown at the game's speed rather than the slow motion's.
 // Each call's sound plays at its sndtime.
 // The win or draw call follows over.waittime after the decision.
-// shortcut: round.single / round.final, win2-4, ai.win / ai.lose, the
-// per-win-type calls and the bg and top layers are not played; MUGEN's 10-tick KO delay is
-// always applied (the lifebar library does not report ikemenversion).
+// shortcut: round.final (it needs the draw games limit the game has none of),
+// win2-4, ai.win / ai.lose and the per-win-type calls are not played; MUGEN's
+// 10-tick KO delay is always applied (the lifebar library does not report
+// ikemenversion).
 type Announcer struct {
 	roundPhase, roundTimer int
 	fightPhase, fightTimer int
@@ -103,7 +104,7 @@ func koCall(o round.Outcome) Call {
 
 // Tick advances the calls by a simulated tick: intro is the round clock's,
 // finish the round's outcome so far.
-func (a *Announcer) Tick(lb *sharedlifebar.Lifebar, roundNo, intro int, result round.RoundResult) {
+func (a *Announcer) Tick(lb *sharedlifebar.Lifebar, roundNo int, single bool, intro int, result round.RoundResult) {
 	r := &lb.Round
 	finish := result.Outcome
 	a.lastIntro = intro
@@ -112,7 +113,7 @@ func (a *Announcer) Tick(lb *sharedlifebar.Lifebar, roundNo, intro int, result r
 		return
 	}
 	if a.roundPhase < 2 || a.fightPhase < 2 {
-		a.intro(lb, roundNo)
+		a.intro(lb, roundNo, single)
 	}
 	if a.fightPhase == 2 && intro < 0 && finish != round.OutcomeNone && !a.outro {
 		a.outro, a.result = true, result
@@ -127,15 +128,15 @@ func (a *Announcer) Frame(lb *sharedlifebar.Lifebar) {
 	}
 }
 
-func (a *Announcer) intro(lb *sharedlifebar.Lifebar, roundNo int) {
+func (a *Announcer) intro(lb *sharedlifebar.Lifebar, roundNo int, single bool) {
 	r := &lb.Round
 	if a.roundPhase < 2 {
 		if a.roundTimer == r.RoundSndTime {
-			a.queueSound(roundSound(lb, roundNo))
+			a.queueSound(roundSound(lb, roundNo, single))
 		}
 		if a.roundTimer >= r.RoundTime {
 			a.roundPhase = 1
-			if ended(lb, RoundCall(lb, roundNo), a.roundTimer-r.RoundTime+1, true) {
+			if roundEnded(lb, roundNo, single, a.roundTimer-r.RoundTime+1) {
 				a.roundPhase = 2
 			}
 		}
@@ -235,13 +236,36 @@ func RoundCall(lb *sharedlifebar.Lifebar, roundNo int) sharedlifebar.Announcemen
 	return lb.Round.RoundDefault
 }
 
-// roundSound is round roundNo's call sound: its own when it has one, else
-// round.default's (fs.go handleRoundIntro).
-func roundSound(lb *sharedlifebar.Lifebar, roundNo int) sharedlifebar.SoundRef {
-	if roundNo >= 1 && roundNo <= len(lb.Round.Round) && lb.Round.Round[roundNo-1].Sound.Group >= 0 {
-		return lb.Round.Round[roundNo-1].Sound
+// roundOver is the call that plays over round.default in round roundNo
+// (fs.go handleRoundIntro, 3673-3731): the single round's when single and it
+// has a sound, else the round's own, none after the ninth round.
+func roundOver(lb *sharedlifebar.Lifebar, roundNo int, single bool) (sharedlifebar.Announcement, bool) {
+	r := &lb.Round
+	if single && r.RoundSingle.Sound.Group >= 0 {
+		return r.RoundSingle, true
+	}
+	if roundNo >= 1 && roundNo <= len(r.Round) {
+		return r.Round[roundNo-1], true
+	}
+	return sharedlifebar.Announcement{}, false
+}
+
+// roundSound is round roundNo's call sound: the one of the call over the
+// default call when it has one, else round.default's.
+func roundSound(lb *sharedlifebar.Lifebar, roundNo int, single bool) sharedlifebar.SoundRef {
+	if over, ok := roundOver(lb, roundNo, single); ok && over.Sound.Group >= 0 {
+		return over.Sound
 	}
 	return lb.Round.RoundDefault.Sound
+}
+
+// roundEnded reports the round call over dt ticks in: the call over the
+// default one and the default one both ended (fs.go:3686-3750).
+func roundEnded(lb *sharedlifebar.Lifebar, roundNo int, single bool, dt int) bool {
+	if over, ok := roundOver(lb, roundNo, single); ok && !ended(lb, over, dt, true) {
+		return false
+	}
+	return ended(lb, lb.Round.RoundDefault, dt, true)
 }
 
 // koSoundTime is when the call of a round decided with o sounds.

@@ -22,7 +22,7 @@ func Fill(st *view.State, f *game.Flow, faces *view.Faces) {
 		fillSide(&st.Sides[side], m, side)
 	}
 	st.Faces = *faces
-	st.Seconds = SecondsLeft(m.Setup.TimeLimitSeconds, m.State.RoundTimer)
+	st.Seconds = SecondsLeft(m.Setup.TimeLimitSeconds, m.State.RoundTimer, m.Setup.TicksPerCount())
 	st.Round = m.State.Round
 	for side := range st.Wins {
 		st.Wins[side] = st.Wins[side][:0]
@@ -111,19 +111,23 @@ func nameOf(f *game.Fighter) string {
 	return f.LifebarName
 }
 
-// SecondsLeft is the seconds left of a round timer of ticks, rounded up;
+// SecondsLeft is the counts left of a round timer of ticks, each ticksPerCount
+// ticks long (60 by default), rounded up;
 // view.NoTimeLimit without a time limit.
-func SecondsLeft(limitSeconds, ticks int) int {
+func SecondsLeft(limitSeconds, ticks, ticksPerCount int) int {
 	if limitSeconds <= 0 {
 		return view.NoTimeLimit
 	}
-	return (ticks + game.TickRateHz - 1) / game.TickRateHz
+	if ticksPerCount <= 0 {
+		ticksPerCount = game.TickRateHz
+	}
+	return (ticks + ticksPerCount - 1) / ticksPerCount
 }
 
 // TimerText is the built-in timer's text: the seconds left over two digits,
 // "--" without a time limit.
 func TimerText(limitSeconds, ticks int) string {
-	seconds := SecondsLeft(limitSeconds, ticks)
+	seconds := SecondsLeft(limitSeconds, ticks, game.TickRateHz)
 	if seconds == view.NoTimeLimit {
 		return "--"
 	}

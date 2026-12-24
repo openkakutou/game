@@ -43,7 +43,7 @@ func TestAnnouncer_RoundThenFightCalls(t *testing.T) {
 	var a Announcer
 	var shown []Call
 	for intro := 40; intro >= 0; intro-- {
-		a.Tick(lb, 1, intro, round.RoundResult{Outcome: round.OutcomeNone})
+		a.Tick(lb, 1, false, intro, round.RoundResult{Outcome: round.OutcomeNone})
 		shown = append(shown, a.Showing(lb)[0].Call)
 	}
 	// Intro 40..31 is before ctrl.time: nothing.
@@ -63,7 +63,7 @@ func TestAnnouncer_RoundThenFightCalls(t *testing.T) {
 	b := Announcer{}
 	for intro := 40; intro >= -100; intro-- {
 		// The fight goes on at intro 0: callfight.time may outlast the intro.
-		b.Tick(lb, 1, max(intro, 0), round.RoundResult{Outcome: round.OutcomeNone})
+		b.Tick(lb, 1, false, max(intro, 0), round.RoundResult{Outcome: round.OutcomeNone})
 		if b.Showing(lb)[1].Call == CallFight {
 			fights++
 		}
@@ -79,7 +79,7 @@ func TestAnnouncer_FightCallLastsItsDisplayTime(t *testing.T) {
 	var a Announcer
 	fights := 0
 	for intro := 30; intro >= 0; intro-- {
-		a.Tick(lb, 1, intro, round.RoundResult{Outcome: round.OutcomeNone})
+		a.Tick(lb, 1, false, intro, round.RoundResult{Outcome: round.OutcomeNone})
 		if a.Showing(lb)[1].Call == CallFight {
 			fights++
 		}
@@ -97,12 +97,12 @@ func TestAnnouncer_KOCallHoldsAfterItsDelay(t *testing.T) {
 	lb.Round.CallFightTime = 0
 	var a Announcer
 	for intro := 30; intro >= 0; intro-- {
-		a.Tick(lb, 1, intro, round.RoundResult{Outcome: round.OutcomeNone})
+		a.Tick(lb, 1, false, intro, round.RoundResult{Outcome: round.OutcomeNone})
 	}
 	for range 20 {
-		a.Tick(lb, 1, 0, round.RoundResult{Outcome: round.OutcomeNone})
+		a.Tick(lb, 1, false, 0, round.RoundResult{Outcome: round.OutcomeNone})
 	}
-	a.Tick(lb, 1, -1, round.RoundResult{Outcome: round.OutcomeKO})
+	a.Tick(lb, 1, false, -1, round.RoundResult{Outcome: round.OutcomeKO})
 	frames := 1
 	for ; frames < 40; frames++ {
 		if a.Showing(lb)[2].Call == CallKO {
@@ -183,10 +183,10 @@ func TestAnnouncer_PlaysEachCallsSoundAtItsTime(t *testing.T) {
 	var a Announcer
 	var heard []sharedlifebar.SoundRef
 	for intro := 30; intro >= 0; intro-- {
-		a.Tick(lb, 2, intro, round.RoundResult{Outcome: round.OutcomeNone})
+		a.Tick(lb, 2, false, intro, round.RoundResult{Outcome: round.OutcomeNone})
 		heard = a.DrainSounds(heard)
 	}
-	a.Tick(lb, 2, -1, round.RoundResult{Outcome: round.OutcomeKO})
+	a.Tick(lb, 2, false, -1, round.RoundResult{Outcome: round.OutcomeKO})
 	for range 20 {
 		a.Frame(lb)
 	}
@@ -214,10 +214,10 @@ func TestAnnouncer_WinCallFollowsOverWaitTime(t *testing.T) {
 	run := func(result round.RoundResult) (calls []Call) {
 		var a Announcer
 		for intro := 30; intro >= 0; intro-- {
-			a.Tick(lb, 1, intro, round.RoundResult{})
+			a.Tick(lb, 1, false, intro, round.RoundResult{})
 		}
 		for intro := -1; intro > -20; intro-- {
-			a.Tick(lb, 1, intro, result)
+			a.Tick(lb, 1, false, intro, result)
 			a.Frame(lb)
 			calls = append(calls, a.Showing(lb)[3].Call)
 		}
@@ -277,6 +277,66 @@ func TestKOWinType_FollowsTheFinishingHit(t *testing.T) {
 	for _, c := range cases {
 		if got := koWinType(&c.ctx); got != c.want {
 			t.Errorf("%+v: %v, want %v", c.ctx.GetHit, got, c.want)
+		}
+	}
+}
+
+// fs.go:3673-3731: the first round of a match each side wins with one round
+// plays the single round call, over the default one, when it has a sound: the
+// call lasts until both have ended (the display time of 6 less the tick it
+// ends, the default's animation of 3 ticks) and plays the single call's sound.
+func TestAnnouncer_TheSingleRoundCallReplacesTheRoundsOwnOne(t *testing.T) {
+	lb := callLifebar()
+	lb.Round.RoundSndTime = 1
+	lb.Round.RoundDefault.Sound = sharedlifebar.SoundRef{Group: 0, Number: 9}
+	lb.Round.Round[0].Sound = sharedlifebar.SoundRef{Group: -1}
+	lb.Round.RoundSingle = sharedlifebar.Announcement{Text: sharedlifebar.Text{Text: "Get Ready"}, DisplayTime: 6, Sound: sharedlifebar.SoundRef{Group: 3, Number: 1}}
+	for _, c := range []struct {
+		name   string
+		single bool
+		ticks  int
+		sound  sharedlifebar.SoundRef
+	}{
+		{"single", true, 5, sharedlifebar.SoundRef{Group: 3, Number: 1}},
+		{"not single", false, 3, sharedlifebar.SoundRef{Group: 0, Number: 9}},
+	} {
+		var a Announcer
+		var heard []sharedlifebar.SoundRef
+		ticks := 0
+		for intro := 40; intro >= 0; intro-- {
+			a.Tick(lb, 1, c.single, intro, round.RoundResult{Outcome: round.OutcomeNone})
+			heard = a.DrainSounds(heard)
+			if a.Showing(lb)[0].Call == CallRound {
+				ticks++
+			}
+		}
+		if ticks != c.ticks || !slices.Equal(heard, []sharedlifebar.SoundRef{c.sound}) {
+			t.Errorf("%s: the round call showed %d ticks and sounded %v, want %d ticks and %v", c.name, ticks, heard, c.ticks, c.sound)
+		}
+	}
+}
+
+// Ikemen GO's roundIsSingle (system.go:1986, 2536): the first round of a match
+// in which both sides win with one round.
+func TestMatch_RoundIsSingleInTheFirstRoundOfAOneRoundMatch(t *testing.T) {
+	p1, p2 := kfmPairWithShippedCommon(t)
+	for _, c := range []struct {
+		name   string
+		rounds int
+		round  int
+		want   bool
+	}{
+		{"one round", 1, 1, true},
+		{"best of three", 3, 1, false},
+		{"one round, a second one played", 1, 2, false},
+	} {
+		m, err := NewMatch(p1, p2, wideStage(), Setup{Rounds: c.rounds})
+		if err != nil {
+			t.Fatal(err)
+		}
+		m.State.Round = c.round
+		if got := m.RoundIsSingle(); got != c.want {
+			t.Errorf("%s: RoundIsSingle = %v, want %v", c.name, got, c.want)
 		}
 	}
 }
