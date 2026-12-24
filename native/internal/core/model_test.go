@@ -405,7 +405,9 @@ func TestMannequin_APunchOfThePlayerLandsAndTakesLife(t *testing.T) {
 func TestMannequin_TheComputerAttacksAPlayerWhoStandsStill(t *testing.T) {
 	c := loaded(t)
 	withMannequin(t, c)
-	req := `{"characters":[{"id":"mannequin","files":{"def":"chars/mannequin/mannequin.def"}}],
+	// The seed is fixed: a character with no AI of its own is played by random presses, as in Ikemen GO, and two seeds
+	// of ten land nothing in a minute (measured 2026-12-24, item 167).
+	req := `{"randSeed":9,"characters":[{"id":"mannequin","files":{"def":"chars/mannequin/mannequin.def"}}],
 "stages":[{"id":"s","files":{"def":"stages/arena.def"}}],"viewWidth":640,"viewHeight":480}`
 	if got := decode(t, c.StartFlow(req)); got["ok"] != true {
 		t.Fatalf("startFlow: %v", got)
