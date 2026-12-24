@@ -397,6 +397,8 @@ export const LIFEBAR_OP = {
   NO_BLEND: 9,
   /** `[10,group,image,x,y,w,h,flip(,top,bottom)]`: a bar's shift sprite, drawn only under a blend. */
   SHIFT: 10,
+  /** `[11,x,y,w,h,r,g,b,alpha]`: a colour over a box (the round's fade in and fade out), alpha 0 to 255. */
+  FILL: 11,
 } as const;
 
 /** The lifebar a frame shows: what the core draws over the match, or over the appearance screen's sample. */

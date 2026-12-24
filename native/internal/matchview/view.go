@@ -237,8 +237,8 @@ func (v *View) Match(l *List, f *game.Flow) {
 		v.fill(0, 0, ViewWidth, floorY, skyColour)
 		v.fill(0, floorY, ViewWidth, ViewHeight-floorY, floorColour)
 	}
-	// The screen shake moves the whole match view, not the lifebar.
-	v.proj.shiftY = float32(m.Shake.Offset() * ViewWidth / game.FighterSpace)
+	// The screen shake moves the whole match view up by its offset (stage.go:693-696), not the lifebar.
+	v.proj.shiftY = float32(-m.Shake.Offset() * ViewWidth / game.FighterSpace)
 	// An EnvColor fills the screen instead of the stage, the fighters over it
 	// only when under (system.go:3817-3830).
 	env := m.Env.Active()

@@ -152,6 +152,8 @@ func (l *lifebarHUD) paintOps(w *Window, ops []view.Op, faces *[view.Portraits]f
 			l.blended, l.passes = true, game.LifebarBlendPasses(op.Blend)
 		case view.OpNoBlend:
 			l.blended = false
+		case view.OpFill:
+			w.Rect(op.X, op.Y, op.W, op.H, Color{R: float32(op.Color[0]) / 255, G: float32(op.Color[1]) / 255, B: float32(op.Color[2]) / 255, A: float32(op.Alpha) / 255})
 		}
 	}
 }

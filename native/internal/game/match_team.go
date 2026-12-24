@@ -215,6 +215,7 @@ func (m *Match) advanceTeam(in *[match.MaxPlayers]input.TickInput, cfg engine.Ti
 		return [match.MaxPlayers][]evaluator.SoundEvent{}, err
 	}
 	m.countFightTick(m.team.Last.FightTime)
+	m.heldFrames = max(m.team.Frames-1, 0)
 	m.syncState()
 	m.noteKnockOuts()
 	m.settleRound(m.team.Decided, decidedBefore, m.team.Over)

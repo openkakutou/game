@@ -131,7 +131,8 @@ func TestSelectLifebarLoadsAFontWhoseGlyphFileHasAnotherCase(t *testing.T) {
 // callfight.time 0 means no hold.
 func TestSetup_RoundTimingsDefaultTheUnsetOnes(t *testing.T) {
 	got := Setup{Timings: round.Timings{CtrlTime: 12, OverTime: 99}}.roundTimings()
-	want := round.Timings{StartWaitTime: 30, CtrlTime: 12, OverWaitTime: 45, OverWinTime: 45, OverTime: 99}
+	// Without a lifebar the KO slow motion is the nightly's: 60 ticks at 0.25, eased back over 45.
+	want := round.Timings{StartWaitTime: 30, CtrlTime: 12, OverWaitTime: 45, OverWinTime: 45, OverTime: 99, Slow: round.Slow{Time: 60, FadeTime: 45, Speed: 0.25}}
 	if got != want {
 		t.Errorf("timings = %+v, want %+v", got, want)
 	}
@@ -139,7 +140,7 @@ func TestSetup_RoundTimingsDefaultTheUnsetOnes(t *testing.T) {
 
 func TestSetup_NoLifebarTimingsAreTheEnginesDefaultsWhole(t *testing.T) {
 	got := Setup{}.roundTimings()
-	want := round.Timings{StartWaitTime: 30, CtrlTime: 50, OverWaitTime: 45, OverWinTime: 45, OverTime: 300, CallTime: 60}
+	want := round.Timings{StartWaitTime: 30, CtrlTime: 50, OverWaitTime: 45, OverWinTime: 45, OverTime: 300, CallTime: 60, Slow: round.Slow{Time: 60, FadeTime: 45, Speed: 0.25}}
 	if got != want {
 		t.Errorf("timings = %+v, want %+v", got, want)
 	}
@@ -170,5 +171,22 @@ func TestFlow_LifebarCallTimesHoldTheIntroForRoundThenCallFightTime(t *testing.T
 				t.Errorf("timings = %+v, want CallTime %d and CtrlTime 40", got, c.want)
 			}
 		})
+	}
+}
+
+// A replay holds the setup's rounds, timings and power, not the lifebar's KO
+// slow motion; it changes the pace of the frames, never the ticks, so the
+// lifebar of the match being played gives it (SFZ3: slow.time 40, not the 60 of
+// the default).
+func TestFlow_AReplayPlaysTheKOSlowMotionOfTheLifebar(t *testing.T) {
+	f := newTestFlow(t)
+	f.Lifebar = &HUDLifebar{Lifebar: &sharedlifebar.Lifebar{Round: sharedlifebar.Round{
+		SlowTime: 40, SlowFadeTime: 30, SlowSpeed: 0.5,
+	}}}
+	f.replay = &replayPlayer{setup: Setup{Rounds: 1}}
+	got := f.matchSetup([2]Team{}, false).Slow
+	want := SlowMotion{Time: 40, FadeTime: 30, Speed: 0.5}
+	if got != want {
+		t.Errorf("slow motion = %+v, want %+v", got, want)
 	}
 }

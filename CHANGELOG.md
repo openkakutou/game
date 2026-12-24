@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The round starts dark and fades in over the lifebar's `fadein.time` (30 ticks, black, by default), as Ikemen GO does, natively and on the web (lifebar 0.23.0).
+- The lifebar's red life bar shows what a hit took that a fighter can win back (engine 2.107.0, `Context.RedLife`).
+
+### Changed
+
+- The KO slow motion is the engine's (2.107.0: the frames of each tick, the round's clock counting frames; explods of `removetime = -2` end a tick sooner; an animation element of no time lasts no time), read from the lifebar's `slow.time`, `slow.fadetime` and `slow.speed`.
+- Replays saved by the previous version are refused (their format version is now 17: engine 2.106.0 evaluates every HitDef parameter in Ikemen GO's order, so a Random in one draws as often as there).
+
+### Fixed
+
+- The screen shake (EnvShake) moves the picture the way Ikemen GO moves it: up by the shake's offset, not down (Kira's intro, ticks 187 to 204: the picture was drawn on the opposite side every tick; her film went from 902 to 920 of 990 pictures the same).
+- The KO call of a lifebar with an `ikemenversion` (the default lifebar's 1.0) is no longer delayed by the 10 ticks only a MUGEN lifebar has (lifebar 0.22.0): its K.O. letters leave on the tick Ikemen GO's do.
+- The layers of a stage written for an old MUGEN version (no `mugenversion` 1.0 or 1.1 and no `ikemenversion`, 19 of the 58 stages of the collection) scroll against the floored camera as Ikemen GO draws them, instead of a pixel or two off whenever the camera is between two whole numbers (stage 0.37.0; Dark Phoenix's film: 330 to 516 of 636 pictures the same).
+- The "NICE COMBO" (and the other combo messages) of the lifebar shows after a KO that ends a combo, on the tick Ikemen GO shows it: the combo ends when the knocked out fighter lies on the ground (engine 2.105.0).
+- The KO slow motion lasts as long as in Ikemen GO: its time counts simulation ticks, not frames, so the KO letters of a lifebar (SFZ3's, 30 to 40 ticks too long) leave on the tick the real program's do. A replay now plays the slow motion of its lifebar instead of the defaults.
+
 ## [0.65.0] - 2026-12-24
 
 ### Added

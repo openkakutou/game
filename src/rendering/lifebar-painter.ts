@@ -36,6 +36,7 @@ const {
   BLEND,
   NO_BLEND,
   SHIFT,
+  FILL,
 } = LIFEBAR_OP;
 
 /** A text of the lifebar in the built-in font, as the native painter draws it (white, scale 1); in the page's own font while the core's has not arrived. */
@@ -496,6 +497,14 @@ export function createLifebarPainter(
             op[8] ?? 0,
             op[9] ?? 0,
           );
+          break;
+        case FILL:
+          // The round's fade: a colour over a box, drawn over what came before it.
+          ctx.save();
+          ctx.globalAlpha = op[8] / 255;
+          ctx.fillStyle = `rgb(${op[5]},${op[6]},${op[7]})`;
+          ctx.fillRect(op[1], op[2], op[3], op[4]);
+          ctx.restore();
           break;
         case SHIFT:
           // Only meant to be drawn under a blend: without one it would cover the bar.

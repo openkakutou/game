@@ -245,3 +245,34 @@ func TestSecondsLeft_CountsInTheLifebarsFramesPerCount(t *testing.T) {
 		}
 	}
 }
+
+// Ikemen GO's lifebar fades the round in from black over [Round] fadein.time
+// ticks: a recorded match shows the first drawn tick dark and the picture whole
+// at tick 31 (fadein.time 30). The state carries the ticks of the round, and no
+// fade out (it needs the round's end the engine does not give).
+func TestFill_GivesTheRoundTicksTheFadeInRunsOn(t *testing.T) {
+	f := actionMatch(t)
+	for range 7 {
+		if err := f.Match.Step([2]input.TickInput{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var st view.State
+	var faces view.Faces
+	Fill(&st, f, &faces)
+	if st.RoundTicks != 7 || st.FadeOutTicks != -1 {
+		t.Errorf("round ticks %d, fade out ticks %d, want 7 and -1 (none)", st.RoundTicks, st.FadeOutTicks)
+	}
+}
+
+// The red bar is drawn from the engine's red life of each fighter (item 094).
+func TestFill_GivesTheRedLifeOfEachFighter(t *testing.T) {
+	f := actionMatch(t)
+	f.Match.FighterContext(1).RedLife = 730
+	var st view.State
+	var faces view.Faces
+	Fill(&st, f, &faces)
+	if got := st.Sides[1].Fighters[0]; got.RedLife != 730 || !got.RedLifeOn {
+		t.Errorf("red life %d on %v, want 730 on", got.RedLife, got.RedLifeOn)
+	}
+}

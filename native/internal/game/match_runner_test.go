@@ -158,11 +158,16 @@ func TestMatch_AKOStartsTheSlowMotionButATimeoutDoesNot(t *testing.T) {
 	if m.LastRound.Outcome != round.OutcomeKO {
 		t.Fatalf("round = %+v, want a KO", m.LastRound)
 	}
-	if m.slowLeft != 7 {
-		t.Errorf("slowLeft after the KO = %d, want 7", m.slowLeft)
+	// The engine's pacer takes several frames for the ticks after the KO.
+	slowed := false
+	for range 12 {
+		if err := m.Step([2]input.TickInput{}); err != nil {
+			t.Fatal(err)
+		}
+		slowed = slowed || m.inSlowMotion()
 	}
-	if m.Advances() {
-		t.Error("the first slowed frame must not step the simulation")
+	if !slowed {
+		t.Error("no tick after the KO took several frames")
 	}
 
 	m, err = NewMatch(a, b, closeStage(), Setup{Rounds: 3, TimeLimitSeconds: 1, Slow: SlowMotion{Time: 7}})
@@ -177,8 +182,8 @@ func TestMatch_AKOStartsTheSlowMotionButATimeoutDoesNot(t *testing.T) {
 	if m.LastRound.Outcome != round.OutcomeTimeoutDraw {
 		t.Fatalf("round = %+v, want a timeout draw", m.LastRound)
 	}
-	if m.slowLeft != 0 || !m.Advances() {
-		t.Errorf("slowLeft after a timeout = %d, want 0 and frames advancing", m.slowLeft)
+	if m.inSlowMotion() || !m.Advances() {
+		t.Error("a timeout slowed the match down")
 	}
 }
 

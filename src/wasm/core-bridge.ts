@@ -623,6 +623,7 @@ const LIFEBAR_OP_LENGTHS: Readonly<Record<number, readonly [number, number]>> =
     [LIFEBAR_OP.BLEND]: [4, 4],
     [LIFEBAR_OP.NO_BLEND]: [1, 1],
     [LIFEBAR_OP.SHIFT]: [8, 10],
+    [LIFEBAR_OP.FILL]: [9, 9],
   };
 
 /** What is wrong with one lifebar op, or null when it is well formed. */

@@ -399,3 +399,35 @@ func TestFlow_RealHitReachesTheComboDamageEqualToTheLifeLost(t *testing.T) {
 	}
 	t.Fatal("no hit landed in 3000 ticks")
 }
+
+// The combo ends once the knocked out fighter lies in state 5150 (Ikemen GO
+// fightscreen.go:2628-2631), so the engine's comboCount trigger falls then and
+// the lifebar's "NICE COMBO" message (data/functions.zss IkSys_ComboCount) comes.
+func TestFlow_ComboCountTriggerFallsWhenTheKnockedOutFighterLies(t *testing.T) {
+	f := teamMatchFlow(t, [2]Team{{Mode: mode.TeamSingle, Size: 1}, {Mode: mode.TeamSingle, Size: 1}}, false)
+	m := f.Match
+	tickUntil(t, f, 2000, inFight(f))
+	m.fighterState(1).Health = 60
+	m.runtime(1).Context.Health = 60
+	peak := 0
+	for tick := range 3000 {
+		// 70 ticks forward, then a punch (x held 3 ticks, released 12) as the recording does.
+		in := input.TickInput{Right: tick < 70}
+		if tick >= 70 && (tick-70)%15 < 3 {
+			in = input.TickInput{Buttons: map[string]bool{"x": true}}
+		}
+		f.Tick([2]input.TickInput{in, {}})
+		count := m.runtime(0).Context.ComboCount
+		peak = max(peak, count)
+		if m.runtime(1).Context.StateNo == koLieState {
+			if peak < 2 {
+				t.Fatalf("the combo peaked at %d hits, want at least 2", peak)
+			}
+			if count != 0 {
+				t.Errorf("comboCount = %d with the knocked out fighter lying, want 0", count)
+			}
+			return
+		}
+	}
+	t.Fatalf("never lay: peak %d life %d state %d x %v %v", peak, m.runtime(1).Context.Health, m.runtime(1).Context.StateNo, m.runtime(0).Context.StateNo, m.FighterState(0).Health)
+}

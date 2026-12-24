@@ -328,7 +328,11 @@ describe("the real game core's screen flow through the bridge", () => {
     expect(shown.lifebar?.calls).toBe(false);
     expect(shown.lifebar?.texts).toEqual(["fighter", "fighter", "99"]);
     expect(shown.lifebar?.ops[0]).toEqual([0, 1, 0, 8, 8, 132, 12, 0]);
-    expect(shown.lifebar?.ops.at(-1)).toEqual([3, 2, 154, 15]);
+    // The first ticks of a round are under the lifebar's fade in: a fill over everything, last.
+    expect(shown.lifebar?.ops.at(-1)?.[0]).toBe(LIFEBAR_OP.FILL);
+    expect(
+      shown.lifebar?.ops.filter((op) => op[0] !== LIFEBAR_OP.FILL).at(-1),
+    ).toEqual([3, 2, 154, 15]);
     const [sprite] = await resolveSprites(
       shown.lifebar?.sheet ?? "",
       [[1, 0]],
@@ -337,7 +341,7 @@ describe("the real game core's screen flow through the bridge", () => {
     expect(sprite.ok).toBe(true);
   });
 
-  it("accepts a match frame of the full lifebar carrying all six op kinds, with the face and glyph fields the core derives", async () => {
+  it("accepts a match frame of the full lifebar carrying all six op kinds and the round's fade, with the face and glyph fields the core derives", async () => {
     const appearance = {
       name: "config/appearance.json",
       bytes: new Uint8Array(
@@ -352,7 +356,7 @@ describe("the real game core's screen flow through the bridge", () => {
       expect(shown.lifebar?.sheet).toBe("lifebars/full/fight.sff");
       expect(shown.lifebar?.calls).toBe(true);
       const codes = new Set(shown.lifebar?.ops.map((op) => op[0]));
-      expect([...codes].sort()).toEqual([0, 1, 2, 3, 4, 5]);
+      expect([...codes].sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5, 11]);
       const ofCode = (code: number) =>
         shown.lifebar?.ops.filter((op) => op[0] === code) ?? [];
       expect(ofCode(LIFEBAR_OP.FACE)[0]).toEqual([1, 0, 5, 11, 57, 103, 0]);

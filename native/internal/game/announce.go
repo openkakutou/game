@@ -29,9 +29,7 @@ const (
 // Each call's sound plays at its sndtime.
 // The win or draw call follows over.waittime after the decision.
 // shortcut: round.final (it needs the draw games limit the game has none of),
-// win2-4, ai.win / ai.lose and the per-win-type calls are not played; MUGEN's
-// 10-tick KO delay is always applied (the lifebar library does not report
-// ikemenversion).
+// win2-4, ai.win / ai.lose and the per-win-type calls are not played.
 type Announcer struct {
 	roundPhase, roundTimer int
 	fightPhase, fightTimer int
@@ -63,9 +61,6 @@ func (a *Announcer) DrainSounds(dst []sharedlifebar.SoundRef) []sharedlifebar.So
 // Result is the round result the win call announces.
 func (a *Announcer) Result() round.RoundResult { return a.result }
 
-// mugenKODelay is the delay Ikemen GO adds to a MUGEN lifebar's KO call.
-const mugenKODelay = 10
-
 // Shown is a call on screen and how many ticks its animation has played.
 type Shown struct {
 	Call    Call
@@ -84,7 +79,7 @@ func (a *Announcer) Showing(lb *sharedlifebar.Lifebar) [4]Shown {
 		out[1] = Shown{CallFight, max(a.fightTimer-r.FightTime-1, 0)}
 	}
 	if a.koPhase == 1 {
-		out[2] = Shown{koCall(a.result.Outcome), max(a.koTimer-KOCallTime(lb, a.result.Outcome)-mugenKODelay-1, 0)}
+		out[2] = Shown{koCall(a.result.Outcome), max(a.koTimer-KOCallTime(lb, a.result.Outcome)-lb.FinishCallDelay()-1, 0)}
 	}
 	if call := winCall(lb, a.result); a.winPhase == 1 && call != CallNone {
 		out[3] = Shown{call, max(a.winTimer-r.WinTime-1, 0)}
@@ -214,8 +209,9 @@ func (a *Announcer) stepKO(lb *sharedlifebar.Lifebar) {
 	if a.koPhase >= 2 {
 		return
 	}
-	start := KOCallTime(lb, a.result.Outcome) + mugenKODelay
-	if a.koTimer == koSoundTime(lb, a.result.Outcome)+mugenKODelay {
+	delay := lb.FinishCallDelay()
+	start := KOCallTime(lb, a.result.Outcome) + delay
+	if a.koTimer == koSoundTime(lb, a.result.Outcome)+delay {
 		a.queueSound(KOCall(lb, a.result.Outcome).Sound)
 	}
 	if a.koTimer >= start {

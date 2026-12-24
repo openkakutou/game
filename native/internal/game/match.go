@@ -268,7 +268,10 @@ func (s Setup) slowMotion() SlowMotion {
 func (s Setup) roundTimings() round.Timings {
 	t := s.Timings
 	def := round.DefaultTimings
-	if t == (round.Timings{}) {
+	slow := s.slowMotion()
+	t.Slow = round.Slow{Time: slow.Time, FadeTime: slow.FadeTime, Speed: slow.Speed}
+	def.Slow = t.Slow
+	if t == (round.Timings{Slow: t.Slow}) {
 		return def
 	}
 	for _, f := range []struct{ v, d *int }{
@@ -402,11 +405,10 @@ type Match struct {
 	// of each side knocked out last: its KO decides the round's win type.
 	knockedOut [match.MaxPlayers]bool
 	lastKO     [2]int
-	// slowLeft counts the slow motion's ticks down; slowAcc is how much of
-	// a simulation tick the slowed frames have built up.
-	slowLeft  int
-	slowAcc   float64
-	roundOver bool
+	// heldFrames are the frames of the last tick still to draw: the KO slow
+	// motion takes several frames for a tick (RoundRunner.Frames).
+	heldFrames int
+	roundOver  bool
 	// fightTicks is the fight time of the match's rounds so far.
 	fightTicks int
 	// roundFightTicks is the fight time of the current round alone.
@@ -626,7 +628,7 @@ func (m *Match) startPalRemaps() {
 func (m *Match) startRound() {
 	m.roundOver = false
 	m.receivedHits, m.comboCount = [match.MaxPlayers]int{}, [2]int{}
-	m.slowLeft, m.slowAcc = 0, 0
+	m.heldFrames = 0
 	m.tick = 0
 	m.stageTicks = 0
 	// Ikemen GO's Camera.Init puts the camera at its start; the first follow
@@ -872,6 +874,7 @@ func (m *Match) advance(in *[match.MaxPlayers]input.TickInput, cfg engine.TickCo
 		return sounds, err
 	}
 	m.countFightTick(m.runner.Last.FightTime)
+	m.heldFrames = max(m.runner.Frames-1, 0)
 	m.State, m.runtimes = m.runner.State, m.runner.Runtimes
 	m.settleRound(m.runner.Decided, decidedBefore, m.runner.Over)
 	copy(sounds[:], m.runner.Last.Sounds[:])
@@ -911,10 +914,6 @@ func (m *Match) RoundTimeLeftAndElapsed() (left, elapsed int) {
 func (m *Match) settleRound(decided round.RoundResult, decidedBefore, over bool) {
 	if decided.Outcome != round.OutcomeNone && !decidedBefore {
 		m.LastRound = decided
-		// A KO (not a time over) slows the match down (system.go:2986-2997).
-		if decided.Outcome == round.OutcomeKO || decided.Outcome == round.OutcomeDoubleKO {
-			m.slowLeft = m.Setup.slowMotion().Time
-		}
 	}
 	if over {
 		m.roundOver = true
@@ -941,25 +940,23 @@ func (m *Match) matchEndsWith(r round.RoundResult) bool {
 	return over
 }
 
-// Advances reports whether this frame steps the simulation: always, but in
-// the KO slow motion, where frames build up its speed (slow.speed, eased back
-// to full speed over the last slow.fadetime, system.go:2986-2997) and step
-// once a whole tick has built up.
+// inSlowMotion reports that the last tick took several frames: the KO slow motion.
+func (m *Match) inSlowMotion() bool {
+	if m.team != nil {
+		return m.team.Frames > 1
+	}
+	return m.runner != nil && m.runner.Frames > 1
+}
+
+// Advances reports whether this frame steps the simulation: a tick of the KO
+// slow motion takes several frames (RoundRunner.Frames, the engine's model of
+// Ikemen GO's frame loop, system.go:2651-2693), and the frames after the first
+// hold the tick.
 func (m *Match) Advances() bool {
-	if m.slowLeft <= 0 {
-		return true
-	}
-	slow := m.Setup.slowMotion()
-	speed := slow.Speed
-	if m.slowLeft < slow.FadeTime {
-		speed += (1 - speed) * float64(slow.FadeTime-m.slowLeft) / float64(slow.FadeTime)
-	}
-	m.slowLeft--
-	m.slowAcc += speed
-	if m.slowAcc < 1 {
+	if m.heldFrames > 0 {
+		m.heldFrames--
 		return false
 	}
-	m.slowAcc--
 	return true
 }
 

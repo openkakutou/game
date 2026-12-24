@@ -1230,14 +1230,23 @@ func (s *Setup) useLifebar(hud *HUDLifebar) {
 	r := hud.Round
 	s.Timings = lifebarTimings(r)
 	s.FramesPerCount = hud.Time.FramesPerCount
-	s.Slow = SlowMotion{Time: r.SlowTime, FadeTime: r.SlowFadeTime, Speed: float64(r.SlowSpeed)}
+	s.Slow = lifebarSlowMotion(r)
+}
+
+// lifebarSlowMotion is the lifebar's KO slow motion.
+func lifebarSlowMotion(r sharedlifebar.Round) SlowMotion {
+	return SlowMotion{Time: r.SlowTime, FadeTime: r.SlowFadeTime, Speed: float64(r.SlowSpeed)}
 }
 
 // matchSetup is the setup of the match about to start: the replay's own when
 // one is played, else the choices of the flow and the host.
 func (f *Flow) matchSetup(teams [2]Team, team bool) Setup {
 	if f.replay != nil {
-		return f.replay.setup
+		setup := f.replay.setup
+		if f.Lifebar != nil {
+			setup.Slow = lifebarSlowMotion(f.Lifebar.Round)
+		}
+		return setup
 	}
 	setup := f.Setup()
 	setup.MaxPowerMode = f.MaxPowerMode
