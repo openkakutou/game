@@ -302,13 +302,24 @@ func (s *stageReader) build() error {
 }
 
 // join appends the call's opaque pass, then its blended pass, to the stage.
+// The stage's arrays are made at the size the passes add up to: appending
+// draw by draw grew them by doubling and copied them each time.
 func (s *stageReader) join() {
 	st := s.stage
+	vertices, indices := len(st.Vertices), len(st.Indices)
+	for i := range s.passes {
+		vertices += s.passes[i].vertexCount * StageVertexStride
+		indices += len(s.passes[i].indices)
+	}
+	st.Vertices = slices.Grow(st.Vertices, vertices-len(st.Vertices))
+	st.Indices = slices.Grow(st.Indices, indices-len(st.Indices))
 	for i := range s.passes {
 		p := &s.passes[i]
 		base := uint32(len(st.Vertices) / StageVertexStride)
 		firstIndex := len(st.Indices)
-		st.Vertices = append(st.Vertices, p.vertices...)
+		for _, chunk := range p.vertices {
+			st.Vertices = append(st.Vertices, chunk...)
+		}
 		for _, index := range p.indices {
 			st.Indices = append(st.Indices, base+index)
 		}
@@ -325,10 +336,13 @@ func (s *stageReader) join() {
 
 // pass is the draws of one of the two passes, being merged.
 type pass struct {
-	vertices []float32
-	indices  []uint32
-	groups   []StageGroup
-	morphs   []stageMorph // first is the draw's first vertex in this pass
+	// vertices are the draws' vertices, each draw's own slice, joined once at
+	// the end; vertexCount is how many there are.
+	vertices    [][]float32
+	vertexCount int
+	indices     []uint32
+	groups      []StageGroup
+	morphs      []stageMorph // first is the draw's first vertex in this pass
 }
 
 type stageReader struct {
@@ -634,7 +648,7 @@ func (s *stageReader) readDraw(node int, mesh gltfMesh, spec gltfPrimitive) erro
 	}
 	p := &s.passes[which]
 	if morph != nil {
-		morph.first = len(p.vertices) / StageVertexStride
+		morph.first = p.vertexCount
 		p.morphs = append(p.morphs, *morph)
 	}
 	p.add(state, indices, vertices)
@@ -643,8 +657,9 @@ func (s *stageReader) readDraw(node int, mesh gltfMesh, spec gltfPrimitive) erro
 
 // add appends a draw, merged into the last group when its state is the same.
 func (p *pass) add(state StageState, indices []uint32, vertices []float32) {
-	base := uint32(len(p.vertices) / StageVertexStride)
-	p.vertices = append(p.vertices, vertices...)
+	base := uint32(p.vertexCount)
+	p.vertices = append(p.vertices, vertices)
+	p.vertexCount += len(vertices) / StageVertexStride
 	first := len(p.indices)
 	for _, index := range indices {
 		p.indices = append(p.indices, base+index)
