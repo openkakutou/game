@@ -376,3 +376,56 @@ func TestMannequin_WalksAcrossTheFieldNotOnTheSpot(t *testing.T) {
 		})
 	}
 }
+
+// healthOf is the life of the fighter in slot.
+func healthOf(t *testing.T, f frameOf, slot int) float64 {
+	t.Helper()
+	fighters, _ := f.Match["fighters"].([]any)
+	return fighters[slot].(map[string]any)["health"].(float64)
+}
+
+func TestMannequin_APunchOfThePlayerLandsAndTakesLife(t *testing.T) {
+	c := mannequinOnTheArena(t)
+	var f frameOf
+	for range 90 { // walk up to the opponent
+		f = frame(t, c, `{"elapsedMs":16.7,"p1":{"right":true},"p2":{}}`)
+	}
+	for i := range 200 {
+		held := `{"buttons":{"x":true}}`
+		if i%10 > 2 {
+			held = `{"right":true}`
+		}
+		f = frame(t, c, `{"elapsedMs":16.7,"p1":`+held+`,"p2":{}}`)
+	}
+	if got := healthOf(t, f, 1); got >= 1000 {
+		t.Errorf("after walking up and jabbing for 200 ticks the opponent has %v life, want less than 1000", got)
+	}
+}
+
+func TestMannequin_TheComputerAttacksAPlayerWhoStandsStill(t *testing.T) {
+	c := loaded(t)
+	withMannequin(t, c)
+	req := `{"characters":[{"id":"mannequin","files":{"def":"chars/mannequin/mannequin.def"}}],
+"stages":[{"id":"s","files":{"def":"stages/arena.def"}}],"viewWidth":640,"viewHeight":480}`
+	if got := decode(t, c.StartFlow(req)); got["ok"] != true {
+		t.Fatalf("startFlow: %v", got)
+	}
+	f := enterEntry(t, c, "freebattle")
+	for i := 0; f.Screen != "match" && i < 900; i++ {
+		request := `{"elapsedMs":16.7}`
+		if i%30 == 0 { // confirm the fighters, the stage, the versus screen
+			request = `{"menu":{"confirm":true},"elapsedMs":16.7}`
+		}
+		f = frame(t, c, request)
+	}
+	if f.Screen != "match" {
+		t.Fatalf("screen %q, want the match", f.Screen)
+	}
+	for range 3000 { // 50 seconds of a player who does nothing
+		f = frame(t, c, `{"elapsedMs":16.7,"p1":{},"p2":{}}`)
+		if healthOf(t, f, 0) < 1000 {
+			return
+		}
+	}
+	t.Errorf("the computer did not land a blow in 50 seconds on a player who stands still")
+}
