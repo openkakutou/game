@@ -229,3 +229,95 @@ func TestModelMesh_TheSecondFighterOfAMirrorMatchWearsTheSecondPalette(t *testin
 		}
 	}
 }
+
+// fighterStates are the state numbers of the fighters of a match frame.
+func fighterStates(t *testing.T, f frameOf) []float64 {
+	t.Helper()
+	fighters, _ := f.Match["fighters"].([]any)
+	var out []float64
+	for _, fighter := range fighters {
+		out = append(out, fighter.(map[string]any)["stateNo"].(float64))
+	}
+	return out
+}
+
+// stateReached plays the match with p1 holding input, and reports whether the
+// first fighter entered state wanted before the frames ran out.
+func stateReached(t *testing.T, c *Core, input string, wanted float64) bool {
+	t.Helper()
+	request := `{"elapsedMs":16.7,"p1":` + input + `,"p2":{}}`
+	for range 600 {
+		if states := fighterStates(t, frame(t, c, request)); len(states) > 0 && states[0] == wanted {
+			return true
+		}
+	}
+	return false
+}
+
+// withTheWebsCommon mounts every file of the repo's common folder, as the web
+// build serves them, over what withMannequin mounted.
+func withTheWebsCommon(t *testing.T, c *Core) {
+	t.Helper()
+	entries, err := os.ReadDir(shippedCommonDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(shippedCommonDir, e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Mount("common/"+e.Name(), data)
+	}
+}
+
+func TestMannequin_ThePlayerCanWalkJumpAndCrouchItWithTheCommonFolderTheWebServes(t *testing.T) {
+	for name, tc := range map[string]struct {
+		input string
+		state float64
+	}{
+		"walks forward when forward is held": {`{"right":true}`, 20},
+		"jumps when up is held":              {`{"up":true}`, 40},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := loaded(t)
+			withMannequin(t, c)
+			withTheWebsCommon(t, c)
+			req := `{"characters":[{"id":"mannequin","files":{"def":"chars/mannequin/mannequin.def"}}],
+"stages":[{"id":"s","files":{"def":"stages/close.def"}}],"viewWidth":640,"viewHeight":480}`
+			if got := decode(t, c.StartFlow(req)); got["ok"] != true {
+				t.Fatalf("startFlow: %v", got)
+			}
+			enterEntry(t, c, "versus", "confirm", "confirm", "confirm", "confirm")
+			f := frame(t, c, `{"elapsedMs":16.7}`)
+			for i := 0; f.Screen == "versus" && i < 600; i++ {
+				f = frame(t, c, `{"elapsedMs":16.7}`)
+			}
+			if !stateReached(t, c, tc.input, tc.state) {
+				t.Errorf("with the web's common folder, the mannequin never enters state %v with %s held", tc.state, tc.input)
+			}
+		})
+	}
+}
+
+func TestMannequin_ThePlayerCanWalkJumpAndCrouchIt(t *testing.T) {
+	for name, tc := range map[string]struct {
+		input string
+		state float64
+	}{
+		"walks forward when forward is held": {`{"right":true}`, 20},
+		"walks back when back is held":       {`{"left":true}`, 20},
+		"jumps when up is held":              {`{"up":true}`, 40},
+		"crouches when down is held":         {`{"down":true}`, 11},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, _ := mannequinMatch(t)
+			if !stateReached(t, c, tc.input, tc.state) {
+				t.Errorf("the mannequin never enters state %v with %s held", tc.state, tc.input)
+			}
+		})
+	}
+}

@@ -66,7 +66,7 @@ export function renderHelpPanel(): HTMLElement {
     ),
     t(
       "help.mannequin",
-      "The mannequin the page ships with: x jab, y cross, a kick, down and x a crouching punch (R, T, F and S then R for player 1). Jump with up, guard by holding back as you are hit.",
+      "The mannequin the page ships with: x jab, y cross, a kick, down and x a crouching punch (R, T, F and S then R for player 1). Jump with up.",
     ),
     t(
       "help.gamepad",
