@@ -93,6 +93,19 @@ func bytesToJS(data []byte) js.Value {
 	return out
 }
 
+// int32sToJS copies data into a new Int32Array: a stage sprite's sheet is
+// negative (-1 the stage's, -4 its opaque copy), which a Uint32Array reads as
+// 4294967295 and 4294967292.
+func int32sToJS(data []int32) js.Value {
+	out := js.Global().Get("Int32Array").New(len(data))
+	if len(data) == 0 {
+		return out
+	}
+	view := js.Global().Get("Uint8Array").New(out.Get("buffer"))
+	js.CopyBytesToJS(view, unsafe.Slice((*byte)(unsafe.Pointer(&data[0])), len(data)*4))
+	return out
+}
+
 // floatsToJS copies data into a new Float32Array.
 func floatsToJS(data []float32) js.Value {
 	out := js.Global().Get("Float32Array").New(len(data))
@@ -252,11 +265,11 @@ func takeStageJobs(_ js.Value, _ []js.Value) any {
 	if len(jobs) == 0 {
 		return nil
 	}
-	numbers := make([]uint32, 0, 3*len(jobs))
+	numbers := make([]int32, 0, 3*len(jobs))
 	for _, k := range jobs {
-		numbers = append(numbers, uint32(int32(k.Sheet)), uint32(int32(k.Group)), uint32(int32(k.Image)))
+		numbers = append(numbers, int32(k.Sheet), int32(k.Group), int32(k.Image))
 	}
-	return map[string]any{"jobs": indicesToJS(numbers), "sheet": bytesToJS(sheet)}
+	return map[string]any{"jobs": int32sToJS(numbers), "sheet": bytesToJS(sheet)}
 }
 
 // requeueStageJobs(numbers) takes back the jobs (sheet, group, image each, in

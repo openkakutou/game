@@ -1333,11 +1333,17 @@ export async function matchLoad(
 
 const jobsOf = (numbers: Int32Array): DecodeJob[] => {
   const jobs: DecodeJob[] = [];
-  for (let i = 0; i + 2 < numbers.length; i += 3) {
+  // The sheets are negative: read the numbers as signed whatever array the core made.
+  const signed = new Int32Array(
+    numbers.buffer,
+    numbers.byteOffset,
+    numbers.length,
+  );
+  for (let i = 0; i + 2 < signed.length; i += 3) {
     jobs.push({
-      sheet: numbers[i],
-      group: numbers[i + 1],
-      image: numbers[i + 2],
+      sheet: signed[i],
+      group: signed[i + 1],
+      image: signed[i + 2],
     });
   }
   return jobs;

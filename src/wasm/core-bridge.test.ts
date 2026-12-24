@@ -2518,6 +2518,21 @@ describe("matchLoad with a decode worker", () => {
     expect(result).toEqual({ ok: true, data: 2 });
   });
 
+  it("reads the sheets of the jobs as signed numbers whatever array the core made (a stage's are -1 and -4)", async () => {
+    const { pool, state } = fakePool();
+    core.takeStageJobs.mockReturnValueOnce({
+      jobs: new Uint32Array([4294967295, 3, 1, 4294967292, 3, 1]),
+      sheet: new Uint8Array([9]),
+    });
+
+    await matchLoad(80, { ...loadOptions, createDecodePool: () => pool });
+
+    expect(state.submitted[0].jobs).toEqual([
+      { sheet: -1, group: 3, image: 1 },
+      { sheet: -4, group: 3, image: 1 },
+    ]);
+  });
+
   it("gives the sprites the worker decoded to the page with the core's own", async () => {
     const { pool, state } = fakePool();
     core.takeStageJobs.mockReturnValueOnce(taken());

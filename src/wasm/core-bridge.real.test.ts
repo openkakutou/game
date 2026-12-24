@@ -302,6 +302,24 @@ describe("the real game core's screen flow through the bridge", () => {
     expect((later.match?.tick ?? 0) - first).toBe(2);
   });
 
+  it("hands the stage's queued sprites to a decoder with their sheets as signed numbers", async () => {
+    await playToMatch();
+    const core = (
+      globalThis as unknown as {
+        OpenKakutouCore: { takeStageJobs(): { jobs: Int32Array } | null };
+      }
+    ).OpenKakutouCore;
+
+    const taken = core.takeStageJobs();
+
+    // Frames already ran the match's first tick: the stage's sprites it names wait, or were taken by the loading steps.
+    if (taken === null) return;
+    expect(taken.jobs).toBeInstanceOf(Int32Array);
+    const sheets = Array.from(taken.jobs).filter((_, i) => i % 3 === 0);
+    expect(sheets.length).toBeGreaterThan(0);
+    for (const sheet of sheets) expect([-1, -4]).toContain(sheet);
+  });
+
   it("draws the lifebar from the mounted lifebar sheet: its ops name sprites the core decodes", async () => {
     const shown = await playToMatch();
 
