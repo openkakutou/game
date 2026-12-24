@@ -49,6 +49,6 @@ func (s *Shake) Step() {
 	s.left--
 }
 
-// Offset is the screen's vertical offset this tick, in stage units (down
-// positive).
+// Offset is this tick's shake in stage units: the screen is drawn that far
+// up (Ikemen GO subtracts it from the y of what it draws).
 func (s *Shake) Offset() float64 { return s.offset }

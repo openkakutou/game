@@ -209,8 +209,11 @@ func TestMatch_AnEnvColorFillsTheViewAndHidesTheFightersUnlessUnder(t *testing.T
 	}
 }
 
-// The screen shake moves the whole match down together; the painter adds
-// nothing of its own.
+// The screen shake moves the whole match together, up by the shake's offset
+// (Ikemen GO draws the stage at y - shakeY, stage.go:693-696): a recorded Kira
+// match shows the picture at the opposite side of where the game drew it, on
+// every tick of her intro's shake (ticks 187 to 204). The painter adds nothing
+// of its own.
 func TestMatch_TheShakeMovesEveryQuadAndClipDownTogether(t *testing.T) {
 	v, f, _ := kfmFlow(t, 60)
 	var still, shaken List
@@ -219,10 +222,11 @@ func TestMatch_TheShakeMovesEveryQuadAndClipDownTogether(t *testing.T) {
 		{Name: "time", Values: []float64{5}}, {Name: "freq", Values: []float64{90}}, {Name: "ampl", Values: []float64{4}}}})
 	f.Match.Shake.Step()
 	v.Match(&shaken, f)
-	dy := float32(f.Match.Shake.Offset() * game.ViewW / game.FighterSpace)
-	if dy != 4 {
-		t.Fatalf("shake offset %v, want 4", dy)
+	offset := float32(f.Match.Shake.Offset() * game.ViewW / game.FighterSpace)
+	if offset != 4 {
+		t.Fatalf("shake offset %v, want 4", offset)
 	}
+	dy := float32(-4)
 	if len(still.Ops) != len(shaken.Ops) {
 		t.Fatalf("%d ops still, %d shaken", len(still.Ops), len(shaken.Ops))
 	}
@@ -233,7 +237,7 @@ func TestMatch_TheShakeMovesEveryQuadAndClipDownTogether(t *testing.T) {
 		}
 		for c := range op.Quad {
 			if !near(shaken.Ops[i].Quad[c][1]-op.Quad[c][1], dy) || shaken.Ops[i].Quad[c][0] != op.Quad[c][0] {
-				t.Fatalf("op %d corner %d: %v moved to %v, want %v down", i, c, op.Quad[c], shaken.Ops[i].Quad[c], dy)
+				t.Fatalf("op %d corner %d: %v moved to %v, want %v (up)", i, c, op.Quad[c], shaken.Ops[i].Quad[c], dy)
 			}
 		}
 		moved++

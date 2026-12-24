@@ -110,7 +110,7 @@ func TestAnnouncer_KOCallHoldsAfterItsDelay(t *testing.T) {
 		}
 		a.Frame(lb)
 	}
-	if frames != 5+mugenKODelay+1 {
+	if frames != 5+lb.FinishCallDelay()+1 {
 		t.Errorf("KO call after %d frames, want ko.time + 10 + 1", frames)
 	}
 	for range 100 {
@@ -118,6 +118,33 @@ func TestAnnouncer_KOCallHoldsAfterItsDelay(t *testing.T) {
 	}
 	if a.Showing(lb)[2].Call != CallKO {
 		t.Error("KO call gone after its last frame of time -1")
+	}
+}
+
+// Ikemen GO adds the 10 ticks to the KO call of a lifebar with no ikemenversion
+// or a 0.x one only (fightscreen.go:3856-3860); the default lifebar (1.0) has
+// none: its K.O. letters left ten ticks before the game's in a recorded match.
+func TestAnnouncer_KOCallOfAnIkemenLifebarHasNoDelay(t *testing.T) {
+	lb := callLifebar()
+	lb.IkemenVersion = "1.0"
+	lb.Round.CallFightTime = 0
+	var a Announcer
+	for intro := 30; intro >= 0; intro-- {
+		a.Tick(lb, 1, false, intro, round.RoundResult{Outcome: round.OutcomeNone})
+	}
+	for range 20 {
+		a.Tick(lb, 1, false, 0, round.RoundResult{Outcome: round.OutcomeNone})
+	}
+	a.Tick(lb, 1, false, -1, round.RoundResult{Outcome: round.OutcomeKO})
+	frames := 1
+	for ; frames < 40; frames++ {
+		if a.Showing(lb)[2].Call == CallKO {
+			break
+		}
+		a.Frame(lb)
+	}
+	if frames != 5+1 {
+		t.Errorf("KO call after %d frames, want ko.time + 1 with no delay", frames)
 	}
 }
 

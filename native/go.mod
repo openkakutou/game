@@ -8,7 +8,7 @@ require (
 	github.com/openkakutou/character v0.36.1
 	github.com/openkakutou/engine/v2 v2.106.0
 	github.com/openkakutou/fnt v0.4.1
-	github.com/openkakutou/lifebar v0.20.0
+	github.com/openkakutou/lifebar v0.22.0
 	github.com/openkakutou/screenpack v0.10.0
 	github.com/openkakutou/sff v0.12.0
 	github.com/openkakutou/snd v0.7.2
