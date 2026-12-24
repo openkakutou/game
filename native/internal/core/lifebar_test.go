@@ -67,9 +67,12 @@ func TestFrame_CarriesTheLifebarOfAMatch(t *testing.T) {
 		t.Errorf("sheet %q, calls %v; want lifebars/default/fight.sff, false", lb.Sheet, lb.Calls)
 	}
 	equalNums(t, nums(lb.Ops[0]), 0, 1, 0, 8, 8, 132, 12, 0)
-	equalNums(t, nums(lb.Ops[1]), 4, 10, 0, 0, 240) // p1's trailing fill, empty at full life
-	equalNums(t, nums(lb.Ops[5]), 5)
-	last := lb.Ops[len(lb.Ops)-3:]
+	equalNums(t, nums(lb.Ops[1]), 4, 10, 0, 0, 240) // p1's red fill, empty at full life
+	equalNums(t, nums(lb.Ops[2]), 4, 10, 0, 0, 240) // p1's trailing fill, empty at full life
+	equalNums(t, nums(lb.Ops[6]), 5)
+	// The round's first tick is under the fade in: a fill over everything, last.
+	equalNums(t, nums(lb.Ops[len(lb.Ops)-1]), 11, 0, 0, 320, 240, 0, 0, 0, 255)
+	last := lb.Ops[len(lb.Ops)-4 : len(lb.Ops)-1]
 	equalNums(t, nums(last[0]), 3, 0, 8, 35)
 	equalNums(t, nums(last[2]), 3, 2, 154, 15)
 	if strings.Join(lb.Texts, "|") != "fighter|fighter|99" {
@@ -112,7 +115,7 @@ func TestFrame_CarriesTheLifebarMeterDrainingWithLife(t *testing.T) {
 	}
 	// One tick eases the front fill halfway to the new life: 1 -> 0.75 of its
 	// 128 px range, the bar draining leftward, so it keeps 96 px from x=10+32.
-	equalNums(t, nums(f.Lifebar.Ops[3]), 4, 42, 0, 96, 240)
+	equalNums(t, nums(f.Lifebar.Ops[4]), 4, 42, 0, 96, 240)
 }
 
 func TestFrame_ShowsTheSampleLifebarWhileTheLifebarRowIsHighlighted(t *testing.T) {

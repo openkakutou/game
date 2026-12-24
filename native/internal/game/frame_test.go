@@ -39,8 +39,11 @@ func TestCurrentFrame_PicksTheElementPlayingAtTheTick(t *testing.T) {
 		{"held last frame at the end", 2, 2, 101},
 		{"held last frame forever", 2, 1000, 101},
 		{"held frame before the end is held, not shown from tick 0", 3, 0, 100},
-		{"held frame before the end stays held", 3, 50, 101},
-		{"zero-time first frame holds", 4, 7, 100},
+		// Engine 2.107.0: an element of no time, or a held one before the last, lasts no
+		// time (Animation.Action, anim.go:933-948): frames 2, -1, 5 run 2 then 5 ticks, 7 a cycle,
+		// and tick 50 is the second tick of a cycle.
+		{"held frame before the end lasts no time", 3, 50, 100},
+		{"zero-time first frame is passed once the animation runs", 4, 7, 101},
 		{"loopStart past the end falls back to 0", 5, 4, 100},
 		{"negative loopStart falls back to 0", 6, 5, 100},
 	}
