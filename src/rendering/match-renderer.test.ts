@@ -286,7 +286,19 @@ describe("a match on a stage with a 3D model", () => {
     modelFiles: ["stages/s/hall.glb", "hall.glb"],
   });
   const modelHarness = (extra: Partial<MatchRendererOptions> = {}) => {
-    const painter = { beginFrame: vi.fn(), draw: vi.fn(), dispose: vi.fn() };
+    let waiting = 0;
+    const painter = {
+      pending: vi.fn(() => waiting),
+      uploadNext: vi.fn(() => {
+        waiting = Math.max(0, waiting - 1);
+      }),
+      beginFrame: vi.fn(),
+      draw: vi.fn(),
+      dispose: vi.fn(),
+      waitFor: (n: number) => {
+        waiting = n;
+      },
+    };
     const images = [{ close: vi.fn() }];
     const parts = {
       loadStage: vi.fn(async () => ({ ok: true as const, stage: withModel() })),
@@ -330,6 +342,24 @@ describe("a match on a stage with a 3D model", () => {
       [expect.anything()],
     );
     expect(h.gl.setStage).toHaveBeenCalledWith(painter, parts.stageFrame);
+  });
+
+  it("is preparing until the loading steps have uploaded every texture of the stage, one a step", async () => {
+    const { h, painter } = modelHarness();
+    painter.waitFor(2);
+    const renderer = createMatchRenderer(h.options);
+    renderer.prepare(viewOf());
+    await settle();
+    expect(renderer.isPreparing()).toBe(true);
+    expect(painter.uploadNext).not.toHaveBeenCalled();
+
+    await renderer.takeSprites();
+    expect(painter.uploadNext).toHaveBeenCalledTimes(1);
+    expect(renderer.isPreparing()).toBe(true);
+
+    await renderer.takeSprites();
+    expect(painter.uploadNext).toHaveBeenCalledTimes(2);
+    expect(renderer.isPreparing()).toBe(false);
   });
 
   it("starts no model for a stage that has none", async () => {

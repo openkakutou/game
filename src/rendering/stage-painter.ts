@@ -15,6 +15,10 @@ import {
 export interface StagePainter {
   /** Takes what the model's frame changes (the matrices, the morphed vertices) to the GPU: once a paint. */
   beginFrame(frame: StageModelFrame): void;
+  /** How many textures wait to be uploaded: a stage's can be a hundred megabytes of pixels, uploaded one a call so no frame holds them all. */
+  pending(): number;
+  /** Uploads the next texture; nothing when none waits. */
+  uploadNext(): void;
   /** Draws the groups behind the fighters (`front` false) or in front of them. */
   draw(front: boolean): void;
   /** Frees the GPU memory. */
@@ -121,9 +125,14 @@ export function createStagePainter(
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, model.indices, gl.STATIC_DRAW);
   gl.bindVertexArray(null);
 
-  const textures: (WebGLTexture | null)[] = model.textures.map((spec, i) => {
+  const textures: (WebGLTexture | null)[] = model.textures.map(() => null);
+  let next = 0;
+
+  /** Uploads texture i from its decoded image, with its mipmaps and sampler. */
+  function upload(i: number): void {
+    const spec = model.textures[i];
     const image = images[i];
-    if (image === null || image === undefined) return null;
+    if (image === null || image === undefined) return;
     const texture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
@@ -150,8 +159,8 @@ export function createStagePainter(
       samplerWrap(gl, spec.wrapT),
     );
     image.close();
-    return texture;
-  });
+    textures[i] = texture;
+  }
 
   const matrices = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, matrices);
@@ -175,9 +184,13 @@ export function createStagePainter(
   const groupCount = model.groups.length / GROUP_FIELDS;
 
   return {
-    beginFrame(next) {
-      frame = next;
-      if (next.worlds !== null) {
+    pending: () => model.textures.length - next,
+    uploadNext() {
+      if (next < model.textures.length) upload(next++);
+    },
+    beginFrame(changes) {
+      frame = changes;
+      if (changes.worlds !== null) {
         gl.bindTexture(gl.TEXTURE_2D, matrices);
         gl.texSubImage2D(
           gl.TEXTURE_2D,
@@ -188,12 +201,12 @@ export function createStagePainter(
           model.matrixRows,
           gl.RGBA,
           gl.FLOAT,
-          next.worlds,
+          changes.worlds,
         );
       }
-      if (next.morphs.length > 0) {
+      if (changes.morphs.length > 0) {
         gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-        for (const run of next.morphs) {
+        for (const run of changes.morphs) {
           gl.bufferSubData(gl.ARRAY_BUFFER, run.first * stride, run.data);
           // The model's own copy follows, for a lost context.
           model.vertices.set(run.data, run.first * VERTEX_FLOATS);
@@ -268,6 +281,7 @@ export function createStagePainter(
       gl.bindVertexArray(null);
     },
     dispose() {
+      for (let i = next; i < images.length; i++) images[i]?.close();
       gl.deleteVertexArray(vao);
       gl.deleteBuffer(vbo);
       gl.deleteBuffer(ibo);

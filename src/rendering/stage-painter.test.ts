@@ -99,6 +99,7 @@ describe("createStagePainter", () => {
   it("draws the groups behind the fighters in order, with their own blend, factor and texture, over a cleared depth", () => {
     const { gl, calls } = recordingGl();
     const painter = createStagePainter(gl, model(), [bitmap(), bitmap()]);
+    while (painter.pending() > 0) painter.uploadNext();
     painter.beginFrame(frame());
     calls.length = 0;
 
@@ -148,6 +149,7 @@ describe("createStagePainter", () => {
   it("binds a texture only when it changes, and draws a group without its image untextured", () => {
     const { gl, calls } = recordingGl();
     const painter = createStagePainter(gl, model(), [bitmap(), null]);
+    while (painter.pending() > 0) painter.uploadNext();
     painter.beginFrame(frame());
     calls.length = 0;
 
@@ -177,9 +179,35 @@ describe("createStagePainter", () => {
     expect(sub[0][3]).toBe(data);
   });
 
+  it("uploads one texture a call, and has none before", () => {
+    const { gl, calls } = recordingGl();
+    const painter = createStagePainter(gl, model(), [bitmap(), bitmap()]);
+    expect(painter.pending()).toBe(2);
+    expect(named(calls, "texImage2D")).toHaveLength(1); // the matrices' own
+
+    painter.uploadNext();
+
+    expect(painter.pending()).toBe(1);
+    expect(named(calls, "texImage2D")).toHaveLength(2);
+    expect(named(calls, "generateMipmap")).toHaveLength(1);
+  });
+
+  it("closes the images it never uploaded when it is freed", () => {
+    const { gl } = recordingGl();
+    let closed = 0;
+    const image = () => ({ close: () => closed++ }) as unknown as ImageBitmap;
+    const painter = createStagePainter(gl, model(), [image(), image()]);
+    painter.uploadNext(); // closes its image once uploaded
+
+    painter.dispose();
+
+    expect(closed).toBe(2);
+  });
+
   it("frees what it made", () => {
     const { gl, calls } = recordingGl();
     const painter = createStagePainter(gl, model(), [bitmap(), bitmap()]);
+    while (painter.pending() > 0) painter.uploadNext();
     calls.length = 0;
 
     painter.dispose();

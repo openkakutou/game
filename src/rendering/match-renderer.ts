@@ -39,6 +39,7 @@ import {
   type ModelPainter,
   createModelPainter as defaultCreateModelPainter,
 } from "./model-painter.ts";
+import type { StagePainter } from "./stage-painter.ts";
 import { createStagePainter as defaultCreateStagePainter } from "./stage-painter.ts";
 
 export interface MatchRendererOptions {
@@ -167,6 +168,8 @@ export function createMatchRenderer(
 
   let currentKey: string | null = null;
   let preparing = false;
+  // The painter of the 3D stage, until its textures are all uploaded.
+  let stagePainter: StagePainter | null = null;
   let preparation: Preparation = { state: "loading" };
 
   /**
@@ -296,6 +299,8 @@ export function createMatchRenderer(
       }
       options.hudRoot.append(prepared.hud.element);
       attachStage(prepared);
+      // A stage's textures are uploaded a few at a time, by the loading steps.
+      if (stagePending() > 0) preparing = true;
       preparation = { state: "ready", match: prepared };
       // A demo has no stage music (Ikemen GO's fight.playbgm = 0).
       if (view.match.demo) return;
@@ -306,6 +311,24 @@ export function createMatchRenderer(
     });
   }
 
+  /** How many textures of the 3D stage wait to be uploaded. */
+  function stagePending(): number {
+    if (stagePainter === null) return 0;
+    const waiting = stagePainter.pending();
+    if (waiting === 0) stagePainter = null;
+    return waiting;
+  }
+
+  /** Uploads one texture of the 3D stage a call; the match is prepared once all are. */
+  function uploadStageTexture(): void {
+    if (stagePainter === null) return;
+    stagePainter.uploadNext();
+    if (stagePainter.pending() === 0) {
+      stagePainter = null;
+      preparing = false;
+    }
+  }
+
   /** Builds the painter of the match's 3D stage on the match's context. */
   function attachStage(prepared: PreparedMatch): void {
     const { stageModel } = prepared;
@@ -313,10 +336,13 @@ export function createMatchRenderer(
     const gl = matchGl.context();
     if (stageModel === null || gl === null) return;
     try {
-      matchGl.setStage(
-        createStagePainter(gl, stageModel.model, stageModel.images),
-        stageFrame,
+      const painter = createStagePainter(
+        gl,
+        stageModel.model,
+        stageModel.images,
       );
+      matchGl.setStage(painter, stageFrame);
+      stagePainter = painter;
     } catch (err: unknown) {
       onProblem(
         `The stage's 3D model could not be drawn: ${err instanceof Error ? err.message : String(err)}`,
@@ -325,6 +351,7 @@ export function createMatchRenderer(
   }
 
   function release(prepared: PreparedMatch): void {
+    stagePainter = null;
     for (const image of prepared.stageModel?.images ?? []) image?.close();
     prepared.released = true;
     matchGl.clearSprites();
@@ -385,6 +412,7 @@ export function createMatchRenderer(
 
   /** Gives the painter each sprite decoded since the last call. */
   async function takeSprites(): Promise<void> {
+    uploadStageTexture();
     const taken = await matchSprites();
     if (!taken.ok) {
       onProblem(taken.error);
