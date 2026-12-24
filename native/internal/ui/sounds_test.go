@@ -153,7 +153,7 @@ func TestScreens_AFadeInReachesTextAndImagesOfTheScreenToo(t *testing.T) {
 	bg := imageOps(&list, "images/background.png")[0]
 	near(t, "background alpha", bg.Color.A, 0.75)
 	grid := imageOps(&list, "images/grid.png")[0]
-	near(t, "grid alpha", grid.Color.A, 0.6*0.75)
+	near(t, "grid alpha", grid.Color.A, 0.7*0.75)
 	for _, op := range list.Ops {
 		if op.Kind == ui.OpText && op.Color.A > 0.76 {
 			t.Errorf("a text run is not faded: %+v", op)

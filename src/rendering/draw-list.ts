@@ -452,6 +452,7 @@ export function createDrawListPainter(
       }
       const assets = assetsOf(frame.pack);
       ctx.textBaseline = "alphabetic";
+      ctx.textAlign = "left"; // the loading indicator leaves its label centred
       for (const op of frame.ops) {
         if (op.a > 0) paintOp(ctx, op, assets, frame.glyphs);
       }

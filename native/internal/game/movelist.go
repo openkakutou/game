@@ -5,6 +5,7 @@ import (
 	"unicode"
 
 	"github.com/openkakutou/character/cmd"
+	"github.com/openkakutou/screenpack/view"
 )
 
 // The move list screen, opened from the pause menu: it shows the move list of
@@ -12,34 +13,26 @@ import (
 // (external/script/menu.lua f_commandlistParse and f_commandlistRender, commit
 // 54d4148a728153c2097a0fb899a06812b2d3e193).
 
-// MoveAlign is how a cell of a move list line sits in the list's width.
-type MoveAlign int
+// The cells of a move list line are the screenpack library's, drawn as they
+// are: MoveAlign is how a cell sits in the list's width, MoveRun a piece of a
+// cell (some text, or a button icon, whose Icon is the screenpack's button id,
+// the layout drawing Text instead when the pack has no such icon), MoveCell
+// the part of a line between two tab groups and MoveLine one line of the list,
+// a blank line having no cell.
+type (
+	MoveAlign = view.MoveAlign
+	MoveRun   = view.MoveRun
+	MoveCell  = view.MoveCell
+	MoveLine  = view.MoveLine
+)
 
 // Cell alignments: the number of tabs before the cell's text, as
 // menu.lua:803-808 reads it (none: left, one: center, more: right).
 const (
-	MoveLeft MoveAlign = iota
-	MoveCenter
-	MoveRight
+	MoveLeft   = view.MoveLeft
+	MoveCenter = view.MoveCenter
+	MoveRight  = view.MoveRight
 )
-
-// MoveRun is a piece of a cell: some text, or a button icon. Icon is the
-// screenpack's button id (format.md, moveList.json buttons: up, down, forward,
-// back, a, b, c, x, y, z, start); the layout draws Text instead when the pack
-// has no such icon.
-type MoveRun struct {
-	Text string
-	Icon string
-}
-
-// MoveCell is the part of a line between two tab groups.
-type MoveCell struct {
-	Align MoveAlign
-	Runs  []MoveRun
-}
-
-// MoveLine is one line of the list; a blank line has no cell.
-type MoveLine []MoveCell
 
 // noMoveList is the line shown for a character with neither a move list nor
 // commands.
