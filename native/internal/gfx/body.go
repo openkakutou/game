@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"unsafe"
 
-	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/game/native/internal/gfx/gl"
 	"github.com/openkakutou/game/native/internal/gfx/mesh"
 	"github.com/openkakutou/game/native/internal/model3d"
@@ -139,15 +138,22 @@ type bodyModel struct {
 	textures []*Texture
 }
 
+// bodyKey is what a body is uploaded for: a model in the material variant of
+// a palette slot, so that two fighters of one model with two palettes (a
+// mirror match) are two bodies.
+type bodyKey struct {
+	model *model3d.Model
+	slot  int
+}
+
 // uploadBody uploads the primitives and textures of m, coloured as the
-// palette slot game.ModelPaletteSlot says. It runs when a match is prepared,
-// never in a frame.
-func (w *Window) uploadBody(m *model3d.Model) *bodyModel {
+// palette slot says. It runs when a match is prepared, never in a frame.
+func (w *Window) uploadBody(m *model3d.Model, slot int) *bodyModel {
 	b := &bodyModel{prims: make([]bodyPrimitive, len(m.Primitives))}
 	for _, img := range m.Textures {
 		b.textures = append(b.textures, uploadImage(img))
 	}
-	variants := m.VariantMaterials(game.ModelPaletteSlot)
+	variants := m.VariantMaterials(slot)
 	for i := range m.Primitives {
 		material := m.Materials[variants[i]]
 		prim := &b.prims[i]

@@ -158,11 +158,6 @@ func loadFighterWith(load programLoader, fsys fs.FS, defName string, searchDirs 
 	return f, nil
 }
 
-// ModelPaletteSlot is the palette slot a 3D body shows its material variant
-// of: the first, as the sprites show the character's first palette.
-// shortcut: always the first slot, until backlog items 073 and 109 pick others.
-const ModelPaletteSlot = 1
-
 // loadModel reads the model the .def names, a path relative to the .def
 // folder. A model that cannot be read leaves Model nil and ModelErr set: the
 // match goes on with a placeholder body.

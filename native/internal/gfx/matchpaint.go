@@ -59,10 +59,11 @@ func (r *Renderer) loadBodies(f *game.Flow) {
 		if fighter == nil || fighter.Model == nil {
 			continue
 		}
-		if r.bodies[fighter.Model] == nil {
-			r.bodies[fighter.Model] = r.win.uploadBody(fighter.Model)
+		key := bodyKey{model: fighter.Model, slot: fighter.PalNo()}
+		if r.bodies[key] == nil {
+			r.bodies[key] = r.win.uploadBody(fighter.Model, key.slot)
 		}
-		r.bodyOf[sheet] = r.bodies[fighter.Model]
+		r.bodyOf[sheet] = r.bodies[key]
 	}
 }
 
