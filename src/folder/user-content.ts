@@ -136,7 +136,11 @@ async function layOut(
     const sections = parseSections(await readText(definition.file));
     if (sections.has("bgdef")) return place("stages", rest, false);
     if (sections.has("lifebar")) return place(`lifebars/${root}`, rest, false);
-    return place(`chars/${root}`, rest, false);
+    return place(
+      `chars/${definition.segments[0]?.replace(/\.def$/i, "")}`,
+      rest,
+      false,
+    );
   }
   if (topFolders.size > 0) return place("chars", rest, false);
   return null;
@@ -192,7 +196,9 @@ export async function gatherUserContent(
       const parts = name.split("/");
       if (parts[0] === category && parts.length > 2) names.add(parts[1] ?? "");
     }
-    return [...names].sort();
+    return [...names].sort((a, b) =>
+      a.toLowerCase().localeCompare(b.toLowerCase()),
+    );
   };
 
   for (const dir of folders("chars")) {
@@ -222,12 +228,22 @@ export async function gatherUserContent(
       problems.push({ name: folder, reason: "it holds no .def file" });
       return;
     }
-    definitions.sort((a, b) => a.name.localeCompare(b.name));
-    const definition =
-      definitions.find(
-        ({ name }) =>
-          fileNameOf(name).toLowerCase() === `${dir.toLowerCase()}.def`,
-      ) ?? (definitions[0] as Entry);
+    // As the desktop game finds a character: the definition that has its folder's name.
+    const definition = definitions.find(
+      ({ name }) =>
+        fileNameOf(name).toLowerCase() === `${dir.toLowerCase()}.def`,
+    );
+    if (definition === undefined) {
+      const held = definitions
+        .map(({ name }) => fileNameOf(name))
+        .sort()
+        .join(", ");
+      problems.push({
+        name: folder,
+        reason: `it holds no ${dir}.def (it holds ${held}: the game finds a character by the definition that has its folder's name)`,
+      });
+      return;
+    }
     const defName = fileNameOf(definition.name);
     const files =
       parseSections(await readText(definition.file)).get("files") ?? new Map();
