@@ -293,3 +293,32 @@ func TestCasts_AShadowUnderABlendedFrameIsAsFaintAsTheFramesDestinationAlphaLeav
 		t.Errorf("weight of a shadow under an AS128D128 frame = %v, want %v", got, want)
 	}
 }
+
+// A fighter being hit is drawn one unit against its facing on every other
+// tick of its state, its shadow and reflection with it (char.go:13619-13621).
+func TestFighterSpot_AFighterBeingHitIsDrawnOneUnitBackOnEveryOtherTick(t *testing.T) {
+	m := castMatch(t, shadowStage(stage.FighterImage{Intensity: 96, XScale: 1, YScale: 0.3, YDelta: 1}, stage.Reflection{}))
+	ctx := &m.runtimes[0].Context
+	ctx.GetHit.HitShakeTime = 5
+	ctx.Time = 2
+	_, still, _ := m.FighterSpot(0)
+	shadowOf := func() Cast {
+		for _, c := range m.Casts(nil) {
+			if c.Owner == 0 {
+				return c
+			}
+		}
+		t.Fatal("no shadow of P1")
+		return Cast{}
+	}
+	steady := shadowOf()
+	ctx.Time = 3
+	_, shaken, _ := m.FighterSpot(0)
+	want := -1.0 // P1 faces right
+	if shaken[0]-still[0] != want {
+		t.Errorf("draw offset x shaken %v, still %v: want a unit %v further", shaken[0], still[0], want)
+	}
+	if got := shadowOf().Corners[0][0] - steady.Corners[0][0]; got != want {
+		t.Errorf("the shadow moved %v with the shake, want %v", got, want)
+	}
+}

@@ -1001,6 +1001,9 @@ func (m *Match) FighterSpot(slot int) (pos match.Position, off [2]float64, scale
 	scl := ctx.Scl()
 	pos = CommonPosition(m.FighterState(slot).Position, scl)
 	off = [2]float64{match.ToCommon(ctx.DrawOffset[0], scl), match.ToCommon(ctx.DrawOffset[1], scl)}
+	// A fighter being hit shakes one unit of the common space, after the
+	// scaling by its localcoord (charSD.pos[0] -= c.facing, char.go:13619-13621).
+	off[0] += ctx.HitShakeOffset()
 	return pos, off, DrawScale(ctx)
 }
 
