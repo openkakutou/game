@@ -106,15 +106,11 @@ type flowEntry struct {
 	} `json:"files"`
 }
 
-// discardSettings is the settings writer of a host that keeps nothing: the
-// changes live as long as the flow.
-func discardSettings(string, []byte) error { return nil }
-
 // StartFlow starts the game's screen flow on the title, over the mounted
 // files: the roster and stages named by req
 // ({"characters":[{"id","files":{"def"}}],"stages":[...],"viewWidth","viewHeight"}),
 // the built-in modes, the screenpack (the default one, or a mounted one under
-// screenpacks/), the lifebar, with settings kept in memory, no Quit entry and
+// screenpacks/), the lifebar, with settings kept (the host keeps the files the frames hand over), no Quit entry and
 // no Controls or Video page. It replaces a flow started earlier. Frame plays it.
 func (c *Core) StartFlow(req string) string {
 	var r flowRequest
@@ -158,7 +154,18 @@ func (c *Core) entries(items []flowEntry, build func(fs.FS, string, string) game
 func (c *Core) newFlowSession(chars, stages []game.Entry, view ui.View, randSeed uint64, nowMs int64) *flowSession {
 	modes, _ := game.DiscoverModes(c.files) // the built-in modes stand in for the missing files
 	flow := game.NewFlow(c.files, chars, stages, matchLoader(c.files), modes)
-	settings := game.LoadSettings(c.files, game.SettingsPlatform("linux"), discardSettings, nil)
+	// A settings file the game writes replaces the mounted one and goes out to
+	// the host to keep, as the records do; the defaults a first launch writes
+	// are not worth keeping, so nothing goes out while the session is built.
+	var session *flowSession
+	writeSettings := func(name string, data []byte) error {
+		c.files[name] = &fstest.MapFile{Data: data}
+		if session != nil {
+			session.keep(name, data)
+		}
+		return nil
+	}
+	settings := game.LoadSettings(c.files, game.SettingsPlatform("linux"), writeSettings, nil)
 	pack, packNotices := ui.LoadPack(c.files, settings.Appearance.Screenpack)
 	lifebars, _ := game.DiscoverLifebars(c.files)
 	hud, lifebarNotices := game.SelectLifebar(c.files, lifebars, settings.Appearance.Lifebar)
@@ -181,6 +188,7 @@ func (c *Core) newFlowSession(chars, stages []game.Entry, view ui.View, randSeed
 		packs: map[string]*packView{pack.Name(): {pack, ui.NewLayout(pack)}}, active: pack.Name(), drawn: pack,
 		appearanceGen: settings.AppearanceGen, portraits: &portraitSizes{flow: flow, sizes: map[ui.PortraitRef][2]int{}},
 	}
+	session = s
 	// A written file replaces the mounted one too, so a later StartFlow of
 	// this page reads it, and goes out to the host.
 	flow.Records = game.LoadRecords(c.files, func(name string, data []byte) error {

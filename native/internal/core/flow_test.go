@@ -660,3 +660,30 @@ func TestFrame_ADemoMatchIsFlaggedDemo(t *testing.T) {
 		t.Errorf("match.barsHidden = %v, want true", match["barsHidden"])
 	}
 }
+
+func TestFrame_CarriesTheSettingsTheGameWroteAndTheNextStartReadsThemBack(t *testing.T) {
+	c := startedFlow(t)
+	frame(t, c, `{}`) // what the first launch wrote goes nowhere
+	c.flow.settings.Gameplay.Rounds = 1
+	c.flow.settings.Gameplay.TimeLimitSeconds = 30
+	c.flow.settings.Save(game.ConcernGameplay)
+	f := frame(t, c, `{}`)
+	var kept string
+	for _, file := range f.Saves {
+		if file[0] == "config/gameplay.json" {
+			kept = file[1]
+		}
+	}
+	if !strings.Contains(kept, `"rounds": 1`) || !strings.Contains(kept, `"timeLimitSeconds": 30`) {
+		t.Fatalf("saves = %q, want config/gameplay.json with the new values", f.Saves)
+	}
+	// The host keeps the file and mounts it on the next visit.
+	d := loaded(t)
+	d.Mount("config/gameplay.json", []byte(kept))
+	if got := decode(t, d.StartFlow(flowReq)); got["ok"] != true {
+		t.Fatalf("startFlow again: %v", got)
+	}
+	if got := d.flow.settings.Gameplay; got.Rounds != 1 || got.TimeLimitSeconds != 30 {
+		t.Errorf("settings after a new visit = %+v, want the saved rounds 1 and time 30", got)
+	}
+}
