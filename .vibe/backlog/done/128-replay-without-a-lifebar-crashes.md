@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # Playing a replay without a lifebar crashes
@@ -9,3 +9,6 @@ depends_on: []
 
 ## Acceptance Criteria
 - [ ] The same command draws the match with the built-in bars, with a test
+
+## Result (2026-12-24)
+Already fixed by 518f3b6 (2026-12-23); a test now holds it, and the command draws the match with the built-in bars (1015 pictures, one looked at).

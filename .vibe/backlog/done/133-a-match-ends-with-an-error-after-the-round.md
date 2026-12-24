@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # A match can end with "the round is over"
@@ -10,3 +10,6 @@ Black Manta (`DC Comics/Black Manta` of the `ikemen-quick-versus` collection) ag
 ## Acceptance Criteria
 - [ ] The cause is known, with a test that reproduces it without the real character
 - [ ] The match ends with its result on screen
+
+## Result (2026-12-24)
+Not reproduced: Black Manta against Kung Fu Man with the same seed and levels ended by KO at tick 1680 with engine 2.102.1. The error is what the runner returns when a tool goes on stepping a round that ended in a draw by the clock without asking for the next one; the game's own flow asks for it (a test holds it).

@@ -1,3 +1,4 @@
+import { LOADING_BAR } from "./rendering/loading-indicator.ts";
 import "@openkakutou/web-ui-kit";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { initAppI18n } from "./i18n/i18n.ts";
@@ -58,6 +59,9 @@ function okLoadStage(name: string, spriteFile = "") {
           yScale: 1,
         },
         musicFile: "",
+        spriteFiles:
+          spriteFile === "" ? [] : [`stages/training-room/${spriteFile}`],
+        musicFiles: [],
       },
     }),
   );
@@ -187,7 +191,11 @@ function fakes() {
     end: vi.fn(),
   };
   const rendererOptions: MatchRendererOptions[] = [];
-  const context = { clearRect: vi.fn() };
+  const context = {
+    clearRect: vi.fn(),
+    fillRect: vi.fn(),
+    fillText: vi.fn(),
+  };
   const savedStore = {
     load: vi.fn((): CoreFile[] => []),
     save: vi.fn((_files: readonly SavedFile[]): string | null => null),
@@ -598,16 +606,12 @@ describe("starting the game", () => {
     expect(f.options.requestAnimationFrame).not.toHaveBeenCalled();
   });
 
-  it("hands the match renderer the path of each stage's .def", async () => {
+  it("gives the match renderer the canvas size", async () => {
     const root = document.createElement("div");
     const f = fakes();
 
     await renderApp(root, "0.1.0", f.options);
 
-    const content = f.rendererOptions[0].content;
-    expect(content.stageDefPaths.get("stages/training-room/stage.def")).toBe(
-      "stages/training-room/stage.def",
-    );
     expect(f.rendererOptions[0].view).toEqual({ width: 960, height: 720 });
   });
 });
@@ -785,6 +789,22 @@ describe("the frame loop", () => {
     }
     expect(matchLoad).toHaveBeenCalledTimes(2);
     expect(f.frame).toHaveBeenCalledTimes(1);
+
+    // The page shows the loading bar meanwhile: empty when the decoding
+    // starts, a third full after the first slice (2 of 3 sprites left); the
+    // match itself replaces it after the last.
+    const filled = f.context.fillRect.mock.calls
+      .filter((call) => call[3] === LOADING_BAR.height)
+      .filter((_call, index) => index % 2 === 1)
+      .map((call) => call[2]);
+    expect(filled).toHaveLength(2);
+    expect(filled[0]).toBe(0);
+    expect(filled[1]).toBeCloseTo(LOADING_BAR.width / 3);
+    expect(f.context.fillText).toHaveBeenCalledWith(
+      "Loading the match",
+      expect.any(Number),
+      expect.any(Number),
+    );
 
     // The frame that was held is shown once loaded: its sounds are not lost.
     expect(f.matchRenderer.draw).toHaveBeenCalledTimes(1);

@@ -650,3 +650,23 @@ func TestReplay_TheSetupOfAReplayedMatchIsTheReplays(t *testing.T) {
 		t.Errorf("Setup() = %+v, want the replay's %+v", got, rep.Setup)
 	}
 }
+
+// A replay played straight from the command line (-replay) never went through
+// a mode's options: the setup is the replay's own, whatever the flow's option
+// lists hold (an empty list used to panic when the built-in bars read it).
+func TestReplay_SetupIsTheReplaysWhenTheFlowHasNoOptions(t *testing.T) {
+	f := versusReplayFlow(t, false)
+	playMatch(t, f, 6000)
+	rep := f.Replays.List()[0].Replay
+	rep.Setup.TimeLimitSeconds = 77
+	f.roundOpts, f.timeOpts = nil, nil
+
+	f.PlayReplay(rep)
+
+	if f.Screen != ScreenMatch {
+		t.Fatalf("screen = %v (%q), want the replayed match", f.Screen, f.Message)
+	}
+	if got := f.Setup().TimeLimitSeconds; got != 77 {
+		t.Errorf("time limit = %d, want the replay's 77", got)
+	}
+}

@@ -16,7 +16,7 @@ function sound(overrides: Partial<Sound> = {}): Sound {
     sampleRate: 11025,
     channels: 1,
     bitsPerSample: 16,
-    pcm: [0, 0],
+    pcm: new Int16Array([0, 0]),
     ...overrides,
   };
 }

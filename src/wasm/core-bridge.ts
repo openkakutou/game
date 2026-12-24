@@ -41,12 +41,7 @@ import {
 } from "./core-types.ts";
 import { parseScene } from "./scene-parse.ts";
 import type { StageResult, StageSummary } from "./stage-types.ts";
-import type {
-  CharacterResult,
-  CharacterSummary,
-  Sound,
-  SpritePixelResult,
-} from "./types.ts";
+import type { CharacterResult, Sound, SpritePixelResult } from "./types.ts";
 
 const DEFAULT_WASM_EXEC_URL = "./wasm/core-wasm_exec.js";
 const DEFAULT_WASM_BINARY_URL = "./wasm/core.wasm";
@@ -96,6 +91,7 @@ interface OpenKakutouCoreGlobal {
     error: string | null;
   };
   loadCharacter(def: string): string;
+  takeSoundBytes(): Uint8Array;
   characterName(def: string): string;
   missingFiles(def: string): string;
   loadStage(def: string): string;
@@ -1436,10 +1432,50 @@ export async function loadCharacter(
 ): Promise<CharacterResult> {
   const ready = await ensureGoRuntimeReadyOrError(options);
   if (!ready.ok) return ready;
-  const called = callCore("loadCharacter", (core) => core.loadCharacter(def));
+  // The samples of the sounds come apart from the reply, as one block of
+  // bytes the core hands over once: taken in the same call, before another
+  // character is loaded.
+  let samples: Uint8Array = new Uint8Array(0);
+  const called = callCore("loadCharacter", (core) => {
+    const reply = core.loadCharacter(def);
+    samples = core.takeSoundBytes();
+    return reply;
+  });
   const loaded = replyObject(called, "loadCharacter", "character");
   if (!loaded.ok) return loaded;
-  return { ok: true, character: loaded.data as unknown as CharacterSummary };
+  const character = loaded.data as unknown as RawCharacter;
+  return {
+    ok: true,
+    character: {
+      name: character.name,
+      sounds: character.sounds.map((group) => ({
+        index: group.index,
+        sounds: group.sounds.map((sound) => soundOf(sound, samples)),
+      })),
+    },
+  };
+}
+
+/** What the core replies for a sound: where its samples are in the block of bytes, not the samples. */
+interface RawSound extends Omit<Sound, "pcm"> {
+  pcmStart: number;
+  pcmLength: number;
+}
+
+interface RawCharacter {
+  name: string;
+  sounds: { index: number; sounds: RawSound[] }[];
+}
+
+/** The sound with its samples: a view on the block, without a copy. */
+function soundOf(raw: RawSound, block: Uint8Array): Sound {
+  const { pcmStart, pcmLength, ...sound } = raw;
+  const pcm = new Int16Array(
+    block.buffer,
+    block.byteOffset + pcmStart * 2,
+    pcmLength,
+  );
+  return { ...sound, pcm };
 }
 
 /** Reads only a mounted character's name, for the roster; a broken character fails here as in `loadCharacter`. */

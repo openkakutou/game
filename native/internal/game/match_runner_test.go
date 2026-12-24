@@ -1,6 +1,7 @@
 package game
 
 import (
+	"os"
 	"strings"
 	"testing"
 
@@ -490,5 +491,45 @@ func TestMatch_StageTicksSkipThePauseAndTheSuperPauseAndRestartEachRound(t *test
 				t.Errorf("StageTicks() = %d in the next round, want 0", got)
 			}
 		})
+	}
+}
+
+// A one-round match whose round is a draw (the clock runs out at equal life)
+// is not over: Ikemen GO plays another round until a side wins, so the match
+// asks for NextRound and a further step is refused as the engine's round
+// runner refuses one after the round's end. A caller that steps on without
+// NextRound (a harness playing a match to its end) meets "the round is over"
+// (item 133).
+func TestMatch_ADrawnOneRoundMatchIsNotOverAndNeedsTheNextRound(t *testing.T) {
+	a, _ := loadPair(t)
+	b, err := LoadFighter(os.DirFS(content), "chars/fighter/fighter.def")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := NewMatch(a, b, closeStage(), Setup{Rounds: 1, TimeLimitSeconds: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 5000 && !m.RoundEnded(); i++ {
+		if err := m.Step([2]input.TickInput{}); err != nil {
+			t.Fatalf("tick %d: %v", i+1, err)
+		}
+	}
+
+	if got := m.DecidedResult().Outcome; got != round.OutcomeTimeoutDraw {
+		t.Fatalf("outcome = %v, want a draw by the clock", got)
+	}
+	if m.Over {
+		t.Error("the match is over after a drawn round, want a further round")
+	}
+	err = m.Step([2]input.TickInput{})
+	if err == nil || !strings.Contains(err.Error(), "the round is over") {
+		t.Errorf("a step after the round's end: error %v, want the engine's \"the round is over\"", err)
+	}
+	if err := m.NextRound(); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Step([2]input.TickInput{}); err != nil {
+		t.Errorf("a step in the next round: %v", err)
 	}
 }

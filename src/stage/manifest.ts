@@ -96,18 +96,21 @@ export async function fetchStageManifest(
 }
 
 /**
- * Resolves a stage asset (its `.sff` sprite sheet, its background music
- * file) by basename against its `.def` file's own directory -- the manifest
- * never lists either (unlike the roster manifest's character files), since a
- * stage's `.def` references both internally (`[BGDef] "spr"`,
- * `[Music] "bgmusic"`).
+ * Fetches the first of a stage file's candidate names (the game core names
+ * them, in the order the game looks for the file) that can be fetched; the
+ * last failure when none can.
  */
-export function resolveStageAssetPath(
-  stageDefPath: string,
-  fileName: string,
-): string {
-  const lastSlash = stageDefPath.lastIndexOf("/");
-  const dir = lastSlash === -1 ? "" : stageDefPath.slice(0, lastSlash + 1);
-  const basename = fileName.replace(/\\/g, "/").split("/").pop() ?? "";
-  return `${dir}${basename}`;
+export async function fetchFirstFile(
+  names: readonly string[],
+  fetchBytes: (filePath: string) => Promise<Uint8Array>,
+): Promise<Uint8Array> {
+  let failure: unknown = new Error("the stage names no file to fetch");
+  for (const name of names) {
+    try {
+      return await fetchBytes(name);
+    } catch (err: unknown) {
+      failure = err;
+    }
+  }
+  throw failure;
 }

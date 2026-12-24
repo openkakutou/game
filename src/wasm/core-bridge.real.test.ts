@@ -473,9 +473,11 @@ describe("the real game core's drawing data through the bridge", () => {
       channels: 1,
       bitsPerSample: 8,
     });
-    expect(Array.isArray(sound.pcm)).toBe(true);
+    expect(sound.pcm).toBeInstanceOf(Int16Array);
     expect(sound.pcm).toHaveLength(2733);
-    expect(sound.pcm.slice(1000, 1004)).toEqual([-3072, -4096, -768, -512]);
+    expect(Array.from(sound.pcm.slice(1000, 1004))).toEqual([
+      -3072, -4096, -768, -512,
+    ]);
   });
 
   it("loads a stage's name, music file and settings", async () => {
@@ -486,6 +488,8 @@ describe("the real game core's drawing data through the bridge", () => {
     const { stage } = loaded;
     expect(stage.name).toBe("Training Room");
     expect(stage.musicFile).toBe("arena.wav");
+    expect(stage.spriteFiles).toEqual(["stages/stage0.sff", "stage0.sff"]);
+    expect(stage.musicFiles).toEqual(["stages/arena.wav", "arena.wav"]);
     expect(stage.bgDef).toMatchObject({
       spriteFile: "stage0.sff",
       localCoordWidth: 320,

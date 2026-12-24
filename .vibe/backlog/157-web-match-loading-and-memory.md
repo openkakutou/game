@@ -1,5 +1,5 @@
 ---
-status: todo
+status: in_progress
 ---
 # The web match: loading and memory
 
@@ -12,3 +12,6 @@ Left by item 098:
 ## Acceptance Criteria
 - [ ] The first picture on Otherworldly Forest is no later than 2.2 s, or a loading state is shown and the reason written
 - [ ] Twenty matches in a row do not grow the memory past what the first five took
+
+## Progress (2026-12-24)
+Decision 063. First picture (two runs, a real GPU, a loaded machine): a light character on stage0 from 2.7-3.0 to 1.4-1.5 s, a heavy one from 6.0-8.7 to 1.7-2.3 s; on Otherworldly Forest from 4.8-5.1 to 2.4-3.9 s and from 6.5-7.5 to 3.7-4.0 s, a loading bar shown. Twenty matches: the core's memory flat at 262 MB (331 before), the JS heap 56 to 59 MB. Left: freezes over 100 ms (the core starting the match 0.5 to 1.4 s, one large PNG sprite 150 to 280 ms, the upload of the textures 300 to 440 ms): decoding in a worker.

@@ -63,6 +63,23 @@ func StageSpritePath(fsys fs.FS, defPath string, st *stage.Stage) string {
 	return joinResolved(fsys, stageBases(defPath), st.BGdef.SpriteFile)
 }
 
+// StageFileCandidates are the names a stage's file rel (its sprite sheet, its
+// music) can have, in the order the game looks for them: beside the .def,
+// then from the content root. A reader with no folder to look in (the web)
+// fetches them in turn. It is empty when the reference is rejected (absolute,
+// escaping), as joinResolved rejects it.
+func StageFileCandidates(defPath, rel string) []string {
+	clean, err := cleanRel(rel)
+	if err != nil {
+		return []string{}
+	}
+	var names []string
+	for _, base := range stageBases(defPath) {
+		names = append(names, path.Join(base, clean))
+	}
+	return names
+}
+
 // stageBases are the folders a stage's files are looked up in, in order.
 func stageBases(defPath string) []string {
 	return []string{path.Dir(defPath), "."}

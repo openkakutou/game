@@ -238,6 +238,23 @@ func TestMatchOwner_TheMatchLeavesTheFramesWithItsMusic(t *testing.T) {
 	}
 }
 
+// The match's sprites, sheets and draw list are what a match costs in memory:
+// kept after it, they stayed until the next match took their place, so two
+// matches' worth were held at the next one's start.
+func TestMatchOwner_TheMatchLeavesNothingHeldWhenItIsLeft(t *testing.T) {
+	c := shortMatch(t)
+	if c.flow.match.view == nil || c.flow.match.match == nil {
+		t.Fatal("setup: the match on show holds no view")
+	}
+
+	press(t, c, "back", "down", "down", "down", "down", "down", "confirm") // Exit
+
+	held := c.flow.match
+	if held.view != nil || held.match != nil || held.pending != nil || len(held.list.Ops) != 0 {
+		t.Errorf("after the match: view %v, match %v, pending %d, %d ops; want nothing held", held.view != nil, held.match != nil, len(held.pending), len(held.list.Ops))
+	}
+}
+
 func TestRounds_SoundCuesCarryTheFlagsThatTellWhichSoundTheyPlay(t *testing.T) {
 	c := shortMatch(t)
 	f := attack(t, c, func(f frameOf) bool { return len(f.Match["cues"].([]any)) > 0 })

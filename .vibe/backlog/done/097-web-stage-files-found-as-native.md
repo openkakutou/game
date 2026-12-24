@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 ---
 # Web finds a stage's files as native does
 
@@ -12,3 +12,6 @@ Found while closing item 060 (2026-11-29). The web resolves a stage's sprite she
 - [ ] The core tells the web which stage files to fetch (sheet, music), resolved by the same Go code native uses
 - [ ] `resolveStageAssetPath` is gone
 - [ ] A test pins a stage whose music sits in a subfolder
+
+## Result (2026-12-24)
+The core names the candidate files (beside the `.def`, then the content root), the page fetches the first that answers; `resolveStageAssetPath` is gone. The page cannot find a file whose letter case differs. Tested with the real core, not played in a browser with such a stage.

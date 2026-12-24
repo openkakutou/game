@@ -5,7 +5,8 @@
 // globalThis.OpenKakutouCore with:
 //
 //	mount(name, bytes)    add a file (Uint8Array) under a slash name from the game root
-//	loadCharacter(def)    {name, sounds} of a mounted character .def
+//	loadCharacter(def)    {name, sounds} of a mounted character .def, the samples of its sounds not in it
+//	takeSoundBytes()      Uint8Array: the samples of the last loadCharacter, once (little-endian 16 bit, at the places the sounds give)
 //	characterName(def)    {name} only, for the roster
 //	missingFiles(def)     {files} the character loader looked for under their exact path and did not find
 //	loadStage(def)        {name, musicFile, bgDef} of a mounted stage .def
@@ -148,6 +149,10 @@ func matchSprites(_ js.Value, _ []js.Value) any {
 		}
 	}
 	return out
+}
+
+func takeSoundBytes(_ js.Value, _ []js.Value) any {
+	return bytesToJS(c.TakeSoundBytes())
 }
 
 func matchLoad(_ js.Value, args []js.Value) any {
@@ -303,6 +308,7 @@ func main() {
 	js.Global().Set("OpenKakutouCore", js.ValueOf(map[string]any{
 		"mount":            js.FuncOf(mount),
 		"loadCharacter":    js.FuncOf(stringCall("loadCharacter", c.LoadCharacter)),
+		"takeSoundBytes":   js.FuncOf(takeSoundBytes),
 		"characterName":    js.FuncOf(stringCall("characterName", c.CharacterName)),
 		"missingFiles":     js.FuncOf(stringCall("missingFiles", c.MissingFiles)),
 		"loadStage":        js.FuncOf(stringCall("loadStage", c.LoadStage)),

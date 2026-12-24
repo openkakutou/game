@@ -10,7 +10,11 @@ const entry = (id: string): StageManifestEntry => ({
   portrait: `stages/${id}.png`,
 });
 
-function stageNamed(name: string, spriteFile = ""): StageResult {
+function stageNamed(
+  name: string,
+  spriteFile = "",
+  spriteFiles: string[] = spriteFile === "" ? [] : [spriteFile],
+): StageResult {
   return {
     ok: true,
     stage: {
@@ -28,6 +32,8 @@ function stageNamed(name: string, spriteFile = ""): StageResult {
         yScale: 1,
       },
       musicFile: "",
+      spriteFiles,
+      musicFiles: [],
     },
   };
 }
@@ -35,6 +41,39 @@ function stageNamed(name: string, spriteFile = ""): StageResult {
 const mountOk = async () => ({ ok: true as const, data: {} });
 
 describe("discoverStages", () => {
+  it("mounts a sheet from the first name the core gives it that can be fetched, as the game finds it from the content root", async () => {
+    const fetched: string[] = [];
+    const mounted: CoreFile[] = [];
+
+    const discovered = await discoverStages([entry("lake")], {
+      fetchBytes: async (filePath: string) => {
+        fetched.push(filePath);
+        if (filePath === "stages/art/lake.sff") throw new Error("404");
+        return new TextEncoder().encode(filePath);
+      },
+      mountFiles: async (files: readonly CoreFile[]) => {
+        mounted.push(...files);
+        return { ok: true as const, data: {} };
+      },
+      loadStage: async () =>
+        stageNamed("Lake", "art\\lake.sff", [
+          "stages/art/lake.sff",
+          "art/lake.sff",
+        ]),
+    });
+
+    expect(discovered[0]).toMatchObject({ status: "ok", name: "Lake" });
+    expect(fetched).toEqual([
+      "./stages/lake.def",
+      "stages/art/lake.sff",
+      "art/lake.sff",
+    ]);
+    expect(mounted.map((f) => f.name)).toEqual([
+      "stages/lake.def",
+      "art/lake.sff",
+    ]);
+  });
+
   it("mounts each stage's .def under its core name before loading it, and resolves to its loaded name", async () => {
     const entries = [entry("training-room"), entry("harbor")];
     const fetchBytes = async (filePath: string) =>
@@ -154,33 +193,6 @@ describe("discoverStages", () => {
       name: "Good Stage",
     });
     expect(discovered[1].status).toBe("error");
-  });
-
-  it("mounts the sprite sheet the .def names, found beside the .def, so the match can read it", async () => {
-    const fetched: string[] = [];
-    const mounted: CoreFile[] = [];
-
-    const discovered = await discoverStages([entry("harbor")], {
-      fetchBytes: async (filePath: string) => {
-        fetched.push(filePath);
-        return new TextEncoder().encode(filePath);
-      },
-      mountFiles: async (files: readonly CoreFile[]) => {
-        mounted.push(...files);
-        return { ok: true as const, data: {} };
-      },
-      loadStage: async () => stageNamed("Harbor", "art\\sheet.sff"),
-    });
-
-    expect(discovered[0].status).toBe("ok");
-    expect(fetched).toEqual(["./stages/harbor.def", "./stages/sheet.sff"]);
-    expect(mounted.map((f) => f.name)).toEqual([
-      "stages/harbor.def",
-      "stages/sheet.sff",
-    ]);
-    expect(new TextDecoder().decode(mounted[1].bytes)).toBe(
-      "./stages/sheet.sff",
-    );
   });
 
   it("resolves an entry to an error result when its sprite sheet fails to fetch", async () => {

@@ -21,8 +21,12 @@ export interface BGdef {
 export interface StageSummary {
   name: string;
   bgDef: BGdef;
-  /** This stage's background music file path (`.def`'s `[Music]` "bgmusic"), relative to the stage's own folder — resolved the same way `bgDef.spriteFile` is (see `main.ts`'s `resolveStageAssetPath`). Empty when the `.def` declares no `[Music]` section (backlog item 013). */
+  /** This stage's background music file path (`.def`'s `[Music]` "bgmusic"), as the `.def` writes it. Empty when the `.def` declares no `[Music]` section (backlog item 013). */
   musicFile: string;
+  /** The names to fetch the sprite sheet under, in the order to try them: beside the `.def`, then from the content root, as the game looks for it. Empty when the `.def` names none or the reference is rejected. */
+  spriteFiles: string[];
+  /** The names to fetch the music under, in the order to try them, as `spriteFiles`. */
+  musicFiles: string[];
 }
 
 /** Result of `loadStage`: exactly one of `stage`/`error` is meaningful, as a discriminated union instead of a thrown exception. */

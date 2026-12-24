@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # Reset Positions After a KO Undoes the Round
@@ -16,3 +16,6 @@ This behaviour predates game#103: the old round clock set the same values at the
 ## Acceptance Criteria
 - [ ] Reset Positions picked between a KO and the end of the round changes nothing: the KO stands and the win is counted
 - [ ] A test pauses during the KO slow motion and during the win poses, and picks Reset Positions
+
+## Result (2026-12-24)
+Nothing to change, decision 062: Ikemen GO does the same (its reset item has no condition on the round's phase, and restores the wins of the round's start). A test holds it.

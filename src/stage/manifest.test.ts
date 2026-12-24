@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fetchStageManifest, resolveStageAssetPath } from "./manifest.ts";
+import { fetchFirstFile, fetchStageManifest } from "./manifest.ts";
 
 describe("fetchStageManifest", () => {
   it("fetches and parses a valid manifest", async () => {
@@ -69,13 +69,37 @@ describe("fetchStageManifest", () => {
   });
 });
 
-describe("resolveStageAssetPath", () => {
-  it.each([
-    ["./stages/harbor/harbor.def", "sheet.sff", "./stages/harbor/sheet.sff"],
-    ["stages/harbor.def", "art\\sheet.sff", "stages/sheet.sff"],
-    ["stages/harbor.def", "a/b/music.mp3", "stages/music.mp3"],
-    ["harbor.def", "sheet.sff", "sheet.sff"],
-  ])("resolves %s's %s beside the .def, by basename", (def, file, expected) => {
-    expect(resolveStageAssetPath(def, file)).toBe(expected);
+describe("fetchFirstFile", () => {
+  it("returns the first name that can be fetched, trying the next one after a failure", async () => {
+    const tried: string[] = [];
+    const fetchBytes = async (name: string) => {
+      tried.push(name);
+      if (name === "a/x.mp3") throw new Error("404");
+      return new Uint8Array([name.length]);
+    };
+
+    const bytes = await fetchFirstFile(
+      ["a/x.mp3", "x.mp3", "never"],
+      fetchBytes,
+    );
+
+    expect(bytes).toEqual(new Uint8Array([5]));
+    expect(tried).toEqual(["a/x.mp3", "x.mp3"]);
+  });
+
+  it("fails with the last failure when no name can be fetched", async () => {
+    const fetchBytes = async (name: string) => {
+      throw new Error(`404 ${name}`);
+    };
+
+    await expect(fetchFirstFile(["a/x", "x"], fetchBytes)).rejects.toThrow(
+      "404 x",
+    );
+  });
+
+  it("fails when the core names no file", async () => {
+    await expect(
+      fetchFirstFile([], async () => new Uint8Array()),
+    ).rejects.toThrow("names no file");
   });
 });

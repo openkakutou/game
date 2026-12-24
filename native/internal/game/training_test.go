@@ -373,6 +373,55 @@ func TestPause_ResetPositionsDuringARoundEndBannerChangesNothing(t *testing.T) {
 	}
 }
 
+// Ikemen GO (54d4148a, system.go resetRound and RoundStartBackup.Restore,
+// menu.lua's 'reset' item) restores the wins and the characters saved at the
+// round's start whatever the round's phase: Reset Positions between the KO
+// and the end of the round restarts the round, with the KO erased and the
+// score as it was before the round.
+func TestPause_ResetPositionsAfterAKOBeforeTheRoundEndsRestartsTheRound(t *testing.T) {
+	for _, phase := range []string{"slow motion", "win poses"} {
+		t.Run(phase, func(t *testing.T) {
+			src := strings.Replace(modeSrc(steps(stepSelect, stepStage, stepMatch, stepResult), "human", "human", 3, 99, "results", "results"),
+				`"name": "T",`, `"name": "T", "pause": ["resetPositions"],`, 1)
+			f := flowFromSrc(t, src)
+			for range 3 {
+				f.Navigate(NavConfirm) // P1, P2, stage
+			}
+			for range 200 { // the intro
+				f.Tick([2]input.TickInput{})
+			}
+			f.Match.State.Fighters[1].Health = 0
+			for i := 0; i < 600 && f.Match.DecidedResult().Outcome == round.OutcomeNone; i++ {
+				f.Tick([2]input.TickInput{})
+			}
+			if phase == "win poses" {
+				for i := 0; i < 20000 && f.Match.slowLeft > 0; i++ {
+					f.Tick([2]input.TickInput{})
+				}
+			}
+			if f.Match.DecidedResult().Outcome != round.OutcomeKO || f.Match.RoundEnded() {
+				t.Fatalf("setup: outcome %v, round ended %v; want a KO with the round still running", f.Match.DecidedResult().Outcome, f.Match.RoundEnded())
+			}
+			if (phase == "slow motion") != (f.Match.slowLeft > 0) {
+				t.Fatalf("setup: slow motion left %d in the %s", f.Match.slowLeft, phase)
+			}
+			wins, roundNo := f.Match.Progress.Wins, f.Match.State.Round
+			f.Navigate(NavPause)
+			for range slices.Index(f.PauseItems(), PauseResetPositions) {
+				f.Navigate(NavDown)
+			}
+			f.Navigate(NavConfirm)
+
+			if got := f.Match.DecidedResult().Outcome; got != round.OutcomeNone {
+				t.Errorf("outcome = %v after the reset, want the KO erased", got)
+			}
+			if f.Match.Progress.Wins != wins || f.Match.State.Round != roundNo {
+				t.Errorf("wins %v round %d, want %v round %d as before the round", f.Match.Progress.Wins, f.Match.State.Round, wins, roundNo)
+			}
+		})
+	}
+}
+
 // char.go:7743: a reset puts the fighters back where the stage starts them, in
 // the air when the stage says so (starty is negative up).
 func TestTraining_ResetPositionsPutsTheFightersOnTheStagesStarts(t *testing.T) {
