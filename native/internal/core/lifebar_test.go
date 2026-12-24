@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/openkakutou/engine/v2/evaluator"
+	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/game/native/internal/lifebarhud"
 	"github.com/openkakutou/lifebar"
 	"github.com/openkakutou/sff"
@@ -249,7 +250,7 @@ func TestFrame_CarriesEveryOpKindWithTheFieldOrderTheWebReads(t *testing.T) {
 }
 
 // The frame tells, for each portrait, the palette its fighter's last remap
-// draws it with (group * 65536 + item), 0 for its own, so the page draws a
+// draws it with (1 + group * 65536 + item), 0 for its own, so the page draws a
 // portrait again when it changes.
 func TestFrame_TellsEachPortraitsRemappedPalette(t *testing.T) {
 	c := matchOnFullLifebar(t)
@@ -263,7 +264,17 @@ func TestFrame_TellsEachPortraitsRemappedPalette(t *testing.T) {
 	}
 	match.FighterContext(0).PalRemaps = evaluator.PalRemaps(nil).AfterRemapPal([2]int{1, 1}, [2]int{1, 2})
 	lb := lifebarOf(t, c)
-	if lb.Faces[0] != 1*65536+2 || lb.Faces[1] != 0 {
-		t.Errorf("faces after 1,1 to 1,2 on fighter 0 = %v, want [65538 0 ...]", lb.Faces)
+	if lb.Faces[0] != 1+1*65536+2 || lb.Faces[1] != 0 {
+		t.Errorf("faces after 1,1 to 1,2 on fighter 0 = %v, want [65539 0 ...]", lb.Faces)
+	}
+}
+
+// A remap to the palette 0,0 is a remap: its key is not the key of no remap.
+func TestFaceKey_ARemapToPaletteZeroIsNotNoRemap(t *testing.T) {
+	none := faceKey(game.Remap{})
+	zero := faceKey(game.Remap{On: true})
+	other := faceKey(game.Remap{On: true, Group: 1, Item: 2})
+	if none != 0 || zero == none || zero == other || other != 1+65536+2 {
+		t.Errorf("keys none %d, palette 0,0 %d, palette 1,2 %d; want 0, a different one, 65539", none, zero, other)
 	}
 }

@@ -402,7 +402,7 @@ export interface LifebarFrame {
   sheet: string;
   /** The lifebar draws its own round and KO calls. */
   calls: boolean;
-  /** For each of the 16 portraits, 0 or the palette (group * 65536 + item) its fighter's last remap draws it with: a portrait is drawn again when its number changes. */
+  /** For each of the 16 portraits, 0 or the palette (1 + group * 65536 + item) its fighter's last remap draws it with: a portrait is drawn again when its number changes. */
   faces: number[];
   ops: LifebarOp[];
   texts: string[];

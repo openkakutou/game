@@ -117,8 +117,17 @@ func (c *Core) LifebarGlyph(font, bank int, r rune) SpritePixels {
 	return SpritePixels{Pixels: rgbaBytes(pixels), Width: w, Height: h}
 }
 
+// faceKey is 0 for no remap, else 1 + group * 65536 + item, so that a remap to
+// the palette 0,0 is not taken for none.
+func faceKey(remap game.Remap) int {
+	if !remap.On {
+		return 0
+	}
+	return 1 + remap.Group*65536 + remap.Item
+}
+
 // appendFaceKeys writes `,"faces":[0,65538,...]`: for each portrait 0, or the
-// palette (group * 65536 + item) its fighter's last remap draws it with, so the
+// palette (1 + group * 65536 + item) its fighter's last remap draws it with, so the
 // page draws a portrait again when its key changes (lifebarFace gives the pixels).
 func (s *flowSession) appendFaceKeys(b []byte) []byte {
 	b = append(b, `,"faces":[`...)
@@ -128,10 +137,7 @@ func (s *flowSession) appendFaceKeys(b []byte) []byte {
 		}
 		key := 0
 		if s.shown == s.lifebar.hud && s.flow.Match != nil {
-			remap := s.palettes.FaceRemap(s.flow, portrait)
-			if remap.On {
-				key = remap.Group*65536 + remap.Item
-			}
+			key = faceKey(s.palettes.FaceRemap(s.flow, portrait))
 		}
 		b = strconv.AppendInt(b, int64(key), 10)
 	}
