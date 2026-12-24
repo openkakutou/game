@@ -573,6 +573,7 @@ async function startGame(
         fail(loaded.error);
         return;
       }
+      await matchRenderer.takeSprites();
       if (loaded.data > 0) paintLoadingBar(loaded.data);
       if (loaded.data === 0) {
         loadingMatch = false;

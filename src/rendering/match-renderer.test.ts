@@ -534,6 +534,18 @@ describe("drawing a frame", () => {
     expect(order).toEqual(["add", "add", "paint"]);
   });
 
+  it("gives the painter the sprites decoded so far when asked, while the match still loads, so the textures are uploaded a few at a time", async () => {
+    const h = harness();
+    const decoded = [sprite(0), sprite(1)];
+    h.matchSprites.mockResolvedValueOnce({ ok: true, sprites: decoded });
+    const renderer = createMatchRenderer(h.options);
+
+    await renderer.takeSprites();
+
+    expect(h.gl.addSprite.mock.calls.map((c) => c[0])).toEqual(decoded);
+    expect(h.gl.paint).not.toHaveBeenCalled();
+  });
+
   it("reports a failure to take the sprites without stopping the match", async () => {
     const onProblem = vi.fn();
     const h = harness({ onProblem });

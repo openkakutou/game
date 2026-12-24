@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/openkakutou/character"
+	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/sff"
 	"github.com/openkakutou/stage"
@@ -55,9 +56,13 @@ type drawnStage struct {
 // samples of its sounds are not in the reply: the page takes them once, as one
 // block of bytes, with TakeSoundBytes, right after.
 func (c *Core) LoadCharacter(def string) string {
-	ch, err := character.LoadFS(c.files, def)
-	if err != nil {
-		return fail("cannot load character %q: %v", def, err)
+	ch := c.matchCharacter(def)
+	if ch == nil {
+		var err error
+		ch, err = character.LoadFS(c.files, def)
+		if err != nil {
+			return fail("cannot load character %q: %v", def, err)
+		}
 	}
 	var samples []byte
 	groups := make([]drawnSoundGroup, len(ch.Sounds))
@@ -73,6 +78,31 @@ func (c *Core) LoadCharacter(def string) string {
 	}
 	c.soundBytes = samples
 	return reply("character", drawnCharacter{ch.Name, groups})
+}
+
+// matchCharacter is the character def of the match on show, as the match
+// loaded it (its sounds decoded), or nil when no fighter of the match has that
+// .def: the page asks for the sounds of the characters the match has just
+// loaded, and decoding them a second time doubled the match's start.
+func (c *Core) matchCharacter(def string) *character.Character {
+	if c.flow == nil || c.flow.flow.Match == nil {
+		return nil
+	}
+	f := c.flow.flow
+	chars, _ := f.MatchDefs()
+	mates := f.MatchMates()
+	for slot := range match.MaxPlayers {
+		var slotDef string
+		if slot < 2 {
+			slotDef = chars[slot]
+		} else {
+			slotDef = mates[slot-2]
+		}
+		if slotDef == def && f.Match.Present(slot) {
+			return f.Match.Fighter(slot).Char
+		}
+	}
+	return nil
 }
 
 // appendSamples appends pcm as little-endian 16 bit numbers.

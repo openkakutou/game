@@ -188,6 +188,7 @@ function fakes() {
   const matchRenderer = {
     draw: vi.fn(async () => {}),
     prepare: vi.fn(),
+    takeSprites: vi.fn(async () => {}),
     end: vi.fn(),
   };
   const rendererOptions: MatchRendererOptions[] = [];
@@ -789,6 +790,8 @@ describe("the frame loop", () => {
     }
     expect(matchLoad).toHaveBeenCalledTimes(2);
     expect(f.frame).toHaveBeenCalledTimes(1);
+    // Each slice's sprites go to the painter at once, not all after the last.
+    expect(f.matchRenderer.takeSprites).toHaveBeenCalledTimes(2);
 
     // The page shows the loading bar meanwhile: empty when the decoding
     // starts, a third full after the first slice (2 of 3 sprites left); the

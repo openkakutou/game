@@ -9,6 +9,7 @@ import {
   lifebarGlyph,
   loadCharacter,
   loadStage,
+  matchLoad,
   matchSprites,
   missingFiles,
   modelMesh,
@@ -27,6 +28,7 @@ import {
 } from "./core-bridge.ts";
 import { MESH_STRIDE, SCENE_OP, SHADE } from "./core-types.ts";
 import type { FlowRequest, FrameRequest } from "./core-types.ts";
+import type { DecodeJob, DecodedSprite } from "./decode-pool.ts";
 
 // A fake core: the Go runtime glue is replaced by a tiny script whose
 // `Go.run` publishes `OpenKakutouCore`, so the bridge's own loading,
@@ -50,6 +52,9 @@ interface FakeCore {
   lifebarFace: ReturnType<typeof vi.fn>;
   modelMesh: ReturnType<typeof vi.fn>;
   matchSprites: ReturnType<typeof vi.fn>;
+  matchLoad: ReturnType<typeof vi.fn>;
+  takeStageJobs: ReturnType<typeof vi.fn>;
+  requeueStageJobs: ReturnType<typeof vi.fn>;
   sceneSkin: ReturnType<typeof vi.fn>;
   lifebarGlyph: ReturnType<typeof vi.fn>;
   loadCharacter: ReturnType<typeof vi.fn>;
@@ -75,6 +80,9 @@ function installFakeCore(): FakeCore {
     lifebarFace: vi.fn(),
     modelMesh: vi.fn(),
     matchSprites: vi.fn(),
+    matchLoad: vi.fn(() => 0),
+    takeStageJobs: vi.fn(() => null),
+    requeueStageJobs: vi.fn(),
     sceneSkin: vi.fn(),
     lifebarGlyph: vi.fn(),
     loadCharacter: vi.fn(),
@@ -2436,5 +2444,114 @@ describe("sceneSkin", () => {
     core.sceneSkin.mockReturnValue(null);
 
     expect((await sceneSkin(loadOptions)).length).toBe(0);
+  });
+});
+
+describe("matchLoad with a decode worker", () => {
+  const job = { sheet: -1, group: 3, image: 1 };
+  const taken = () => ({
+    jobs: new Int32Array([-1, 3, 1, -4, 3, 1]),
+    sheet: new Uint8Array([9, 9]),
+  });
+
+  /** A pool the test drives: what was submitted, and what it has finished or lost. */
+  function fakePool(ready = true) {
+    const state = {
+      submitted: [] as { sheet: Uint8Array; jobs: readonly unknown[] }[],
+      outstanding: 0,
+      decoded: [] as DecodedSprite[],
+      failed: [] as DecodeJob[],
+    };
+    const pool = {
+      ready: () => ready,
+      submit: (sheet: Uint8Array, jobs: readonly unknown[]) => {
+        state.submitted.push({ sheet, jobs });
+        state.outstanding = jobs.length;
+      },
+      outstanding: () => state.outstanding,
+      take: () => state.decoded.splice(0),
+      takeFailed: () => state.failed.splice(0),
+      progress: async () => {},
+      dispose: () => {},
+    };
+    return { pool, state };
+  }
+
+  it("hands the queued stage sprites and the sheet to the worker, and says they wait", async () => {
+    const { pool, state } = fakePool();
+    core.takeStageJobs.mockReturnValueOnce(taken());
+
+    const result = await matchLoad(80, {
+      ...loadOptions,
+      createDecodePool: () => pool,
+    });
+
+    expect(state.submitted).toHaveLength(1);
+    expect(state.submitted[0].sheet).toEqual(new Uint8Array([9, 9]));
+    expect(state.submitted[0].jobs).toEqual([job, { ...job, sheet: -4 }]);
+    expect(result).toEqual({ ok: true, data: 2 });
+  });
+
+  it("gives the sprites the worker decoded to the page with the core's own", async () => {
+    const { pool, state } = fakePool();
+    core.takeStageJobs.mockReturnValueOnce(taken());
+    await matchLoad(80, { ...loadOptions, createDecodePool: () => pool });
+    state.outstanding = 0;
+    state.decoded.push({
+      ...job,
+      width: 2,
+      height: 1,
+      pixels: new Uint8Array(8),
+    });
+    core.matchSprites.mockReturnValue([]);
+
+    const done = await matchLoad(80, {
+      ...loadOptions,
+      createDecodePool: () => pool,
+    });
+    const sprites = await matchSprites(loadOptions);
+
+    expect(done).toEqual({ ok: true, data: 0 });
+    expect(sprites).toEqual({
+      ok: true,
+      sprites: [
+        {
+          ...job,
+          remapGroup: -1,
+          remapItem: -1,
+          width: 2,
+          height: 1,
+          pixels: new Uint8Array(8),
+        },
+      ],
+    });
+  });
+
+  it("takes back the jobs of a worker that failed and decodes them in the core", async () => {
+    const { pool, state } = fakePool();
+    core.takeStageJobs.mockReturnValueOnce(taken());
+    await matchLoad(80, { ...loadOptions, createDecodePool: () => pool });
+    state.outstanding = 0;
+    state.failed.push(job);
+
+    await matchLoad(80, { ...loadOptions, createDecodePool: () => pool });
+
+    expect(core.requeueStageJobs).toHaveBeenCalledWith([-1, 3, 1]);
+    expect(core.matchLoad).toHaveBeenCalled();
+  });
+
+  it("decodes in the core when the worker is not ready or there is none", async () => {
+    const { pool, state } = fakePool(false);
+    core.takeStageJobs.mockReturnValue(taken());
+    core.matchLoad.mockReturnValue(3);
+
+    const result = await matchLoad(80, {
+      ...loadOptions,
+      createDecodePool: () => pool,
+    });
+
+    expect(core.takeStageJobs).not.toHaveBeenCalled();
+    expect(state.submitted).toEqual([]);
+    expect(result).toEqual({ ok: true, data: 3 });
   });
 });

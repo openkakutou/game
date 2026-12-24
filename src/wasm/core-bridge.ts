@@ -39,12 +39,18 @@ import {
   storyboardGlyphParts,
   storyboardSpriteParts,
 } from "./core-types.ts";
+import {
+  type DecodeJob,
+  type DecodePool,
+  createDecodePool,
+} from "./decode-pool.ts";
 import { parseScene } from "./scene-parse.ts";
 import type { StageResult, StageSummary } from "./stage-types.ts";
 import type { CharacterResult, Sound, SpritePixelResult } from "./types.ts";
 
 const DEFAULT_WASM_EXEC_URL = "./wasm/core-wasm_exec.js";
 const DEFAULT_WASM_BINARY_URL = "./wasm/core.wasm";
+const DEFAULT_DECODE_WASM_URL = "./wasm/decode.wasm";
 
 /** The `Go` runtime instance `wasm_exec.js` (via `new globalThis.Go()`) produces. */
 interface GoRuntime {
@@ -72,6 +78,8 @@ interface OpenKakutouCoreGlobal {
     error: string | null;
   };
   matchSprites(): RawMatchSprite[];
+  takeStageJobs(): { jobs: Int32Array; sheet: Uint8Array } | null;
+  requeueStageJobs(jobs: number[]): void;
   matchLoad(budgetMs: number): number;
   sceneSkin(): Float32Array;
   lifebarGlyph(
@@ -135,6 +143,8 @@ export interface CoreWasmBridgeOptions {
   fetchWasmExecSource?: () => Promise<string>;
   /** Fetches `core.wasm`'s raw bytes. Defaults to `fetch(DEFAULT_WASM_BINARY_URL)`. */
   fetchWasmBytes?: () => Promise<Uint8Array>;
+  /** Makes the worker that decodes the stage's sprites off the main thread; none when it returns null. Defaults to a Web Worker on `decode.wasm`, none where there is no `Worker`. */
+  createDecodePool?: () => DecodePool | null;
 }
 
 /** One file to mount into the core: a slash-separated name from the game root, and its bytes. */
@@ -184,6 +194,11 @@ function getCore(): OpenKakutouCoreGlobal {
 // reset by `resetCoreBridgeForTests`.
 let readyPromise: Promise<void> | null = null;
 
+// The worker decoding stage sprites, and the sprites it has finished that the
+// page has not taken (`matchSprites`).
+let decodePool: DecodePool | null = null;
+let decodedBySprites: MatchSprite[] = [];
+
 // Names already mounted in this page's core: a file is mounted once per
 // page, whatever the number of matches played.
 const mountedNames = new Set<string>();
@@ -210,6 +225,26 @@ async function instantiateGoRuntime(
   // Not awaited: Go's main() registers OpenKakutouCore synchronously, then
   // blocks forever in select{}, so awaiting go.run would hang.
   go.run(instance);
+  // The sprite decoder starts loading now, to be ready when a match needs it.
+  decodePool = (options.createDecodePool ?? defaultDecodePool)();
+}
+
+/** The worker of `decode.wasm`, or none where the page has no Worker: matches then decode in the core, on the main thread. */
+function defaultDecodePool(): DecodePool | null {
+  if (typeof Worker === "undefined") return null;
+  const base = globalThis.location?.href ?? "http://localhost/";
+  try {
+    return createDecodePool({
+      createWorker: () =>
+        new Worker(new URL("./decode-worker.ts", import.meta.url), {
+          type: "module",
+        }),
+      execUrl: new URL(DEFAULT_WASM_EXEC_URL, base).href,
+      wasmUrl: new URL(DEFAULT_DECODE_WASM_URL, base).href,
+    });
+  } catch {
+    return null;
+  }
 }
 
 function ensureGoRuntimeReady(options: CoreWasmBridgeOptions): Promise<void> {
@@ -226,6 +261,9 @@ function ensureGoRuntimeReady(options: CoreWasmBridgeOptions): Promise<void> {
 /** Resets the memoized WASM instantiation and the mounted names. Test-only. */
 export function resetCoreBridgeForTests(): void {
   readyPromise = null;
+  decodePool?.dispose();
+  decodePool = null;
+  decodedBySprites = [];
   mountedNames.clear();
 }
 
@@ -1255,7 +1293,7 @@ export async function matchSprites(
     }
     sprites.push(sprite);
   }
-  return { ok: true, sprites };
+  return { ok: true, sprites: sprites.concat(decodedBySprites.splice(0)) };
 }
 
 /** Decodes some of the stage's sprites that the last frame's scene names, for about `budgetMs`, and says how many still wait: the page calls it instead of a frame while `match.loading` is above 0, so the match holds still. */
@@ -1267,7 +1305,7 @@ export async function matchLoad(
   if (!ready.ok) return ready;
   let remaining: unknown;
   try {
-    remaining = getCore().matchLoad(budgetMs);
+    remaining = await loadStageSprites(budgetMs);
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     return { ok: false, error: `game core matchLoad failed: ${message}` };
@@ -1276,6 +1314,46 @@ export async function matchLoad(
     return { ok: false, error: "game core matchLoad returned no number" };
   }
   return { ok: true, data: remaining };
+}
+
+const jobsOf = (numbers: Int32Array): DecodeJob[] => {
+  const jobs: DecodeJob[] = [];
+  for (let i = 0; i + 2 < numbers.length; i += 3) {
+    jobs.push({
+      sheet: numbers[i],
+      group: numbers[i + 1],
+      image: numbers[i + 2],
+    });
+  }
+  return jobs;
+};
+
+/**
+ * One step of loading the stage's sprites: the worker takes the queue when it
+ * is ready; what it could not decode goes back to the core, which decodes it
+ * itself for about `budgetMs`; with nothing left for the core, it waits for the
+ * worker's next result. Returns how many sprites still wait.
+ */
+async function loadStageSprites(budgetMs: number): Promise<number> {
+  const core = getCore();
+  const pool = decodePool;
+  if (pool?.ready()) {
+    const taken = core.takeStageJobs();
+    if (taken !== null) pool.submit(taken.sheet, jobsOf(taken.jobs));
+  }
+  if (pool !== null) {
+    const lost = pool.takeFailed();
+    if (lost.length > 0) {
+      core.requeueStageJobs(lost.flatMap((j) => [j.sheet, j.group, j.image]));
+    }
+  }
+  const inCore = core.matchLoad(budgetMs);
+  if (pool === null) return inCore;
+  if (inCore === 0 && pool.outstanding() > 0) await pool.progress(budgetMs);
+  for (const done of pool.take()) {
+    decodedBySprites.push({ ...done, remapGroup: -1, remapItem: -1 });
+  }
+  return inCore + pool.outstanding();
 }
 
 /** The joint matrices of the 3D bodies of the last frame's scene (`SceneBody.skin` and `skinLength` index it). */

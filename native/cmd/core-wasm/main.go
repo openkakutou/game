@@ -6,6 +6,8 @@
 //
 //	mount(name, bytes)    add a file (Uint8Array) under a slash name from the game root
 //	loadCharacter(def)    {name, sounds} of a mounted character .def, the samples of its sounds not in it
+//	takeStageJobs()       {jobs: Int32Array of (sheet, group, image), sheet: Uint8Array} or null: the queued stage sprites, to decode elsewhere
+//	requeueStageJobs(a)   takes back jobs (a plain array, three numbers each) that were not decoded
 //	takeSoundBytes()      Uint8Array: the samples of the last loadCharacter, once (little-endian 16 bit, at the places the sounds give)
 //	characterName(def)    {name} only, for the roster
 //	missingFiles(def)     {files} the character loader looked for under their exact path and did not find
@@ -52,6 +54,7 @@ import (
 	"unsafe"
 
 	"github.com/openkakutou/game/native/internal/core"
+	"github.com/openkakutou/game/native/internal/matchview"
 )
 
 var c = core.New()
@@ -153,6 +156,35 @@ func matchSprites(_ js.Value, _ []js.Value) any {
 
 func takeSoundBytes(_ js.Value, _ []js.Value) any {
 	return bytesToJS(c.TakeSoundBytes())
+}
+
+// takeStageJobs is {jobs: Int32Array (sheet, group, image of each), sheet:
+// Uint8Array}, or null when no stage sprite waits.
+func takeStageJobs(_ js.Value, _ []js.Value) any {
+	jobs, sheet := c.TakeStageJobs()
+	if len(jobs) == 0 {
+		return nil
+	}
+	numbers := make([]uint32, 0, 3*len(jobs))
+	for _, k := range jobs {
+		numbers = append(numbers, uint32(int32(k.Sheet)), uint32(int32(k.Group)), uint32(int32(k.Image)))
+	}
+	return map[string]any{"jobs": indicesToJS(numbers), "sheet": bytesToJS(sheet)}
+}
+
+// requeueStageJobs(numbers) takes back the jobs (sheet, group, image each, in
+// a plain array) the worker did not do.
+func requeueStageJobs(_ js.Value, args []js.Value) any {
+	if len(args) != 1 {
+		return nil
+	}
+	n := args[0].Length()
+	jobs := make([]matchview.Key, 0, n/3)
+	for i := 0; i+2 < n; i += 3 {
+		jobs = append(jobs, matchview.Key{Sheet: args[0].Index(i).Int(), Group: args[0].Index(i + 1).Int(), Image: args[0].Index(i + 2).Int()})
+	}
+	c.RequeueStageJobs(jobs)
+	return nil
 }
 
 func matchLoad(_ js.Value, args []js.Value) any {
@@ -309,6 +341,8 @@ func main() {
 		"mount":            js.FuncOf(mount),
 		"loadCharacter":    js.FuncOf(stringCall("loadCharacter", c.LoadCharacter)),
 		"takeSoundBytes":   js.FuncOf(takeSoundBytes),
+		"takeStageJobs":    js.FuncOf(takeStageJobs),
+		"requeueStageJobs": js.FuncOf(requeueStageJobs),
 		"characterName":    js.FuncOf(stringCall("characterName", c.CharacterName)),
 		"missingFiles":     js.FuncOf(stringCall("missingFiles", c.MissingFiles)),
 		"loadStage":        js.FuncOf(stringCall("loadStage", c.LoadStage)),

@@ -80,6 +80,8 @@ export interface MatchRenderer {
   draw(ctx: CanvasRenderingContext2D, view: MatchView): Promise<void>;
   /** Starts loading a new match's files without drawing it: the page calls it while the stage's sprites are decoded, so the files load meanwhile. Idempotent. */
   prepare(view: MatchView): void;
+  /** Hands the painter the sprites the core has decoded so far, so a loading match uploads its textures a few at a time instead of all at its first picture. */
+  takeSprites(): Promise<void>;
   /** The flow left the match: stops its audio, frees its sprites and removes its HUD. Idempotent. */
   end(): void;
 }
@@ -282,18 +284,23 @@ export function createMatchRenderer(
     );
   }
 
+  /** Gives the painter each sprite decoded since the last call. */
+  async function takeSprites(): Promise<void> {
+    const taken = await matchSprites();
+    if (!taken.ok) {
+      onProblem(taken.error);
+      return;
+    }
+    for (const sprite of taken.sprites) matchGl.addSprite(sprite);
+  }
+
   async function drawPrepared(
     ctx: CanvasRenderingContext2D,
     prepared: PreparedMatch,
     view: MatchView,
   ): Promise<void> {
     const { match } = view;
-    const taken = await matchSprites();
-    if (taken.ok) {
-      for (const sprite of taken.sprites) matchGl.addSprite(sprite);
-    } else {
-      onProblem(taken.error);
-    }
+    await takeSprites();
     const hasBodies = match.scene.ops.some((op) => op.kind === SCENE_OP.BODY);
     const skin = hasBodies ? await sceneSkin() : new Float32Array(0);
     const { paintLifebar } = view;
@@ -330,6 +337,7 @@ export function createMatchRenderer(
       if (preparation.state !== "ready") return;
       await drawPrepared(ctx, preparation.match, view);
     },
+    takeSprites,
     end,
   };
 }

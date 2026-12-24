@@ -3,11 +3,13 @@ package matchview
 import (
 	"bytes"
 	"image/color"
+	"io/fs"
 	"time"
 
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/game/native/internal/game"
+	"github.com/openkakutou/game/native/internal/spritepx"
 	"github.com/openkakutou/sff"
 	"github.com/openkakutou/stage"
 )
@@ -37,6 +39,8 @@ type lazyLoad struct {
 	// stageFile and stageAxes are the stage's sprite sheet and the axis of each
 	// of its sprites, when its pixels are decoded where they are first drawn.
 	stageFile *bytes.Reader
+	// stageData are the sheet's bytes, for a decoder elsewhere (StageSheet).
+	stageData []byte
 	stageAxes map[stage.SpriteRef][2]int
 	// stageSizes are the sizes of the stage's sprites from the sheet's headers,
 	// which the layers are composed with before the pixels are decoded.
@@ -137,15 +141,17 @@ func (l *lazyLoad) openStage(v *View, f *game.Flow) {
 	if path == "" {
 		return
 	}
-	file, err := openSprites(f.FS, path)
+	data, err := fs.ReadFile(f.FS, path)
 	if err != nil {
 		return
 	}
+	file := bytes.NewReader(data)
 	groups, err := sff.Load(file)
 	if err != nil {
 		return
 	}
 	l.stageFile = file
+	l.stageData = data
 	l.stageAxes = map[stage.SpriteRef][2]int{}
 	l.stageSizes = map[stage.SpriteRef][2]int{}
 	for _, g := range groups {
@@ -185,6 +191,34 @@ func (v *View) StagePending() int {
 	return len(v.lazy.stageQueue)
 }
 
+// TakeStageJobs hands over the queued stage sprites, whose pixels are then
+// decoded elsewhere (the web's worker, from StageSheet): the view does not
+// queue them again, as a sprite it has the size of is not fetched twice.
+func (v *View) TakeStageJobs() []Key {
+	l := v.lazy
+	if l == nil {
+		return nil
+	}
+	jobs := l.stageQueue
+	l.stageQueue = nil
+	return jobs
+}
+
+// RequeueStage puts back jobs that were not decoded elsewhere, for DecodeStage.
+func (v *View) RequeueStage(jobs []Key) {
+	if v.lazy != nil {
+		v.lazy.stageQueue = append(v.lazy.stageQueue, jobs...)
+	}
+}
+
+// StageSheet is the bytes of the stage's sprite sheet, nil when it has none.
+func (v *View) StageSheet() []byte {
+	if v.lazy == nil {
+		return nil
+	}
+	return v.lazy.stageData
+}
+
 // DecodeStage decodes the pixels of the queued stage sprites, in the order they
 // were first drawn, handing each to the view's upload, until budget has gone: at
 // least one sprite a call, so a call always makes progress. It returns how many
@@ -215,9 +249,9 @@ func (l *lazyLoad) decodeStageSprite(k Key) {
 	var wd, ht int
 	var err error
 	if k.Sheet == SheetStage {
-		px, wd, ht, err = sff.ResolveSpritePixels(l.stageFile, k.Group, k.Image, nil)
+		px, wd, ht, err = spritepx.Plain(l.stageFile, k.Group, k.Image)
 	} else {
-		px, wd, ht, err = game.UnmaskedSpritePixels(l.stageFile, k.Group, k.Image)
+		px, wd, ht, err = spritepx.Unmasked(l.stageFile, k.Group, k.Image)
 	}
 	if err != nil || wd == 0 || ht == 0 {
 		return
