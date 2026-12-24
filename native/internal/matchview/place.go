@@ -158,6 +158,9 @@ type look struct {
 // lookOf is the look of a sprite with the trans type and alphas given (an
 // explod's, or a fighter's Trans), over a frame with frameBlend.
 func lookOf(trans string, alpha [2]int, frameBlend string, tint game.Tint) look {
+	if trans == "" {
+		trans, alpha = game.FrameTrans(frameBlend)
+	}
 	blend, opacity := game.SpriteBlend(trans, alpha, frameBlend)
 	l := look{blend: blend, alpha: opacity, tint: tint}
 	weight, ok := game.AddAlphaBackdrop(trans, alpha)
