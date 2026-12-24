@@ -25,3 +25,11 @@ native/android/app/src/main/jniLibs/
 native/android/app/build/
 native/android/.gradle/
 native/android/build/
+
+# The content the game ships with, copied from native/testdata and listed in the three manifests by scripts/prepare-demo-content.mjs
+public/chars/
+public/stages/
+public/lifebars/
+public/roster-manifest.json
+public/stage-manifest.json
+public/lifebar-manifest.json
