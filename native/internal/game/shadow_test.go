@@ -322,3 +322,86 @@ func TestFighterSpot_AFighterBeingHitIsDrawnOneUnitBackOnEveryOtherTick(t *testi
 		t.Errorf("the shadow moved %v with the shake, want %v", got, want)
 	}
 }
+
+// castsNear are the casts of kind that slot 1 draws with its sprites (not its fighter,
+// which stands far away) within 150 of x.
+func castsNear(m *Match, kind CastKind, x float64) []Cast {
+	var got []Cast
+	for _, c := range m.Casts(nil) {
+		if c.Kind == kind && c.Corners[2][0] > x-150 && c.Corners[2][0] < x+150 && c.Owner == 1 && !c.Helper {
+			got = append(got, c)
+		}
+	}
+	return got
+}
+
+func TestCasts_AnExplodWithAShadowCastsItAtItsPlaceAndOneWithoutCastsNone(t *testing.T) {
+	m := castMatch(t, shadowStage(stage.FighterImage{Intensity: 96, XScale: 1, YScale: 0.3, YDelta: 1}, stage.Reflection{}))
+	m.State.Fighters[1].Position.X = 900 // far from the explod
+	explod := engine.Explod{Moved: match.Position{X: 40}, Space: "stage", Scale: [2]float64{1, 1}, Facing: match.FacingRight, BaseFacing: match.FacingRight, Reflection: -1}
+	m.runtimes[1].Explods = []engine.Explod{explod}
+	if got := castsNear(m, CastShadow, 40); len(got) != 0 {
+		t.Fatalf("an explod with shadow 0 0 0 casts %+v", got)
+	}
+	explod.Shadow = [3]int{-1, 0, 0}
+	m.runtimes[1].Explods = []engine.Explod{explod}
+	got := castsNear(m, CastShadow, 40)
+	if len(got) != 1 || !near(got[0].Weight, 96.0/255) {
+		t.Fatalf("an explod with shadow -1 0 0: casts %+v, want one shadow at the stage's intensity", got)
+	}
+	feet := got[0].Corners[2][1]
+	if math.Abs(feet) > 1 {
+		t.Errorf("the explod's shadow feet at %v, want on the ground", feet)
+	}
+}
+
+func TestCasts_AnExplodWithItsOwnShadowColourKeepsTheStagesIntensityAtEveryAlpha(t *testing.T) {
+	m := castMatch(t, shadowStage(stage.FighterImage{Intensity: 96, XScale: 1, YScale: 0.3, YDelta: 1}, stage.Reflection{}))
+	m.State.Fighters[1].Position.X = 900
+	explod := engine.Explod{Moved: match.Position{X: 40}, Space: "stage", Scale: [2]float64{1, 1}, Facing: match.FacingRight, BaseFacing: match.FacingRight,
+		Shadow: [3]int{255, 0, 0}, Trans: "add", Alpha: [2]int{255, 127}}
+	m.runtimes[1].Explods = []engine.Explod{explod}
+	got := castsNear(m, CastShadow, 40)
+	if len(got) != 1 {
+		t.Fatalf("casts = %+v", got)
+	}
+	// 255 less 127 is 128: the red channel is 255*128>>8 = 127; the intensity is the stage's, not thinned.
+	if !near(got[0].Weight, 96.0/255) || !near(got[0].Colour[0], 127.0/255) || got[0].Colour[1] != 0 || !got[0].Subtracts {
+		t.Errorf("shadow = %+v, want weight 96/255 and red 127/255 subtracted", got[0])
+	}
+}
+
+func TestCasts_AReflectionFollowsTheShadowOfAnExplodOrAProjectileUnlessTold(t *testing.T) {
+	refl := stage.Reflection{FighterImage: stage.FighterImage{Intensity: 100, Color: stage.RGB{R: 255, G: 255, B: 255}, XScale: 1, YScale: 1, YDelta: 1}}
+	m := castMatch(t, shadowStage(stage.FighterImage{Intensity: 96, XScale: 1, YScale: 0.3, YDelta: 1}, refl))
+	m.State.Fighters[1].Position.X = 900
+	base := engine.Explod{Moved: match.Position{X: 40}, Space: "stage", Scale: [2]float64{1, 1}, Facing: match.FacingRight, BaseFacing: match.FacingRight}
+	cases := []struct {
+		name       string
+		shadow     [3]int
+		reflection int
+		want       int
+	}{
+		{"shadow, reflection by default", [3]int{-1, 0, 0}, -1, 1},
+		{"shadow, reflection 0", [3]int{-1, 0, 0}, 0, 0},
+		{"no shadow, reflection by default", [3]int{}, -1, 0},
+		{"no shadow, reflection 1", [3]int{}, 1, 1},
+	}
+	for _, tc := range cases {
+		e := base
+		e.Shadow, e.Reflection = tc.shadow, tc.reflection
+		m.runtimes[1].Explods = []engine.Explod{e}
+		if got := len(castsNear(m, CastReflection, 40)); got != tc.want {
+			t.Errorf("explod, %s: %d reflections, want %d", tc.name, got, tc.want)
+		}
+	}
+	m.runtimes[1].Explods = nil
+	proj := engine.Projectile{Position: match.Position{X: 40}, Facing: match.FacingRight, Shadow: [3]int{-1, 0, 0}, Reflection: -1}
+	m.runtimes[1].Projectiles = []engine.Projectile{proj}
+	if got := len(castsNear(m, CastReflection, 40)); got != 1 {
+		t.Errorf("projectile with projshadow: %d reflections, want 1", got)
+	}
+	if got := len(castsNear(m, CastShadow, 40)); got != 1 {
+		t.Errorf("projectile with projshadow: %d shadows, want 1", got)
+	}
+}

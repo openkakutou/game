@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/openkakutou/character/air"
+	"github.com/openkakutou/engine/v2"
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/stage"
@@ -149,15 +150,22 @@ func fadeFactor(img stage.FighterImage, scale, above float64) float64 {
 
 // shadowPasses are the two passes of a shadow (anim.go:1264-1300, 1717-1731):
 // the darkening weight (0 to 1) and tint, and whether the colour is also
-// subtracted. alpha is the sprite's opacity (0 to 255) after the fade.
+// subtracted. alpha is the sprite's opacity (0 to 255) after the fade. The
+// stage's colour (black on a MUGEN 1.1 stage) takes the stage's intensity.
 func shadowPasses(img stage.FighterImage, black bool, alpha int) (weight float64, colour [3]float64, subtracts bool) {
-	intensity := img.Intensity
-	if alpha < 255 {
-		intensity = intensity * alpha >> 8
-	}
 	rgb := [3]int{img.Color.R, img.Color.G, img.Color.B}
 	if black {
 		rgb = [3]int{}
+	}
+	return passesOf(img.Intensity, rgb, alpha, true)
+}
+
+// passesOf is shadowPasses for any colour and intensity: only the stage's
+// colour (stageColour) lets the sprite's opacity thin the intensity out, a
+// colour a body or a ModifyShadow gives keeps it (anim.go:1752-1759).
+func passesOf(intensity int, rgb [3]int, alpha int, stageColour bool) (weight float64, colour [3]float64, subtracts bool) {
+	if stageColour && alpha < 255 {
+		intensity = intensity * alpha >> 8
 	}
 	any := false
 	for i, v := range rgb {
@@ -171,33 +179,61 @@ func shadowPasses(img stage.FighterImage, black bool, alpha int) (weight float64
 	return weight, colour, any
 }
 
-// caster is what the lists of shadows and reflections read of a body: a
-// fighter or a helper.
-type caster struct {
-	slot       int // the slot whose character it is
-	ctx        *evaluator.Context
-	anim       Anim
-	pos        match.Position // in the common space, y up
-	off        [2]float64     // its drawing offset, y down
-	facing     match.Facing
-	helper     bool
-	palMul     [3]float32
-	palAdd     [3]float32
-	shadowDrop float64 // size.shadowoffset in the common space
+// packedShadow is the colour an Explod's shadow or a Projectile's projshadow
+// gives, three values as Ikemen GO packs them: a negative number is the
+// stage's own colour (char.go:2496-2500, 3352-3354).
+func packedShadow(v [3]int) (rgb [3]int, stageColour bool) {
+	packed := v[0]<<16 | v[1]&0xff<<8 | v[2]&0xff
+	if packed < 0 {
+		return rgb, true
+	}
+	return [3]int{packed >> 16 & 0xff, packed >> 8 & 0xff, packed & 0xff}, false
 }
 
-// Casts appends to dst the shadows and reflections of the fighters and
-// helpers on the field, in the order they are drawn: the reflections, then
-// the shadows, each list from the lowest sprpriority up, and where two have
-// the same one the later body first (Ikemen GO sorts them descending and
-// draws the list backwards, anim.go:1693-1712). A stage whose shadows and
-// reflections are off, a body asserting noshadow or invisible, and a match
-// where anyone asserts globalnoshadow give none.
-// shortcut: no cast for a 3D body, an explod (its shadow and reflection
-// parameters), a projectile (projshadow), a ModifyShadow or ModifyReflection
-// setting, a hit shake: the engine does not give them; the stage's angle,
-// xangle, yangle, xshear, projection, focallength, window and shader are not
-// applied; upgrade as the engine gives them.
+// caster is what the lists of shadows and reflections read of a body: a
+// fighter, a helper, an explod or a projectile.
+type caster struct {
+	slot int // the slot whose sprites draw it
+	// ctx is the state machine of a fighter or a helper; an explod or a
+	// projectile has none.
+	ctx            *evaluator.Context
+	anim           Anim
+	pos            match.Position // in the common space, y up
+	off            [2]float64     // its drawing offset, y down
+	facing         match.Facing
+	helper         bool
+	palMul, palAdd [3]float32
+	shadowDrop     float64 // size.shadowoffset in the common space
+	scale          [2]float64
+	angle          float64
+	offsetFix      [2]float64
+	priority       int
+	// trans is its Trans controller's type ("" for its frame's blend) and
+	// transAlpha the shadow alpha that Trans gives.
+	trans      string
+	transAlpha int
+	// own tells an explod or a projectile, which has the shadow colour it
+	// wrote (shadowColour) and casts a shadow or a reflection only when it
+	// asks (shadow, reflection).
+	own                bool
+	shadowColour       [3]int
+	shadow, reflection bool
+}
+
+// Casts appends to dst the shadows and reflections of the projectiles, the
+// fighters, the helpers and the explods on the field, in the order they are
+// drawn: the reflections, then the shadows, each list from the lowest
+// sprpriority up, and where two have the same one the later body first
+// (Ikemen GO sorts them descending and draws the list backwards,
+// anim.go:1693-1712). A stage whose shadows and reflections are off, a body
+// asserting noshadow or invisible, and a match where anyone asserts
+// globalnoshadow give none.
+// shortcut: no cast for a 3D body, for an explod of the common fightfx sheet
+// or placed on the screen, nor for a vfacing one; of ModifyShadow and
+// ModifyReflection only the colour, the intensity, the offset and the scales
+// are applied: the angle, shear, projection, window and animation are not, nor
+// are the stage's angle, xangle, yangle, xshear, projection, focallength,
+// window and shader; upgrade as the engine gives them.
 func (m *Match) Casts(dst []Cast) []Cast {
 	dst = dst[:0]
 	if m.stage == nil || m.globalNoShadow() {
@@ -207,9 +243,28 @@ func (m *Match) Casts(dst []Cast) []Cast {
 		if !m.OnField(slot) {
 			continue
 		}
+		list := m.Projectiles(slot)
+		for i := range list {
+			dst = m.castOf(dst, m.projectileCaster(slot, &list[i]))
+		}
+	}
+	for slot := range match.MaxPlayers {
+		if !m.OnField(slot) {
+			continue
+		}
 		for _, c := range m.casters(slot) {
 			dst = m.castOf(dst, c)
 		}
+	}
+	for _, d := range m.explodsInDrawOrder() {
+		if d.kind != DrawExplod {
+			continue
+		}
+		e := m.Explods(d.slot)[d.index]
+		if e.Common || e.Space == "screen" || e.VFlip {
+			continue
+		}
+		dst = m.castOf(dst, m.explodCaster(d.slot, e, d.priority))
 	}
 	return orderCasts(dst)
 }
@@ -227,6 +282,7 @@ func (m *Match) casters(slot int) []caster {
 			c.palMul, c.palAdd = t.Mul, t.Add
 		}
 		c.shadowDrop = match.ToCommon(m.program(slot).Constants.Lookup("size.shadowoffset").Float(), ctx.Scl())
+		c.fillFrom(ctx)
 		m.casterBuf = append(m.casterBuf, c)
 	}
 	helpers := m.Helpers(slot)
@@ -239,9 +295,56 @@ func (m *Match) casters(slot int) []caster {
 		c := caster{slot: slot, ctx: hc, anim: Anim{No: hc.Anim, Time: ShownTime(hc.AnimElapsed), Owner: animOwner}, pos: CommonPosition(hc.Position, hc.Scl()), facing: hc.Facing, helper: true}
 		c.palMul = [3]float32{1, 1, 1}
 		c.shadowDrop = match.ToCommon(m.program(slot).Constants.Lookup("size.shadowoffset").Float(), hc.Scl())
+		c.fillFrom(hc)
 		m.casterBuf = append(m.casterBuf, c)
 	}
 	return m.casterBuf
+}
+
+// fillFrom sets what a fighter or a helper casts from its state machine: its
+// size and angle, its sprite priority and its Trans controller.
+func (c *caster) fillFrom(ctx *evaluator.Context) {
+	c.scale, c.angle = AngleDrawn(ctx, c.facing)
+	c.offsetFix = AnimOffsetFix(ctx)
+	c.priority = ctx.SprPriority
+	c.trans, c.transAlpha = ctx.Trans, 255-ctx.TransAlpha[1]
+	c.shadow, c.reflection = true, true
+}
+
+// projectileCaster is the body of the projectile p of slot, drawn at its own
+// size with the sprites of its thrower (char.go:3240-3385).
+func (m *Match) projectileCaster(slot int, p *engine.Projectile) caster {
+	c := caster{slot: slot, anim: Anim{No: p.Anim, Time: ShownTime(p.AnimTime), Owner: slot}, pos: CommonPosition(p.Position, p.LocalScl()), facing: p.Facing}
+	c.scale, c.offsetFix, c.priority = p.DrawScale(), [2]float64{1, 1}, p.SprPriority
+	c.palMul, c.palAdd = [3]float32{1, 1, 1}, [3]float32{}
+	if t := m.ProjectileTint(slot); t.On {
+		c.palMul, c.palAdd = t.Mul, t.Add
+	}
+	c.own, c.shadowColour = true, p.Shadow
+	c.shadow, c.reflection = p.HasShadow(), p.HasReflection()
+	return c
+}
+
+// explodCaster is the body of the explod e of slot, drawn where its camera of
+// this tick places it (char.go:2362-2535); priority is where its draw order
+// puts it.
+func (m *Match) explodCaster(slot int, e engine.Explod, priority int) caster {
+	scl := e.LocalScl()
+	c := caster{slot: slot, anim: Anim{No: e.Anim, Time: e.AnimTime, Owner: slot}, facing: e.Facing}
+	c.pos = CommonPosition(e.PlacedAt(m.EngineCamera()), scl)
+	c.scale = [2]float64{e.Scale[0] * scl, e.Scale[1] * scl}
+	c.offsetFix, c.priority = [2]float64{1, 1}, priority
+	c.palMul, c.palAdd = [3]float32{1, 1, 1}, [3]float32{}
+	if t := m.ExplodTint(slot, e); t.On {
+		c.palMul, c.palAdd = t.Mul, t.Add
+	}
+	c.trans = e.Trans
+	if alpha, fromFrame := e.ShadowAlpha(); !fromFrame {
+		c.transAlpha = alpha
+	}
+	c.own, c.shadowColour = true, e.Shadow
+	c.shadow, c.reflection = e.HasShadow(), e.HasReflection()
+	return c
 }
 
 // globalNoShadow reports a fighter or helper asserting globalnoshadow, which
@@ -267,8 +370,11 @@ func (m *Match) globalNoShadow() bool {
 // castOf appends c's reflection and shadow when the stage asks for them
 // (char.go:13629-13755).
 func (m *Match) castOf(dst []Cast, c caster) []Cast {
-	if c.ctx.Asserted.Has("invisible") || c.ctx.Asserted.Has("noshadow") {
-		return dst
+	var shadowMod, reflectMod evaluator.ShadowModifiers
+	if c.ctx != nil {
+		if c.ctx.Asserted.Has("invisible") || c.ctx.Asserted.Has("noshadow") {
+			return dst
+		}
 	}
 	// The frame is the animation owner's, the sprite the fighter's own (a thrown
 	// fighter, a ChangeAnim2).
@@ -281,24 +387,29 @@ func (m *Match) castOf(dst []Cast, c caster) []Cast {
 	if !found {
 		return dst
 	}
-	scale, angle := AngleDrawn(c.ctx, c.facing)
 	bx, by := c.pos.X+c.off[0], -c.pos.Y+c.off[1]
-	body := SpriteCorners(fr, sp.Width, sp.Height, sp.AxisX, sp.AxisY, c.facing, scale, angle, bx, by, AnimOffsetFix(c.ctx))
+	body := SpriteCorners(fr, sp.Width, sp.Height, sp.AxisX, sp.AxisY, c.facing, c.scale, c.angle, bx, by, c.offsetFix)
 	unit := StageScale(m.stage, FighterSpace)
 	above := c.pos.Y // the height over the ground: the draw offset is not part of it
-	base := Cast{Owner: c.slot, Group: fr.Group, Image: fr.Image, Helper: c.helper, priority: c.ctx.SprPriority}
-	trans := c.ctx.Trans
+	base := Cast{Owner: c.slot, Group: fr.Group, Image: fr.Image, Helper: c.helper, priority: c.priority}
 
-	if img := m.stage.Reflection; img.Intensity > 0 {
+	if img := m.stage.Reflection; img.Intensity > 0 && c.reflection {
+		intensity := img.Intensity
+		if reflectMod.HasIntensity {
+			intensity = reflectMod.Intensity
+		}
 		fade := fadeFactor(img.FighterImage, unit, above)
-		if fade < 1 {
-			spot := m.imageSpot(img.FighterImage, c, bx, by, unit)
+		if fade < 1 && intensity > 0 {
+			spot := m.imageSpot(img.FighterImage, c, reflectMod, bx, by, unit)
 			r := base
 			r.Kind = CastReflection
 			r.Corners = spot.laid(body, bx, by)
-			r.Weight = float64(img.Intensity) / 255 * (1 - fade)
+			r.Weight = float64(intensity) / 255 * (1 - fade)
 			r.Colour = [3]float64{float64(img.Color.R) / 255, float64(img.Color.G) / 255, float64(img.Color.B) / 255}
-			r.Additive = trans == "add" || trans == "add1" || (trans == "" && AdditiveBlend(string(fr.Blend)))
+			if reflectMod.HasColor {
+				r.Colour = [3]float64{float64(reflectMod.Color[0]&0xff) / 255, float64(reflectMod.Color[1]&0xff) / 255, float64(reflectMod.Color[2]&0xff) / 255}
+			}
+			r.Additive = c.trans == "add" || c.trans == "add1" || (c.trans == "" && AdditiveBlend(string(fr.Blend)))
 			r.Mul, r.Add = c.palMul, c.palAdd
 			for i := range 3 {
 				r.Mul[i] *= float32(r.Colour[i])
@@ -307,16 +418,19 @@ func (m *Match) castOf(dst []Cast, c caster) []Cast {
 		}
 	}
 
-	if img := m.stage.Shadow; img.Intensity > 0 || img.Color != (stage.RGB{}) {
+	if img := m.stage.Shadow; c.shadow {
 		// 255 less the destination alpha of the Trans controller, or of the
 		// frame's blend when there is none (anim.go:1726-1730, char.go:13667).
-		alpha := c.ctx.ShadowAlpha()
+		alpha := 255 - evaluator.FrameDstAlpha(fr.Blend)
+		if c.trans != "" {
+			alpha = c.transAlpha
+		}
 		fade := fadeFactor(img, unit, above)
 		alpha = int(float32(alpha) * float32(1-fade))
 		if alpha > 0 {
-			weight, colour, subtracts := shadowPasses(img, m.BlackShadow, alpha)
+			weight, colour, subtracts := m.shadowTint(img, c, shadowMod, alpha)
 			if weight > 0 || subtracts {
-				spot := m.imageSpot(img, c, bx, by, unit)
+				spot := m.imageSpot(img, c, shadowMod, bx, by, unit)
 				s := base
 				s.Kind = CastShadow
 				s.Corners = spot.laid(body, bx, by)
@@ -328,20 +442,59 @@ func (m *Match) castOf(dst []Cast, c caster) []Cast {
 	return dst
 }
 
+// shadowTint is the weight and colour of c's shadow at alpha: the stage's
+// colour and intensity, or the colour an explod or a projectile wrote, or the
+// ones a ModifyShadow gave, which take the place of the stage's
+// (anim.go:1717-1731, char.go:13670-13680).
+func (m *Match) shadowTint(img stage.FighterImage, c caster, mod evaluator.ShadowModifiers, alpha int) (weight float64, colour [3]float64, subtracts bool) {
+	intensity := img.Intensity
+	if mod.HasIntensity {
+		intensity = mod.Intensity
+	}
+	rgb := [3]int{img.Color.R, img.Color.G, img.Color.B}
+	if m.BlackShadow {
+		rgb = [3]int{}
+	}
+	stageColour := true
+	if c.own {
+		rgb, stageColour = packedShadow(c.shadowColour)
+		if stageColour {
+			rgb = [3]int{img.Color.R, img.Color.G, img.Color.B}
+			if m.BlackShadow {
+				rgb = [3]int{}
+			}
+		}
+	}
+	if mod.HasColor {
+		rgb, stageColour = [3]int{mod.Color[0] & 0xff, mod.Color[1] & 0xff, mod.Color[2] & 0xff}, false
+	}
+	return passesOf(intensity, rgb, alpha, stageColour)
+}
+
 // imageSpot is where the image of c goes (anim.go:1752-1781, 2068-2101 and
 // char.go:13647-13700): its anchor is the body's place with the stage's and
 // the character's offsets, and the height over the ground moved by ydelta
-// and scaled by the stage's y scale.
-func (m *Match) imageSpot(img stage.FighterImage, c caster, bx, by, unit float64) imageSpot {
+// and scaled by the stage's y scale or the ModifyShadow's.
+func (m *Match) imageSpot(img stage.FighterImage, c caster, mod evaluator.ShadowModifiers, bx, by, unit float64) imageSpot {
 	xscale, yscale := img.XScale, img.YScale
+	if mod.XScale != 0 {
+		xscale = mod.XScale
+	}
+	if mod.YScale != 0 {
+		yscale = mod.YScale
+	}
+	scl := 1.0
+	if c.ctx != nil {
+		scl = c.ctx.Scl()
+	}
 	ground := c.off[1]
 	height := by
 	if img.YDelta != 1 {
 		height = ground + (by-ground)*img.YDelta
 	}
 	return imageSpot{
-		ax:     bx + img.OffsetX,
-		ay:     -height*yscale + c.shadowDrop + img.OffsetY,
+		ax:     bx + img.OffsetX + match.ToCommon(mod.Offset[0], scl),
+		ay:     -height*yscale + c.shadowDrop + match.ToCommon(mod.Offset[1], scl) + img.OffsetY,
 		xscale: xscale, yscale: yscale,
 	}
 }
