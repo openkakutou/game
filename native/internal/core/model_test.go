@@ -78,7 +78,7 @@ func mannequinModel(t *testing.T) *model3d.Model {
 func TestModelMesh_GivesTheModelOfASheetAsBinaryData(t *testing.T) {
 	c, _ := mannequinMatch(t)
 	want := mannequinModel(t)
-	got := c.ModelMesh(1)
+	got := c.ModelMesh(0) // the first fighter wears the first palette
 	if got.Err != "" {
 		t.Fatal(got.Err)
 	}
@@ -190,7 +190,7 @@ func TestMeshOf_CarriesThePixelsOfTheTextureOfAPrimitivesMaterial(t *testing.T) 
 		Materials:  []model3d.Material{{BaseColor: [4]float32{1, 1, 1, 1}, Texture: -1}, {BaseColor: [4]float32{1, 1, 1, 1}, Texture: 0}},
 		Textures:   []image.Image{img},
 	}
-	mesh := meshOf(m)
+	mesh := meshOf(m, game.ModelPaletteSlot)
 	if mesh.Primitives[0].Texture != nil || mesh.Primitives[0].TexWidth != 0 {
 		t.Errorf("untextured primitive carries a texture: %v", mesh.Primitives[0])
 	}
@@ -211,4 +211,221 @@ func TestModelMesh_GivesTheReasonAModelFailedToLoad(t *testing.T) {
 	if got := c.ModelMesh(0); !strings.Contains(got.Err, "bad glb") {
 		t.Errorf("error = %q, want the load error of the model", got.Err)
 	}
+}
+
+func TestModelMesh_TheSecondFighterOfAMirrorMatchWearsTheSecondPalette(t *testing.T) {
+	c, _ := mannequinMatch(t)
+	want := mannequinModel(t)
+	first, second := c.ModelMesh(0), c.ModelMesh(1)
+	if first.Err != "" || second.Err != "" {
+		t.Fatalf("meshes: %q, %q", first.Err, second.Err)
+	}
+	for i := range want.Primitives {
+		if got, wantColor := first.Primitives[i].BaseColor, want.Materials[want.VariantMaterials(1)[i]].BaseColor; got != wantColor {
+			t.Errorf("primitive %d of the first fighter = %v, want the first palette's %v", i, got, wantColor)
+		}
+		if got, wantColor := second.Primitives[i].BaseColor, want.Materials[want.VariantMaterials(2)[i]].BaseColor; got != wantColor {
+			t.Errorf("primitive %d of the second fighter = %v, want the second palette's %v", i, got, wantColor)
+		}
+	}
+}
+
+// fighterStates are the state numbers of the fighters of a match frame.
+func fighterStates(t *testing.T, f frameOf) []float64 {
+	t.Helper()
+	fighters, _ := f.Match["fighters"].([]any)
+	var out []float64
+	for _, fighter := range fighters {
+		out = append(out, fighter.(map[string]any)["stateNo"].(float64))
+	}
+	return out
+}
+
+// stateReached plays the match with p1 holding input, and reports whether the
+// first fighter entered state wanted before the frames ran out.
+func stateReached(t *testing.T, c *Core, input string, wanted float64) bool {
+	t.Helper()
+	request := `{"elapsedMs":16.7,"p1":` + input + `,"p2":{}}`
+	for range 600 {
+		if states := fighterStates(t, frame(t, c, request)); len(states) > 0 && states[0] == wanted {
+			return true
+		}
+	}
+	return false
+}
+
+// withTheWebsCommon mounts every file of the repo's common folder, as the web
+// build serves them, over what withMannequin mounted.
+func withTheWebsCommon(t *testing.T, c *Core) {
+	t.Helper()
+	entries, err := os.ReadDir(shippedCommonDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(shippedCommonDir, e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Mount("common/"+e.Name(), data)
+	}
+}
+
+func TestMannequin_ThePlayerCanWalkJumpAndCrouchItWithTheCommonFolderTheWebServes(t *testing.T) {
+	for name, tc := range map[string]struct {
+		input string
+		state float64
+	}{
+		"walks forward when forward is held": {`{"right":true}`, 20},
+		"jumps when up is held":              {`{"up":true}`, 40},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := loaded(t)
+			withMannequin(t, c)
+			withTheWebsCommon(t, c)
+			req := `{"characters":[{"id":"mannequin","files":{"def":"chars/mannequin/mannequin.def"}}],
+"stages":[{"id":"s","files":{"def":"stages/close.def"}}],"viewWidth":640,"viewHeight":480}`
+			if got := decode(t, c.StartFlow(req)); got["ok"] != true {
+				t.Fatalf("startFlow: %v", got)
+			}
+			enterEntry(t, c, "versus", "confirm", "confirm", "confirm", "confirm")
+			f := frame(t, c, `{"elapsedMs":16.7}`)
+			for i := 0; f.Screen == "versus" && i < 600; i++ {
+				f = frame(t, c, `{"elapsedMs":16.7}`)
+			}
+			if !stateReached(t, c, tc.input, tc.state) {
+				t.Errorf("with the web's common folder, the mannequin never enters state %v with %s held", tc.state, tc.input)
+			}
+		})
+	}
+}
+
+func TestMannequin_ThePlayerCanWalkJumpAndCrouchIt(t *testing.T) {
+	for name, tc := range map[string]struct {
+		input string
+		state float64
+	}{
+		"walks forward when forward is held": {`{"right":true}`, 20},
+		"walks back when back is held":       {`{"left":true}`, 20},
+		"jumps when up is held":              {`{"up":true}`, 40},
+		"crouches when down is held":         {`{"down":true}`, 11},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, _ := mannequinMatch(t)
+			if !stateReached(t, c, tc.input, tc.state) {
+				t.Errorf("the mannequin never enters state %v with %s held", tc.state, tc.input)
+			}
+		})
+	}
+}
+
+// spotX is the first fighter's place on the field.
+func spotX(c *Core) float64 {
+	spot, _, _ := c.flow.flow.Match.FighterSpot(0)
+	return spot.X
+}
+
+// mannequinOnTheArena plays the mannequin against itself on the arena, the
+// stage the fighters start 140 units apart on (the close stage keeps them
+// touching, where neither can walk), and returns the core at the first tick of
+// the fight.
+func mannequinOnTheArena(t *testing.T) *Core {
+	t.Helper()
+	c := loaded(t)
+	withMannequin(t, c)
+	req := `{"characters":[{"id":"mannequin","files":{"def":"chars/mannequin/mannequin.def"}}],
+"stages":[{"id":"s","files":{"def":"stages/arena.def"}}],"viewWidth":640,"viewHeight":480}`
+	if got := decode(t, c.StartFlow(req)); got["ok"] != true {
+		t.Fatalf("startFlow: %v", got)
+	}
+	enterEntry(t, c, "versus", "confirm", "confirm", "confirm", "confirm")
+	f := frame(t, c, `{"elapsedMs":16.7}`)
+	for i := 0; f.Screen != "match" && i < 600; i++ {
+		f = frame(t, c, `{"elapsedMs":16.7}`)
+	}
+	for range 400 { // the round's intro
+		frame(t, c, `{"elapsedMs":16.7,"p1":{},"p2":{}}`)
+	}
+	return c
+}
+
+// TestMannequin_WalksAcrossTheFieldNotOnTheSpot: a walk that enters the walk
+// state with a speed of nothing is a character that stands still, whatever its
+// pose says.
+func TestMannequin_WalksAcrossTheFieldNotOnTheSpot(t *testing.T) {
+	for name, tc := range map[string]struct {
+		input string
+		sign  float64
+	}{
+		"forward": {`{"right":true}`, 1},
+		"back":    {`{"left":true}`, -1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := mannequinOnTheArena(t)
+			start := spotX(c)
+			request := `{"elapsedMs":16.7,"p1":` + tc.input + `,"p2":{}}`
+			for range 40 {
+				frame(t, c, request)
+			}
+			if moved := (spotX(c) - start) * tc.sign; moved < 30 {
+				t.Errorf("after 40 ticks walking %s the mannequin moved %.1f units on the field, want at least 30", name, moved)
+			}
+		})
+	}
+}
+
+// healthOf is the life of the fighter in slot.
+func healthOf(t *testing.T, f frameOf, slot int) float64 {
+	t.Helper()
+	fighters, _ := f.Match["fighters"].([]any)
+	return fighters[slot].(map[string]any)["health"].(float64)
+}
+
+func TestMannequin_APunchOfThePlayerLandsAndTakesLife(t *testing.T) {
+	c := mannequinOnTheArena(t)
+	var f frameOf
+	for range 90 { // walk up to the opponent
+		f = frame(t, c, `{"elapsedMs":16.7,"p1":{"right":true},"p2":{}}`)
+	}
+	for i := range 200 {
+		held := `{"buttons":{"x":true}}`
+		if i%10 > 2 {
+			held = `{"right":true}`
+		}
+		f = frame(t, c, `{"elapsedMs":16.7,"p1":`+held+`,"p2":{}}`)
+	}
+	if got := healthOf(t, f, 1); got >= 1000 {
+		t.Errorf("after walking up and jabbing for 200 ticks the opponent has %v life, want less than 1000", got)
+	}
+}
+
+func TestMannequin_TheComputerAttacksAPlayerWhoStandsStill(t *testing.T) {
+	c := loaded(t)
+	withMannequin(t, c)
+	req := `{"characters":[{"id":"mannequin","files":{"def":"chars/mannequin/mannequin.def"}}],
+"stages":[{"id":"s","files":{"def":"stages/arena.def"}}],"viewWidth":640,"viewHeight":480}`
+	if got := decode(t, c.StartFlow(req)); got["ok"] != true {
+		t.Fatalf("startFlow: %v", got)
+	}
+	f := enterEntry(t, c, "freebattle")
+	for i := 0; f.Screen != "match" && i < 900; i++ {
+		request := `{"elapsedMs":16.7}`
+		if i%30 == 0 { // confirm the fighters, the stage, the versus screen
+			request = `{"menu":{"confirm":true},"elapsedMs":16.7}`
+		}
+		f = frame(t, c, request)
+	}
+	if f.Screen != "match" {
+		t.Fatalf("screen %q, want the match", f.Screen)
+	}
+	for range 3000 { // 50 seconds of a player who does nothing
+		f = frame(t, c, `{"elapsedMs":16.7,"p1":{},"p2":{}}`)
+		if healthOf(t, f, 0) < 1000 {
+			return
+		}
+	}
+	t.Errorf("the computer did not land a blow in 50 seconds on a player who stands still")
 }

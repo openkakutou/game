@@ -1,0 +1,26 @@
+// Quick match: the fastest way to a fight. You pick your fighter and the
+// computer's, then the stage, and play one round of a minute against the CPU.
+{
+  "$schema": "mode.schema.json",
+  "formatVersion": 1,
+  "id": "quickmatch",
+  "name": "Quick match",
+  "flow": [
+    { "screen": "characterSelect", "params": { "sides": ["p1", "p2"] } },
+    { "screen": "stageSelect" },
+    { "screen": "versus" },
+    { "screen": "match" },
+    { "screen": "results" }
+  ],
+  "rules": {
+    "sides": [
+      { "control": "human", "characters": 1, "teams": ["single"] },
+      { "control": "cpu", "characters": 1, "teams": ["single"] }
+    ],
+    "rounds": 1,
+    "timeLimitSeconds": 60,
+    "opponents": { "kind": "chosen" },
+    "onWin": "results",
+    "onLose": "results"
+  }
+}

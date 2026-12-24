@@ -94,6 +94,12 @@ func (m *Model) VariantMaterials(slot int) []int {
 	return materials
 }
 
+// HasVariant reports whether the model has a material variant named "palN"
+// (case-insensitive) for the palette slot, counting from 1.
+func (m *Model) HasVariant(slot int) bool {
+	return m.variantIndex(slot) >= 0
+}
+
 func (m *Model) variantIndex(slot int) int {
 	want := "pal" + strconv.Itoa(slot)
 	for i, name := range m.variantNames {
