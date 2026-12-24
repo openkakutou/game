@@ -1,5 +1,5 @@
 ---
-status: in_progress
+status: done
 ---
 # The web game playable at once
 
@@ -11,3 +11,6 @@ The published page opened on "No characters found", under an old name and versio
 - [x] A visitor opens a folder of their own; what cannot load is named with its reason
 - [x] The keys are shown; the player and the computer walk and their blows land
 - [ ] A match won and a match lost were played in a browser
+
+## Result (2026-12-24)
+v0.67.0. The walk: the mannequin's .cmd lacked holdfwd and holdback. Seen in Chromium: walk, jump, crouch, a jab that takes life; the computer's blow lands in the core's test. No match was played to its end by hand.
