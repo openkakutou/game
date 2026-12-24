@@ -3,6 +3,7 @@ package core
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/openkakutou/character"
 	"io"
 	"io/fs"
 	"math/rand/v2"
@@ -27,10 +28,14 @@ type packView struct {
 // draws it: the same wiring as the native program's main loop, driven by
 // Frame calls instead of a window.
 type flowSession struct {
-	files    fs.FS
-	flow     *game.Flow
-	settings *game.Settings
-	view     ui.View
+	// stage is the 3D model of the stage of the match on show, once the page has given its file (LoadStageModel).
+	stage *stageSession
+	// soundOwners is the Core's own map, emptied when the match is left.
+	soundOwners map[string]*character.Character
+	files       fs.FS
+	flow        *game.Flow
+	settings    *game.Settings
+	view        ui.View
 	// packs holds the screenpacks loaded by name: the one in use, and the
 	// candidate while the appearance screen previews one.
 	packs  map[string]*packView
@@ -177,7 +182,8 @@ func (c *Core) newFlowSession(chars, stages []game.Entry, view ui.View, randSeed
 	settings.NoteLifebar(lifebarNotices)
 	pack.Arrange(flow)
 	s := &flowSession{
-		files: c.files, flow: flow, settings: settings, view: view,
+		soundOwners: c.soundOwners,
+		files:       c.files, flow: flow, settings: settings, view: view,
 		packs: map[string]*packView{pack.Name(): {pack, ui.NewLayout(pack)}}, active: pack.Name(), drawn: pack,
 		appearanceGen: settings.AppearanceGen, portraits: &portraitSizes{flow: flow, sizes: map[ui.PortraitRef][2]int{}},
 	}

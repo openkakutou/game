@@ -44,6 +44,29 @@ func (c *Core) MatchLoad(budget time.Duration) int {
 	return s.match.view.DecodeStage(budget)
 }
 
+// TakeStageJobs hands over the stage sprites the last frame's scene names whose
+// pixels are not decoded yet, with the bytes of the stage's sheet: the page
+// decodes them in a worker and gives them back as sprites. MatchLoad does not
+// see them any more. The sheet is nil when the match has none.
+func (c *Core) TakeStageJobs() (jobs []matchview.Key, sheet []byte) {
+	s := c.flow
+	if s == nil || s.match.view == nil {
+		return nil, nil
+	}
+	jobs = s.match.view.TakeStageJobs()
+	if len(jobs) == 0 {
+		return nil, nil
+	}
+	return jobs, s.match.view.StageSheet()
+}
+
+// RequeueStageJobs takes back jobs the worker could not do, for MatchLoad.
+func (c *Core) RequeueStageJobs(jobs []matchview.Key) {
+	if s := c.flow; s != nil && s.match.view != nil {
+		s.match.view.RequeueStage(jobs)
+	}
+}
+
 // SceneSkin is the joint matrices of the 3D bodies of the last frame's scene,
 // each body's from its Skin offset on: 12 floats a joint.
 func (c *Core) SceneSkin() []float32 {

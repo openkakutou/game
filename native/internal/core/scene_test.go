@@ -129,3 +129,40 @@ func TestMatchLoad_DecodesTheStageInSlicesWithoutChangingTheMatch(t *testing.T) 
 		t.Errorf("stage sprites handed over: %d held, %d free; want some held, none free", stage(heldSprites), stage(freeSprites))
 	}
 }
+
+// A decoder elsewhere (the web's worker) takes the stage's queued sprites with
+// the sheet; the core then has none to decode, and takes back what was not done.
+func TestTakeStageJobs_HandsTheQueueAndTheSheetToADecoderElsewhere(t *testing.T) {
+	c, first := matchOn(t, "stages/close.def")
+	waiting := int(first.Match["loading"].(float64))
+	if waiting < 1 {
+		t.Fatalf("setup: %d sprites wait", waiting)
+	}
+
+	jobs, sheet := c.TakeStageJobs()
+
+	if len(jobs) != waiting || len(sheet) == 0 {
+		t.Fatalf("%d jobs and %d sheet bytes, want the %d waiting and the sheet", len(jobs), len(sheet), waiting)
+	}
+	if left := c.MatchLoad(time.Hour); left != 0 {
+		t.Errorf("MatchLoad has %d left after the hand-over", left)
+	}
+	for _, sp := range c.TakeMatchSprites() {
+		if sp.Key.Sheet == matchview.SheetStage || sp.Key.Sheet == matchview.SheetStageOpaque {
+			t.Errorf("stage sprite %+v decoded in the core after the hand-over", sp.Key)
+		}
+	}
+	c.RequeueStageJobs(jobs[:1])
+	if left := c.MatchLoad(time.Hour); left != 0 {
+		t.Errorf("a job put back left %d", left)
+	}
+	stageSprites := 0
+	for _, sp := range c.TakeMatchSprites() {
+		if sp.Key == jobs[0] {
+			stageSprites++
+		}
+	}
+	if stageSprites != 1 {
+		t.Errorf("job %+v decoded %d times after being put back, want once", jobs[0], stageSprites)
+	}
+}

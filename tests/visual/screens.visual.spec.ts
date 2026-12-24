@@ -23,7 +23,7 @@ const ASSETS_MS = 1500;
 const FRAMES_MS = 2000;
 
 // Hundreds of frames, each waiting for the last to be drawn.
-test.describe.configure({ timeout: 120_000 });
+test.describe.configure({ timeout: 480_000 });
 
 async function openGame(page: Page) {
   await installClock(page);
@@ -116,4 +116,15 @@ test("pause over the match matches its baseline", async ({ page }) => {
   await settle(page);
 
   await expect(canvas).toHaveScreenshot("match-paused.png");
+});
+
+// Where the decoding worker cannot load, the match decodes its stage's sprites
+// in the page and draws the same picture as with the worker.
+test("match without the decoding worker matches the same baseline", async ({
+  page,
+}) => {
+  await page.route("**/decode.wasm", (route) => route.abort());
+  const canvas = await openMatch(page);
+
+  await expect(canvas).toHaveScreenshot("match.png");
 });

@@ -395,15 +395,15 @@ func TestPause_ResetPositionsAfterAKOBeforeTheRoundEndsRestartsTheRound(t *testi
 				f.Tick([2]input.TickInput{})
 			}
 			if phase == "win poses" {
-				for i := 0; i < 20000 && f.Match.slowLeft > 0; i++ {
+				for i := 0; i < 20000 && f.Match.inSlowMotion(); i++ {
 					f.Tick([2]input.TickInput{})
 				}
 			}
 			if f.Match.DecidedResult().Outcome != round.OutcomeKO || f.Match.RoundEnded() {
 				t.Fatalf("setup: outcome %v, round ended %v; want a KO with the round still running", f.Match.DecidedResult().Outcome, f.Match.RoundEnded())
 			}
-			if (phase == "slow motion") != (f.Match.slowLeft > 0) {
-				t.Fatalf("setup: slow motion left %d in the %s", f.Match.slowLeft, phase)
+			if (phase == "slow motion") != f.Match.inSlowMotion() {
+				t.Fatalf("setup: slow motion %v in the %s", f.Match.inSlowMotion(), phase)
 			}
 			wins, roundNo := f.Match.Progress.Wins, f.Match.State.Round
 			f.Navigate(NavPause)

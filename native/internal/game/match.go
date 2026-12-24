@@ -12,6 +12,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/openkakutou/character"
 	"github.com/openkakutou/character/cmd"
@@ -72,7 +73,8 @@ type Fighter struct {
 	ModelErr error
 
 	pose   *model3d.Pose                // scratch of Model's sampler, sized at load
-	sounds map[soundKey]character.Sound // built lazily by FindSound
+	sounds map[soundKey]character.Sound // the sounds FindSound was asked for, decoded
+	warmed int                          // how many of the character's sounds WarmSounds went over
 }
 
 // LoadFighter is the loader of every fighter of a match that is neither Tag
@@ -118,7 +120,7 @@ func LoadTurnsFighter(fsys fs.FS, defName string, searchDirs ...string) (*Fighte
 type programLoader func(fsys fs.FS, c *character.Character, defName string, searchDirs ...string) (engine.FighterProgram, []string, error)
 
 func loadFighterWith(load programLoader, fsys fs.FS, defName string, searchDirs ...string) (*Fighter, error) {
-	c, err := character.LoadFS(fsys, defName)
+	c, err := character.LoadFSLazySounds(fsys, defName)
 	if err != nil {
 		return nil, err
 	}
@@ -266,7 +268,10 @@ func (s Setup) slowMotion() SlowMotion {
 func (s Setup) roundTimings() round.Timings {
 	t := s.Timings
 	def := round.DefaultTimings
-	if t == (round.Timings{}) {
+	slow := s.slowMotion()
+	t.Slow = round.Slow{Time: slow.Time, FadeTime: slow.FadeTime, Speed: slow.Speed}
+	def.Slow = t.Slow
+	if t == (round.Timings{Slow: t.Slow}) {
 		return def
 	}
 	for _, f := range []struct{ v, d *int }{
@@ -400,20 +405,10 @@ type Match struct {
 	// of each side knocked out last: its KO decides the round's win type.
 	knockedOut [match.MaxPlayers]bool
 	lastKO     [2]int
-	// slowLeft counts the slow motion's ticks down.
-	slowLeft int
-	// The frame loop's clock (see Advances): tickBuilt is the time the frames
-	// have built up and tickCount the ticks it has given; frameAdd and
-	// frameSpeed are the added time and the speed of the last tick (0 is 1);
-	// noTick is a frame after which no tick steps; framePending that a frame
-	// is yet to end.
-	tickBuilt    float64
-	tickCount    int
-	frameAdd     float64
-	frameSpeed   float64
-	noTick       bool
-	framePending bool
-	roundOver    bool
+	// heldFrames are the frames of the last tick still to draw: the KO slow
+	// motion takes several frames for a tick (RoundRunner.Frames).
+	heldFrames int
+	roundOver  bool
 	// fightTicks is the fight time of the match's rounds so far.
 	fightTicks int
 	// roundFightTicks is the fight time of the current round alone.
@@ -633,8 +628,7 @@ func (m *Match) startPalRemaps() {
 func (m *Match) startRound() {
 	m.roundOver = false
 	m.receivedHits, m.comboCount = [match.MaxPlayers]int{}, [2]int{}
-	m.slowLeft = 0
-	m.tickBuilt, m.tickCount, m.frameAdd, m.frameSpeed, m.noTick, m.framePending = 0, 0, 0, 0, false, false
+	m.heldFrames = 0
 	m.tick = 0
 	m.stageTicks = 0
 	// Ikemen GO's Camera.Init puts the camera at its start; the first follow
@@ -790,6 +784,7 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 		m.stageTicks++
 	}
 	m.trackDamage()
+	m.warmSounds()
 	m.syncAnim()
 	m.queueCues(sounds)
 	m.Sparks.Step(m.commonAnims, m.fighterAnims)
@@ -879,6 +874,7 @@ func (m *Match) advance(in *[match.MaxPlayers]input.TickInput, cfg engine.TickCo
 		return sounds, err
 	}
 	m.countFightTick(m.runner.Last.FightTime)
+	m.heldFrames = max(m.runner.Frames-1, 0)
 	m.State, m.runtimes = m.runner.State, m.runner.Runtimes
 	m.settleRound(m.runner.Decided, decidedBefore, m.runner.Over)
 	copy(sounds[:], m.runner.Last.Sounds[:])
@@ -918,10 +914,6 @@ func (m *Match) RoundTimeLeftAndElapsed() (left, elapsed int) {
 func (m *Match) settleRound(decided round.RoundResult, decidedBefore, over bool) {
 	if decided.Outcome != round.OutcomeNone && !decidedBefore {
 		m.LastRound = decided
-		// A KO (not a time over) slows the match down (system.go:2986-2997).
-		if decided.Outcome == round.OutcomeKO || decided.Outcome == round.OutcomeDoubleKO {
-			m.slowLeft = m.Setup.slowMotion().Time
-		}
 	}
 	if over {
 		m.roundOver = true
@@ -948,62 +940,24 @@ func (m *Match) matchEndsWith(r round.RoundResult) bool {
 	return over
 }
 
-// Advances reports whether this frame steps the simulation: always, but in
-// the KO slow motion. Ikemen GO's loop (system.go:2651-2693, 2985-3005, 4226)
-// builds a tick up from the frames at the speed chosen on the last frame a
-// tick ended: slow.speed, eased back to full speed over the last slow.fadetime,
-// and slow.time counts those ticks down, not the frames. The speed block and
-// the frame time of the previous frame run here, as the match's slow motion is
-// known only once that frame's tick has been stepped.
+// inSlowMotion reports that the last tick took several frames: the KO slow motion.
+func (m *Match) inSlowMotion() bool {
+	if m.team != nil {
+		return m.team.Frames > 1
+	}
+	return m.runner != nil && m.runner.Frames > 1
+}
+
+// Advances reports whether this frame steps the simulation: a tick of the KO
+// slow motion takes several frames (RoundRunner.Frames, the engine's model of
+// Ikemen GO's frame loop, system.go:2651-2693), and the frames after the first
+// hold the tick.
 func (m *Match) Advances() bool {
-	if m.framePending {
-		m.endFrame()
+	if m.heldFrames > 0 {
+		m.heldFrames--
+		return false
 	}
-	m.framePending = true
-	return !m.noTick
-}
-
-// endFrame is the end of the last frame: it picks the speed when a tick ends in
-// the next frame (tickNextFrame) and builds the frame's time up (addFrameTime).
-func (m *Match) endFrame() {
-	add := m.frameAdd
-	if add == 0 {
-		add = 1
-	}
-	if int(m.tickBuilt+add) > m.tickCount {
-		m.frameSpeed = m.slowSpeed()
-	}
-	speed := m.frameSpeed
-	if speed == 0 {
-		speed = 1
-	}
-	m.noTick = true
-	if int(m.tickBuilt) > m.tickCount {
-		m.tickCount++
-		m.noTick = false
-		return
-	}
-	m.tickBuilt += add
-	if int(m.tickBuilt) > m.tickCount {
-		m.tickCount++
-		m.noTick = false
-	}
-	m.frameAdd = speed
-}
-
-// slowSpeed is the speed of the tick that ends now: 1, or the KO slow motion's,
-// which one tick of slow.time has been spent on.
-func (m *Match) slowSpeed() float64 {
-	if m.slowLeft <= 0 {
-		return 1
-	}
-	slow := m.Setup.slowMotion()
-	speed := slow.Speed
-	if m.slowLeft < slow.FadeTime {
-		speed += (1 - speed) * float64(slow.FadeTime-m.slowLeft) / float64(slow.FadeTime)
-	}
-	m.slowLeft--
-	return speed
+	return true
 }
 
 // CommonPosition is pos, written in a space whose ratio to the common 320-wide
@@ -1164,9 +1118,17 @@ func (m *Match) cameraTargets() CameraTargets {
 		}
 		ctx := &m.runtime(i).Context
 		scl := ctx.Scl()
+		// The camera follows the body, not the point: the Width edges in front
+		// of and behind the fighter count (char.go:12826-12835).
+		edgeLeft, edgeRight := -ctx.WidthEdge[1], ctx.WidthEdge[0]
+		if ctx.Facing == match.FacingLeft {
+			edgeLeft, edgeRight = -edgeRight, -edgeLeft
+		}
 		targets[i] = engine.CameraTarget{
 			Present:    true,
 			InterPos:   CommonPosition(ctx.InterPos, scl),
+			Left:       match.ToCommon(ctx.InterPos.X+edgeLeft, scl),
+			Right:      match.ToCommon(ctx.InterPos.X+edgeRight, scl),
 			MoveCamera: ctx.MoveCamera,
 			VelX:       match.ToCommon(m.cameraVelocity(i), scl),
 		}
@@ -1176,7 +1138,7 @@ func (m *Match) cameraTargets() CameraTargets {
 
 // targetsOf is what the fighters the camera follows give it: the leftmost
 // and rightmost of those a ScreenBound has not taken off it (Ikemen GO
-// CSF_movecamera_x, char.go:12826) and the highest and lowest of those whose
+// CSF_movecamera_x, char.go:12826) by the edges of their bodies (CameraTarget.Left and Right) and the highest and lowest of those whose
 // movecamera y is on (char.go:12863-12866), where the engine says each stands
 // for the camera: its interpolated position (char.go:13004-13016), the one of
 // the tick before for a fighter that was pushed. A fighter on the bench of a
@@ -1189,11 +1151,11 @@ func (m *Match) targetsOf(targets [match.MaxPlayers]engine.CameraTarget) CameraT
 		}
 		pos := target.InterPos
 		if target.MoveCamera[0] {
-			if !t.HasX || pos.X < t.Leftest {
-				t.Leftest, t.LeftVel = pos.X, target.VelX
+			if !t.HasX || target.Left < t.Leftest {
+				t.Leftest, t.LeftVel = target.Left, target.VelX
 			}
-			if !t.HasX || pos.X > t.Rightest {
-				t.Rightest, t.RightVel = pos.X, target.VelX
+			if !t.HasX || target.Right > t.Rightest {
+				t.Rightest, t.RightVel = target.Right, target.VelX
 			}
 			t.HasX = true
 		}
@@ -1347,4 +1309,20 @@ func (m *Match) NextRound() error {
 // CPU tells which sides the CPU opponent drives: those with an AI level.
 func (s Setup) CPU() [2]bool {
 	return [2]bool{s.AILevel[0] > 0, s.AILevel[1] > 0}
+}
+
+// soundWarmBudget is the time a tick spends decoding the characters' sounds
+// ahead of their first cue.
+const soundWarmBudget = 2 * time.Millisecond
+
+// warmSounds decodes a few of the fighters' sounds not yet decoded (see
+// Fighter.WarmSounds), the first seconds of a match.
+func (m *Match) warmSounds() {
+	for slot := range match.MaxPlayers {
+		if m.Present(slot) {
+			if m.Fighter(slot).WarmSounds(soundWarmBudget) > 0 {
+				return // one fighter's turn this tick
+			}
+		}
+	}
 }

@@ -34,6 +34,7 @@ function stageNamed(
       musicFile: "",
       spriteFiles,
       musicFiles: [],
+      modelFiles: [],
     },
   };
 }

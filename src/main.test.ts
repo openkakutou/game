@@ -1,4 +1,5 @@
 import { LOADING_BAR } from "./rendering/loading-indicator.ts";
+import { pixelFont, setPixelFont } from "./rendering/pixel-font.ts";
 import "@openkakutou/web-ui-kit";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { initAppI18n } from "./i18n/i18n.ts";
@@ -62,6 +63,7 @@ function okLoadStage(name: string, spriteFile = "") {
         spriteFiles:
           spriteFile === "" ? [] : [`stages/training-room/${spriteFile}`],
         musicFiles: [],
+        modelFiles: [],
       },
     }),
   );
@@ -102,6 +104,7 @@ function frameOf(overrides: Partial<FlowFrame> = {}): FlowFrame {
     glyphs: [],
     match: null,
     defs: null,
+    banner: "",
     lifebar: null,
     storyboard: null,
     cues: [],
@@ -188,6 +191,8 @@ function fakes() {
   const matchRenderer = {
     draw: vi.fn(async () => {}),
     prepare: vi.fn(),
+    takeSprites: vi.fn(async () => {}),
+    isPreparing: vi.fn(() => false),
     end: vi.fn(),
   };
   const rendererOptions: MatchRendererOptions[] = [];
@@ -755,6 +760,36 @@ describe("the frame loop", () => {
     expect(f.menuAudio.play).not.toHaveBeenCalled();
   });
 
+  it("draws the call the game makes itself over the match, in the built-in font once the core has given it", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    const font = {
+      width: 6,
+      height: 7,
+      glyphs: { R: [30, 17, 17, 30, 20, 18, 17] },
+    };
+    f.frame.mockResolvedValue({
+      ok: true,
+      data: { ...matchFrame(), banner: "R" },
+    });
+    await renderApp(root, "0.1.0", {
+      ...f.options,
+      pixelFont: vi.fn(async () => font),
+    });
+    await vi.waitFor(() => {
+      expect(pixelFont()).toEqual(font);
+    });
+
+    await runFrame(f, 1000);
+
+    // Each lit pixel of the glyph is a rectangle of one font pixel: 3 view
+    // pixels of the 320-wide view, 9 canvas pixels of the 960-wide one.
+    const rects = f.context.fillRect.mock.calls;
+    expect(rects.length).toBeGreaterThan(0);
+    expect(rects.at(-1)?.[2]).toBe(9);
+    setPixelFont(null);
+  });
+
   it("holds the match and shows nothing of it while the stage's sprites are decoded in slices", async () => {
     const root = document.createElement("div");
     const f = fakes();
@@ -789,6 +824,8 @@ describe("the frame loop", () => {
     }
     expect(matchLoad).toHaveBeenCalledTimes(2);
     expect(f.frame).toHaveBeenCalledTimes(1);
+    // Each slice's sprites go to the painter at once, not all after the last.
+    expect(f.matchRenderer.takeSprites).toHaveBeenCalledTimes(2);
 
     // The page shows the loading bar meanwhile: empty when the decoding
     // starts, a third full after the first slice (2 of 3 sprites left); the

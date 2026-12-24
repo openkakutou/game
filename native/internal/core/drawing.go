@@ -7,7 +7,9 @@ import (
 	"slices"
 
 	"github.com/openkakutou/character"
+	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/game/native/internal/game"
+	"github.com/openkakutou/game/native/internal/pixfont"
 	"github.com/openkakutou/sff"
 	"github.com/openkakutou/stage"
 )
@@ -24,18 +26,12 @@ type drawnSoundGroup struct {
 	Sounds []drawnSound `json:"sounds"`
 }
 
-// drawnSound is character.Sound with the place of its samples in the block of
-// bytes TakeSoundBytes hands over, in samples (16 bits each), instead of the
-// samples: as JSON numbers they took most of a heavy character's load.
+// drawnSound names a sound of the character: its samples and their format come
+// with SoundData, when the page first plays it, as the character decodes a
+// sound at its first use.
 type drawnSound struct {
-	Group         int    `json:"group"`
-	Sample        int    `json:"sample"`
-	SampleRate    int    `json:"sampleRate"`
-	Channels      int    `json:"channels"`
-	BitsPerSample int    `json:"bitsPerSample"`
-	PCMStart      int    `json:"pcmStart"`
-	PCMLength     int    `json:"pcmLength"`
-	Error         string `json:"error,omitempty"`
+	Group  int `json:"group"`
+	Sample int `json:"sample"`
 }
 
 // drawnStage is the part of a loaded stage the web draws with, under
@@ -48,31 +44,87 @@ type drawnStage struct {
 	// music, in the order to try them (game.StageFileCandidates).
 	SpriteFiles []string `json:"spriteFiles"`
 	MusicFiles  []string `json:"musicFiles"`
+	// ModelFiles are the names to fetch the 3D model under ("" in the .def:
+	// none), tried in order, when the match is prepared.
+	ModelFiles []string `json:"modelFiles"`
 }
 
 // LoadCharacter replies {"ok":true,"character":{name, sounds}} for a
 // character .def mounted earlier, read through the same loader as a match. The
-// samples of its sounds are not in the reply: the page takes them once, as one
-// block of bytes, with TakeSoundBytes, right after.
+// sounds are only listed: SoundData decodes one when the page plays it.
 func (c *Core) LoadCharacter(def string) string {
-	ch, err := character.LoadFS(c.files, def)
-	if err != nil {
-		return fail("cannot load character %q: %v", def, err)
+	ch := c.matchCharacter(def)
+	if ch == nil {
+		var err error
+		ch, err = character.LoadFSLazySounds(c.files, def)
+		if err != nil {
+			return fail("cannot load character %q: %v", def, err)
+		}
 	}
-	var samples []byte
+	c.soundOwners[def] = ch
 	groups := make([]drawnSoundGroup, len(ch.Sounds))
 	for i, g := range ch.Sounds {
 		groups[i] = drawnSoundGroup{Index: g.Index, Sounds: make([]drawnSound, len(g.Sounds))}
 		for j, snd := range g.Sounds {
-			groups[i].Sounds[j] = drawnSound{
-				Group: snd.Group, Sample: snd.Sample, SampleRate: snd.SampleRate, Channels: snd.Channels,
-				BitsPerSample: snd.BitsPerSample, PCMStart: len(samples) / 2, PCMLength: len(snd.PCM), Error: snd.Error,
-			}
-			samples = appendSamples(samples, snd.PCM)
+			groups[i].Sounds[j] = drawnSound{Group: snd.Group, Sample: snd.Sample}
 		}
 	}
-	c.soundBytes = samples
 	return reply("character", drawnCharacter{ch.Name, groups})
+}
+
+// SoundData is a sound of a character the page asked for: its format, and its
+// samples as little-endian 16 bit numbers. Err is non-empty when the sound is
+// unknown or does not decode (the creator's broken sound shows here, when it
+// is first played, not at the match's start).
+type SoundData struct {
+	SampleRate, Channels, BitsPerSample int
+	PCM                                 []byte
+	Err                                 string
+}
+
+// SoundData decodes the sound (group, sample) of the character def, loaded by
+// LoadCharacter, once (the character keeps it).
+func (c *Core) SoundData(def string, group, sample int) SoundData {
+	ch := c.soundOwners[def]
+	if ch == nil {
+		return SoundData{Err: "no character " + def + " loaded"}
+	}
+	snd, found := ch.Sound(group, sample)
+	if !found {
+		return SoundData{Err: "no such sound"}
+	}
+	if snd.Error != "" {
+		return SoundData{Err: snd.Error}
+	}
+	return SoundData{
+		SampleRate: snd.SampleRate, Channels: snd.Channels, BitsPerSample: snd.BitsPerSample,
+		PCM: appendSamples(nil, snd.PCM),
+	}
+}
+
+// matchCharacter is the character def of the match on show, as the match
+// loaded it (its sounds decoded), or nil when no fighter of the match has that
+// .def: the page asks for the sounds of the characters the match has just
+// loaded, and decoding them a second time doubled the match's start.
+func (c *Core) matchCharacter(def string) *character.Character {
+	if c.flow == nil || c.flow.flow.Match == nil {
+		return nil
+	}
+	f := c.flow.flow
+	chars, _ := f.MatchDefs()
+	mates := f.MatchMates()
+	for slot := range match.MaxPlayers {
+		var slotDef string
+		if slot < 2 {
+			slotDef = chars[slot]
+		} else {
+			slotDef = mates[slot-2]
+		}
+		if slotDef == def && f.Match.Present(slot) {
+			return f.Match.Fighter(slot).Char
+		}
+	}
+	return nil
 }
 
 // appendSamples appends pcm as little-endian 16 bit numbers.
@@ -84,20 +136,11 @@ func appendSamples(b []byte, pcm []int16) []byte {
 	return b
 }
 
-// TakeSoundBytes hands over the samples of the sounds the last LoadCharacter
-// replied, once: little-endian 16 bit numbers, the sounds one after the other
-// at the places the reply gives.
-func (c *Core) TakeSoundBytes() []byte {
-	b := c.soundBytes
-	c.soundBytes = nil
-	return b
-}
-
 // CharacterName replies {"ok":true,"name":...}. It loads the whole character,
 // so a broken one fails here as it does in LoadCharacter, but it does not
 // encode the sounds.
 func (c *Core) CharacterName(def string) string {
-	ch, err := character.LoadFS(c.files, def)
+	ch, err := character.LoadFSLazySounds(c.files, def)
 	if err != nil {
 		return fail("cannot load character %q: %v", def, err)
 	}
@@ -114,7 +157,7 @@ func (c *Core) LoadStage(def string) string {
 	}
 	return reply("stage", drawnStage{
 		Name: st.Name, MusicFile: st.MusicFile, BGdef: st.BGdef,
-		SpriteFiles: stageFiles(def, st.BGdef.SpriteFile), MusicFiles: stageFiles(def, st.MusicFile),
+		SpriteFiles: stageFiles(def, st.BGdef.SpriteFile), MusicFiles: stageFiles(def, st.MusicFile), ModelFiles: stageFiles(def, st.BGdef.ModelFile),
 	})
 }
 
@@ -182,4 +225,16 @@ func rgbaBytes(pixels []color.RGBA) []byte {
 		at[0], at[1], at[2], at[3] = p.R, p.G, p.B, p.A
 	}
 	return b
+}
+
+// PixelFont replies {"ok":true,"font":{"width":6,"height":7,"glyphs":{"A":[...7 row bitmasks]}}}: the
+// built-in bitmap font the native build draws the game's own texts with (a
+// lifebar's name and timer when it has no font, the round's call), so the page
+// draws them the same. Bit 4 of a row is the glyph's leftmost of 5 columns.
+func (c *Core) PixelFont() string {
+	glyphs := map[string][7]uint8{}
+	for r, rows := range pixfont.Table() {
+		glyphs[string(r)] = rows
+	}
+	return reply("font", map[string]any{"width": pixfont.GlyphWidth, "height": 7, "glyphs": glyphs})
 }

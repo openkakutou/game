@@ -397,6 +397,8 @@ export const LIFEBAR_OP = {
   NO_BLEND: 9,
   /** `[10,group,image,x,y,w,h,flip(,top,bottom)]`: a bar's shift sprite, drawn only under a blend. */
   SHIFT: 10,
+  /** `[11,x,y,w,h,r,g,b,alpha]`: a colour over a box (the round's fade in and fade out), alpha 0 to 255. */
+  FILL: 11,
 } as const;
 
 /** The lifebar a frame shows: what the core draws over the match, or over the appearance screen's sample. */
@@ -564,6 +566,8 @@ export interface FlowFrame {
   match: FlowMatch | null;
   /** The files of the match, while one is shown. */
   defs: MatchDefs | null;
+  /** The call the game draws itself over a match whose lifebar draws none ("Round 2", "Fight!", the outcome), "" for none. */
+  banner: string;
   /** The lifebar drawn over the match or the appearance sample; null when the web's own bars show. */
   lifebar: LifebarFrame | null;
   /** The character's intro or ending playing ("storyboard" screen), and the music and sounds it asks for. */

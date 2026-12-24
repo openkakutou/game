@@ -98,9 +98,11 @@ func (s *flowSession) appendFrame(b []byte, pack *ui.Pack) []byte {
 			b = appendString(b, def)
 		}
 		b = append(b, ']')
+		b = append(b, `,"banner":`...)
+		b = appendString(b, s.bannerText())
 	} else {
 		s.releaseMatch()
-		b = append(b, `null,"defs":null`...)
+		b = append(b, `null,"defs":null,"banner":""`...)
 	}
 	b = append(b, `,"lifebar":`...)
 	b = s.appendLifebar(b)
@@ -133,6 +135,21 @@ func (s *flowSession) appendFrame(b []byte, pack *ui.Pack) []byte {
 	return append(b, `]}`...)
 }
 
+// bannerText is the call the game draws over the match itself ("Round 2",
+// "Fight!", the outcome): when the match shows bars and its lifebar draws no
+// calls of its own, or it has no lifebar, as the native build does
+// (gfx drawHUD).
+func (s *flowSession) bannerText() string {
+	f := s.flow
+	if f.BarsHidden() {
+		return ""
+	}
+	if f.Lifebar != nil && game.HasCalls(f.Lifebar.Lifebar) {
+		return ""
+	}
+	return f.Match.BannerText()
+}
+
 // releaseMatch lets go of the match a frame no longer shows: its view (the
 // stage's sheet, the fighters' decoded sprites), its draw list and the sprites
 // the page never took. Then one collection frees them at once, so the next
@@ -143,6 +160,8 @@ func (s *flowSession) releaseMatch() {
 		return
 	}
 	s.match = session{gen: s.match.gen}
+	clear(s.soundOwners)
+	s.stage = nil
 	runtime.GC()
 }
 

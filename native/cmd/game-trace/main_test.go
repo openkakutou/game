@@ -19,15 +19,13 @@ import (
 
 const (
 	matchDir = "../../testdata/differential/kfm-mirror"
-	// divergingDir is a recorded match; copyMatch changes its frame 208, for the
-	// tests of a divergence (the game matches every recorded match whole).
+	// divergingDir is a recorded match the game matches to the end; copyMatch
+	// changes a life in its tick 208, for the tests of a divergence.
 	divergingDir = "../../testdata/differential/kfm_zss-mirror"
 	referenceDir = "../../testdata/reference"
 )
 
-// copyMatch copies the recorded kfm_zss mirror to a temporary folder, with the
-// first fighter's life of Ikemen GO's frame 208 changed: the two programs
-// diverge there, after 207 identical frames.
+// copyMatch copies the recorded kfm_zss mirror to a temporary folder, with a life of its tick 208 changed so that the game diverges there (207 frames identical).
 func copyMatch(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -36,30 +34,29 @@ func copyMatch(t *testing.T) string {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if name == "ikemen.jsonl" {
-			raw = diverged(t, raw, 207)
-		}
-		if name == "baseline.json" {
-			raw = []byte(`{"identicalFrames":207,"matchingFrames":207}`)
-		}
 		if err := os.WriteFile(filepath.Join(dir, name), raw, 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	return dir
-}
-
-// diverged returns trace with the life of the first fighter of line index
-// changed.
-func diverged(t *testing.T, trace []byte, index int) []byte {
-	t.Helper()
-	lines := strings.Split(string(trace), "\n")
-	changed := strings.Replace(lines[index], `"life":`, `"life":9`, 1)
-	if changed == lines[index] {
-		t.Fatalf("no life in line %d: %s", index, lines[index])
+	// The recorded match is now matched to the end: make the recording say
+	// another life at tick 208, as an engine that differs would play it.
+	path := filepath.Join(dir, "ikemen.jsonl")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
 	}
-	lines[index] = changed
-	return []byte(strings.Join(lines, "\n"))
+	lines := strings.Split(string(raw), "\n")
+	if !strings.Contains(lines[207], `"life":1000`) {
+		t.Fatalf("setup: line 208 of the recording has no life of 1000: %s", lines[207])
+	}
+	lines[207] = strings.Replace(lines[207], `"life":1000`, `"life":999`, 1)
+	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "baseline.json"), []byte(`{"identicalFrames":207,"matchingFrames":207}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }
 
 func TestCompare_PrintsTheReportLine(t *testing.T) {

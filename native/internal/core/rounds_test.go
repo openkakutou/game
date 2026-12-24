@@ -255,6 +255,24 @@ func TestMatchOwner_TheMatchLeavesNothingHeldWhenItIsLeft(t *testing.T) {
 	}
 }
 
+// The match has loaded its characters, sounds included; loading them again for
+// the page doubled the match's start (item 157).
+func TestLoadCharacter_TakesACharacterTheMatchLoadedWithoutLoadingItAgain(t *testing.T) {
+	c := shortMatch(t)
+	chars, _ := c.flow.flow.MatchDefs()
+	// A reload would read this and fail.
+	c.Mount(chars[0], []byte("not a def"))
+
+	out := decode(t, c.LoadCharacter(chars[0]))
+
+	if out["ok"] != true {
+		t.Fatalf("LoadCharacter(%s) = %v, want the match's own character", chars[0], out)
+	}
+	if name := objectAt(t, out, "character")["name"]; name == "" {
+		t.Errorf("name = %q", name)
+	}
+}
+
 func TestRounds_SoundCuesCarryTheFlagsThatTellWhichSoundTheyPlay(t *testing.T) {
 	c := shortMatch(t)
 	f := attack(t, c, func(f frameOf) bool { return len(f.Match["cues"].([]any)) > 0 })

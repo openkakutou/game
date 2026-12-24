@@ -620,8 +620,7 @@ func TestFlow_AHeldSlowMotionFrameMovesTheCameraButNothingElse(t *testing.T) {
 	m.cam = NewStageCamera(verticalStage(nil, 0, -150, 0), 50, 1, 320)
 	m.camState = m.cam.Start(CameraState{})
 	setY(m, 0, 100)
-	m.slowLeft = 10
-	f.Tick([2]input.TickInput{}) // the frame after the KO's tick still steps
+	m.heldFrames = 3 // the last tick took four frames
 	ticks, before := m.Ticks(), m.CameraY()
 
 	f.Tick([2]input.TickInput{})

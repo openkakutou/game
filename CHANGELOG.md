@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The fight follows engine 2.105.0 (hits of type none, explods and helpers placed as Ikemen GO places them, a helper's own opponent, the combo's end, the round-start dialogue that holds the round). Replays saved by the previous version are refused (their format version is now 17: every HitDef parameter is evaluated in Ikemen GO's order, engine 2.106.0).
+- Replays saved by the previous version are refused (their format version is now 17: engine 2.106.0 evaluates every HitDef parameter in Ikemen GO's order, so a Random in one draws as often as there).
 
 ### Fixed
 
@@ -18,6 +18,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The layers of a stage written for an old MUGEN version (no `mugenversion` 1.0 or 1.1 and no `ikemenversion`, 19 of the 58 stages of the collection) scroll against the floored camera as Ikemen GO draws them, instead of a pixel or two off whenever the camera is between two whole numbers (stage 0.37.0; Dark Phoenix's film: 330 to 516 of 636 pictures the same).
 - The "NICE COMBO" (and the other combo messages) of the lifebar shows after a KO that ends a combo, on the tick Ikemen GO shows it: the combo ends when the knocked out fighter lies on the ground (engine 2.105.0).
 - The KO slow motion lasts as long as in Ikemen GO: its time counts simulation ticks, not frames, so the KO letters of a lifebar (SFZ3's, 30 to 40 ticks too long) leave on the tick the real program's do. A replay now plays the slow motion of its lifebar instead of the defaults.
+
+## [0.65.0] - 2026-12-24
+
+### Added
+
+- On the web, a stage made of a 3D model (the `.glb` stages) shows its model, as the native game does: the file is fetched only when a match on that stage is prepared, the browser decodes its images, and everything is freed when the match ends.
+
+### Changed
+
+- The fight follows engine 2.106.0: the parameters of a HitDef are evaluated in Ikemen GO's order, a fighter's Width edges keep its body inside the screen, and the camera follows the edges of the fighters' bodies (their Width), not their points. A replay saved before plays another match (replay format 16).
+- The start of a match is shorter, natively and on the web: a character's sounds are decoded when they are first played (and a few each tick in the first seconds of the match) instead of all at the start, and character files are read at their size. Measured natively on a heavy character, the start went from 0.5 to 1 s to 0.2 to 0.3 s, with a third of the memory allocated. A creator's broken sound is now found when it is first played, not at the match's start.
+- On the web, a stage's sprites are decoded in a worker, off the page's main thread, and their textures are uploaded as they arrive: while a match loads, the page no longer freezes for the 100 to 280 ms each big sprite took (the tasks over 100 ms in the loading of Otherworldly Forest went from 11 to 16 down to 2 or 3). Where the browser has no worker the sprites are decoded in the page, as before. The sounds of a character a match has just loaded are not decoded a second time.
+
+### Fixed
+
+- On the web, a match whose lifebar has no font or no calls shows the game's own names, timer and calls ("Round 1", "Fight!", "KO"), as the native game does: the calls were missing and the texts in the browser's font.
 
 ## [0.64.0] - 2026-12-24
 
@@ -736,7 +752,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.64.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.65.0...HEAD
+[0.65.0]: https://github.com/openkakutou/game/compare/v0.64.0...v0.65.0
 [0.64.0]: https://github.com/openkakutou/game/compare/v0.63.1...v0.64.0
 [0.63.1]: https://github.com/openkakutou/game/compare/v0.63.0...v0.63.1
 [0.63.0]: https://github.com/openkakutou/game/compare/v0.62.0...v0.63.0

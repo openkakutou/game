@@ -73,6 +73,29 @@ func TestMatch_CameraTargetsAreInTheCommonSpace(t *testing.T) {
 	}
 }
 
+// Engine 2.106.0: the camera follows the body, not the point: the front and
+// back Width edges of a fighter count (char.go:12826-12835). A fighter facing
+// right with a front edge of 20 and a back edge of 10 at x 100 stands from 90
+// to 120 for the camera; one facing left at x 60 with the same edges, from 40
+// to 70.
+func TestMatch_CameraTargetsAreTheEdgesOfTheBodyNotThePoint(t *testing.T) {
+	m := &Match{}
+	setX(m, 0, 100)
+	setX(m, 1, 60)
+	for slot, facing := range [2]match.Facing{match.FacingRight, match.FacingLeft} {
+		ctx := &m.runtimes[slot].Context
+		ctx.MoveCamera = [2]bool{true, true}
+		ctx.Facing = facing
+		ctx.WidthEdge = [2]float64{20, 10}
+	}
+
+	got := m.cameraTargets()
+
+	if got.Leftest != 40 || got.Rightest != 120 {
+		t.Errorf("targets = %+v, want leftest 40 (the left-facing one's back edge) and rightest 120", got)
+	}
+}
+
 // engine TickConfig.FollowCamera: the targets the engine gives, in the common
 // space, move the camera and the edges it returns are the camera's. The same
 // two heights as TestMatch_CameraFollowsTheHigherOfTwoFighters.

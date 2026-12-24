@@ -603,3 +603,29 @@ func FuzzParseStage(f *testing.F) {
 		_, _ = ParseStage(data)
 	})
 }
+
+// The web decodes a stage's textures with the browser: the geometry-only
+// parse leaves the images undecoded and says where each one is in the file.
+func TestParseStageGeometryLeavesTheImagesToTheCallerAndSaysWhereTheyAre(t *testing.T) {
+	glb := stageDoc(t, []any{solid(0.1)}, []quad{{0, [3]any{0, 0, 0}, nil, nil}}, []any{0}, nil)
+
+	stage, err := ParseStageGeometry(glb)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stage.Textures) != 1 || stage.Textures[0].Image != nil {
+		t.Fatalf("textures = %+v, want one, undecoded", stage.Textures)
+	}
+	src := stage.Textures[0].Source
+	if src.Length == 0 || !bytes.Equal(glb[src.Offset:src.Offset+src.Length], stagePNG(t)) {
+		t.Errorf("source %+v does not hold the image's bytes in the glb", src)
+	}
+	whole, err := ParseStage(glb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !equal(stage.Vertices, whole.Vertices) || len(stage.Groups) != len(whole.Groups) {
+		t.Error("the geometry differs from the full parse")
+	}
+}

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Copies the already-built game core (`core.wasm` and its `core-wasm_exec.js`,
+// Copies the already-built game core (`core.wasm`, its sprite decoder
+// `decode.wasm` and the `core-wasm_exec.js` both run with,
 // in `public/wasm/`, gitignored, built via `npm run wasm:core`) into `tests/visual/fixtures/wasm/` — the visual
 // test suite's own dedicated Vite config (`vite.visual.config.ts`) points
 // its `publicDir` at `tests/visual/fixtures/` instead of the app's real
@@ -21,7 +22,11 @@ export const EXIT_CODES = Object.freeze({
 
 const DEFAULT_SOURCE_DIR = "public/wasm";
 const DEFAULT_TARGET_DIR = "tests/visual/fixtures/wasm";
-const DEFAULT_FILES = Object.freeze(["core-wasm_exec.js", "core.wasm"]);
+const DEFAULT_FILES = Object.freeze([
+  "core-wasm_exec.js",
+  "core.wasm",
+  "decode.wasm",
+]);
 
 export class PrepareVisualFixturesError extends Error {
   constructor(message, exitCode) {

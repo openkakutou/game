@@ -627,6 +627,38 @@ func TestLoadLazy_TheStagePixelsAreDecodedInSlicesAfterTheFrame(t *testing.T) {
 	}
 }
 
+// The web decodes the queued stage sprites in a worker: the view hands the
+// queue over, with the sheet's bytes, and a frame that draws the sprites again
+// does not queue them a second time. What the worker could not do goes back.
+func TestStageJobs_TheQueueIsHandedOverOnceWithTheSheetAndCanComeBack(t *testing.T) {
+	_, f, _ := kfmFlow(t, 60)
+	uploaded := map[Key][2]int{}
+	v := lazyView(f, uploaded)
+	var l List
+	v.Match(&l, f)
+	pending := v.StagePending()
+
+	jobs := v.TakeStageJobs()
+
+	if len(jobs) != pending || v.StagePending() != 0 {
+		t.Fatalf("%d jobs for %d pending, %d left; want all of them taken", len(jobs), pending, v.StagePending())
+	}
+	if len(v.StageSheet()) == 0 {
+		t.Error("no sheet to decode the jobs from")
+	}
+	v.Match(&l, f)
+	if v.StagePending() != 0 {
+		t.Errorf("%d queued again by the next frame, want none", v.StagePending())
+	}
+	v.RequeueStage(jobs[:1])
+	if v.StagePending() != 1 || v.DecodeStage(time.Hour) != 0 {
+		t.Fatalf("a job put back is decoded here: pending %d", v.StagePending())
+	}
+	if _, done := uploaded[jobs[0]]; !done {
+		t.Errorf("job %+v put back was not decoded", jobs[0])
+	}
+}
+
 // With a lifebar the list says where the lifebar's layers go among the match's
 // sprites (Ikemen GO's passes, system.go:3731-3843): layers -1 and 0 under the
 // fighters (the sprites of layer 0), layer 1 over them and the stage's front

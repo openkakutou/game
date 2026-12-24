@@ -13,10 +13,9 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   grep -h "^renderer:" dist/captures-gl33/title-90.log dist/captures-gles/title-90.log
   # Largest difference allowed in a color channel, out of 255: the two dialects
   # share one shader, but the driver may round a translucent pixel to the next
-  # value (kfm-cpu-750, the afterimages of a special move: 1233 pixels differ by
-  # 1, llvmpipe, measured 2026-12-22; with engine 2.106.0 the same capture shows
-  # 162 pixels that differ by 2, measured 2026-12-24). 1 in two captures of the
-  # cpu match, 0 in the others.
+  # value, once for each translucent copy laid on it. kfm-cpu-750, where the
+  # afterimages of the headband overlap: 324 pixels of 691200 differ by 2, in
+  # red only (llvmpipe, measured 2026-12-24); 1 or 0 in the other captures.
   allowed=2
   failed=0
   for gl33 in dist/captures-gl33/*.png; do

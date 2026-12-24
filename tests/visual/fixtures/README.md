@@ -43,3 +43,10 @@ Hand-edit the `.def`/JSON files directly for small changes. To replace
 `fighter.air`/`fighter.cns`/`fighter.sff`/`fighter.cmd` or the portrait PNGs,
 copy from `src/wasm/testdata/` or regenerate small real PNGs — never
 fabricate bytes for a format the game core actually parses.
+
+## `stage/`
+
+The fixture stage has a sprite sheet (`stage0.sff`) and layers (a sky, a
+parallax cloud, an animated torch), as a real stage has: the match baselines
+then show them, and a stage whose sprites miss on the page (the decoding worker
+handing them over wrongly) cannot pass unseen.
