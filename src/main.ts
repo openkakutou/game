@@ -38,6 +38,13 @@ import {
   createMatchRenderer as createMatchRendererDefault,
 } from "./rendering/match-renderer.ts";
 import {
+  BANNER_COLOUR,
+  drawPixelText,
+  pixelFont,
+  pixelTextWidth,
+  setPixelFont,
+} from "./rendering/pixel-font.ts";
+import {
   type StoryboardPainter,
   createStoryboardPainter as createStoryboardPainterDefault,
 } from "./rendering/storyboard-painter.ts";
@@ -65,6 +72,7 @@ import {
   matchLoad as matchLoadDefault,
   missingFiles as missingFilesDefault,
   mountFiles as mountFilesDefault,
+  pixelFont as pixelFontDefault,
   startFlow as startFlowDefault,
 } from "./wasm/core-bridge.ts";
 import type {
@@ -101,6 +109,7 @@ export interface RenderAppOptions {
   characterName?: typeof characterNameDefault;
   missingFiles?: typeof missingFilesDefault;
   loadStage?: typeof loadStageDefault;
+  pixelFont?: typeof pixelFontDefault;
   startFlow?: typeof startFlowDefault;
   frame?: typeof frameDefault;
   matchLoad?: typeof matchLoadDefault;
@@ -293,6 +302,10 @@ async function startGame(
     ((request) => startFlowDefault(request, bridgeOptions));
   const frame =
     options.frame ?? ((request) => frameDefault(request, bridgeOptions));
+  // The font of the game's own texts comes while the rosters load.
+  const loadPixelFont =
+    options.pixelFont ?? (() => pixelFontDefault(bridgeOptions));
+  void loadPixelFont().then(setPixelFont);
   const matchLoad =
     options.matchLoad ??
     ((budgetMs) => matchLoadDefault(budgetMs, bridgeOptions));
@@ -468,6 +481,29 @@ async function startGame(
     return true;
   }
 
+  /** The call the game draws itself (the lifebar has none): gold, three font pixels a cell, centred at y 90 of the 320x240 view, as the native build. */
+  function paintBanner(text: string): void {
+    if (text === "") return;
+    const font = pixelFont();
+    const scale = VIEW_WIDTH / 320;
+    if (font === null) {
+      context.fillStyle = BANNER_COLOUR;
+      context.fillText(text, VIEW_WIDTH / 2, 90 * scale);
+      return;
+    }
+    const cell = 3 * scale;
+    const width = pixelTextWidth(font, text) * cell;
+    drawPixelText(
+      context,
+      font,
+      text,
+      (VIEW_WIDTH - width) / 2,
+      90 * scale,
+      cell,
+      BANNER_COLOUR,
+    );
+  }
+
   /** In a match the lifebar is drawn over it and under the screens over it (pause); the appearance sample is drawn over its screen. */
   async function show(shown: FlowFrame): Promise<void> {
     context.clearRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
@@ -495,6 +531,7 @@ async function startGame(
             ? undefined
             : (layer) => lifebar.layers.some((run) => run[0] === layer),
       });
+      paintBanner(shown.banner);
       painter.paint(context, shown);
       return;
     }

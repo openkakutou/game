@@ -312,7 +312,8 @@ describe("the real game core's screen flow through the bridge", () => {
 
     const taken = core.takeStageJobs();
 
-    // Frames already ran the match's first tick: the stage's sprites it names wait, or were taken by the loading steps.
+    // The stage's sprites the first frames named wait: nothing has taken them (no loading step runs here).
+    expect(taken).not.toBeNull();
     if (taken === null) return;
     expect(taken.jobs).toBeInstanceOf(Int32Array);
     const sheets = Array.from(taken.jobs).filter((_, i) => i % 3 === 0);

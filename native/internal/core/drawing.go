@@ -9,6 +9,7 @@ import (
 	"github.com/openkakutou/character"
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/game/native/internal/game"
+	"github.com/openkakutou/game/native/internal/pixfont"
 	"github.com/openkakutou/sff"
 	"github.com/openkakutou/stage"
 )
@@ -224,4 +225,16 @@ func rgbaBytes(pixels []color.RGBA) []byte {
 		at[0], at[1], at[2], at[3] = p.R, p.G, p.B, p.A
 	}
 	return b
+}
+
+// PixelFont replies {"ok":true,"font":{"width":6,"height":7,"glyphs":{"A":[...7 row bitmasks]}}}: the
+// built-in bitmap font the native build draws the game's own texts with (a
+// lifebar's name and timer when it has no font, the round's call), so the page
+// draws them the same. Bit 4 of a row is the glyph's leftmost of 5 columns.
+func (c *Core) PixelFont() string {
+	glyphs := map[string][7]uint8{}
+	for r, rows := range pixfont.Table() {
+		glyphs[string(r)] = rows
+	}
+	return reply("font", map[string]any{"width": pixfont.GlyphWidth, "height": 7, "glyphs": glyphs})
 }

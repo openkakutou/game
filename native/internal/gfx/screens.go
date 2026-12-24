@@ -2,12 +2,10 @@ package gfx
 
 import (
 	"bytes"
-	"fmt"
 	"io/fs"
 	"time"
 
 	"github.com/openkakutou/engine/v2/match"
-	"github.com/openkakutou/engine/v2/round"
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/game/native/internal/lifebarhud"
 	"github.com/openkakutou/game/native/internal/matchview"
@@ -308,36 +306,4 @@ func (r *Renderer) drawBanner(m *game.Match) {
 }
 
 // bannerText is drawBanner's text, "" for none.
-func bannerText(m *game.Match) string {
-	return banner(m.LastRound.Outcome, m.Setup.Training, m.RoundState(), m.State.Round, m.State.RoundTimer, m.Setup.RoundTimerTicks())
-}
-
-// banner is the text for a round decided with outcome (OutcomeNone while
-// fought) at RoundState state, round number roundNo, timer ticks left of
-// total.
-func banner(outcome round.Outcome, training bool, state, roundNo, timer, total int) string {
-	switch {
-	case outcome != round.OutcomeNone:
-		return outcomeBanner(outcome)
-	case training:
-		return ""
-	case state < 2:
-		return fmt.Sprintf("Round %d", roundNo)
-	case total > 0 && timer > total-game.TickRateHz:
-		return "Fight!"
-	}
-	return ""
-}
-
-func outcomeBanner(outcome round.Outcome) string {
-	switch outcome {
-	case round.OutcomeKO:
-		return "KO"
-	case round.OutcomeDoubleKO:
-		return "Double KO"
-	case round.OutcomeTimeout:
-		return "Time over"
-	default:
-		return "Draw"
-	}
-}
+func bannerText(m *game.Match) string { return m.BannerText() }

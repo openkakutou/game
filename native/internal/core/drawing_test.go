@@ -485,3 +485,15 @@ func TestFrame_TheButtonsConfirmingTheCharactersGiveTwoKungFuMenTheirOwnPalettes
 		t.Errorf("player 1, player 2 and the plain sheet draw alike: palettes 4 and 5 must differ from each other and from 1")
 	}
 }
+
+func TestPixelFont_GivesTheBuiltInGlyphsTheNativeBuildDrawsWith(t *testing.T) {
+	out := decode(t, New().PixelFont())
+
+	font := objectAt(t, out, "font")
+	glyphs := font["glyphs"].(map[string]any)
+	// 'A' is ".###. #...# #...# ##### #...# #...# #...#"
+	want := []any{14.0, 17.0, 17.0, 31.0, 17.0, 17.0, 17.0}
+	if font["width"] != 6.0 || font["height"] != 7.0 || fmt.Sprint(glyphs["A"]) != fmt.Sprint(want) {
+		t.Errorf("font = width %v height %v, A %v; want 6, 7 and %v", font["width"], font["height"], glyphs["A"], want)
+	}
+}

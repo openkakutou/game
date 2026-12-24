@@ -1,3 +1,4 @@
+import type { PixelFont } from "../rendering/pixel-font.ts";
 // Bridge to the game core WASM module (`native/cmd/core-wasm`): loads
 // `core-wasm_exec.js`, instantiates `core.wasm` and wraps the global
 // `OpenKakutouCore` calls in typed, never-throwing functions. Injectable
@@ -80,6 +81,7 @@ interface OpenKakutouCoreGlobal {
   };
   matchSprites(): RawMatchSprite[];
   takeStageJobs(): { jobs: Int32Array; sheet: Uint8Array } | null;
+  pixelFont(): string;
   loadStageModel(name: string): { error?: string };
   stageModel(): Record<string, unknown> | null;
   stageFrame(): Record<string, unknown> | null;
@@ -985,6 +987,9 @@ function parseFrameReply(
   if (!match.ok) return match;
   const defs = parseDefs(reply.defs);
   if (!defs.ok) return defs;
+  if (typeof reply.banner !== "string") {
+    return { ok: false, error: "frame has no banner text" };
+  }
   const lifebar = parseLifebar(reply.lifebar);
   if (!lifebar.ok) return lifebar;
   const storyboard = parseStoryboard(reply.storyboard);
@@ -1008,6 +1013,7 @@ function parseFrameReply(
       glyphs: glyphs as number[],
       match: match.data,
       defs: defs.data,
+      banner: reply.banner,
       lifebar: lifebar.data,
       storyboard: storyboard.data,
       cues,
@@ -1828,4 +1834,20 @@ export function stageFrame(): StageModelFrame | null {
     mul,
     add,
   };
+}
+
+/** The built-in bitmap font of the game's own texts, as the core has it; null when the core cannot give it. */
+export async function pixelFont(
+  options: CoreWasmBridgeOptions = {},
+): Promise<PixelFont | null> {
+  const ready = await ensureGoRuntimeReadyOrError(options);
+  if (!ready.ok) return null;
+  const called = callCore("pixelFont", (core) => core.pixelFont());
+  const font = replyObject(called, "pixelFont", "font");
+  if (!font.ok) return null;
+  const { width, height, glyphs } = font.data;
+  if (!isFiniteNumber(width) || !isFiniteNumber(height) || !isRecord(glyphs)) {
+    return null;
+  }
+  return { width, height, glyphs: glyphs as PixelFont["glyphs"] };
 }

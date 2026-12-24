@@ -181,3 +181,28 @@ func TestStageModel_ABrokenFileLeavesTheStageWithoutOne(t *testing.T) {
 		t.Error("a broken model is kept")
 	}
 }
+
+// A match whose lifebar draws no calls (or that has no lifebar) gets the
+// game's own call, as the native build draws it; the page paints it.
+func TestFrame_CarriesTheGamesOwnCallWhenTheLifebarDrawsNone(t *testing.T) {
+	c, first := matchOn(t, "stages/close.def")
+
+	if first.Banner != "Round 1" {
+		t.Errorf("banner %q at the start of the round, want %q (the content's lifebar has no calls)", first.Banner, "Round 1")
+	}
+	f := first
+	for i := 0; i < 400 && f.Banner != "Fight!"; i++ {
+		f = frame(t, c, `{"elapsedMs":16.7}`)
+	}
+	if f.Banner != "Fight!" {
+		t.Errorf("banner %q after the intro, want Fight!", f.Banner)
+	}
+}
+
+func TestFrame_CarriesNoCallOutsideAMatch(t *testing.T) {
+	c := startedFlow(t)
+
+	if got := frame(t, c, `{}`).Banner; got != "" {
+		t.Errorf("banner %q on the title", got)
+	}
+}

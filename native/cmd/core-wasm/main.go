@@ -9,6 +9,7 @@
 //	loadStageModel(name)  {error} or {}: reads the stage's 3D model from the mounted file, then forgets the file
 //	stageModel()          the loaded model's geometry once, or null
 //	stageFrame()          what the model's frame changes, or null
+//	pixelFont()           {font: {width, height, glyphs: {char: 7 row bitmasks}}}: the built-in bitmap font of the game's own texts
 //	takeStageJobs()       {jobs: Int32Array of (sheet, group, image), sheet: Uint8Array} or null: the queued stage sprites, to decode elsewhere
 //	requeueStageJobs(a)   takes back jobs (a plain array, three numbers each) that were not decoded
 //	takeSoundBytes()      Uint8Array: the samples of the last loadCharacter, once (little-endian 16 bit, at the places the sounds give)
@@ -442,6 +443,7 @@ func main() {
 		"loadCharacter":    js.FuncOf(stringCall("loadCharacter", c.LoadCharacter)),
 		"soundData":        js.FuncOf(soundData),
 		"takeStageJobs":    js.FuncOf(takeStageJobs),
+		"pixelFont":        js.FuncOf(func(js.Value, []js.Value) any { return c.PixelFont() }),
 		"loadStageModel":   js.FuncOf(loadStageModel),
 		"stageModel":       js.FuncOf(stageModel),
 		"stageFrame":       js.FuncOf(stageFrame),

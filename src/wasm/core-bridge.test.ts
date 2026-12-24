@@ -242,6 +242,7 @@ function frameObject(
     glyphs: [],
     match: snapshotObject(hudValues),
     defs: ["chars/a/a.def", "chars/b/b.def", "stages/s.def"],
+    banner: "",
     lifebar: null,
     storyboard: null,
     cues: [],
@@ -1347,6 +1348,32 @@ describe("frame, lifebar", () => {
     if (!match.ok) return;
     expect(match.data.lifebar?.sheet).toBe("lifebars/default/fight.sff");
     expect(match.data.lifebar?.ops[0]).toEqual([0, 1, 0, 8, 8, 132, 12, 0]);
+  });
+});
+
+describe("frame, the game's own call", () => {
+  it("returns the call the core says the page draws itself", async () => {
+    core.frame.mockReturnValue(
+      JSON.stringify(frameObject({ banner: "Round 2" })),
+    );
+
+    const result = await frame(
+      { menu: {}, p1: null, p2: null, elapsedMs: 1 } as never,
+      loadOptions,
+    );
+
+    expect(result.ok && result.data.banner).toBe("Round 2");
+  });
+
+  it("refuses a frame that has no text for it", async () => {
+    core.frame.mockReturnValue(JSON.stringify(frameObject({ banner: 3 })));
+
+    const result = await frame(
+      { menu: {}, p1: null, p2: null, elapsedMs: 1 } as never,
+      loadOptions,
+    );
+
+    expect(result.ok).toBe(false);
   });
 });
 

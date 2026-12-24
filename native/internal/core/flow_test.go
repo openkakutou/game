@@ -43,6 +43,7 @@ type frameOf struct {
 	Glyphs        []float64      `json:"glyphs"`
 	Match         map[string]any `json:"match"`
 	Defs          []string       `json:"defs"`
+	Banner        string         `json:"banner"`
 	Cues          [][]string     `json:"cues"`
 	Saves         [][]string     `json:"saves"`
 }
