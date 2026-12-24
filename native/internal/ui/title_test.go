@@ -356,17 +356,17 @@ func TestTitle_BuiltInLogoIsCenteredAtTheTopAfterItsTransition(t *testing.T) {
 	if len(logo) != 1 {
 		t.Fatalf("logo ops = %+v", logo)
 	}
-	// size [100, null] = 720 px wide; 1269x176 image: 720*176/1269 = 99.858 high.
+	// size [100, null] = 720 px wide; 1184x193 image: 720*193/1184 = 117.36 high.
 	// anchor top, offset [0, 14] = 100.8 px down: x = (1280-720)/2.
 	near(t, "x", logo[0].X, 280)
 	near(t, "y", logo[0].Y, 100.8)
 	near(t, "w", logo[0].W, 720)
-	near(t, "h", logo[0].H, 99.858)
+	near(t, "h", logo[0].H, 117.365)
 	// The tiled grid over the background: 64 px cells at 3 px = 192 px, on 2880x720.
 	grid := imageOps(list, "images/grid.png")
 	near(t, "grid u1", grid[0].U1, 15)
 	near(t, "grid v1", grid[0].V1, 3.75)
-	near(t, "grid alpha", grid[0].Color.A, 0.6)
+	near(t, "grid alpha", grid[0].Color.A, 0.7)
 }
 
 func TestDrawList_ResetKeepsItsCapacitySoAFrameAllocatesNothing(t *testing.T) {

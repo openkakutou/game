@@ -4,8 +4,8 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/game/native/internal/ui"
+	"github.com/openkakutou/screenpack/view"
 )
 
 // portraits is a PortraitSizes with a 50x25 small portrait and a 60x90 large
@@ -22,10 +22,10 @@ func (p portraits) PortraitSize(character int, large bool) (w, h float32, ok boo
 	return 50, 25, true
 }
 
-func roster(n int) []game.Entry {
-	out := make([]game.Entry, n)
+func roster(n int) []view.Entry {
+	out := make([]view.Entry, n)
 	for i := range out {
-		out[i] = game.Entry{Name: string(rune('a' + i)), Display: "Fighter " + string(rune('A'+i))}
+		out[i] = view.Entry{Display: "Fighter " + string(rune('A'+i))}
 	}
 	return out
 }

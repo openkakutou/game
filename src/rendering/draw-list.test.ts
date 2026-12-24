@@ -23,6 +23,7 @@ class FakeContext {
   fillStyle: unknown = "#000";
   font = "";
   textBaseline = "";
+  textAlign = "";
   globalCompositeOperation = "source-over";
   patterns: { image: unknown; repetition: string }[] = [];
 
@@ -502,6 +503,18 @@ describe("caches by screenpack", () => {
 });
 
 describe("text ops", () => {
+  it("draws each glyph from its left edge, whatever alignment another painter left on the context", async () => {
+    const { deps } = harness();
+    const painter = createDrawListPainter(deps);
+    ctx.textAlign = "center"; // the loading indicator centres its label and leaves it so
+    painter.paint(asContext(ctx), frameOf([text()]));
+    await settle();
+    painter.paint(asContext(ctx), frameOf([text()]));
+
+    expect(ctx.calls("fillText").length).toBeGreaterThan(0);
+    expect(ctx.textAlign).toBe("left");
+  });
+
   it("skips a text whose font is not loaded, loads the font once, then draws each glyph at its pen offset", async () => {
     const { deps } = harness();
     let finishLoading: () => void = () => {};

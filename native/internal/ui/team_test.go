@@ -114,16 +114,16 @@ func TestTeamMenu_BuiltInScreenDrawsPlayerOnesCountIcons(t *testing.T) {
 	pack, _ := ui.LoadPack(fstest.MapFS{}, "default")
 	menu := ui.TeamMenuState{Open: true, Title: "t", Rows: []ui.Row{{Label: "Simul"}}, Counted: true, Count: 2}
 	list := drawSelect(ui.NewLayout(pack), ui.SelectState{Roster: roster(1), Cells: cells(1), TeamMenu: menu, ElapsedMs: 5000})
-	// Default p1 count: anchor top (640) offset -22 units = -158.4, top 42 units = 302.4, 3 unit = 21.6 px icons 4 units = 28.8 apart.
-	filled, empty := rectOps(list, ui.Color{R: 0xff / 255., G: 0x5c / 255., B: 0x38 / 255., A: 1}), rectOps(list, ui.Color{R: 0x4a / 255., G: 0x48 / 255., B: 0x58 / 255., A: 1})
+	// Default p1 count: from the top left, offset 13.2 units = 95 px, pips of 3 units 4.2 units = 30.24 px apart.
+	filled, empty := imageOps(list, "images/pip-p1.png"), imageOps(list, "images/pip-off.png")
 	if len(filled) != 2 || len(empty) != 2 {
 		t.Fatalf("icons = %d filled, %d empty, want 2 and 2", len(filled), len(empty))
 	}
-	near(t, "first icon x", filled[0].X, 481.6)
-	near(t, "second icon x", filled[1].X, 510.4)
-	near(t, "first empty x", empty[0].X, 539.2)
-	near(t, "last empty x", empty[1].X, 568)
-	near(t, "icon y", filled[0].Y, 302.4)
+	near(t, "first icon x", filled[0].X, 95.04)
+	near(t, "second icon x", filled[1].X, 125.28)
+	near(t, "first empty x", empty[0].X, 155.52)
+	near(t, "last empty x", empty[1].X, 185.76)
+	near(t, "icon y", filled[0].Y, 349.92)
 }
 
 func TestTeamPortraits_ASideWithAllTheMembersShowsOnePortraitEachFromTheTeamLayouts(t *testing.T) {
@@ -214,13 +214,13 @@ func TestTeamPortraits_APackWithoutTeamLayoutsTakesTheDefaultScreenpacksOnSelect
 	s.Sides[0] = ui.SideSelect{Shown: true, Cursor: 3, Team: team(3, 1)}
 	var vs ui.DrawList
 	l.Versus(&vs, view720, ui.VersusState{P2Char: 4, Teams: [2]ui.Members{team(3, 1), {}}, Portraits: portraits{missing: -1}})
-	// the built-in default's layouts: select 18 units = 129.6 px high, the first at x 28.8 then 129.6;
-	// versus 28 units = 201.6 px high, at x 57.6 then 223.2
+	// the built-in default's layouts: select 18 units = 129.6 px high, the first at x 28.8 then 165.6;
+	// versus 31 units = 223.2 px high, at x 43.2 then 216
 	cases := []struct {
 		name          string
 		big           []ui.Op
 		first, second float32
-	}{{"select", portraitOps(drawSelect(l, s), true), 28.8, 129.6}, {"versus", portraitOps(&vs, true), 57.6, 223.2}}
+	}{{"select", portraitOps(drawSelect(l, s), true), 28.8, 165.6}, {"versus", portraitOps(&vs, true), 43.2, 216}}
 	for _, c := range cases {
 		if len(c.big) < 2 || c.big[0].Portrait.Character != 3 || c.big[1].Portrait.Character != 1 {
 			t.Fatalf("%s portraits = %+v, want the team 3 1 first", c.name, c.big)
