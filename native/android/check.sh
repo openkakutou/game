@@ -17,15 +17,30 @@ folder=/data/data/$pkg/files/content
 adb push "$content" /data/local/tmp/openkakutou-content >/dev/null
 adb shell run-as $pkg mkdir -p "$(dirname "$folder")"
 adb shell run-as $pkg cp -r /data/local/tmp/openkakutou-content "$folder"
-adb shell am force-stop $pkg # a running game would keep its arguments
-adb logcat -c
-adb shell am start -W -n $pkg/.GameActivity --es args "'fighter rival -s arena -rounds 1 -content $folder'"
-sleep 8
 shot() { adb exec-out screencap -p >"$out/$1.png"; }
-shot 1-match
+# CI's emulator sometimes loses Android itself (its system_server stops and
+# starts again), which takes every app with it. That alone is worth another
+# try: an app that stops while the system stays up is the game's own failure.
+system_pid() { adb shell pidof system_server 2>/dev/null || true; }
+for try in 1 2 3; do
+  adb wait-for-device
+  before=$(system_pid)
+  adb shell am force-stop $pkg || true # a running game would keep its arguments
+  adb logcat -c || true
+  adb shell am start -W -n $pkg/.GameActivity --es args "'fighter rival -s arena -rounds 1 -content $folder'" || true
+  sleep 8
+  shot 1-match || true
+  adb logcat -d >"$out/logcat-all-$try.txt" || true # every tag: a crash is written under Go, libc or DEBUG
+  after=$(system_pid)
+  if [ -n "$before" ] && [ "$before" = "$after" ]; then break; fi
+  echo "try $try: Android restarted (system_server $before, then ${after:-none}), not the game's doing"
+  [ "$try" = 3 ] && { echo "Android restarted at every try"; exit 1; }
+  until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && adb shell pm path $pkg >/dev/null 2>&1; do sleep 2; done
+  sleep 10
+done
 adb logcat -d -s openkakutou:I SDL:V >"$out/logcat.txt" || true
 grep -q 'renderer: .*OpenGL ES 3' "$out/logcat.txt" || { echo "the game did not report an OpenGL ES 3 renderer:"; cat "$out/logcat.txt"; exit 1; }
-adb shell pidof $pkg >/dev/null || { echo "the game is not running:"; cat "$out/logcat.txt"; exit 1; }
+adb shell pidof $pkg >/dev/null || { echo "the game is not running:"; cat "$out/logcat.txt"; grep -E " F | E Go|DEBUG|died|Killed" "$out/logcat-all-$try.txt" | tail -60 || true; exit 1; }
 # The arena stage's sky (#5A96E6) is only drawn during a match.
 colours=$(convert "$out/1-match.png" -format %c histogram:info:)
 grep -qi '#5A96E6' <<<"$colours" || { echo "no match on screen (the arena sky #5A96E6 is missing): $out/1-match.png"; exit 1; }
