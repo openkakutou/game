@@ -1,4 +1,4 @@
-package gfx
+package game
 
 import (
 	"testing"
@@ -6,7 +6,7 @@ import (
 	"github.com/openkakutou/engine/v2/round"
 )
 
-func TestBanner_FollowsTheRound(t *testing.T) {
+func TestRoundBanner_FollowsTheRound(t *testing.T) {
 	const total = 60 * 99
 	for _, c := range []struct {
 		outcome      round.Outcome
@@ -22,7 +22,7 @@ func TestBanner_FollowsTheRound(t *testing.T) {
 		{round.OutcomeTimeout, false, 4, 0, "Time over"},
 		{round.OutcomeNone, true, 2, total, ""},
 	} {
-		if got := banner(c.outcome, c.training, c.state, 2, c.timer, total); got != c.want {
+		if got := roundBanner(c.outcome, c.training, c.state, 2, c.timer, total); got != c.want {
 			t.Errorf("%+v: banner %q, want %q", c, got, c.want)
 		}
 	}

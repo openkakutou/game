@@ -19,13 +19,13 @@ import (
 
 const (
 	matchDir = "../../testdata/differential/kfm-mirror"
-	// divergingDir is a recorded match the game does not match to the end (it
-	// stops at tick 208, engine item 097), for the tests of a divergence.
+	// divergingDir is a recorded match the game matches to the end; copyMatch
+	// changes a life in its tick 208, for the tests of a divergence.
 	divergingDir = "../../testdata/differential/kfm_zss-mirror"
 	referenceDir = "../../testdata/reference"
 )
 
-// copyMatch copies the recorded kfm_zss mirror, which diverges, to a temporary folder.
+// copyMatch copies the recorded kfm_zss mirror to a temporary folder, with a life of its tick 208 changed so that the game diverges there (207 frames identical).
 func copyMatch(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -37,6 +37,24 @@ func copyMatch(t *testing.T) string {
 		if err := os.WriteFile(filepath.Join(dir, name), raw, 0o644); err != nil {
 			t.Fatal(err)
 		}
+	}
+	// The recorded match is now matched to the end: make the recording say
+	// another life at tick 208, as an engine that differs would play it.
+	path := filepath.Join(dir, "ikemen.jsonl")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(string(raw), "\n")
+	if !strings.Contains(lines[207], `"life":1000`) {
+		t.Fatalf("setup: line 208 of the recording has no life of 1000: %s", lines[207])
+	}
+	lines[207] = strings.Replace(lines[207], `"life":1000`, `"life":999`, 1)
+	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "baseline.json"), []byte(`{"identicalFrames":207,"matchingFrames":207}`), 0o644); err != nil {
+		t.Fatal(err)
 	}
 	return dir
 }
@@ -244,7 +262,7 @@ func TestVideoText_WritesTheFrameTextsAndTheCaptions(t *testing.T) {
 
 	var stdout strings.Builder
 
-	err := run([]string{"video-text", "-match", divergingDir, "-content", referenceDir, "-ikemen", ikemen, "-frames", "999", "-dir", out}, &stdout)
+	err := run([]string{"video-text", "-match", copyMatch(t), "-content", referenceDir, "-ikemen", ikemen, "-frames", "999", "-dir", out}, &stdout)
 
 	if err != nil {
 		t.Fatal(err)

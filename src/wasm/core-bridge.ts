@@ -1,3 +1,4 @@
+import type { PixelFont } from "../rendering/pixel-font.ts";
 // Bridge to the game core WASM module (`native/cmd/core-wasm`): loads
 // `core-wasm_exec.js`, instantiates `core.wasm` and wraps the global
 // `OpenKakutouCore` calls in typed, never-throwing functions. Injectable
@@ -39,12 +40,19 @@ import {
   storyboardGlyphParts,
   storyboardSpriteParts,
 } from "./core-types.ts";
+import {
+  type DecodeJob,
+  type DecodePool,
+  createDecodePool,
+} from "./decode-pool.ts";
 import { parseScene } from "./scene-parse.ts";
+import type { StageModel, StageModelFrame } from "./stage-model-types.ts";
 import type { StageResult, StageSummary } from "./stage-types.ts";
 import type { CharacterResult, Sound, SpritePixelResult } from "./types.ts";
 
 const DEFAULT_WASM_EXEC_URL = "./wasm/core-wasm_exec.js";
 const DEFAULT_WASM_BINARY_URL = "./wasm/core.wasm";
+const DEFAULT_DECODE_WASM_URL = "./wasm/decode.wasm";
 
 /** The `Go` runtime instance `wasm_exec.js` (via `new globalThis.Go()`) produces. */
 interface GoRuntime {
@@ -72,6 +80,12 @@ interface OpenKakutouCoreGlobal {
     error: string | null;
   };
   matchSprites(): RawMatchSprite[];
+  takeStageJobs(): { jobs: Int32Array; sheet: Uint8Array } | null;
+  pixelFont(): string;
+  loadStageModel(name: string): { error?: string };
+  stageModel(): Record<string, unknown> | null;
+  stageFrame(): Record<string, unknown> | null;
+  requeueStageJobs(jobs: number[]): void;
   matchLoad(budgetMs: number): number;
   sceneSkin(): Float32Array;
   lifebarGlyph(
@@ -91,7 +105,18 @@ interface OpenKakutouCoreGlobal {
     error: string | null;
   };
   loadCharacter(def: string): string;
-  takeSoundBytes(): Uint8Array;
+  soundData(
+    def: string,
+    group: number,
+    sample: number,
+  ):
+    | { error: string }
+    | {
+        sampleRate: number;
+        channels: number;
+        bitsPerSample: number;
+        pcm: Uint8Array;
+      };
   characterName(def: string): string;
   missingFiles(def: string): string;
   loadStage(def: string): string;
@@ -135,6 +160,8 @@ export interface CoreWasmBridgeOptions {
   fetchWasmExecSource?: () => Promise<string>;
   /** Fetches `core.wasm`'s raw bytes. Defaults to `fetch(DEFAULT_WASM_BINARY_URL)`. */
   fetchWasmBytes?: () => Promise<Uint8Array>;
+  /** Makes the worker that decodes the stage's sprites off the main thread; none when it returns null. Defaults to a Web Worker on `decode.wasm`, none where there is no `Worker`. */
+  createDecodePool?: () => DecodePool | null;
 }
 
 /** One file to mount into the core: a slash-separated name from the game root, and its bytes. */
@@ -184,6 +211,11 @@ function getCore(): OpenKakutouCoreGlobal {
 // reset by `resetCoreBridgeForTests`.
 let readyPromise: Promise<void> | null = null;
 
+// The worker decoding stage sprites, and the sprites it has finished that the
+// page has not taken (`matchSprites`).
+let decodePool: DecodePool | null = null;
+let decodedBySprites: MatchSprite[] = [];
+
 // Names already mounted in this page's core: a file is mounted once per
 // page, whatever the number of matches played.
 const mountedNames = new Set<string>();
@@ -210,6 +242,26 @@ async function instantiateGoRuntime(
   // Not awaited: Go's main() registers OpenKakutouCore synchronously, then
   // blocks forever in select{}, so awaiting go.run would hang.
   go.run(instance);
+  // The sprite decoder starts loading now, to be ready when a match needs it.
+  decodePool = (options.createDecodePool ?? defaultDecodePool)();
+}
+
+/** The worker of `decode.wasm`, or none where the page has no Worker: matches then decode in the core, on the main thread. */
+function defaultDecodePool(): DecodePool | null {
+  if (typeof Worker === "undefined") return null;
+  const base = globalThis.location?.href ?? "http://localhost/";
+  try {
+    return createDecodePool({
+      createWorker: () =>
+        new Worker(new URL("./decode-worker.ts", import.meta.url), {
+          type: "module",
+        }),
+      execUrl: new URL(DEFAULT_WASM_EXEC_URL, base).href,
+      wasmUrl: new URL(DEFAULT_DECODE_WASM_URL, base).href,
+    });
+  } catch {
+    return null;
+  }
 }
 
 function ensureGoRuntimeReady(options: CoreWasmBridgeOptions): Promise<void> {
@@ -226,6 +278,9 @@ function ensureGoRuntimeReady(options: CoreWasmBridgeOptions): Promise<void> {
 /** Resets the memoized WASM instantiation and the mounted names. Test-only. */
 export function resetCoreBridgeForTests(): void {
   readyPromise = null;
+  decodePool?.dispose();
+  decodePool = null;
+  decodedBySprites = [];
   mountedNames.clear();
 }
 
@@ -932,6 +987,9 @@ function parseFrameReply(
   if (!match.ok) return match;
   const defs = parseDefs(reply.defs);
   if (!defs.ok) return defs;
+  if (typeof reply.banner !== "string") {
+    return { ok: false, error: "frame has no banner text" };
+  }
   const lifebar = parseLifebar(reply.lifebar);
   if (!lifebar.ok) return lifebar;
   const storyboard = parseStoryboard(reply.storyboard);
@@ -955,6 +1013,7 @@ function parseFrameReply(
       glyphs: glyphs as number[],
       match: match.data,
       defs: defs.data,
+      banner: reply.banner,
       lifebar: lifebar.data,
       storyboard: storyboard.data,
       cues,
@@ -1255,7 +1314,7 @@ export async function matchSprites(
     }
     sprites.push(sprite);
   }
-  return { ok: true, sprites };
+  return { ok: true, sprites: sprites.concat(decodedBySprites.splice(0)) };
 }
 
 /** Decodes some of the stage's sprites that the last frame's scene names, for about `budgetMs`, and says how many still wait: the page calls it instead of a frame while `match.loading` is above 0, so the match holds still. */
@@ -1267,7 +1326,7 @@ export async function matchLoad(
   if (!ready.ok) return ready;
   let remaining: unknown;
   try {
-    remaining = getCore().matchLoad(budgetMs);
+    remaining = await loadStageSprites(budgetMs);
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     return { ok: false, error: `game core matchLoad failed: ${message}` };
@@ -1276,6 +1335,52 @@ export async function matchLoad(
     return { ok: false, error: "game core matchLoad returned no number" };
   }
   return { ok: true, data: remaining };
+}
+
+const jobsOf = (numbers: Int32Array): DecodeJob[] => {
+  const jobs: DecodeJob[] = [];
+  // The sheets are negative: read the numbers as signed whatever array the core made.
+  const signed = new Int32Array(
+    numbers.buffer,
+    numbers.byteOffset,
+    numbers.length,
+  );
+  for (let i = 0; i + 2 < signed.length; i += 3) {
+    jobs.push({
+      sheet: signed[i],
+      group: signed[i + 1],
+      image: signed[i + 2],
+    });
+  }
+  return jobs;
+};
+
+/**
+ * One step of loading the stage's sprites: the worker takes the queue when it
+ * is ready; what it could not decode goes back to the core, which decodes it
+ * itself for about `budgetMs`; with nothing left for the core, it waits for the
+ * worker's next result. Returns how many sprites still wait.
+ */
+async function loadStageSprites(budgetMs: number): Promise<number> {
+  const core = getCore();
+  const pool = decodePool;
+  if (pool?.ready()) {
+    const taken = core.takeStageJobs();
+    if (taken !== null) pool.submit(taken.sheet, jobsOf(taken.jobs));
+  }
+  if (pool !== null) {
+    const lost = pool.takeFailed();
+    if (lost.length > 0) {
+      core.requeueStageJobs(lost.flatMap((j) => [j.sheet, j.group, j.image]));
+    }
+  }
+  const inCore = core.matchLoad(budgetMs);
+  if (pool === null) return inCore;
+  if (inCore === 0 && pool.outstanding() > 0) await pool.progress(budgetMs);
+  for (const done of pool.take()) {
+    decodedBySprites.push({ ...done, remapGroup: -1, remapItem: -1 });
+  }
+  return inCore + pool.outstanding();
 }
 
 /** The joint matrices of the 3D bodies of the last frame's scene (`SceneBody.skin` and `skinLength` index it). */
@@ -1432,15 +1537,7 @@ export async function loadCharacter(
 ): Promise<CharacterResult> {
   const ready = await ensureGoRuntimeReadyOrError(options);
   if (!ready.ok) return ready;
-  // The samples of the sounds come apart from the reply, as one block of
-  // bytes the core hands over once: taken in the same call, before another
-  // character is loaded.
-  let samples: Uint8Array = new Uint8Array(0);
-  const called = callCore("loadCharacter", (core) => {
-    const reply = core.loadCharacter(def);
-    samples = core.takeSoundBytes();
-    return reply;
-  });
+  const called = callCore("loadCharacter", (core) => core.loadCharacter(def));
   const loaded = replyObject(called, "loadCharacter", "character");
   if (!loaded.ok) return loaded;
   const character = loaded.data as unknown as RawCharacter;
@@ -1450,32 +1547,70 @@ export async function loadCharacter(
       name: character.name,
       sounds: character.sounds.map((group) => ({
         index: group.index,
-        sounds: group.sounds.map((sound) => soundOf(sound, samples)),
+        sounds: group.sounds.map((sound) => lazySound(def, sound)),
       })),
     },
   };
 }
 
-/** What the core replies for a sound: where its samples are in the block of bytes, not the samples. */
-interface RawSound extends Omit<Sound, "pcm"> {
-  pcmStart: number;
-  pcmLength: number;
-}
-
 interface RawCharacter {
   name: string;
-  sounds: { index: number; sounds: RawSound[] }[];
+  sounds: { index: number; sounds: { group: number; sample: number }[] }[];
 }
 
-/** The sound with its samples: a view on the block, without a copy. */
-function soundOf(raw: RawSound, block: Uint8Array): Sound {
-  const { pcmStart, pcmLength, ...sound } = raw;
-  const pcm = new Int16Array(
-    block.buffer,
-    block.byteOffset + pcmStart * 2,
-    pcmLength,
-  );
-  return { ...sound, pcm };
+const SILENT_SOUND = {
+  sampleRate: 0,
+  channels: 1,
+  bitsPerSample: 16,
+  pcm: new Int16Array(0),
+};
+
+/**
+ * A sound the core only listed: its format and samples are asked of the core
+ * the first time either is read (the first time it is played), once. A sound
+ * the core cannot decode is silent.
+ */
+function lazySound(
+  def: string,
+  listed: { group: number; sample: number },
+): Sound {
+  let data: Omit<Sound, "group" | "sample"> | null = null;
+  const decoded = (): Omit<Sound, "group" | "sample"> => {
+    if (data !== null) return data;
+    const reply = getCore().soundData(def, listed.group, listed.sample);
+    if ("error" in reply) {
+      data = SILENT_SOUND;
+      return data;
+    }
+    const bytes = reply.pcm;
+    data = {
+      sampleRate: reply.sampleRate,
+      channels: reply.channels,
+      bitsPerSample: reply.bitsPerSample,
+      pcm: new Int16Array(
+        bytes.buffer,
+        bytes.byteOffset,
+        Math.floor(bytes.byteLength / 2),
+      ),
+    };
+    return data;
+  };
+  return {
+    group: listed.group,
+    sample: listed.sample,
+    get sampleRate() {
+      return decoded().sampleRate;
+    },
+    get channels() {
+      return decoded().channels;
+    },
+    get bitsPerSample() {
+      return decoded().bitsPerSample;
+    },
+    get pcm() {
+      return decoded().pcm;
+    },
+  };
 }
 
 /** Reads only a mounted character's name, for the roster; a broken character fails here as in `loadCharacter`. */
@@ -1611,4 +1746,108 @@ async function resolveSpritesCall(
     );
   }
   return raw.map((one) => spritePixelResult(one, call));
+}
+
+/**
+ * Gives the core the `.glb` of the match's 3D stage, which reads its geometry
+ * and forgets the bytes (the page keeps them for the images), and returns the
+ * model the painter uploads. The file is mounted under its own name each
+ * time: a stage's file is read again for each match that has it.
+ */
+export async function loadStageModel(
+  name: string,
+  bytes: Uint8Array,
+  options: CoreWasmBridgeOptions = {},
+): Promise<CoreResult<StageModel>> {
+  const ready = await ensureGoRuntimeReadyOrError(options);
+  if (!ready.ok) return ready;
+  const mounted = callCore("mount", (core) => core.mount(name, bytes));
+  if (!mounted.ok) return mounted;
+  let raw: Record<string, unknown> | null;
+  try {
+    const loaded = getCore().loadStageModel(name);
+    if (typeof loaded.error === "string") {
+      return { ok: false, error: `game core loadStageModel: ${loaded.error}` };
+    }
+    raw = getCore().stageModel();
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { ok: false, error: `game core loadStageModel failed: ${message}` };
+  }
+  const model = stageModelOf(raw);
+  if (model === null) {
+    return { ok: false, error: "game core stageModel returned no valid model" };
+  }
+  return { ok: true, data: model };
+}
+
+function stageModelOf(raw: Record<string, unknown> | null): StageModel | null {
+  if (raw === null) return null;
+  const { vertices, indices, groups, backCount, textures, matrixRows } = raw;
+  if (
+    !(vertices instanceof Float32Array) ||
+    !(indices instanceof Uint32Array) ||
+    !(groups instanceof Float32Array) ||
+    !isFiniteNumber(backCount) ||
+    !Array.isArray(textures) ||
+    !isFiniteNumber(matrixRows) ||
+    typeof raw.vertexShader !== "string" ||
+    typeof raw.fragmentShader !== "string"
+  ) {
+    return null;
+  }
+  return {
+    vertices,
+    indices,
+    groups,
+    backCount,
+    textures: textures as StageModel["textures"],
+    matrixRows,
+    vertexShader: raw.vertexShader,
+    fragmentShader: raw.fragmentShader,
+  };
+}
+
+/** What the last frame's 3D stage changes (the camera, the matrices when they moved, the morphed vertices), once a paint; null without a model or when the core's reply is not valid. */
+export function stageFrame(): StageModelFrame | null {
+  let raw: Record<string, unknown> | null;
+  try {
+    raw = getCore().stageFrame();
+  } catch {
+    return null;
+  }
+  if (raw === null) return null;
+  const { viewProj, worlds, morphs, mul, add } = raw;
+  if (
+    !(viewProj instanceof Float32Array) ||
+    !(worlds === null || worlds instanceof Float32Array) ||
+    !Array.isArray(morphs) ||
+    !(mul instanceof Float32Array) ||
+    !(add instanceof Float32Array)
+  ) {
+    return null;
+  }
+  return {
+    viewProj,
+    worlds,
+    morphs: morphs as StageModelFrame["morphs"],
+    mul,
+    add,
+  };
+}
+
+/** The built-in bitmap font of the game's own texts, as the core has it; null when the core cannot give it. */
+export async function pixelFont(
+  options: CoreWasmBridgeOptions = {},
+): Promise<PixelFont | null> {
+  const ready = await ensureGoRuntimeReadyOrError(options);
+  if (!ready.ok) return null;
+  const called = callCore("pixelFont", (core) => core.pixelFont());
+  const font = replyObject(called, "pixelFont", "font");
+  if (!font.ok) return null;
+  const { width, height, glyphs } = font.data;
+  if (!isFiniteNumber(width) || !isFiniteNumber(height) || !isRecord(glyphs)) {
+    return null;
+  }
+  return { width, height, glyphs: glyphs as PixelFont["glyphs"] };
 }

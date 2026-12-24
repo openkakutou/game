@@ -6,6 +6,12 @@
 //
 //	mount(name, bytes)    add a file (Uint8Array) under a slash name from the game root
 //	loadCharacter(def)    {name, sounds} of a mounted character .def, the samples of its sounds not in it
+//	loadStageModel(name)  {error} or {}: reads the stage's 3D model from the mounted file, then forgets the file
+//	stageModel()          the loaded model's geometry once, or null
+//	stageFrame()          what the model's frame changes, or null
+//	pixelFont()           {font: {width, height, glyphs: {char: 7 row bitmasks}}}: the built-in bitmap font of the game's own texts
+//	takeStageJobs()       {jobs: Int32Array of (sheet, group, image), sheet: Uint8Array} or null: the queued stage sprites, to decode elsewhere
+//	requeueStageJobs(a)   takes back jobs (a plain array, three numbers each) that were not decoded
 //	takeSoundBytes()      Uint8Array: the samples of the last loadCharacter, once (little-endian 16 bit, at the places the sounds give)
 //	characterName(def)    {name} only, for the roster
 //	missingFiles(def)     {files} the character loader looked for under their exact path and did not find
@@ -52,6 +58,8 @@ import (
 	"unsafe"
 
 	"github.com/openkakutou/game/native/internal/core"
+	"github.com/openkakutou/game/native/internal/matchview"
+	"github.com/openkakutou/game/native/internal/model3d"
 )
 
 var c = core.New()
@@ -83,6 +91,19 @@ func frame(_ js.Value, args []js.Value) any {
 func bytesToJS(data []byte) js.Value {
 	out := js.Global().Get("Uint8Array").New(len(data))
 	js.CopyBytesToJS(out, data)
+	return out
+}
+
+// int32sToJS copies data into a new Int32Array: a stage sprite's sheet is
+// negative (-1 the stage's, -4 its opaque copy), which a Uint32Array reads as
+// 4294967295 and 4294967292.
+func int32sToJS(data []int32) js.Value {
+	out := js.Global().Get("Int32Array").New(len(data))
+	if len(data) == 0 {
+		return out
+	}
+	view := js.Global().Get("Uint8Array").New(out.Get("buffer"))
+	js.CopyBytesToJS(view, unsafe.Slice((*byte)(unsafe.Pointer(&data[0])), len(data)*4))
 	return out
 }
 
@@ -151,8 +172,120 @@ func matchSprites(_ js.Value, _ []js.Value) any {
 	return out
 }
 
-func takeSoundBytes(_ js.Value, _ []js.Value) any {
-	return bytesToJS(c.TakeSoundBytes())
+// soundData(def, group, sample) is {sampleRate, channels, bitsPerSample, pcm:
+// Uint8Array of little-endian 16 bit numbers} or {error}: one sound of a
+// character loaded by loadCharacter, decoded now.
+func soundData(_ js.Value, args []js.Value) any {
+	if len(args) != 3 || args[0].Type() != js.TypeString {
+		return map[string]any{"error": "soundData(def, group, sample) takes a string and two numbers"}
+	}
+	d := c.SoundData(args[0].String(), args[1].Int(), args[2].Int())
+	if d.Err != "" {
+		return map[string]any{"error": d.Err}
+	}
+	return map[string]any{"sampleRate": d.SampleRate, "channels": d.Channels, "bitsPerSample": d.BitsPerSample, "pcm": bytesToJS(d.PCM)}
+}
+
+// takeStageJobs is {jobs: Int32Array (sheet, group, image of each), sheet:
+// Uint8Array}, or null when no stage sprite waits.
+// loadStageModel(name) reads the stage's model from the mounted file: {error}
+// or {}.
+func loadStageModel(_ js.Value, args []js.Value) any {
+	if len(args) != 1 || args[0].Type() != js.TypeString {
+		return map[string]any{"error": "loadStageModel(name) takes a string"}
+	}
+	if err := c.LoadStageModel(args[0].String()); err != nil {
+		return map[string]any{"error": err.Error()}
+	}
+	return map[string]any{}
+}
+
+// stageModel() is the loaded model's geometry once: {vertices Float32Array,
+// indices Uint32Array, groups Float32Array of 11 numbers a group (first,
+// count, texture, factor x4, mode, cutoff, doubleSided, add), backCount,
+// textures [{offset, length, mag, min, wrapS, wrapT}], matrixRows,
+// vertexShader, fragmentShader}, or null without a model.
+func stageModel(_ js.Value, _ []js.Value) any {
+	d := c.StageModelData()
+	if d == nil {
+		return nil
+	}
+	groups := make([]float32, 0, 11*len(d.Groups))
+	for _, g := range d.Groups {
+		groups = append(groups, float32(g.First), float32(g.Count), float32(g.Texture),
+			g.Factor[0], g.Factor[1], g.Factor[2], g.Factor[3],
+			float32(g.Mode), g.Cutoff, float32(boolNumber(g.DoubleSided)), float32(boolNumber(g.Add)))
+	}
+	textures := make([]any, len(d.Textures))
+	for i, t := range d.Textures {
+		textures[i] = map[string]any{
+			"offset": t.Source.Offset, "length": t.Source.Length,
+			"mag": t.MagFilter, "min": t.MinFilter, "wrapS": t.WrapS, "wrapT": t.WrapT,
+		}
+	}
+	return map[string]any{
+		"vertices": floatsToJS(d.Vertices), "indices": indicesToJS(d.Indices),
+		"groups": floatsToJS(groups), "backCount": d.BackCount, "textures": textures,
+		"matrixRows":     d.MatrixRows,
+		"vertexShader":   model3d.StageVertexShader,
+		"fragmentShader": model3d.StageFragmentShader,
+	}
+}
+
+func boolNumber(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// stageFrame() is what the model's frame changes: {viewProj Float32Array(16),
+// worlds Float32Array or null, morphs [{first, count, data Float32Array}],
+// mul [3], add [3]}, or null without a model. Once a frame.
+func stageFrame(_ js.Value, _ []js.Value) any {
+	d := c.StageFrame()
+	if d == nil {
+		return nil
+	}
+	var worlds any
+	if d.Worlds != nil {
+		worlds = floatsToJS(d.Worlds)
+	}
+	morphs := make([]any, len(d.Morphs))
+	for i, m := range d.Morphs {
+		morphs[i] = map[string]any{"first": m.First, "count": m.Count, "data": floatsToJS(m.Data)}
+	}
+	return map[string]any{
+		"viewProj": floatsToJS(d.ViewProj[:]), "worlds": worlds, "morphs": morphs,
+		"mul": floatsToJS(d.Mul[:]), "add": floatsToJS(d.Add[:]),
+	}
+}
+
+func takeStageJobs(_ js.Value, _ []js.Value) any {
+	jobs, sheet := c.TakeStageJobs()
+	if len(jobs) == 0 {
+		return nil
+	}
+	numbers := make([]int32, 0, 3*len(jobs))
+	for _, k := range jobs {
+		numbers = append(numbers, int32(k.Sheet), int32(k.Group), int32(k.Image))
+	}
+	return map[string]any{"jobs": int32sToJS(numbers), "sheet": bytesToJS(sheet)}
+}
+
+// requeueStageJobs(numbers) takes back the jobs (sheet, group, image each, in
+// a plain array) the worker did not do.
+func requeueStageJobs(_ js.Value, args []js.Value) any {
+	if len(args) != 1 {
+		return nil
+	}
+	n := args[0].Length()
+	jobs := make([]matchview.Key, 0, n/3)
+	for i := 0; i+2 < n; i += 3 {
+		jobs = append(jobs, matchview.Key{Sheet: args[0].Index(i).Int(), Group: args[0].Index(i + 1).Int(), Image: args[0].Index(i + 2).Int()})
+	}
+	c.RequeueStageJobs(jobs)
+	return nil
 }
 
 func matchLoad(_ js.Value, args []js.Value) any {
@@ -308,7 +441,13 @@ func main() {
 	js.Global().Set("OpenKakutouCore", js.ValueOf(map[string]any{
 		"mount":            js.FuncOf(mount),
 		"loadCharacter":    js.FuncOf(stringCall("loadCharacter", c.LoadCharacter)),
-		"takeSoundBytes":   js.FuncOf(takeSoundBytes),
+		"soundData":        js.FuncOf(soundData),
+		"takeStageJobs":    js.FuncOf(takeStageJobs),
+		"pixelFont":        js.FuncOf(func(js.Value, []js.Value) any { return c.PixelFont() }),
+		"loadStageModel":   js.FuncOf(loadStageModel),
+		"stageModel":       js.FuncOf(stageModel),
+		"stageFrame":       js.FuncOf(stageFrame),
+		"requeueStageJobs": js.FuncOf(requeueStageJobs),
 		"characterName":    js.FuncOf(stringCall("characterName", c.CharacterName)),
 		"missingFiles":     js.FuncOf(stringCall("missingFiles", c.MissingFiles)),
 		"loadStage":        js.FuncOf(stringCall("loadStage", c.LoadStage)),

@@ -12,6 +12,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/openkakutou/character"
 	"github.com/openkakutou/character/cmd"
@@ -72,7 +73,8 @@ type Fighter struct {
 	ModelErr error
 
 	pose   *model3d.Pose                // scratch of Model's sampler, sized at load
-	sounds map[soundKey]character.Sound // built lazily by FindSound
+	sounds map[soundKey]character.Sound // the sounds FindSound was asked for, decoded
+	warmed int                          // how many of the character's sounds WarmSounds went over
 }
 
 // LoadFighter is the loader of every fighter of a match that is neither Tag
@@ -118,7 +120,7 @@ func LoadTurnsFighter(fsys fs.FS, defName string, searchDirs ...string) (*Fighte
 type programLoader func(fsys fs.FS, c *character.Character, defName string, searchDirs ...string) (engine.FighterProgram, []string, error)
 
 func loadFighterWith(load programLoader, fsys fs.FS, defName string, searchDirs ...string) (*Fighter, error) {
-	c, err := character.LoadFS(fsys, defName)
+	c, err := character.LoadFSLazySounds(fsys, defName)
 	if err != nil {
 		return nil, err
 	}
@@ -780,6 +782,7 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 		m.stageTicks++
 	}
 	m.trackDamage()
+	m.warmSounds()
 	m.syncAnim()
 	m.queueCues(sounds)
 	m.Sparks.Step(m.commonAnims, m.fighterAnims)
@@ -1118,9 +1121,17 @@ func (m *Match) cameraTargets() CameraTargets {
 		}
 		ctx := &m.runtime(i).Context
 		scl := ctx.Scl()
+		// The camera follows the body, not the point: the Width edges in front
+		// of and behind the fighter count (char.go:12826-12835).
+		edgeLeft, edgeRight := -ctx.WidthEdge[1], ctx.WidthEdge[0]
+		if ctx.Facing == match.FacingLeft {
+			edgeLeft, edgeRight = -edgeRight, -edgeLeft
+		}
 		targets[i] = engine.CameraTarget{
 			Present:    true,
 			InterPos:   CommonPosition(ctx.InterPos, scl),
+			Left:       match.ToCommon(ctx.InterPos.X+edgeLeft, scl),
+			Right:      match.ToCommon(ctx.InterPos.X+edgeRight, scl),
 			MoveCamera: ctx.MoveCamera,
 			VelX:       match.ToCommon(m.cameraVelocity(i), scl),
 		}
@@ -1130,7 +1141,7 @@ func (m *Match) cameraTargets() CameraTargets {
 
 // targetsOf is what the fighters the camera follows give it: the leftmost
 // and rightmost of those a ScreenBound has not taken off it (Ikemen GO
-// CSF_movecamera_x, char.go:12826) and the highest and lowest of those whose
+// CSF_movecamera_x, char.go:12826) by the edges of their bodies (CameraTarget.Left and Right) and the highest and lowest of those whose
 // movecamera y is on (char.go:12863-12866), where the engine says each stands
 // for the camera: its interpolated position (char.go:13004-13016), the one of
 // the tick before for a fighter that was pushed. A fighter on the bench of a
@@ -1143,11 +1154,11 @@ func (m *Match) targetsOf(targets [match.MaxPlayers]engine.CameraTarget) CameraT
 		}
 		pos := target.InterPos
 		if target.MoveCamera[0] {
-			if !t.HasX || pos.X < t.Leftest {
-				t.Leftest, t.LeftVel = pos.X, target.VelX
+			if !t.HasX || target.Left < t.Leftest {
+				t.Leftest, t.LeftVel = target.Left, target.VelX
 			}
-			if !t.HasX || pos.X > t.Rightest {
-				t.Rightest, t.RightVel = pos.X, target.VelX
+			if !t.HasX || target.Right > t.Rightest {
+				t.Rightest, t.RightVel = target.Right, target.VelX
 			}
 			t.HasX = true
 		}
@@ -1301,4 +1312,20 @@ func (m *Match) NextRound() error {
 // CPU tells which sides the CPU opponent drives: those with an AI level.
 func (s Setup) CPU() [2]bool {
 	return [2]bool{s.AILevel[0] > 0, s.AILevel[1] > 0}
+}
+
+// soundWarmBudget is the time a tick spends decoding the characters' sounds
+// ahead of their first cue.
+const soundWarmBudget = 2 * time.Millisecond
+
+// warmSounds decodes a few of the fighters' sounds not yet decoded (see
+// Fighter.WarmSounds), the first seconds of a match.
+func (m *Match) warmSounds() {
+	for slot := range match.MaxPlayers {
+		if m.Present(slot) {
+			if m.Fighter(slot).WarmSounds(soundWarmBudget) > 0 {
+				return // one fighter's turn this tick
+			}
+		}
+	}
 }

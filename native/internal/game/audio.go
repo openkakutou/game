@@ -2,6 +2,7 @@ package game
 
 import (
 	"encoding/binary"
+	"time"
 
 	"github.com/openkakutou/character"
 	"github.com/openkakutou/engine/v2/evaluator"
@@ -86,16 +87,63 @@ func playableSound(table map[soundKey]character.Sound, group, sample int) (chara
 }
 
 // FindSound returns the decoded sample for a PlaySnd (group, sample). It
-// reports false for an unknown key, an empty PCM, or a sound that failed to decode.
+// reports false for an unknown key, an empty PCM, or a sound that failed to
+// decode. The character's sounds are decoded the first time they are asked
+// for (character.LoadFSLazySounds), so the first play of a sound pays for it.
 func (f *Fighter) FindSound(group, sample int) (character.Sound, bool) {
-	if f.sounds == nil {
-		var groups []character.SoundGroup
-		if f.Char != nil {
-			groups = f.Char.Sounds
-		}
-		f.sounds = soundTable(groups)
+	key := soundKey{group, sample}
+	if s, asked := f.sounds[key]; asked {
+		return playableSound(map[soundKey]character.Sound{key: s}, group, sample)
 	}
+	if f.Char == nil {
+		return character.Sound{}, false
+	}
+	s, _ := f.Char.Sound(group, sample)
+	if f.sounds == nil {
+		f.sounds = map[soundKey]character.Sound{}
+	}
+	f.sounds[key] = s
 	return playableSound(f.sounds, group, sample)
+}
+
+// WarmSounds decodes some of the character's sounds that nothing has asked
+// for yet, for about budget (at least one): the match calls it a little each
+// tick, so a sound is already decoded when its first cue comes instead of
+// being decoded in the tick that plays it. It returns how many are left.
+func (f *Fighter) WarmSounds(budget time.Duration) int {
+	if f.Char == nil {
+		return 0
+	}
+	start := time.Now()
+	for f.warmed < f.soundCount() {
+		g, s := f.soundAt(f.warmed)
+		f.warmed++
+		f.Char.Sound(g, s)
+		if time.Since(start) >= budget {
+			break
+		}
+	}
+	return f.soundCount() - f.warmed
+}
+
+// soundCount is how many sounds the character lists.
+func (f *Fighter) soundCount() int {
+	n := 0
+	for _, g := range f.Char.Sounds {
+		n += len(g.Sounds)
+	}
+	return n
+}
+
+// soundAt is the (group, sample) of the i-th sound the character lists.
+func (f *Fighter) soundAt(i int) (group, sample int) {
+	for _, g := range f.Char.Sounds {
+		if i < len(g.Sounds) {
+			return g.Sounds[i].Group, g.Sounds[i].Sample
+		}
+		i -= len(g.Sounds)
+	}
+	return 0, 0
 }
 
 // WAVBytes wraps a sound's 16-bit PCM in a canonical 44-byte RIFF/WAVE header.

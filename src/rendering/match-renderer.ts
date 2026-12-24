@@ -3,6 +3,10 @@ import { buildSoundLookup, findSound } from "../audio/sound-lookup.ts";
 import { type Hud, createHud } from "../hud/hud-renderer.ts";
 import { fetchFirstFile } from "../stage/manifest.ts";
 import {
+  loadStageModel as defaultLoadStageModel,
+  stageFrame as defaultStageFrame,
+} from "../wasm/core-bridge.ts";
+import {
   loadCharacter as defaultLoadCharacter,
   loadStage as defaultLoadStage,
   matchSprites as defaultMatchSprites,
@@ -16,6 +20,7 @@ import type {
   SceneBody,
 } from "../wasm/core-types.ts";
 import { SCENE_OP } from "../wasm/core-types.ts";
+import type { StageModel } from "../wasm/stage-model-types.ts";
 import type { StageSummary } from "../wasm/stage-types.ts";
 import type { Sound } from "../wasm/types.ts";
 // The match scene on the canvas: paints the match's scene, the list of what is
@@ -34,6 +39,8 @@ import {
   type ModelPainter,
   createModelPainter as defaultCreateModelPainter,
 } from "./model-painter.ts";
+import type { StagePainter } from "./stage-painter.ts";
+import { createStagePainter as defaultCreateStagePainter } from "./stage-painter.ts";
 
 export interface MatchRendererOptions {
   /** The size of the canvas, which the match fills across. */
@@ -55,6 +62,18 @@ export interface MatchRendererOptions {
   /** The 3D model of a sheet, fetched once when a match is prepared. */
   modelMesh?: typeof defaultModelMesh;
   createModelPainter?: typeof defaultCreateModelPainter;
+  /** Gives the core a 3D stage's `.glb` and reads back its model. */
+  loadStageModel?: typeof defaultLoadStageModel;
+  /** What the 3D stage's last frame changes. */
+  stageFrame?: typeof defaultStageFrame;
+  /** Builds the WebGL2 painter of a 3D stage. */
+  createStagePainter?: typeof defaultCreateStagePainter;
+  /** Decodes an image off the main thread. Defaults to `createImageBitmap`. */
+  decodeImage?: (
+    bytes: Uint8Array,
+    width: number,
+    height: number,
+  ) => Promise<ImageBitmap | null>;
   /** Told once of each 3D body that cannot be drawn (it is left out); the match goes on. Defaults to a console warning. */
   onProblem?: (message: string) => void;
   createAudio?: () => MatchAudio;
@@ -80,9 +99,16 @@ export interface MatchRenderer {
   draw(ctx: CanvasRenderingContext2D, view: MatchView): Promise<void>;
   /** Starts loading a new match's files without drawing it: the page calls it while the stage's sprites are decoded, so the files load meanwhile. Idempotent. */
   prepare(view: MatchView): void;
+  /** Hands the painter the sprites the core has decoded so far, so a loading match uploads its textures a few at a time instead of all at its first picture. */
+  takeSprites(): Promise<void>;
+  /** Whether a match started by `prepare` is still loading its files (a 3D stage's model among them). */
+  isPreparing(): boolean;
   /** The flow left the match: stops its audio, frees its sprites and removes its HUD. Idempotent. */
   end(): void;
 }
+
+// WebGL's MAX_TEXTURE_SIZE parameter.
+const MAX_TEXTURE_SIZE = 0x0d33;
 
 /** What a match needs once, loaded when it starts. */
 interface PreparedMatch {
@@ -98,6 +124,8 @@ interface PreparedMatch {
   released: boolean;
   /** The 3D bodies already reported, by sheet. */
   reported: Set<number>;
+  /** The 3D stage's model with its decoded textures, when the stage has one. */
+  stageModel: { model: StageModel; images: (ImageBitmap | null)[] } | null;
 }
 
 type Preparation =
@@ -132,9 +160,62 @@ export function createMatchRenderer(
   });
   const createAudio = options.createAudio ?? (() => createMatchAudio());
   const makeHud = options.createHud ?? createHud;
+  const loadStageModel = options.loadStageModel ?? defaultLoadStageModel;
+  const stageFrame = options.stageFrame ?? defaultStageFrame;
+  const createStagePainter =
+    options.createStagePainter ?? defaultCreateStagePainter;
+  const decodeImage = options.decodeImage ?? decodeImageBitmap;
 
   let currentKey: string | null = null;
+  let preparing = false;
+  // The painter of the 3D stage, until its textures are all uploaded.
+  let stagePainter: StagePainter | null = null;
   let preparation: Preparation = { state: "loading" };
+
+  /**
+   * The stage's 3D model, when it has one: its file is fetched now, never with
+   * the list of stages, read by the core for its geometry and its images
+   * decoded by the browser, then the bytes are let go. A model that cannot be
+   * had leaves the stage to its flat layers, reported once.
+   */
+  async function loadModel(
+    stage: StageSummary,
+  ): Promise<PreparedMatch["stageModel"]> {
+    if (stage.modelFiles.length === 0) return null;
+    try {
+      let name = "";
+      const bytes = await fetchFirstFile(
+        stage.modelFiles,
+        async (candidate) => {
+          const fetched = await options.fetchBytes(candidate);
+          name = candidate;
+          return fetched;
+        },
+      );
+      const loaded = await loadStageModel(name, bytes);
+      if (!loaded.ok) {
+        onProblem(loaded.error);
+        return null;
+      }
+      const model = loaded.data;
+      const limit = matchGl.context()?.getParameter(MAX_TEXTURE_SIZE) ?? 4096;
+      const images = await Promise.all(
+        model.textures.map(async (texture) => {
+          const encoded = bytes.subarray(
+            texture.offset,
+            texture.offset + texture.length,
+          );
+          return decodeImage(encoded, limit, limit);
+        }),
+      );
+      return { model, images };
+    } catch (err: unknown) {
+      onProblem(
+        `The stage's 3D model could not be loaded: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return null;
+    }
+  }
 
   /** Loads what the match of `defs` needs; the reason when it cannot. */
   async function prepare(
@@ -160,6 +241,7 @@ export function createMatchRenderer(
       meshesPending: true,
       released: false,
       reported: new Set(),
+      stageModel: await loadModel(loadedStage.stage),
       sounds,
       stage: loadedStage.stage,
       audio: createAudio(),
@@ -203,7 +285,9 @@ export function createMatchRenderer(
     end();
     currentKey = key;
     preparation = { state: "loading" };
+    preparing = true;
     void prepare(view.defs, view.match).then((prepared) => {
+      if (currentKey === key) preparing = false;
       if (currentKey !== key) {
         if (typeof prepared !== "string") release(prepared);
         return;
@@ -214,6 +298,9 @@ export function createMatchRenderer(
         return;
       }
       options.hudRoot.append(prepared.hud.element);
+      attachStage(prepared);
+      // A stage's textures are uploaded a few at a time, by the loading steps.
+      if (stagePending() > 0) preparing = true;
       preparation = { state: "ready", match: prepared };
       // A demo has no stage music (Ikemen GO's fight.playbgm = 0).
       if (view.match.demo) return;
@@ -224,7 +311,48 @@ export function createMatchRenderer(
     });
   }
 
+  /** How many textures of the 3D stage wait to be uploaded. */
+  function stagePending(): number {
+    if (stagePainter === null) return 0;
+    const waiting = stagePainter.pending();
+    if (waiting === 0) stagePainter = null;
+    return waiting;
+  }
+
+  /** Uploads one texture of the 3D stage a call; the match is prepared once all are. */
+  function uploadStageTexture(): void {
+    if (stagePainter === null) return;
+    stagePainter.uploadNext();
+    if (stagePainter.pending() === 0) {
+      stagePainter = null;
+      preparing = false;
+    }
+  }
+
+  /** Builds the painter of the match's 3D stage on the match's context. */
+  function attachStage(prepared: PreparedMatch): void {
+    const { stageModel } = prepared;
+    prepared.stageModel = null;
+    const gl = matchGl.context();
+    if (stageModel === null || gl === null) return;
+    try {
+      const painter = createStagePainter(
+        gl,
+        stageModel.model,
+        stageModel.images,
+      );
+      matchGl.setStage(painter, stageFrame);
+      stagePainter = painter;
+    } catch (err: unknown) {
+      onProblem(
+        `The stage's 3D model could not be drawn: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
   function release(prepared: PreparedMatch): void {
+    stagePainter = null;
+    for (const image of prepared.stageModel?.images ?? []) image?.close();
     prepared.released = true;
     matchGl.clearSprites();
     modelPainter.clear();
@@ -282,18 +410,24 @@ export function createMatchRenderer(
     );
   }
 
+  /** Gives the painter each sprite decoded since the last call. */
+  async function takeSprites(): Promise<void> {
+    uploadStageTexture();
+    const taken = await matchSprites();
+    if (!taken.ok) {
+      onProblem(taken.error);
+      return;
+    }
+    for (const sprite of taken.sprites) matchGl.addSprite(sprite);
+  }
+
   async function drawPrepared(
     ctx: CanvasRenderingContext2D,
     prepared: PreparedMatch,
     view: MatchView,
   ): Promise<void> {
     const { match } = view;
-    const taken = await matchSprites();
-    if (taken.ok) {
-      for (const sprite of taken.sprites) matchGl.addSprite(sprite);
-    } else {
-      onProblem(taken.error);
-    }
+    await takeSprites();
     const hasBodies = match.scene.ops.some((op) => op.kind === SCENE_OP.BODY);
     const skin = hasBodies ? await sceneSkin() : new Float32Array(0);
     const { paintLifebar } = view;
@@ -330,6 +464,40 @@ export function createMatchRenderer(
       if (preparation.state !== "ready") return;
       await drawPrepared(ctx, preparation.match, view);
     },
+    takeSprites,
+    isPreparing: () => preparing,
     end,
   };
+}
+
+/** Decodes an encoded image with the browser, off the main thread, premultiplied as the native game's textures are, and no larger than `width` by `height` (halved until it fits, as the native painter does). Null when it cannot be decoded. */
+async function decodeImageBitmap(
+  bytes: Uint8Array,
+  width: number,
+  height: number,
+): Promise<ImageBitmap | null> {
+  const blob = new Blob([bytes as BlobPart]);
+  const options: ImageBitmapOptions = {
+    premultiplyAlpha: "premultiply",
+    colorSpaceConversion: "none",
+  };
+  try {
+    const whole = await createImageBitmap(blob, options);
+    let w = whole.width;
+    let h = whole.height;
+    if (w <= width && h <= height) return whole;
+    whole.close();
+    while (w > width || h > height) {
+      w = Math.max(1, Math.floor(w / 2));
+      h = Math.max(1, Math.floor(h / 2));
+    }
+    return await createImageBitmap(blob, {
+      ...options,
+      resizeWidth: w,
+      resizeHeight: h,
+      resizeQuality: "high",
+    });
+  } catch {
+    return null;
+  }
 }

@@ -27,6 +27,8 @@ export interface StageSummary {
   spriteFiles: string[];
   /** The names to fetch the music under, in the order to try them, as `spriteFiles`. */
   musicFiles: string[];
+  /** The names to fetch the stage's 3D model (`.glb`) under, in the order to try them, when the match is prepared. Empty for a stage with none. */
+  modelFiles: string[];
 }
 
 /** Result of `loadStage`: exactly one of `stage`/`error` is meaningful, as a discriminated union instead of a thrown exception. */

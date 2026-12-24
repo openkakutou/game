@@ -9,6 +9,8 @@ import {
   lifebarGlyph,
   loadCharacter,
   loadStage,
+  loadStageModel,
+  matchLoad,
   matchSprites,
   missingFiles,
   modelMesh,
@@ -19,6 +21,7 @@ import {
   resetCoreBridgeForTests,
   resolveSprites,
   sceneSkin,
+  stageFrame,
   startFlow,
   storyboardGlyph,
   storyboardMusic,
@@ -27,6 +30,7 @@ import {
 } from "./core-bridge.ts";
 import { MESH_STRIDE, SCENE_OP, SHADE } from "./core-types.ts";
 import type { FlowRequest, FrameRequest } from "./core-types.ts";
+import type { DecodeJob, DecodedSprite } from "./decode-pool.ts";
 
 // A fake core: the Go runtime glue is replaced by a tiny script whose
 // `Go.run` publishes `OpenKakutouCore`, so the bridge's own loading,
@@ -50,10 +54,16 @@ interface FakeCore {
   lifebarFace: ReturnType<typeof vi.fn>;
   modelMesh: ReturnType<typeof vi.fn>;
   matchSprites: ReturnType<typeof vi.fn>;
+  matchLoad: ReturnType<typeof vi.fn>;
+  takeStageJobs: ReturnType<typeof vi.fn>;
+  loadStageModel: ReturnType<typeof vi.fn>;
+  stageModel: ReturnType<typeof vi.fn>;
+  stageFrame: ReturnType<typeof vi.fn>;
+  requeueStageJobs: ReturnType<typeof vi.fn>;
   sceneSkin: ReturnType<typeof vi.fn>;
   lifebarGlyph: ReturnType<typeof vi.fn>;
   loadCharacter: ReturnType<typeof vi.fn>;
-  takeSoundBytes: ReturnType<typeof vi.fn>;
+  soundData: ReturnType<typeof vi.fn>;
   characterName: ReturnType<typeof vi.fn>;
   missingFiles: ReturnType<typeof vi.fn>;
   loadStage: ReturnType<typeof vi.fn>;
@@ -75,10 +85,16 @@ function installFakeCore(): FakeCore {
     lifebarFace: vi.fn(),
     modelMesh: vi.fn(),
     matchSprites: vi.fn(),
+    matchLoad: vi.fn(() => 0),
+    takeStageJobs: vi.fn(() => null),
+    loadStageModel: vi.fn(() => ({})),
+    stageModel: vi.fn(() => null),
+    stageFrame: vi.fn(() => null),
+    requeueStageJobs: vi.fn(),
     sceneSkin: vi.fn(),
     lifebarGlyph: vi.fn(),
     loadCharacter: vi.fn(),
-    takeSoundBytes: vi.fn(() => new Uint8Array(0)),
+    soundData: vi.fn(),
     characterName: vi.fn(),
     missingFiles: vi.fn(),
     loadStage: vi.fn(),
@@ -226,6 +242,7 @@ function frameObject(
     glyphs: [],
     match: snapshotObject(hudValues),
     defs: ["chars/a/a.def", "chars/b/b.def", "stages/s.def"],
+    banner: "",
     lifebar: null,
     storyboard: null,
     cues: [],
@@ -1334,6 +1351,32 @@ describe("frame, lifebar", () => {
   });
 });
 
+describe("frame, the game's own call", () => {
+  it("returns the call the core says the page draws itself", async () => {
+    core.frame.mockReturnValue(
+      JSON.stringify(frameObject({ banner: "Round 2" })),
+    );
+
+    const result = await frame(
+      { menu: {}, p1: null, p2: null, elapsedMs: 1 } as never,
+      loadOptions,
+    );
+
+    expect(result.ok && result.data.banner).toBe("Round 2");
+  });
+
+  it("refuses a frame that has no text for it", async () => {
+    core.frame.mockReturnValue(JSON.stringify(frameObject({ banner: 3 })));
+
+    const result = await frame(
+      { menu: {}, p1: null, p2: null, elapsedMs: 1 } as never,
+      loadOptions,
+    );
+
+    expect(result.ok).toBe(false);
+  });
+});
+
 describe("frame, storyboard", () => {
   it("parses the id, the view, the ops, the music commands and the sounds", async () => {
     core.frame.mockReturnValue(
@@ -1916,27 +1959,19 @@ describe("loadCharacter", () => {
     expect(result).toEqual({ ok: true, character });
   });
 
-  it("gives each sound its samples, read from the block of bytes the core hands over after the load", async () => {
-    // two sounds: 3 samples of -2, 256, 32767 then 2 samples of 1, -32768
-    const block = new Uint8Array([
-      0xfe, 0xff, 0x00, 0x01, 0xff, 0x7f, 0x01, 0x00, 0x00, 0x80,
-    ]);
-    core.takeSoundBytes.mockReturnValue(block);
-    const sound = (sample: number, start: number, length: number) => ({
-      group: 1,
-      sample,
+  it("decodes a sound in the core the first time its samples or format are read, once", async () => {
+    core.soundData.mockReturnValue({
       sampleRate: 11025,
       channels: 1,
       bitsPerSample: 16,
-      pcmStart: start,
-      pcmLength: length,
+      pcm: new Uint8Array([0xfe, 0xff, 0x00, 0x01, 0xff, 0x7f]),
     });
     core.loadCharacter.mockReturnValue(
       JSON.stringify({
         ok: true,
         character: {
           name: "K",
-          sounds: [{ index: 1, sounds: [sound(0, 0, 3), sound(1, 3, 2)] }],
+          sounds: [{ index: 1, sounds: [{ group: 1, sample: 7 }] }],
         },
       }),
     );
@@ -1944,9 +1979,35 @@ describe("loadCharacter", () => {
     const result = await loadCharacter("chars/k/k.def", loadOptions);
 
     if (!result.ok) throw new Error(result.error);
-    const [first, second] = result.character.sounds[0].sounds;
-    expect(Array.from(first.pcm)).toEqual([-2, 256, 32767]);
-    expect(Array.from(second.pcm)).toEqual([1, -32768]);
+    const [sound] = result.character.sounds[0].sounds;
+    expect(core.soundData).not.toHaveBeenCalled();
+    expect(sound.group).toBe(1);
+    expect(sound.sample).toBe(7);
+    expect(Array.from(sound.pcm)).toEqual([-2, 256, 32767]);
+    expect(sound.sampleRate).toBe(11025);
+    expect(sound.channels).toBe(1);
+    expect(core.soundData).toHaveBeenCalledTimes(1);
+    expect(core.soundData).toHaveBeenCalledWith("chars/k/k.def", 1, 7);
+  });
+
+  it("gives a sound the core could not decode no samples and no format", async () => {
+    core.soundData.mockReturnValue({ error: "group 1, sample 7: bad wav" });
+    core.loadCharacter.mockReturnValue(
+      JSON.stringify({
+        ok: true,
+        character: {
+          name: "K",
+          sounds: [{ index: 1, sounds: [{ group: 1, sample: 7 }] }],
+        },
+      }),
+    );
+
+    const result = await loadCharacter("chars/k/k.def", loadOptions);
+
+    if (!result.ok) throw new Error(result.error);
+    const [sound] = result.character.sounds[0].sounds;
+    expect(sound.pcm).toHaveLength(0);
+    expect(sound.sampleRate).toBe(0);
   });
 
   it("returns the core's reason when the character cannot be loaded", async () => {
@@ -2436,5 +2497,207 @@ describe("sceneSkin", () => {
     core.sceneSkin.mockReturnValue(null);
 
     expect((await sceneSkin(loadOptions)).length).toBe(0);
+  });
+});
+
+describe("matchLoad with a decode worker", () => {
+  const job = { sheet: -1, group: 3, image: 1 };
+  const taken = () => ({
+    jobs: new Int32Array([-1, 3, 1, -4, 3, 1]),
+    sheet: new Uint8Array([9, 9]),
+  });
+
+  /** A pool the test drives: what was submitted, and what it has finished or lost. */
+  function fakePool(ready = true) {
+    const state = {
+      submitted: [] as { sheet: Uint8Array; jobs: readonly unknown[] }[],
+      outstanding: 0,
+      decoded: [] as DecodedSprite[],
+      failed: [] as DecodeJob[],
+    };
+    const pool = {
+      ready: () => ready,
+      submit: (sheet: Uint8Array, jobs: readonly unknown[]) => {
+        state.submitted.push({ sheet, jobs });
+        state.outstanding = jobs.length;
+      },
+      outstanding: () => state.outstanding,
+      take: () => state.decoded.splice(0),
+      takeFailed: () => state.failed.splice(0),
+      progress: async () => {},
+      dispose: () => {},
+    };
+    return { pool, state };
+  }
+
+  it("hands the queued stage sprites and the sheet to the worker, and says they wait", async () => {
+    const { pool, state } = fakePool();
+    core.takeStageJobs.mockReturnValueOnce(taken());
+
+    const result = await matchLoad(80, {
+      ...loadOptions,
+      createDecodePool: () => pool,
+    });
+
+    expect(state.submitted).toHaveLength(1);
+    expect(state.submitted[0].sheet).toEqual(new Uint8Array([9, 9]));
+    expect(state.submitted[0].jobs).toEqual([job, { ...job, sheet: -4 }]);
+    expect(result).toEqual({ ok: true, data: 2 });
+  });
+
+  it("reads the sheets of the jobs as signed numbers whatever array the core made (a stage's are -1 and -4)", async () => {
+    const { pool, state } = fakePool();
+    core.takeStageJobs.mockReturnValueOnce({
+      jobs: new Uint32Array([4294967295, 3, 1, 4294967292, 3, 1]),
+      sheet: new Uint8Array([9]),
+    });
+
+    await matchLoad(80, { ...loadOptions, createDecodePool: () => pool });
+
+    expect(state.submitted[0].jobs).toEqual([
+      { sheet: -1, group: 3, image: 1 },
+      { sheet: -4, group: 3, image: 1 },
+    ]);
+  });
+
+  it("gives the sprites the worker decoded to the page with the core's own", async () => {
+    const { pool, state } = fakePool();
+    core.takeStageJobs.mockReturnValueOnce(taken());
+    await matchLoad(80, { ...loadOptions, createDecodePool: () => pool });
+    state.outstanding = 0;
+    state.decoded.push({
+      ...job,
+      width: 2,
+      height: 1,
+      pixels: new Uint8Array(8),
+    });
+    core.matchSprites.mockReturnValue([]);
+
+    const done = await matchLoad(80, {
+      ...loadOptions,
+      createDecodePool: () => pool,
+    });
+    const sprites = await matchSprites(loadOptions);
+
+    expect(done).toEqual({ ok: true, data: 0 });
+    expect(sprites).toEqual({
+      ok: true,
+      sprites: [
+        {
+          ...job,
+          remapGroup: -1,
+          remapItem: -1,
+          width: 2,
+          height: 1,
+          pixels: new Uint8Array(8),
+        },
+      ],
+    });
+  });
+
+  it("takes back the jobs of a worker that failed and decodes them in the core", async () => {
+    const { pool, state } = fakePool();
+    core.takeStageJobs.mockReturnValueOnce(taken());
+    await matchLoad(80, { ...loadOptions, createDecodePool: () => pool });
+    state.outstanding = 0;
+    state.failed.push(job);
+
+    await matchLoad(80, { ...loadOptions, createDecodePool: () => pool });
+
+    expect(core.requeueStageJobs).toHaveBeenCalledWith([-1, 3, 1]);
+    expect(core.matchLoad).toHaveBeenCalled();
+  });
+
+  it("decodes in the core when the worker is not ready or there is none", async () => {
+    const { pool, state } = fakePool(false);
+    core.takeStageJobs.mockReturnValue(taken());
+    core.matchLoad.mockReturnValue(3);
+
+    const result = await matchLoad(80, {
+      ...loadOptions,
+      createDecodePool: () => pool,
+    });
+
+    expect(core.takeStageJobs).not.toHaveBeenCalled();
+    expect(state.submitted).toEqual([]);
+    expect(result).toEqual({ ok: true, data: 3 });
+  });
+});
+
+describe("the 3D stage's model", () => {
+  const rawModel = () => ({
+    vertices: new Float32Array(18 * 3),
+    indices: new Uint32Array([0, 1, 2]),
+    groups: new Float32Array(11),
+    backCount: 1,
+    textures: [
+      {
+        offset: 4,
+        length: 8,
+        mag: 9729,
+        min: 9987,
+        wrapS: 10497,
+        wrapT: 10497,
+      },
+    ],
+    matrixRows: 1,
+    vertexShader: "v",
+    fragmentShader: "f",
+  });
+
+  it("mounts the file under its own name each time, reads it in the core and returns the model to upload", async () => {
+    core.stageModel.mockReturnValue(rawModel());
+    const bytes = new Uint8Array([1, 2, 3]);
+
+    await loadStageModel("stages/a/a.glb", bytes, loadOptions);
+    const again = await loadStageModel("stages/a/a.glb", bytes, loadOptions);
+
+    expect(core.mount).toHaveBeenCalledTimes(2);
+    expect(core.mount).toHaveBeenCalledWith("stages/a/a.glb", bytes);
+    expect(core.loadStageModel).toHaveBeenCalledWith("stages/a/a.glb");
+    expect(again.ok).toBe(true);
+    if (!again.ok) return;
+    expect(again.data.backCount).toBe(1);
+    expect(again.data.textures[0].length).toBe(8);
+  });
+
+  it("returns the core's reason when it cannot read the model", async () => {
+    core.loadStageModel.mockReturnValue({ error: "model3d: bad magic" });
+
+    const result = await loadStageModel(
+      "stages/a/a.glb",
+      new Uint8Array(1),
+      loadOptions,
+    );
+
+    expect(result).toEqual({
+      ok: false,
+      error: "game core loadStageModel: model3d: bad magic",
+    });
+  });
+
+  it("refuses a model that is not whole", async () => {
+    core.stageModel.mockReturnValue({ ...rawModel(), indices: [0, 1, 2] });
+
+    expect(
+      (await loadStageModel("a.glb", new Uint8Array(1), loadOptions)).ok,
+    ).toBe(false);
+  });
+
+  it("returns the frame the core gives, and null without a model or a valid reply", async () => {
+    await matchLoad(1, loadOptions); // the core is up
+    expect(stageFrame()).toBeNull();
+    const frame = {
+      viewProj: new Float32Array(16),
+      worlds: null,
+      morphs: [],
+      mul: new Float32Array([1, 1, 1]),
+      add: new Float32Array(3),
+    };
+    core.stageFrame.mockReturnValue(frame);
+    expect(stageFrame()).toEqual(frame);
+
+    core.stageFrame.mockReturnValue({ ...frame, viewProj: [1] });
+    expect(stageFrame()).toBeNull();
   });
 });

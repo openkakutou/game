@@ -10,12 +10,12 @@ package gfx
 
 import (
 	"fmt"
+	"github.com/openkakutou/game/native/internal/pixfont"
 	"image"
 	"image/color"
 	"image/png"
 	"os"
 	"strings"
-	"unicode"
 	"unsafe"
 
 	"github.com/openkakutou/game/native/internal/game"
@@ -234,7 +234,7 @@ func (w *Window) RectQuad(corners [4][2]float32, c Color) {
 func (w *Window) Text(x, y, scale float32, c Color, s string) {
 	cx := x
 	for _, r := range s {
-		if rows, ok := glyphRows[unicode.ToUpper(r)]; ok {
+		if rows, ok := pixfont.Rows(r); ok {
 			for ry, bits := range rows {
 				for col := 0; col < 5; col++ {
 					if bits&(1<<(4-col)) != 0 {

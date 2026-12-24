@@ -85,7 +85,7 @@ func TestLoadCharacter_ReturnsTheFixtureNameAndSounds(t *testing.T) {
 	}
 }
 
-func TestLoadCharacter_CarriesDecodedSoundsAsOneBlockOfBytes(t *testing.T) {
+func TestLoadCharacter_ListsTheSoundsAndSoundDataDecodesOneWhenAsked(t *testing.T) {
 	c := New()
 	withKFM(t, c)
 	out := decode(t, c.LoadCharacter("chars/kfm/kfm.def"))
@@ -101,44 +101,24 @@ func TestLoadCharacter_CarriesDecodedSoundsAsOneBlockOfBytes(t *testing.T) {
 		t.Fatalf("%d sound groups, want 8", len(groups))
 	}
 	snd := objectAt(t, groups, 1, "sounds", 0)
-	if snd["group"] != 1.0 || snd["sample"] != 1.0 || snd["sampleRate"] != 11025.0 || snd["channels"] != 1.0 || snd["bitsPerSample"] != 8.0 {
-		t.Errorf("sound (1,1) = %v", snd)
+	if snd["group"] != 1.0 || snd["sample"] != 1.0 || len(snd) != 2 {
+		t.Errorf("sound (1,1) = %v, want only its group and sample: the rest comes with SoundData", snd)
 	}
-	if _, has := snd["pcm"]; has {
-		t.Error("the reply carries the samples as numbers, want them in the block of bytes")
-	}
-	pcm := soundSamples(t, c, snd)
-	if len(pcm) != 2733 || pcm[1000] != -3072 || pcm[1001] != -4096 || pcm[1002] != -768 || pcm[1003] != -512 {
-		t.Errorf("pcm: %d samples, [1000:1004] = %v", len(pcm), pcm[1000:1004])
-	}
-}
 
-// soundSamples are the samples of the reply's sound snd, read from the block
-// of bytes the core hands over once after LoadCharacter (little-endian 16 bit,
-// the samples of every sound one after the other).
-func soundSamples(t *testing.T, c *Core, snd map[string]any) []int16 {
-	t.Helper()
-	block := c.TakeSoundBytes()
-	start, length := int(snd["pcmStart"].(float64)), int(snd["pcmLength"].(float64))
-	if start < 0 || start+length > len(block)/2 {
-		t.Fatalf("sound at %d, %d samples, in a block of %d bytes", start, length, len(block))
+	data := c.SoundData("chars/kfm/kfm.def", 1, 1)
+
+	if data.Err != "" || data.SampleRate != 11025 || data.Channels != 1 || data.BitsPerSample != 8 {
+		t.Fatalf("sound data = %+v", data)
 	}
-	out := make([]int16, length)
-	for i := range out {
-		out[i] = int16(binary.LittleEndian.Uint16(block[(start+i)*2:]))
+	if len(data.PCM) != 2733*2 {
+		t.Fatalf("%d bytes, want 2733 samples", len(data.PCM))
 	}
-	return out
-}
-
-func TestTakeSoundBytes_HandsTheBlockOverOnce(t *testing.T) {
-	c := New()
-	withKFM(t, c)
-	c.LoadCharacter("chars/kfm/kfm.def")
-
-	first, second := c.TakeSoundBytes(), c.TakeSoundBytes()
-
-	if len(first) == 0 || len(second) != 0 {
-		t.Errorf("block of %d bytes, then %d, want the bytes once", len(first), len(second))
+	sample := func(i int) int16 { return int16(binary.LittleEndian.Uint16(data.PCM[i*2:])) }
+	if sample(1000) != -3072 || sample(1001) != -4096 || sample(1002) != -768 || sample(1003) != -512 {
+		t.Errorf("samples [1000:1004] = %d %d %d %d", sample(1000), sample(1001), sample(1002), sample(1003))
+	}
+	if missing := c.SoundData("chars/kfm/kfm.def", 99, 99); missing.Err == "" {
+		t.Error("an unknown sound has no error")
 	}
 }
 
@@ -363,8 +343,12 @@ func TestLoadCharacter_RepliesEmptyListsNotNullForWhatTheLoaderLeavesNil(t *test
 	out := decode(t, reply)
 	char := objectAt(t, out, "character")
 	snd := objectAt(t, char["sounds"], 0, "sounds", 0)
-	if snd["group"] != 1.0 || snd["pcmLength"] != 0.0 {
-		t.Errorf("undecodable sound = %v", snd)
+	if snd["group"] != 1.0 {
+		t.Errorf("listed sound = %v", snd)
+	}
+	// The creator's broken sound shows when it is first played.
+	if data := c.SoundData("chars/kfm/kfm.def", 1, 1); data.Err == "" || len(data.PCM) != 0 {
+		t.Errorf("sound data of the undecodable sound = %+v, want its error", data)
 	}
 }
 
@@ -499,5 +483,17 @@ func TestFrame_TheButtonsConfirmingTheCharactersGiveTwoKungFuMenTheirOwnPalettes
 	}
 	if sha(one.Pixels) == sha(two.Pixels) || sha(one.Pixels) == sha(plain.Pixels) || sha(two.Pixels) == sha(plain.Pixels) {
 		t.Errorf("player 1, player 2 and the plain sheet draw alike: palettes 4 and 5 must differ from each other and from 1")
+	}
+}
+
+func TestPixelFont_GivesTheBuiltInGlyphsTheNativeBuildDrawsWith(t *testing.T) {
+	out := decode(t, New().PixelFont())
+
+	font := objectAt(t, out, "font")
+	glyphs := font["glyphs"].(map[string]any)
+	// 'A' is ".###. #...# #...# ##### #...# #...# #...#"
+	want := []any{14.0, 17.0, 17.0, 31.0, 17.0, 17.0, 17.0}
+	if font["width"] != 6.0 || font["height"] != 7.0 || fmt.Sprint(glyphs["A"]) != fmt.Sprint(want) {
+		t.Errorf("font = width %v height %v, A %v; want 6, 7 and %v", font["width"], font["height"], glyphs["A"], want)
 	}
 }

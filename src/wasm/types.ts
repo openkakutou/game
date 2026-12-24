@@ -8,10 +8,10 @@
  * `(group, sample)` the same way a `.cns` `PlaySnd` controller (and
  * the game core's sound cues, see `core-types.ts`) references
  * it. `pcm` is interleaved by `channels`, normalized to signed 16-bit
- * regardless of the source file's own bit depth. It is a view on the one
- * block of bytes the core hands over with the character (`takeSoundBytes`),
- * not a JSON number array: as numbers the samples took most of a heavy
- * character's load.
+ * regardless of the source file's own bit depth. The core decodes a sound
+ * when its format or samples are first read (the first time it is played),
+ * not when the character loads: a match's start does not wait for every sound
+ * of the two characters.
  */
 export interface Sound {
   group: number;
