@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The game draws its screens with the screenpack library's `view` (screenpack 0.17.0), the layout the screenpack editor and the screenpack viewers draw with, instead of a copy of its own (`native/internal/ui` keeps what is the game's: the screenpacks of its folder, the state of each screen taken from the flow, its sounds and its music), natively and on the web. The screens are the same pixels as before for the same screenpack (checked on the title, the select, the stage select, the match setup, the versus, the options, the error), and a frame still allocates nothing.
+- The screenpack the game ships is the library's default of 0.17.0: the red and blue look (player 1 red from the left, player 2 blue from the right, slanted shapes), with the winner's colour on the results, continue and victory screens, a grid cursor marked 1P or 2P, and a name that shrinks to fit its plate.
+- The results screen is given the side that won, and the continue and victory screens the side that runs the ladder (`Flow.RunSide`: the first side a mode does not give to the CPU, player 1 in every built-in mode).
+- The options screen's `tabs` part is gone from the format and the default screenpack (the game shows options as a list of pages, a screen each).
+
 ## [0.66.0] - 2026-12-24
 
 ### Added

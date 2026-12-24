@@ -7,6 +7,7 @@ import (
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/game/native/internal/mode"
+	"github.com/openkakutou/screenpack/view"
 )
 
 // PackScreen says which screenpack screen the flow is showing, if any.
@@ -54,7 +55,8 @@ type Screens struct {
 	sinceMs int // nowMs when the screen appeared
 	nowMs   int // nowMs of the last Track
 	rows    []Row
-	teams   []Row // the team menu's rows
+	names   []view.Entry // the roster's names, as the screens take them
+	teams   []Row        // the team menu's rows
 	labels  []string
 	setup   setupRows
 	result  resultTexts
@@ -92,7 +94,7 @@ func (s *Screens) Fill(dst *DrawList, l *Layout, f *game.Flow, view View, portra
 	case PackSelect:
 		s.charSelect(dst, l, f, view, portraits, ms)
 	case PackStage:
-		l.StageSelect(dst, view, StageSelectState{Title: "Select a stage", Roster: f.Stages, Cells: f.VisibleStages(), Cursor: f.Cursor, ElapsedMs: ms})
+		l.StageSelect(dst, view, StageSelectState{Title: "Select a stage", Roster: s.entries(f.Stages), Cells: f.VisibleStages(), Cursor: f.Cursor, ElapsedMs: ms})
 	case PackPause:
 		s.pause(dst, l, f, view, ms)
 	case PackMoveList:
@@ -106,12 +108,23 @@ func (s *Screens) Fill(dst *DrawList, l *Layout, f *game.Flow, view View, portra
 	case PackContinue:
 		s.continueScreen(dst, l, f, view, portraits, ms)
 	case PackVictory:
+		side := f.RunSide()
 		l.Victory(dst, view, VictoryState{
-			Name: charName(f, 0), Message: "Congratulations!", Char: f.Picks[0], Portraits: portraits, ElapsedMs: ms,
+			Side: sideOf(side), Name: charName(f, side), Message: "Congratulations!", Char: f.Picks[side], Portraits: portraits, ElapsedMs: ms,
 		})
 	case PackError:
 		errorScreen(dst, l, f, view, ms)
 	}
+}
+
+// entries are the names of a roster, in the scratch of s, which the next call
+// replaces.
+func (s *Screens) entries(roster []game.Entry) []view.Entry {
+	s.names = s.names[:0]
+	for _, e := range roster {
+		s.names = append(s.names, view.Entry{Display: e.Display})
+	}
+	return s.names
 }
 
 // title is the "press start" phase on the game's title, the menu phase on its
@@ -218,7 +231,7 @@ func (s *Screens) charSelect(dst *DrawList, l *Layout, f *game.Flow, view View, 
 		sides[i] = SideSelect{Shown: c.Shown, Cursor: c.Cursor, Team: Members{Roster: c.Members, Count: c.Team}}
 	}
 	l.CharacterSelect(dst, view, SelectState{
-		Title: selectTitles[f.Picking], Roster: f.Chars, Cells: f.VisibleChars(), Sides: sides, Focus: f.Cursor,
+		Title: selectTitles[f.Picking], Roster: s.entries(f.Chars), Cells: f.VisibleChars(), Sides: sides, Focus: f.Cursor,
 		TeamMenu: s.teamMenu(f), Portraits: portraits, ElapsedMs: ms,
 	})
 }
@@ -335,7 +348,7 @@ func fightsWon(n int) string {
 func (s *Screens) results(dst *DrawList, l *Layout, f *game.Flow, view View, portraits PortraitSizes, ms int) {
 	s.result.update(f)
 	l.Results(dst, view, ResultsState{
-		Message: s.result.message, Score: s.result.score, Winner: charName(f, int(f.ResultWinner)),
+		Side: sideOf(int(f.ResultWinner)), Message: s.result.message, Score: s.result.score, Winner: charName(f, int(f.ResultWinner)),
 		WinnerChar: f.Picks[f.ResultWinner], Portraits: portraits,
 		Entries: f.ResultItems(), Cursor: f.ResultCursor, ElapsedMs: ms,
 	})
@@ -359,8 +372,9 @@ func (c *countdownText) update(seconds int) {
 // and Yes and No.
 func (s *Screens) continueScreen(dst *DrawList, l *Layout, f *game.Flow, view View, portraits PortraitSizes, ms int) {
 	s.count.update(f.ContinueSeconds())
+	side := f.RunSide()
 	l.Continue(dst, view, ContinueState{
-		Message: "Continue?", Countdown: s.count.text, Char: f.Picks[0], Portraits: portraits,
+		Side: sideOf(side), Message: "Continue?", Countdown: s.count.text, Char: f.Picks[side], Portraits: portraits,
 		Entries: f.ContinueItems(), Cursor: f.ContinueCursor, ElapsedMs: ms,
 	})
 }
@@ -375,4 +389,16 @@ func errorScreen(dst *DrawList, l *Layout, f *game.Flow, view View, ms int) {
 		hint = "Press Enter to return to the main menu"
 	}
 	l.Error(dst, view, ErrorState{Title: errorTitle, Message: f.Message, Hint: hint, ElapsedMs: ms})
+}
+
+// sideOf is the side of a side's index: 0 is player 1, 1 is player 2, anything
+// else none.
+func sideOf(side int) Side {
+	switch side {
+	case 0:
+		return Player1
+	case 1:
+		return Player2
+	}
+	return NoSide
 }

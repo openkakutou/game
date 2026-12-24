@@ -9,7 +9,7 @@ require (
 	github.com/openkakutou/engine/v2 v2.107.0
 	github.com/openkakutou/fnt v0.4.1
 	github.com/openkakutou/lifebar v0.23.0
-	github.com/openkakutou/screenpack v0.10.0
+	github.com/openkakutou/screenpack v0.16.0
 	github.com/openkakutou/sff v0.12.1
 	github.com/openkakutou/snd v0.8.0
 	github.com/openkakutou/stage v0.37.0

@@ -16,6 +16,18 @@ var continueItems = []string{"Yes", "No"}
 // ContinueItems are the entries the continue screen offers.
 func (f *Flow) ContinueItems() []string { return continueItems }
 
+// RunSide is the side of the player who runs the ladder: the first side the
+// mode does not give to the CPU, player 1 in every built-in mode. It is the
+// side the continue and victory screens speak of.
+func (f *Flow) RunSide() int {
+	for i, side := range f.Mode.Rules.Sides {
+		if side.Control != mode.ControlCPU {
+			return i
+		}
+	}
+	return 0
+}
+
 // ContinueSeconds is the countdown the continue screen shows: the whole
 // seconds left, rounded up.
 func (f *Flow) ContinueSeconds() int {
