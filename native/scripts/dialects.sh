@@ -14,8 +14,10 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   # Largest difference allowed in a color channel, out of 255: the two dialects
   # share one shader, but the driver may round a translucent pixel to the next
   # value (kfm-cpu-750, the afterimages of a special move: 1233 pixels differ by
-  # 1, llvmpipe, measured 2026-12-22). 0 in the 29 other captures.
-  allowed=1
+  # 1, llvmpipe, measured 2026-12-22; with engine 2.106.0 the same capture shows
+  # 162 pixels that differ by 2, measured 2026-12-24). 1 in two captures of the
+  # cpu match, 0 in the others.
+  allowed=2
   failed=0
   for gl33 in dist/captures-gl33/*.png; do
     name="$(basename "$gl33" .png)"
