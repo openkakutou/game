@@ -121,7 +121,7 @@ describe("other shapes of folder", () => {
     expect(lifebars.lifebars.map((entry) => entry.id)).toEqual(["fancy"]);
   });
 
-  it("takes a folder that holds a character's definition as one character, named by the definition as the desktop game's folder rule wants", async () => {
+  it("takes a folder that holds a character's definition as one character, named by the folder", async () => {
     const content = await gather([
       picked("Kira Pack/Kira.def", CHARACTER_DEF),
       picked("Kira Pack/kira.air"),
@@ -129,7 +129,7 @@ describe("other shapes of folder", () => {
       picked("Kira Pack/kira.sff"),
     ]);
     expect(content.characters).toHaveLength(1);
-    expect(content.characters[0]?.files.def).toBe("chars/Kira/Kira.def");
+    expect(content.characters[0]?.files.def).toBe("chars/Kira Pack/Kira.def");
   });
 
   it("takes a folder whose subfolders are characters as a folder of characters", async () => {
@@ -191,8 +191,35 @@ describe("what cannot be loaded is named, with its reason", () => {
     ]);
   });
 
-  it("applies the desktop game's rule: a character folder is listed by the definition that has its name", async () => {
+  it("takes the only definition of a character folder as the character, whatever its name", async () => {
     const content = await gather([
+      picked("g/chars/kfm/Kung Fu Man.def", CHARACTER_DEF),
+      picked("g/chars/kfm/kira.air"),
+      picked("g/chars/kfm/kira.cns"),
+      picked("g/chars/kfm/kira.sff"),
+    ]);
+    expect(content.problems).toEqual([]);
+    expect(
+      content.characters.map((entry) => [entry.id, entry.files.def]),
+    ).toEqual([["kfm", "chars/kfm/Kung Fu Man.def"]]);
+  });
+
+  it("with several definitions takes the one named like the folder", async () => {
+    const content = await gather([
+      picked("g/chars/kira/Alt.def", CHARACTER_DEF),
+      picked("g/chars/kira/Kira.def", CHARACTER_DEF),
+      picked("g/chars/kira/kira.air"),
+      picked("g/chars/kira/kira.cns"),
+      picked("g/chars/kira/kira.sff"),
+    ]);
+    expect(content.characters.map((entry) => entry.files.def)).toEqual([
+      "chars/kira/Kira.def",
+    ]);
+  });
+
+  it("with several definitions and none named like the folder, says which to choose from", async () => {
+    const content = await gather([
+      picked("g/chars/kira/Alt.def", CHARACTER_DEF),
       picked("g/chars/kira/Other.def", CHARACTER_DEF),
       picked("g/chars/kira/kira.air"),
     ]);
@@ -201,7 +228,7 @@ describe("what cannot be loaded is named, with its reason", () => {
       {
         name: "chars/kira",
         reason:
-          "it holds no kira.def (it holds Other.def: the game finds a character by the definition that has its folder's name)",
+          "it holds several definitions (Alt.def, Other.def) and none is named kira.def: keep the one to play, or name it kira.def",
       },
     ]);
   });
