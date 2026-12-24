@@ -545,6 +545,7 @@ func (m *Match) reset(roundNo int) error {
 	m.roundFightTicks = 0
 	m.messages = [2][]view.Message{}
 	seed := m.State.RandSeed
+	previous := m.runner
 	m.runner = nil
 	before := m.palRemapsOfRuntimes()
 	var err error
@@ -554,7 +555,7 @@ func (m *Match) reset(roundNo int) error {
 	case m.Setup.Training:
 		err = m.resetTraining(roundNo, seed)
 	default:
-		err = m.resetRound(roundNo, seed)
+		err = m.resetRound(roundNo, seed, previous)
 	}
 	if err != nil {
 		return err
@@ -651,17 +652,27 @@ func (m *Match) resetTraining(roundNo int, seed int32) error {
 
 // resetRound has the engine's round runner start the round: the fighters in
 // state 5900 without control, as in Ikemen GO, the clock at its first intro.
-func (m *Match) resetRound(roundNo int, seed int32) error {
-	runner, err := engine.NewRoundRunner(m.programs, [2]match.FighterState{m.starting[0], m.starting[1]}, m.Setup.RoundTimerTicks(), m.Setup.roundTimings(), seed)
-	if err != nil {
-		var sideErr *engine.SideError
-		if errors.As(err, &sideErr) {
-			return fmt.Errorf("%w%s", err, m.missingNote(int(sideErr.Side)))
+// A round that follows the last one of the same runner is the runner's
+// NextRound, so that each fighter keeps the power it ended the round with
+// (Ikemen GO resets it in round 1 only, system.go:4425-4435); any other starts
+// a runner.
+func (m *Match) resetRound(roundNo int, seed int32, previous *engine.RoundRunner) error {
+	runner := previous
+	if runner != nil && runner.State.Round+1 == roundNo {
+		// What the match wrote since the last step (the seed, the power) is the runner's.
+		runner.State, runner.Runtimes = m.State, m.runtimes
+		if err := runner.NextRound(); err != nil {
+			return m.roundError(err)
 		}
-		return err
+	} else {
+		var err error
+		runner, err = engine.NewRoundRunner(m.programs, [2]match.FighterState{m.starting[0], m.starting[1]}, m.Setup.RoundTimerTicks(), m.Setup.roundTimings(), seed)
+		if err != nil {
+			return m.roundError(err)
+		}
+		// shortcut: NewRoundRunner has no round parameter, it starts round 1; upgrade when the engine takes one.
+		runner.State.Round = roundNo
 	}
-	// shortcut: NewRoundRunner has no round parameter, it starts round 1; upgrade when the engine takes one.
-	runner.State.Round = roundNo
 	runner.EndsMatch = m.matchEndsWith
 	for i := range runner.Runtimes {
 		runner.Runtimes[i].Context.AILevel = m.Setup.AILevel[i]
@@ -670,6 +681,15 @@ func (m *Match) resetRound(roundNo int, seed int32) error {
 	m.runner = runner
 	m.State, m.runtimes = runner.State, runner.Runtimes
 	return nil
+}
+
+// roundError names the side whose files a failed round start lacked.
+func (m *Match) roundError(err error) error {
+	var sideErr *engine.SideError
+	if errors.As(err, &sideErr) {
+		return fmt.Errorf("%w%s", err, m.missingNote(int(sideErr.Side)))
+	}
+	return err
 }
 
 // applyStart sets the life and power the setup overrides, in round 1 only,
@@ -832,11 +852,10 @@ func (m *Match) advance(in *[match.MaxPlayers]input.TickInput, cfg engine.TickCo
 	// life and power, ResetPositions) goes in, the tick's changes come back.
 	m.runner.State, m.runner.Runtimes = m.State, m.runtimes
 	decidedBefore := m.runner.Decided.Outcome != round.OutcomeNone
-	timePaused := m.timePaused()
 	if err := m.runner.Step(pair, cfg); err != nil {
 		return sounds, err
 	}
-	m.countFightTick(timePaused)
+	m.countFightTick(m.runner.Last.FightTime)
 	m.State, m.runtimes = m.runner.State, m.runner.Runtimes
 	m.settleRound(m.runner.Decided, decidedBefore, m.runner.Over)
 	copy(sounds[:], m.runner.Last.Sounds[:])
@@ -848,19 +867,12 @@ func (m *Match) timePaused() bool {
 	return m.State.PauseTime > 0 || m.State.SuperTime > 0
 }
 
-// countFightTick counts the tick just stepped as fight time when the round
-// timer ran in it: the clock in the fight after its step (it starts the
-// fight, and leaves it once the round is decided, before the fighters
-// move), and no pause or super pause when the tick began, as timePaused read
-// it (engine Tick).
-//
-// shortcut: Ikemen GO also counts the tick after a KO (system.go:3377 comes
-// before the decrement at 3391, @ 54d4148a); the engine's round timer does
-// not (engine tick.go:901-904) and this follows the engine, so a finished
-// round's time is one tick less than Ikemen GO's; to change when the engine
-// counts that tick.
-func (m *Match) countFightTick(timePaused bool) {
-	if m.RoundState() == 2 && !timePaused {
+// countFightTick counts the tick just stepped as fight time when the engine
+// says the round timer ran in it (TickResult.FightTime): the clock in the
+// fight, no pause or super pause, and the tick after a KO too (Ikemen GO adds
+// it, system.go:3377-3391).
+func (m *Match) countFightTick(fightTime bool) {
+	if fightTime {
 		m.fightTicks++
 		m.roundFightTicks++
 	}
@@ -1147,25 +1159,16 @@ func (m *Match) Intro() (int, bool) {
 }
 
 // InFightAfterStep reports whether the coming step leaves the round in the
-// fight (the clock's intro at 0): true when the match has no round clock
-// (training). It runs the step on a copy of the clock.
-//
-// shortcut: it repeats the arguments of the runners' Clock.Step (engine
-// roundrunner.go:107, team_runner.go:316) with the intro not asserted and the
-// fighters not settled. That changes the answer only if a fighter asserts
-// intro on the tick the clock reaches ctrl.time 0, which roundTimings never
-// gives (an unset time takes the default); replace it by an engine method
-// that predicts the step.
+// fight (the clock's RoundState 2): true when the match has no round clock
+// (training). It is the engine's answer, with what the fighters assert now.
 func (m *Match) InFightAfterStep() bool {
-	clock := m.clock()
-	if clock == nil {
-		return true
+	switch {
+	case m.team != nil:
+		return m.team.InFightAfterStep()
+	case m.runner != nil:
+		return m.runner.InFightAfterStep()
 	}
-	next := *clock
-	introAsserted, fightersSettled := false, false
-	decided := m.DecidedResult().Outcome != round.OutcomeNone
-	next.Step(introAsserted, decided, fightersSettled)
-	return next.Intro() == 0
+	return true
 }
 
 // DecidedResult is the round's result so far.

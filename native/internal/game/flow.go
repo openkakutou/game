@@ -1215,6 +1215,15 @@ func (f *Flow) paletteOf(worn *paletteTable, asked [2]int, side, member int, def
 	return worn.pick(def, fighter)
 }
 
+// lifebarTimings are the round's times a lifebar's [Round] writes, among them
+// over.hittime and over.forcewintime (fightscreen.go:3445).
+func lifebarTimings(r sharedlifebar.Round) round.Timings {
+	return round.Timings{StartWaitTime: r.StartWaitTime, CtrlTime: r.CtrlTime,
+		OverWaitTime: r.OverWaitTime, OverWinTime: r.OverWinTime, OverTime: r.OverTime,
+		OverHitTime: r.OverHitTime, OverForceWinTime: r.OverForceWinTime,
+		CallTime: max(r.RoundTime, 0) + max(r.CallFightTime, 0)}
+}
+
 // matchSetup is the setup of the match about to start: the replay's own when
 // one is played, else the choices of the flow and the host.
 func (f *Flow) matchSetup(teams [2]Team, team bool) Setup {
@@ -1225,9 +1234,7 @@ func (f *Flow) matchSetup(teams [2]Team, team bool) Setup {
 	setup.MaxPowerMode = f.MaxPowerMode
 	if f.Lifebar != nil {
 		r := f.Lifebar.Round
-		setup.Timings = round.Timings{StartWaitTime: r.StartWaitTime, CtrlTime: r.CtrlTime,
-			OverWaitTime: r.OverWaitTime, OverWinTime: r.OverWinTime, OverTime: r.OverTime,
-			CallTime: max(r.RoundTime, 0) + max(r.CallFightTime, 0)}
+		setup.Timings = lifebarTimings(r)
 		setup.Slow = SlowMotion{Time: r.SlowTime, FadeTime: r.SlowFadeTime, Speed: float64(r.SlowSpeed)}
 	}
 	if team {

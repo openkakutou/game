@@ -1,0 +1,94 @@
+package game
+
+import (
+	"testing"
+
+	"github.com/openkakutou/engine/v2/input"
+	"github.com/openkakutou/engine/v2/round"
+	sharedlifebar "github.com/openkakutou/lifebar"
+)
+
+// koMatch is a best of three of the reference kung fu men where the second
+// has 40 life in round 1, so that the first one's few punches end it.
+func koMatch(t *testing.T) *Match {
+	t.Helper()
+	p1, p2 := kfmPairWithShippedCommon(t)
+	setup := Setup{Rounds: 3, Start: [2]StartValues{{}, {Life: 40}}}
+	m, err := NewMatch(p1, p2, wideStage(), setup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+// punchTick is P1 walking in, then punching on and off.
+func punchTick(m *Match, tick int) input.TickInput {
+	switch {
+	case m.FighterState(0).Position.X <= 20:
+		return input.TickInput{Right: true}
+	case tick%12 < 6:
+		return input.TickInput{Buttons: map[string]bool{"x": true}}
+	}
+	return input.TickInput{}
+}
+
+// playUntilKO steps until the round is decided and returns the tick of the decision.
+func playUntilKO(t *testing.T, m *Match) {
+	t.Helper()
+	for tick := 0; m.DecidedResult().Outcome == round.OutcomeNone; tick++ {
+		if tick > 3000 {
+			t.Fatal("no KO after 3000 ticks")
+		}
+		if err := m.Step([2]input.TickInput{punchTick(m, tick), {}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// Ikemen GO resets the power in round 1 only (system.go:4425-4435): round 2
+// starts with the power each fighter ended round 1 with.
+func TestMatch_TheNextRoundStartsWithThePowerTheLastEnded(t *testing.T) {
+	m := koMatch(t)
+	playUntilKO(t, m)
+	for !m.RoundEnded() {
+		if err := m.Step([2]input.TickInput{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ended := [2]int{m.FighterState(0).Power, m.FighterState(1).Power}
+	if ended[0] == 0 && ended[1] == 0 {
+		t.Fatal("neither fighter gained power in round 1: the test proves nothing")
+	}
+	if err := m.NextRound(); err != nil {
+		t.Fatal(err)
+	}
+	got := [2]int{m.FighterState(0).Power, m.FighterState(1).Power}
+	if got != ended {
+		t.Errorf("power at the start of round 2 = %v, want %v, the power round 1 ended with", got, ended)
+	}
+	if m.State.Round != 2 {
+		t.Errorf("round = %d, want 2", m.State.Round)
+	}
+}
+
+// The tick after a KO counts as fight time (system.go:3377-3391).
+func TestMatch_TheTickAfterAKOCountsAsFightTime(t *testing.T) {
+	m := koMatch(t)
+	playUntilKO(t, m)
+	before := m.fightTicks
+	if err := m.Step([2]input.TickInput{}); err != nil {
+		t.Fatal(err)
+	}
+	if m.fightTicks != before+1 {
+		t.Errorf("fight ticks %d then %d, want one more for the tick after the KO", before, m.fightTicks)
+	}
+}
+
+// The lifebar's over.hittime and over.forcewintime are the round's.
+func TestLifebarTimings_CarryOverHitTimeAndOverForceWinTime(t *testing.T) {
+	got := lifebarTimings(sharedlifebar.Round{StartWaitTime: 30, CtrlTime: 40, OverWaitTime: 50, OverWinTime: 60, OverTime: 70, RoundTime: 20, CallFightTime: 15, OverHitTime: 25, OverForceWinTime: 33})
+	want := round.Timings{StartWaitTime: 30, CtrlTime: 40, OverWaitTime: 50, OverWinTime: 60, OverTime: 70, CallTime: 35, OverHitTime: 25, OverForceWinTime: 33}
+	if got != want {
+		t.Errorf("timings = %+v, want %+v", got, want)
+	}
+}

@@ -43,9 +43,9 @@ const MaxReplays = 10
 // NumExplod and the random draws follow), 11 for v2.96.0 (helpers, KO, the
 // computer's cheated commands), 12 for v2.97.0 (the attacker's corner push,
 // Width and Height, the round's end: no damage after over.hittime, state 5150) and v2.99.0 (pausebuf, projectile origin, binds, Pos X from the
-// camera), 13 for v2.101.0 (HitOverride changes: a file saved before would play another match), with the game's fightfx numbers (an Explod of an F animation the
+// camera), 13 for v2.101.0 (HitOverride changes: a file saved before would play another match), 14 for v2.102.1 (each fighter keeps its power from one round to the next, the tick after a KO counts as fight time, a round ends over.waittime + over.time after its decision, over.hittime and over.forcewintime of the lifebar), with the game's fightfx numbers (an Explod of an F animation the
 // stock file lacks is not made; PalNo is given to the fighters).
-const ReplayFormat = 13
+const ReplayFormat = 14
 
 // replayStemLayout is the UTC date-time a replay's name starts with, which
 // sorts in time order whatever the time zone.

@@ -65,14 +65,18 @@ func RunGame(m enginediff.Match, content fs.FS) ([]Frame, error) {
 	return frames, nil
 }
 
-// matchSetup is the setup the match folder is played with: one round, Ikemen
-// GO's round time, the folder's timings and seed.
+// matchSetup is the setup the match folder is played with: its rounds (one
+// by default), Ikemen GO's round time, the folder's timings, seed and
+// round-1 life.
 func matchSetup(m enginediff.Match) game.Setup {
+	// The recording plays m.Rounds rounds: a best of 2n-1 does not end before the nth.
+	rounds := 2*max(m.Rounds, 1) - 1
 	return game.Setup{
-		Rounds:           1,
+		Rounds:           rounds,
 		TimeLimitSeconds: ikemenRoundSeconds,
 		Timings:          timings(m.Timings),
 		Seed:             m.Seed,
+		Start:            [2]game.StartValues{{Life: m.P1Life}, {Life: m.P2Life}},
 	}
 }
 
@@ -87,6 +91,7 @@ func timings(t enginediff.Timings) round.Timings {
 	return round.Timings{
 		StartWaitTime: t.StartWaitTime, CtrlTime: t.CtrlTime,
 		OverWaitTime: t.OverWaitTime, OverWinTime: t.OverWinTime, OverTime: t.OverTime,
+		OverHitTime: t.OverHitTime, OverForceWinTime: t.OverForceWinTime,
 		CallTime: callTime,
 	}
 }

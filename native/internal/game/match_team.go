@@ -195,11 +195,10 @@ func (m *Match) resetTeam() error {
 // after it, as advance does for two fighters.
 func (m *Match) advanceTeam(in *[match.MaxPlayers]input.TickInput, cfg engine.TickConfig) ([match.MaxPlayers][]evaluator.SoundEvent, error) {
 	decidedBefore := m.team.Decided.Outcome != round.OutcomeNone
-	timePaused := m.timePaused()
 	if err := m.team.Step(*in, cfg); err != nil {
 		return [match.MaxPlayers][]evaluator.SoundEvent{}, err
 	}
-	m.countFightTick(timePaused)
+	m.countFightTick(m.team.Last.FightTime)
 	m.syncState()
 	m.noteKnockOuts()
 	m.settleRound(m.team.Decided, decidedBefore, m.team.Over)
