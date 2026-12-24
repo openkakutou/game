@@ -400,29 +400,34 @@ func TestFlow_RealHitReachesTheComboDamageEqualToTheLifeLost(t *testing.T) {
 	t.Fatal("no hit landed in 3000 ticks")
 }
 
-// Ikemen GO's lifebar resets sys.comboCount, which the engine's comboCount
-// trigger reads, once no opponent is in the combo (fightscreen.go:2628-2631):
-// a fighter lying knocked out in state 5150 is not. The "NICE COMBO" message
-// reads the trigger falling (data/functions.zss IkSys_ComboCount).
-func TestMatch_ComboCountTriggerEndsWhenTheKnockedOutFighterLies(t *testing.T) {
-	m := &Match{}
-	m.runtime(0).Context.ComboCount = 1 // the engine counts the hit in the tick it lands
-	hitTick(m, 1, 1, false)
-	if got := m.runtime(0).Context.ComboCount; got != 1 {
-		t.Fatalf("comboCount = %d on the tick of the first hit, want the engine's 1 kept", got)
+// The combo ends once the knocked out fighter lies in state 5150 (Ikemen GO
+// fightscreen.go:2628-2631), so the engine's comboCount trigger falls then and
+// the lifebar's "NICE COMBO" message (data/functions.zss IkSys_ComboCount) comes.
+func TestFlow_ComboCountTriggerFallsWhenTheKnockedOutFighterLies(t *testing.T) {
+	f := teamMatchFlow(t, [2]Team{{Mode: mode.TeamSingle, Size: 1}, {Mode: mode.TeamSingle, Size: 1}}, false)
+	m := f.Match
+	tickUntil(t, f, 2000, inFight(f))
+	m.fighterState(1).Health = 60
+	m.runtime(1).Context.Health = 60
+	peak := 0
+	for tick := range 3000 {
+		// 70 ticks forward, then a punch (x held 3 ticks, released 12) as the recording does.
+		in := input.TickInput{Right: tick < 70}
+		if tick >= 70 && (tick-70)%15 < 3 {
+			in = input.TickInput{Buttons: map[string]bool{"x": true}}
+		}
+		f.Tick([2]input.TickInput{in, {}})
+		count := m.runtime(0).Context.ComboCount
+		peak = max(peak, count)
+		if m.runtime(1).Context.StateNo == koLieState {
+			if peak < 2 {
+				t.Fatalf("the combo peaked at %d hits, want at least 2", peak)
+			}
+			if count != 0 {
+				t.Errorf("comboCount = %d with the knocked out fighter lying, want 0", count)
+			}
+			return
+		}
 	}
-	hitTick(m, 1, 2, false)
-	hitTick(m, 1, 3, false)
-	victim := &m.runtime(1).Context
-	victim.Health, victim.StateNo = 0, 5100
-	m.runtime(0).Context.ComboCount = 3
-	m.trackDamage()
-	if got := m.runtime(0).Context.ComboCount; got != 3 {
-		t.Fatalf("comboCount = %d while the KO'd fighter falls, want 3", got)
-	}
-	victim.StateNo = koLieState
-	m.trackDamage()
-	if got := m.runtime(0).Context.ComboCount; got != 0 {
-		t.Errorf("comboCount trigger = %d once the KO'd fighter lies, want 0", got)
-	}
+	t.Fatalf("never lay: peak %d life %d state %d x %v %v", peak, m.runtime(1).Context.Health, m.runtime(1).Context.StateNo, m.runtime(0).Context.StateNo, m.FighterState(0).Health)
 }

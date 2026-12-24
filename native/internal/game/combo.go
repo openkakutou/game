@@ -118,23 +118,6 @@ func (m *Match) trackDamage() {
 		m.receivedHits[slot] += hits
 		m.comboCount[1-slot%2] += hits
 	}
-	for side := range m.comboCount {
-		if m.receivedBy(side) == 0 {
-			m.endEngineCombo(side)
-		}
-	}
-}
-
-// endEngineCombo zeroes the comboCount trigger of side's fighters, as Ikemen
-// GO's lifebar step zeroes sys.comboCount[side] (fightscreen.go:2628-2631). The
-// engine only ends it when no opponent is in a hit state, which a fighter
-// knocked out and lying in state 5150 still is.
-func (m *Match) endEngineCombo(side int) {
-	for slot := side; slot < match.MaxPlayers; slot += 2 {
-		if m.Present(slot) {
-			m.runtime(slot).Context.ComboCount = 0
-		}
-	}
 }
 
 // receivedBy is the hits side's opponents on the field have received, Ikemen

@@ -180,8 +180,8 @@ func TestParseReplay_RefusesAFileOfTheFormatBeforeTheRoundFlow(t *testing.T) {
 // with v2.91.0 would play another match.
 func TestParseReplay_RefusesAFileSavedBeforeEngine292(t *testing.T) {
 	_, err := ParseReplay([]byte(testReplayOfFormat(8)))
-	if err == nil || err.Error() != "formatVersion 8, want 15" {
-		t.Errorf("err = %v, want formatVersion 8, want 15", err)
+	if err == nil || err.Error() != "formatVersion 8, want 16" {
+		t.Errorf("err = %v, want formatVersion 8, want 16", err)
 	}
 }
 
@@ -189,8 +189,8 @@ func TestParseReplay_RefusesAFileSavedBeforeEngine292(t *testing.T) {
 // a file saved with v2.96.0 would play another match.
 func TestParseReplay_RefusesAFileSavedBeforeEngine297(t *testing.T) {
 	_, err := ParseReplay([]byte(testReplayOfFormat(11)))
-	if err == nil || err.Error() != "formatVersion 11, want 15" {
-		t.Errorf("err = %v, want formatVersion 11, want 15", err)
+	if err == nil || err.Error() != "formatVersion 11, want 16" {
+		t.Errorf("err = %v, want formatVersion 11, want 16", err)
 	}
 }
 
