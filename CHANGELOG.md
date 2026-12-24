@@ -7,9 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The fight follows engine 2.105.0 (hits of type none, explods and helpers placed as Ikemen GO places them, a helper's own opponent, the combo's end, the round-start dialogue that holds the round). Replays saved by the previous version are refused (their format version is now 16).
+
 ### Fixed
 
-- The "NICE COMBO" (and the other combo messages) of the lifebar shows after a KO that ends a combo, on the tick Ikemen GO shows it: the combo now ends when the knocked out fighter lies on the ground, instead of never.
+- The "NICE COMBO" (and the other combo messages) of the lifebar shows after a KO that ends a combo, on the tick Ikemen GO shows it: the combo ends when the knocked out fighter lies on the ground (engine 2.105.0).
+- The KO slow motion lasts as long as in Ikemen GO: its time counts simulation ticks, not frames, so the KO letters of a lifebar (SFZ3's, 30 to 40 ticks too long) leave on the tick the real program's do. A replay now plays the slow motion of its lifebar instead of the defaults.
 
 ## [0.64.0] - 2026-12-24
 

@@ -620,15 +620,16 @@ func TestFlow_AHeldSlowMotionFrameMovesTheCameraButNothingElse(t *testing.T) {
 	m.cam = NewStageCamera(verticalStage(nil, 0, -150, 0), 50, 1, 320)
 	m.camState = m.cam.Start(CameraState{})
 	setY(m, 0, 100)
-	m.slowLeft, m.slowAcc = 10, 0
-	ticks := m.Ticks()
+	m.slowLeft = 10
+	f.Tick([2]input.TickInput{}) // the frame after the KO's tick still steps
+	ticks, before := m.Ticks(), m.CameraY()
 
 	f.Tick([2]input.TickInput{})
 
 	if m.Ticks() != ticks {
 		t.Fatalf("the held frame stepped the match: tick %d, was %d", m.Ticks(), ticks)
 	}
-	if got := m.CameraY(); !near(got, -7.7175) {
-		t.Fatalf("camera y after a held frame = %v, want -7.7175", got)
+	if got := m.CameraY(); got == before {
+		t.Fatalf("camera y after a held frame = %v, want it to move from %v", got, before)
 	}
 }

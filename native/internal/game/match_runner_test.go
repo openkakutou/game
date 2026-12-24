@@ -161,8 +161,17 @@ func TestMatch_AKOStartsTheSlowMotionButATimeoutDoesNot(t *testing.T) {
 	if m.slowLeft != 7 {
 		t.Errorf("slowLeft after the KO = %d, want 7", m.slowLeft)
 	}
-	if m.Advances() {
-		t.Error("the first slowed frame must not step the simulation")
+	if !m.Advances() {
+		t.Error("the frame after the KO's tick still steps (a recorded KO shows the next tick there)")
+	}
+	held := 0
+	for range 6 {
+		if !m.Advances() {
+			held++
+		}
+	}
+	if held == 0 {
+		t.Error("the slow motion held no frame in the six after the KO")
 	}
 
 	m, err = NewMatch(a, b, closeStage(), Setup{Rounds: 3, TimeLimitSeconds: 1, Slow: SlowMotion{Time: 7}})

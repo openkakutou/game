@@ -400,11 +400,20 @@ type Match struct {
 	// of each side knocked out last: its KO decides the round's win type.
 	knockedOut [match.MaxPlayers]bool
 	lastKO     [2]int
-	// slowLeft counts the slow motion's ticks down; slowAcc is how much of
-	// a simulation tick the slowed frames have built up.
-	slowLeft  int
-	slowAcc   float64
-	roundOver bool
+	// slowLeft counts the slow motion's ticks down.
+	slowLeft int
+	// The frame loop's clock (see Advances): tickBuilt is the time the frames
+	// have built up and tickCount the ticks it has given; frameAdd and
+	// frameSpeed are the added time and the speed of the last tick (0 is 1);
+	// noTick is a frame after which no tick steps; framePending that a frame
+	// is yet to end.
+	tickBuilt    float64
+	tickCount    int
+	frameAdd     float64
+	frameSpeed   float64
+	noTick       bool
+	framePending bool
+	roundOver    bool
 	// fightTicks is the fight time of the match's rounds so far.
 	fightTicks int
 	// roundFightTicks is the fight time of the current round alone.
@@ -624,7 +633,8 @@ func (m *Match) startPalRemaps() {
 func (m *Match) startRound() {
 	m.roundOver = false
 	m.receivedHits, m.comboCount = [match.MaxPlayers]int{}, [2]int{}
-	m.slowLeft, m.slowAcc = 0, 0
+	m.slowLeft = 0
+	m.tickBuilt, m.tickCount, m.frameAdd, m.frameSpeed, m.noTick, m.framePending = 0, 0, 0, 0, false, false
 	m.tick = 0
 	m.stageTicks = 0
 	// Ikemen GO's Camera.Init puts the camera at its start; the first follow
@@ -939,12 +949,53 @@ func (m *Match) matchEndsWith(r round.RoundResult) bool {
 }
 
 // Advances reports whether this frame steps the simulation: always, but in
-// the KO slow motion, where frames build up its speed (slow.speed, eased back
-// to full speed over the last slow.fadetime, system.go:2986-2997) and step
-// once a whole tick has built up.
+// the KO slow motion. Ikemen GO's loop (system.go:2651-2693, 2985-3005, 4226)
+// builds a tick up from the frames at the speed chosen on the last frame a
+// tick ended: slow.speed, eased back to full speed over the last slow.fadetime,
+// and slow.time counts those ticks down, not the frames. The speed block and
+// the frame time of the previous frame run here, as the match's slow motion is
+// known only once that frame's tick has been stepped.
 func (m *Match) Advances() bool {
+	if m.framePending {
+		m.endFrame()
+	}
+	m.framePending = true
+	return !m.noTick
+}
+
+// endFrame is the end of the last frame: it picks the speed when a tick ends in
+// the next frame (tickNextFrame) and builds the frame's time up (addFrameTime).
+func (m *Match) endFrame() {
+	add := m.frameAdd
+	if add == 0 {
+		add = 1
+	}
+	if int(m.tickBuilt+add) > m.tickCount {
+		m.frameSpeed = m.slowSpeed()
+	}
+	speed := m.frameSpeed
+	if speed == 0 {
+		speed = 1
+	}
+	m.noTick = true
+	if int(m.tickBuilt) > m.tickCount {
+		m.tickCount++
+		m.noTick = false
+		return
+	}
+	m.tickBuilt += add
+	if int(m.tickBuilt) > m.tickCount {
+		m.tickCount++
+		m.noTick = false
+	}
+	m.frameAdd = speed
+}
+
+// slowSpeed is the speed of the tick that ends now: 1, or the KO slow motion's,
+// which one tick of slow.time has been spent on.
+func (m *Match) slowSpeed() float64 {
 	if m.slowLeft <= 0 {
-		return true
+		return 1
 	}
 	slow := m.Setup.slowMotion()
 	speed := slow.Speed
@@ -952,12 +1003,7 @@ func (m *Match) Advances() bool {
 		speed += (1 - speed) * float64(slow.FadeTime-m.slowLeft) / float64(slow.FadeTime)
 	}
 	m.slowLeft--
-	m.slowAcc += speed
-	if m.slowAcc < 1 {
-		return false
-	}
-	m.slowAcc--
-	return true
+	return speed
 }
 
 // CommonPosition is pos, written in a space whose ratio to the common 320-wide

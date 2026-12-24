@@ -49,32 +49,30 @@ func TestShake_DefaultsAndMul(t *testing.T) {
 	}
 }
 
-// system.go:2986-2997: after a KO the match runs at slow.speed, easing back
-// to full speed over the last slow.fadetime; without one every frame steps.
-func TestMatch_KOSlowMotion(t *testing.T) {
-	m := &Match{Setup: Setup{Slow: SlowMotion{Time: 8, FadeTime: 4, Speed: 0.25}}}
-	for range 3 {
-		if !m.Advances() {
-			t.Fatal("a frame without slow motion must step")
+// system.go:2986-2997 and 2651-2693: the KO slow motion counts slow.time in
+// simulation ticks (the speed is chosen on the frame a tick ends), not in
+// frames, so its 40 ticks at 0.25 easing back over the last 30 last 90 frames.
+// The ticks are the ones Ikemen GO shows at the same frames of a recorded KO
+// (SFZ3's lifebar, kung fu man mirror, KO decided by tick 405, one dump per
+// drawn frame): 406 at the frame 405, 416 at 445, 432 at 485, 468 at 525.
+func TestMatch_KOSlowMotionCountsItsTimeInTicks(t *testing.T) {
+	m := &Match{Setup: Setup{Slow: SlowMotion{Time: 40, FadeTime: 30, Speed: 0.25}}}
+	ticks := 0
+	atFrame := map[int]int{}
+	for frame := range 526 {
+		if m.Advances() {
+			ticks++
+			if ticks == 405 {
+				m.slowLeft = 40 // the KO is decided by this tick
+			}
 		}
+		atFrame[frame] = ticks
 	}
-	m.slowLeft = 8
-	var steps []bool
-	for range 10 {
-		steps = append(steps, m.Advances())
-	}
-	stepped := 0
-	for _, s := range steps[:8] {
-		if s {
-			stepped++
+	want := map[int]int{405: 406, 445: 416, 485: 432, 525: 468}
+	for frame, tick := range want {
+		if got := atFrame[frame]; got != tick {
+			t.Errorf("frame %d: tick %d, want %d", frame, got, tick)
 		}
-	}
-	// 4 frames at 0.25, then 0.25+0.75*(0/4..3/4): 0.25,0.25,0.25,0.25 (1), 0.25 0.4375 0.625 0.8125 (2.125): 3 steps.
-	if stepped != 3 {
-		t.Errorf("steps in the slow motion = %d (%v), want 3", stepped, steps)
-	}
-	if !steps[8] || !steps[9] {
-		t.Errorf("after the slow motion every frame steps, got %v", steps[8:])
 	}
 }
 

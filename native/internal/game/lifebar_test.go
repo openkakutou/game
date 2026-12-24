@@ -172,3 +172,20 @@ func TestFlow_LifebarCallTimesHoldTheIntroForRoundThenCallFightTime(t *testing.T
 		})
 	}
 }
+
+// A replay holds the setup's rounds, timings and power, not the lifebar's KO
+// slow motion; it changes the pace of the frames, never the ticks, so the
+// lifebar of the match being played gives it (SFZ3: slow.time 40, not the 60 of
+// the default).
+func TestFlow_AReplayPlaysTheKOSlowMotionOfTheLifebar(t *testing.T) {
+	f := newTestFlow(t)
+	f.Lifebar = &HUDLifebar{Lifebar: &sharedlifebar.Lifebar{Round: sharedlifebar.Round{
+		SlowTime: 40, SlowFadeTime: 30, SlowSpeed: 0.5,
+	}}}
+	f.replay = &replayPlayer{setup: Setup{Rounds: 1}}
+	got := f.matchSetup([2]Team{}, false).Slow
+	want := SlowMotion{Time: 40, FadeTime: 30, Speed: 0.5}
+	if got != want {
+		t.Errorf("slow motion = %+v, want %+v", got, want)
+	}
+}
