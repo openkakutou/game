@@ -6,8 +6,8 @@ github.com/golang/freetype v0.0.0-20170609003504-e2365dfdc4a0 h1:DACJavvAHhabrF0
 github.com/golang/freetype v0.0.0-20170609003504-e2365dfdc4a0/go.mod h1:E/TSTwGwJL78qG/PmXZO1EjYhfJinVAhrmmHX6Z8B9k=
 github.com/google/go-cmp v0.7.0 h1:wk8382ETsv4JYUZwIsn6YpYiWiBsYLSJiTsyBybVuN8=
 github.com/google/go-cmp v0.7.0/go.mod h1:pXiqmnSA92OHEEa9HXL2W4E7lf9JzCmGVUdgjX3N/iU=
-github.com/openkakutou/character v0.39.0 h1:RtMYnVI75WtElP9Rj6yoKloZUkRg5EWHmAcyEvJ6V3o=
-github.com/openkakutou/character v0.39.0/go.mod h1:CFwSiVqXPXemhFrpTP/VbKu+i+qfFvoYA26CBmksAWE=
+github.com/openkakutou/character v0.40.0 h1:KTUfDzibg1Z0hszba8CSprEVvn/TqPK9pQsVqLD88kQ=
+github.com/openkakutou/character v0.40.0/go.mod h1:CFwSiVqXPXemhFrpTP/VbKu+i+qfFvoYA26CBmksAWE=
 github.com/openkakutou/engine/v2 v2.106.0 h1:Rg/CgcEt48ToxK72mIxftwjXVxKmw+66/0IW/C4BzRc=
 github.com/openkakutou/engine/v2 v2.106.0/go.mod h1:hOzF/tmUXrj/FL6wyzkT+VrqHUoJYme3cnKsCUfoi/M=
 github.com/openkakutou/fnt v0.4.1 h1:gLz4MfeB3Pdjslii8pThALTyZMkMmuxqcMO9tkeE5vc=
@@ -18,8 +18,8 @@ github.com/openkakutou/screenpack v0.10.0 h1:ECN3rzeeSjgZa2KwLvjmyWy+QbrGIszXpy2
 github.com/openkakutou/screenpack v0.10.0/go.mod h1:MC9xU1YkLRl3OYYH6u2PHiSaiRLLvd8IMdmq1NNnf1I=
 github.com/openkakutou/sff v0.12.1 h1:skAeFVmVO6v6GArgA28Iewa7CjhbeYQFtgpMfgaKWC8=
 github.com/openkakutou/sff v0.12.1/go.mod h1:82EBFkUd/eXXNgfvrHvk2ITwul+X3IEao9jwYGQL44U=
-github.com/openkakutou/snd v0.7.2 h1:CZdAs+a6E6Zp2HSIe9xMXu23vjQk3t6855E6B77kVzU=
-github.com/openkakutou/snd v0.7.2/go.mod h1:fAAbJE/dewexjPY3NyPhmxrYhr2sSPe5wprBVnJwHiw=
+github.com/openkakutou/snd v0.8.0 h1:tZWSWYTnMz7Qn3X5CTYMkbeXlNhEt3HKEy0YTYL0zyM=
+github.com/openkakutou/snd v0.8.0/go.mod h1:fAAbJE/dewexjPY3NyPhmxrYhr2sSPe5wprBVnJwHiw=
 github.com/openkakutou/stage v0.34.1 h1:bV3E2mtdecA2NuNhpnVbqiVW48AL0gKZIls3KgVwYms=
 github.com/openkakutou/stage v0.34.1/go.mod h1:tDO6DIODcoH8IUqyBR02mvxXQWGGfRF7xdlKXAg0nhk=
 github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 h1:1EYB5IzjZawrrnELUi78f9fPu57HuXjmddZPjrls/28=
