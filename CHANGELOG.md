@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.66.0] - 2026-12-24
+
 ### Added
 
 - The round starts dark and fades in over the lifebar's `fadein.time` (30 ticks, black, by default), as Ikemen GO does, natively and on the web (lifebar 0.23.0).
@@ -758,7 +760,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.65.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.66.0...HEAD
+[0.66.0]: https://github.com/openkakutou/game/compare/v0.65.0...v0.66.0
 [0.65.0]: https://github.com/openkakutou/game/compare/v0.64.0...v0.65.0
 [0.64.0]: https://github.com/openkakutou/game/compare/v0.63.1...v0.64.0
 [0.63.1]: https://github.com/openkakutou/game/compare/v0.63.0...v0.63.1

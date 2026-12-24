@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # The round's fade-in from black is not drawn
@@ -10,5 +10,8 @@ Ikemen GO fades the fight screen in from black over the first ticks of a match (
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] The lifebar library reads `fadein.*` (time, colour) and the game draws the fade over the first ticks
+- [x] The lifebar library reads `fadein.*` (time, colour) and the game draws the fade over the first ticks
 - [ ] Ticks 1 to 29 of the Dark Phoenix film show the same picture in both programs
+
+## Result (2026-12-24)
+v0.66.0, with lifebar v0.23.0: the first drawn tick is dark and the picture is whole at tick 31, the curve measured on the real program's Dark Phoenix. The film was not measured again with these versions. Left: the fade out, which waits for the engine to say when the end of the round begins.

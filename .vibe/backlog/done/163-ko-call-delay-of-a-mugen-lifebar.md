@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # The KO call's 10-tick delay is for a MUGEN lifebar only
@@ -12,5 +12,8 @@ Needs the lifebar library to export whether `ikemenversion` is 0 (it already rea
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] The lifebar library exports the version (a release)
-- [ ] The default lifebar's KO letters leave at the tick the real program's do (460 on the case above), SFZ3's still equal
+- [x] The lifebar library exports the version (a release)
+- [x] The default lifebar's KO letters leave at the tick the real program's do (460 on the case above), SFZ3's still equal
+
+## Result (2026-12-24)
+v0.66.0, with lifebar v0.23.0 (`CallTimes`, since 0.22.0): the default lifebar's K.O. letters leave on the real program's tick.
