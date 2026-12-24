@@ -1,3 +1,4 @@
+import "./page/page.css";
 import "@openkakutou/web-ui-kit/tokens.css";
 import "@openkakutou/web-ui-kit";
 import type { WuikLocaleSwitcherElement } from "@openkakutou/web-ui-kit";
@@ -9,6 +10,9 @@ import {
   type StoryboardAudio,
   createStoryboardAudio as createStoryboardAudioDefault,
 } from "./audio/storyboard-audio.ts";
+import { type FolderPanel, renderFolderPanel } from "./folder/folder-panel.ts";
+import type { LoadReport } from "./folder/folder-panel.ts";
+import type { UserContent } from "./folder/user-content.ts";
 import { getI18n, initAppI18n, onLocaleChange, t } from "./i18n/i18n.ts";
 import {
   type MenuInputSource,
@@ -19,10 +23,12 @@ import {
   createTickInputSource as createTickInputSourceDefault,
 } from "./input/tick-input-source.ts";
 import { discoverLifebars } from "./lifebar/discovery.ts";
+import type { LifebarManifestEntry } from "./lifebar/manifest.ts";
 import {
   type FetchLifebarManifestOptions,
   fetchLifebarManifest,
 } from "./lifebar/manifest.ts";
+import { renderHelpPanel } from "./page/help-panel.ts";
 import {
   type DrawListPainter,
   createDrawListPainter as createDrawListPainterDefault,
@@ -41,7 +47,10 @@ import {
   type StoryboardPainter,
   createStoryboardPainter as createStoryboardPainterDefault,
 } from "./rendering/storyboard-painter.ts";
-import { discoverRoster } from "./roster/discovery.ts";
+import {
+  type DiscoveredCharacter,
+  discoverRoster,
+} from "./roster/discovery.ts";
 import {
   type FetchRosterManifestOptions,
   fetchRosterManifest,
@@ -50,7 +59,7 @@ import {
   type SavedFileStore,
   createSavedFileStore,
 } from "./saves/saved-files.ts";
-import { discoverStages } from "./stage/discovery.ts";
+import { type DiscoveredStage, discoverStages } from "./stage/discovery.ts";
 import {
   type FetchStageManifestOptions,
   fetchStageManifest,
@@ -75,13 +84,15 @@ import type {
   MenuInput,
 } from "./wasm/core-types.ts";
 
-const APP_TITLE = "Quick Versus";
+const APP_TITLE = "OpenKakutou";
 
 /** The size of the canvas the screens are laid out for and the match is drawn across: 4:3, three times a 320x240 stage. */
 const VIEW_WIDTH = 960;
 const VIEW_HEIGHT = 720;
 
 export interface RenderAppOptions {
+  /** The folder the visitor opened: its characters, stages and lifebars join the game's own, and its files are read before the network is asked. */
+  userContent?: UserContent;
   /** Forwarded to `fetchRosterManifest`; injectable for testing. */
   manifestOptions?: FetchRosterManifestOptions;
   /** Fetches one file's raw bytes: a manifest path, or a game-root path the core's loader probed. Defaults to `fetch()`; injectable for testing. */
@@ -222,7 +233,15 @@ export async function renderApp(
   canvas.style.maxWidth = "100%";
   canvas.style.height = "auto";
   canvas.style.background = "#000";
-  main.append(status, hudRoot, canvas);
+  const folderPanel = renderFolderPanel({
+    onContent: (userContent) => {
+      void renderApp(root, version, { ...options, userContent });
+    },
+  });
+  const aside = document.createElement("div");
+  aside.className = "app-aside";
+  aside.append(renderHelpPanel(), folderPanel);
+  main.append(status, hudRoot, canvas, aside);
   shell.appendChild(main);
 
   root.appendChild(shell);
@@ -232,7 +251,13 @@ export async function renderApp(
   });
   activeStopByRoot.set(root, unsubscribeLocale);
 
-  const started = await startGame(canvas, hudRoot, status, options);
+  const started = await startGame(
+    canvas,
+    hudRoot,
+    status,
+    folderPanel,
+    options,
+  );
   if (started === null) return stoppedHandle;
 
   const stop = () => {
@@ -248,15 +273,53 @@ async function mountLifebars(
   manifestOptions: FetchLifebarManifestOptions | undefined,
   fetchBytes: (filePath: string) => Promise<Uint8Array>,
   mountFiles: typeof mountFilesDefault,
+  extra: readonly LifebarManifestEntry[],
 ): Promise<string> {
   const manifest = await fetchLifebarManifest(manifestOptions);
   if (!manifest.ok) return lifebarNotice(manifest.error);
-  const reports = await discoverLifebars(manifest.entries, {
+  const reports = await discoverLifebars([...manifest.entries, ...extra], {
     fetchBytes,
     mountFiles,
   });
   if (reports.length === 0) return "";
   return lifebarNotice(reports.join("; "));
+}
+
+/** What the game loaded of the visitor's folder, and what it could not, each by name with its reason. */
+function reportOf(
+  userContent: UserContent,
+  roster: readonly DiscoveredCharacter[],
+  stages: readonly DiscoveredStage[],
+  ownCharacters: number,
+  ownStages: number,
+): LoadReport {
+  const problems = [...userContent.problems];
+  const mine = userContent.characters.map((entry, index) => ({
+    entry,
+    found: roster[ownCharacters + index],
+  }));
+  for (const { entry, found } of mine) {
+    if (found?.status === "error") {
+      problems.push({ name: `chars/${entry.id}`, reason: found.message });
+    }
+  }
+  const myStages = userContent.stages.map((entry, index) => ({
+    entry,
+    found: stages[ownStages + index],
+  }));
+  for (const { entry, found } of myStages) {
+    if (found?.status === "error") {
+      problems.push({ name: entry.files.def, reason: found.message });
+    }
+  }
+  return {
+    loaded: {
+      characters: mine.filter(({ found }) => found?.status === "ok").length,
+      stages: myStages.filter(({ found }) => found?.status === "ok").length,
+      lifebars: userContent.lifebars.length,
+    },
+    problems,
+  };
 }
 
 function lifebarNotice(error: string): string {
@@ -275,10 +338,16 @@ async function startGame(
   canvas: HTMLCanvasElement,
   hudRoot: HTMLElement,
   status: HTMLElement,
+  folderPanel: FolderPanel,
   options: RenderAppOptions,
 ): Promise<AppHandle | null> {
   const bridgeOptions = options.coreBridgeOptions;
-  const fetchBytes = options.fetchBytes ?? defaultFetchBytes;
+  const userContent = options.userContent;
+  const fetchOver = options.fetchBytes ?? defaultFetchBytes;
+  const fetchBytes = async (filePath: string): Promise<Uint8Array> => {
+    const own = userContent ? await userContent.read(filePath) : null;
+    return own ?? fetchOver(filePath);
+  };
   const mountFiles =
     options.mountFiles ?? ((files) => mountFilesDefault(files, bridgeOptions));
   const characterName =
@@ -307,7 +376,11 @@ async function startGame(
     );
     return null;
   }
-  const roster = await discoverRoster(rosterManifest.entries, {
+  const rosterEntries = [
+    ...rosterManifest.entries,
+    ...(userContent?.characters ?? []),
+  ];
+  const roster = await discoverRoster(rosterEntries, {
     fetchBytes,
     mountFiles,
     characterName,
@@ -324,7 +397,11 @@ async function startGame(
     );
     return null;
   }
-  const stages = await discoverStages(stageManifest.entries, {
+  const stageEntries = [
+    ...stageManifest.entries,
+    ...(userContent?.stages ?? []),
+  ];
+  const stages = await discoverStages(stageEntries, {
     fetchBytes,
     mountFiles,
     loadStage,
@@ -336,16 +413,28 @@ async function startGame(
     options.lifebarManifestOptions,
     fetchBytes,
     mountFiles,
+    userContent?.lifebars ?? [],
   );
 
   // A character or stage that failed discovery is not in the game: the core
   // lists only what it has files for.
-  const characters = rosterManifest.entries.filter(
+  const characters = rosterEntries.filter(
     (_entry, index) => roster[index].status === "ok",
   );
-  const playableStages = stageManifest.entries.filter(
+  const playableStages = stageEntries.filter(
     (_entry, index) => stages[index].status === "ok",
   );
+  if (userContent) {
+    folderPanel.showReport(
+      reportOf(
+        userContent,
+        roster,
+        stages,
+        rosterManifest.entries.length,
+        stageManifest.entries.length,
+      ),
+    );
+  }
   status.textContent = t("status.startingGame", "Starting the game…");
   // The files the game wrote on an earlier visit go back where it reads them.
   const savedFiles = (options.createSavedFileStore ?? createSavedFileStore)();

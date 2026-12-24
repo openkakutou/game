@@ -29,6 +29,16 @@ describe("fetchRosterManifest", () => {
     });
   });
 
+  it("accepts an entry with no portrait: the game draws portraits from the sprite files", async () => {
+    const { portrait: _unused, ...withoutPortrait } = entry("ryu");
+
+    const result = await fetchRosterManifest({
+      fetchManifestSource: async () => JSON.stringify([withoutPortrait]),
+    });
+
+    expect(result).toEqual({ ok: true, entries: [withoutPortrait] });
+  });
+
   it("accepts an entry that declares an optional .snd sound file path (backlog item 013)", async () => {
     const withSound = {
       ...entry("ryu"),

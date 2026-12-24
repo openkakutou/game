@@ -22,5 +22,32 @@
     "wins": "Victoires : {{count}}",
     "roundInfo": "Round {{round}} · Meilleur des {{bestOf}}",
     "roundAnnouncement": "Round {{round}} commencé. {{p1Wins}} - {{p2Wins}}."
+  },
+  "help": {
+    "title": "Commandes",
+    "needsKeys": "Il faut un clavier ou une manette : il n'y a pas encore de commande tactile.",
+    "action": "En combat",
+    "player1": "Joueur 1",
+    "player2": "Joueur 2",
+    "move": "Déplacement",
+    "arrowKeys": "Touches fléchées",
+    "buttonsABC": "Boutons a b c",
+    "buttonsXYZ": "Boutons x y z",
+    "menus": "Menus : touches fléchées ou W A S D, Entrée ou Espace pour valider, Échap ou Retour arrière pour revenir. Appuyez sur Entrée sur l'écran titre pour commencer.",
+    "pause": "En combat, Échap ouvre le menu pause.",
+    "gamepad": "Une manette est utilisée dès qu'elle est branchée, la première pour le joueur 1 et la deuxième pour le joueur 2 : la croix directionnelle déplace, A et B valident et reviennent, Start met en pause."
+  },
+  "folder": {
+    "title": "Vos propres personnages",
+    "intro": "Ouvrez un dossier de votre ordinateur : un dossier de jeu qui contient chars, stages et lifebars, l'un de ces dossiers, ou le dossier d'un personnage. Il est lu dans votre navigateur et n'est envoyé nulle part.",
+    "prompt": "Ouvrir vos personnages…",
+    "reading": "Lecture du dossier…",
+    "loaded": "{{characters}}, {{stages}}, {{lifebars}} chargés",
+    "character": "personnage",
+    "characters": "personnages",
+    "stage": "décor",
+    "stages": "décors",
+    "lifebar": "barre de vie",
+    "lifebars": "barres de vie"
   }
 }

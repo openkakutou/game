@@ -21,7 +21,8 @@ export interface RosterManifestEntry {
     /** The character's `.snd` sound file path, decoded at match start so its hit/voice/taunt sound effects (backlog item 013) can play. Optional and legitimately absent for a character with no sound file — unlike `def`/`air`/`cns`/`cmd`, which every entry must have (and `sff`, which every entry without a `model` must have). */
     snd?: string;
   };
-  portrait: string;
+  /** Unused by the game, which draws portraits from the sprite files; kept for manifests written for it. */
+  portrait?: string;
 }
 
 export type RosterManifestResult =
@@ -47,7 +48,7 @@ function isValidEntry(value: unknown): value is RosterManifestEntry {
   if (typeof value !== "object" || value === null) return false;
   const entry = value as Record<string, unknown>;
   if (typeof entry.id !== "string" || entry.id.length === 0) return false;
-  if (typeof entry.portrait !== "string" || entry.portrait.length === 0) {
+  if (entry.portrait !== undefined && typeof entry.portrait !== "string") {
     return false;
   }
   const files = entry.files;
@@ -106,7 +107,7 @@ export async function fetchRosterManifest(
     if (!isValidEntry(item)) {
       return {
         ok: false,
-        error: `roster manifest entry at index ${index} is missing required fields (id, portrait, files.def/air/cns and files.sff or files.model)`,
+        error: `roster manifest entry at index ${index} is missing required fields (id, files.def/air/cns and files.sff or files.model)`,
       };
     }
     entries.push(item);

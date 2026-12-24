@@ -431,7 +431,7 @@ describe("renderApp", () => {
     expect(shell).not.toBeNull();
     const toolbar = shell?.querySelector('[slot="toolbar"]');
     expect(toolbar?.tagName.toLowerCase()).toBe("wuik-toolbar");
-    expect(toolbar?.textContent).toBe("Quick Versus — v0.1.0");
+    expect(toolbar?.textContent).toBe("OpenKakutou — v0.1.0");
   });
 
   it("mounts a locale switcher in the toolbar (backlog item 009)", async () => {
@@ -490,8 +490,132 @@ describe("renderApp", () => {
 
     expect(root.querySelectorAll("wuik-app-shell")).toHaveLength(1);
     expect(root.querySelector('[slot="toolbar"]')?.textContent).toBe(
-      "Quick Versus — v0.2.0",
+      "OpenKakutou — v0.2.0",
     );
+  });
+});
+
+describe("the page around the game", () => {
+  it("shows the controls and the way to open one's own folder beside the canvas", async () => {
+    const root = document.createElement("div");
+
+    await renderApp(root, "0.1.0", fakes().options);
+
+    expect(root.querySelector("main .app-help h2")?.textContent).toBe(
+      "Controls",
+    );
+    expect(
+      root.querySelector("main .app-folder wuik-file-drop-zone"),
+    ).not.toBeNull();
+  });
+
+  it("adds the characters, stages and lifebars of an opened folder to the game's own, and reads its files before the network", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    const fetched: string[] = [];
+    f.options.fetchBytes = async (filePath: string) => {
+      fetched.push(filePath);
+      return new Uint8Array();
+    };
+    const own = new Uint8Array([7]);
+    const userContent = {
+      characters: [
+        {
+          id: "kira",
+          files: {
+            def: "chars/kira/k.def",
+            air: "chars/kira/k.air",
+            cns: "chars/kira/k.cns",
+            cmd: "",
+          },
+        },
+      ],
+      stages: [{ id: "dojo", files: { def: "stages/dojo.def" } }],
+      lifebars: [],
+      problems: [],
+      read: async (path: string) => (path === "chars/kira/k.def" ? own : null),
+    };
+
+    await renderApp(root, "0.1.0", { ...f.options, userContent });
+
+    const request = vi.mocked(f.options.startFlow).mock.calls[0]?.[0];
+    expect(request?.characters.map((entry) => entry.id)).toEqual([
+      "ryu",
+      "ken",
+      "kira",
+    ]);
+    expect(request?.stages.map((entry) => entry.id)).toEqual([
+      "training-room",
+      "dojo",
+    ]);
+    const mounted = f.mountFiles.mock.calls.flatMap((call) => call[0]);
+    expect(
+      mounted.find((file) => file.name === "chars/kira/k.def")?.bytes,
+    ).toBe(own);
+    expect(fetched).not.toContain("chars/kira/k.def");
+    expect(root.querySelector(".folder-report")?.textContent).toContain(
+      "1 character, 1 stage, 0 lifebars loaded",
+    );
+  });
+
+  it("names what the core could not load of the opened folder, and still starts the game", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    f.options.characterName = vi.fn(async (def: string) =>
+      def === "chars/bad/b.def"
+        ? { ok: false as const, error: "no such animation" }
+        : { ok: true as const, name: def },
+    ) as unknown as typeof f.options.characterName;
+    const userContent = {
+      characters: [
+        {
+          id: "bad",
+          files: {
+            def: "chars/bad/b.def",
+            air: "chars/bad/b.air",
+            cns: "chars/bad/b.cns",
+            cmd: "",
+          },
+        },
+      ],
+      stages: [],
+      lifebars: [],
+      problems: [{ name: "chars/empty", reason: "it holds no .def file" }],
+      read: async () => new Uint8Array(),
+    };
+
+    await renderApp(root, "0.1.0", { ...f.options, userContent });
+
+    const report = root.querySelector(".folder-report")?.textContent ?? "";
+    expect(report).toContain("0 characters");
+    expect(report).toContain("chars/bad: no such animation");
+    expect(report).toContain("chars/empty: it holds no .def file");
+    expect(f.options.startFlow).toHaveBeenCalled();
+  });
+
+  it("restarts the game with the folder a visitor opens", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    await renderApp(root, "0.1.0", f.options);
+    const zone = root.querySelector("wuik-file-drop-zone") as HTMLElement;
+    const def = "[Files]\nanim = k.air\ncns = k.cns\nsprite = k.sff\n";
+    const names = ["k.def", "k.air", "k.cns", "k.sff"];
+    const files = names.map(
+      (name) => new File([name === "k.def" ? def : "x"], name),
+    );
+
+    zone.dispatchEvent(
+      new CustomEvent("wuik-files-selected", {
+        detail: { files, paths: names.map((name) => `kira/${name}`) },
+        bubbles: true,
+      }),
+    );
+
+    await vi.waitFor(() => {
+      expect(vi.mocked(f.options.startFlow)).toHaveBeenCalledTimes(2);
+    });
+    const request = vi.mocked(f.options.startFlow).mock.calls[1]?.[0];
+    expect(request?.characters.map((entry) => entry.id)).toContain("kira");
   });
 });
 
@@ -1179,7 +1303,7 @@ describe("live locale switching (backlog item 009)", () => {
 
     // The toolbar's brand title/version stay untranslated proper nouns.
     expect(root.querySelector('[slot="toolbar"]')?.textContent).toBe(
-      "Quick Versus — v0.1.0",
+      "OpenKakutou — v0.1.0",
     );
   });
 });

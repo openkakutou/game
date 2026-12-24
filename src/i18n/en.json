@@ -22,5 +22,32 @@
     "wins": "Wins: {{count}}",
     "roundInfo": "Round {{round}} · Best of {{bestOf}}",
     "roundAnnouncement": "Round {{round}} started. {{p1Wins}} - {{p2Wins}}."
+  },
+  "help": {
+    "title": "Controls",
+    "needsKeys": "You need a keyboard or a gamepad: there is no touch control yet.",
+    "action": "In a match",
+    "player1": "Player 1",
+    "player2": "Player 2",
+    "move": "Move",
+    "arrowKeys": "Arrow keys",
+    "buttonsABC": "Buttons a b c",
+    "buttonsXYZ": "Buttons x y z",
+    "menus": "Menus: arrow keys or W A S D, Enter or Space to confirm, Esc or Backspace to go back. Press Enter on the title screen to start.",
+    "pause": "In a match, Esc opens the pause menu.",
+    "gamepad": "A gamepad is used as soon as it is connected, the first for player 1 and the second for player 2: the d-pad moves, A and B confirm and go back, Start pauses."
+  },
+  "folder": {
+    "title": "Your own characters",
+    "intro": "Open a folder of your computer: a game folder with chars, stages and lifebars in it, one of those folders, or one character's folder. It is read in your browser and sent nowhere.",
+    "prompt": "Open your characters…",
+    "reading": "Reading the folder…",
+    "loaded": "{{characters}}, {{stages}}, {{lifebars}} loaded",
+    "character": "character",
+    "characters": "characters",
+    "stage": "stage",
+    "stages": "stages",
+    "lifebar": "lifebar",
+    "lifebars": "lifebars"
   }
 }

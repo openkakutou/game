@@ -10,8 +10,8 @@ import type { loadStage, mountFiles } from "../wasm/core-bridge.ts";
 import { type StageManifestEntry, fetchFirstFile } from "./manifest.ts";
 
 export type DiscoveredStage =
-  | { id: string; portrait: string; status: "ok"; name: string }
-  | { id: string; portrait: string; status: "error"; message: string };
+  | { id: string; portrait?: string; status: "ok"; name: string }
+  | { id: string; portrait?: string; status: "error"; message: string };
 
 export interface DiscoverStagesDeps {
   /** Fetches one stage file's raw bytes, given its manifest path. */

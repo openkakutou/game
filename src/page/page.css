@@ -1,0 +1,104 @@
+/* The page around the game: the canvas, then the controls and the folder to open. Kit tokens only. */
+body {
+  margin: 0;
+  background: var(--wuik-color-bg);
+  color: var(--wuik-color-text);
+  font-family: var(--wuik-font-family-base);
+  font-size: var(--wuik-font-size-base);
+  line-height: var(--wuik-line-height-base);
+}
+
+.app-title {
+  font-weight: var(--wuik-font-weight-bold);
+  margin-right: auto;
+}
+
+main {
+  display: grid;
+  justify-items: center;
+  gap: var(--wuik-space-4);
+  padding: var(--wuik-space-4);
+}
+
+.app-status {
+  margin: 0;
+  min-height: 1.4em;
+  max-width: 60rem;
+}
+
+.app-aside {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: var(--wuik-space-5);
+  width: min(100%, 60rem);
+}
+
+.app-help,
+.app-folder {
+  background: var(--wuik-color-surface);
+  border: 1px solid var(--wuik-color-border);
+  border-radius: var(--wuik-radius-card);
+  padding: var(--wuik-space-4);
+}
+
+.app-help h2,
+.app-folder h2 {
+  margin: 0 0 var(--wuik-space-3);
+  font-size: var(--wuik-font-size-lg);
+}
+
+.app-help table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: var(--wuik-space-3) 0;
+}
+
+.app-help th,
+.app-help td {
+  text-align: left;
+  padding: var(--wuik-space-2) var(--wuik-space-3) var(--wuik-space-2) 0;
+  border-top: 1px solid var(--wuik-color-border);
+}
+
+.app-help td {
+  font-family: var(--wuik-font-family-mono);
+}
+
+.app-help ul {
+  margin: 0;
+  padding-left: var(--wuik-space-5);
+  display: grid;
+  gap: var(--wuik-space-2);
+}
+
+.help-needs-keys {
+  margin: 0 0 var(--wuik-space-2);
+  color: var(--wuik-color-text-muted);
+}
+
+/* On a touch screen there is no way to play: say it first. */
+@media (pointer: coarse) {
+  .help-needs-keys {
+    color: var(--wuik-color-text);
+    border-left: 4px solid var(--wuik-color-primary);
+    padding-left: var(--wuik-space-3);
+    font-weight: var(--wuik-font-weight-bold);
+  }
+
+  .app-aside .app-help {
+    order: -1;
+  }
+}
+
+.folder-report p {
+  margin: var(--wuik-space-3) 0 0;
+}
+
+.folder-problems {
+  margin: var(--wuik-space-2) 0 0;
+  padding-left: var(--wuik-space-5);
+  display: grid;
+  gap: var(--wuik-space-1);
+  color: var(--wuik-color-text);
+  overflow-wrap: anywhere;
+}
