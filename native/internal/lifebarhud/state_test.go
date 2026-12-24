@@ -160,7 +160,7 @@ func TestFill_ClockRoundAndWinsComeFromTheMatch(t *testing.T) {
 	if len(st.Wins[0]) != 1 || st.Wins[0][0] != (view.Win{Type: view.WinTime, Perfect: true}) || len(st.Wins[1]) != 0 {
 		t.Errorf("wins = %+v", st.Wins)
 	}
-	if want := SecondsLeft(f.Match.Setup.TimeLimitSeconds, f.Match.State.RoundTimer); st.Seconds != want {
+	if want := SecondsLeft(f.Match.Setup.TimeLimitSeconds, f.Match.State.RoundTimer, f.Match.Setup.TicksPerCount()); st.Seconds != want {
 		t.Errorf("seconds = %d, want %d", st.Seconds, want)
 	}
 }
@@ -229,5 +229,19 @@ func TestFill_HitFollowsTheFightersReceivedHitsAndMoveType(t *testing.T) {
 	Fill(&st, f, &faces)
 	if st.Sides[1].Fighters[0].Hit != view.HitYes || st.Sides[0].Fighters[0].Hit != view.HitNot {
 		t.Errorf("hit after P1 landed one = %v for P1, %v for P2; want HitNot and HitYes", st.Sides[0].Fighters[0].Hit, st.Sides[1].Fighters[0].Hit)
+	}
+}
+
+// The timer shows the counts left: a count lasts the lifebar's framespercount ticks.
+func TestSecondsLeft_CountsInTheLifebarsFramesPerCount(t *testing.T) {
+	for _, c := range []struct{ limit, perCount, ticks, want int }{
+		{99, 60, 5940, 99}, {99, 60, 5881, 99}, {99, 60, 5880, 98},
+		{99, 30, 2970, 99}, {99, 30, 2940, 98}, {99, 30, 1, 1},
+		{99, 0, 120, 2},
+		{0, 30, 500, view.NoTimeLimit},
+	} {
+		if got := SecondsLeft(c.limit, c.ticks, c.perCount); got != c.want {
+			t.Errorf("SecondsLeft(%d, %d, %d) = %d, want %d", c.limit, c.ticks, c.perCount, got, c.want)
+		}
 	}
 }

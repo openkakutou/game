@@ -224,6 +224,9 @@ type Setup struct {
 	// plays: no CPU, AI level 0 (a co-op side's members whose player has a
 	// controller).
 	Persons [match.MaxPlayers]bool
+	// FramesPerCount is the lifebar's [Time] framespercount, the ticks a count
+	// of the round timer lasts; 0 is 60.
+	FramesPerCount int
 	// Timings are the round's announcement times, the lifebar's [Round]
 	// values; zero ones are Ikemen GO's defaults.
 	Timings round.Timings
@@ -296,12 +299,22 @@ func (s Setup) Validate() error {
 	return nil
 }
 
-// RoundTimerTicks converts the setup's time limit to simulation ticks.
+// RoundTimerTicks converts the setup's time limit to simulation ticks: the limit
+// is in counts of the timer, each FramesPerCount ticks long.
 func (s Setup) RoundTimerTicks() int {
 	if s.TimeLimitSeconds == 0 {
 		return UnlimitedTimer
 	}
-	return s.TimeLimitSeconds * TickRateHz
+	return s.TimeLimitSeconds * s.TicksPerCount()
+}
+
+// TicksPerCount is how many ticks a count of the round timer lasts: the
+// lifebar's [Time] framespercount, 60 when it gives none.
+func (s Setup) TicksPerCount() int {
+	if s.FramesPerCount <= 0 {
+		return TickRateHz
+	}
+	return s.FramesPerCount
 }
 
 // ResolveBounds returns the stage's own boundaries when valid, else a

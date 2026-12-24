@@ -299,3 +299,18 @@ func TestMissingFiles_ListsTheFontOfAStoryboardAndTheFileItsDefNames(t *testing.
 		t.Errorf("files = %v, want the .ttf listed and the mounted .def not", got)
 	}
 }
+
+// A palette file the .def names (pal1 = Colors/a.act) is looked for by the
+// loader, so the web fetches it with the other files: without it a character
+// is drawn in its sheet's own palette, whatever palette a replay or the
+// select screen chose.
+func TestMissingFiles_ListsThePaletteFilesTheDefNames(t *testing.T) {
+	c := New()
+	probeChar(t, c, "cmd = x.cmd\ncns = x.cns\nst = x.cns\npal1 = Colors/a.act\npal2 = Colors/b.act\n")
+	got := missingOf(t, c, "chars/x/x.def")
+	for _, want := range []string{"chars/x/Colors/a.act", "chars/x/Colors/b.act"} {
+		if !slices.Contains(got, want) {
+			t.Errorf("files = %v, want %q among them", got, want)
+		}
+	}
+}

@@ -18,6 +18,14 @@ pid=$!
 sleep 2
 shot() { import -window root "$out/$1.png"; }
 key() { xdotool key --clearmodifiers "$@"; sleep 0.4; }
+# shot_when NAME X,Y COLOUR: a shot taken once the pixel has the colour, or after 10 s as it is (the check then says so).
+shot_when() {
+  for _ in $(seq 20); do
+    shot "$1"
+    [ "$(convert "$out/$1.png" -format "%[hex:u.p{$2}]" info:)" = "$3" ] && return
+    sleep 0.5
+  done
+}
 shot 0a-title
 key Return; shot 0b-main-menu    # title -> main menu
 key Down Down Down Down Down Down Down Down Down Return   # Versus: Arcade, Free Battle, Survival, Survival Co-op, Team Arcade, Team Co-op, Team Versus, Time Attack, Training, Versus, Versus Co-op, Watch in file-name order
@@ -327,7 +335,7 @@ key Return                       # title -> main menu
 key Down Down Down Down Down Down Down Down Down Down Down Down Down Return # Options (after Arcade, Free Battle, Survival, Survival Co-op, Team Arcade, Team Co-op, Team Versus, Time Attack, Training, Versus, Versus Co-op, Watch, Replays)
 key Down Down Down Down Return; shot 23-appearance-default   # Appearance, drawn with the default pack
 key Right; shot 24-appearance-preview-alt                    # Screenpack: alt
-key Down; shot 25-appearance-lifebar-sample                  # Lifebar row: the sample
+key Down; shot_when 25-appearance-lifebar-sample 310,440 FAD23C # Lifebar row: the sample, once loaded
 key Escape; sleep 0.5; shot 26-options-after-alt             # leave the page: applied and saved
 key Escape                       # leave Options
 key Down Return                  # Quit
