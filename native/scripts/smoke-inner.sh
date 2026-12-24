@@ -377,14 +377,15 @@ fi
 grep -q 'needs OpenGL 3.3' "$out/gl21.log" || { echo "no clear OpenGL 3.3 message:"; cat "$out/gl21.log"; exit 1; }
 
 # 3. Quick versus: two characters on the command line start the match with
-# no menu (Ikemen GO's command line), so frame 30 already shows the match, still
+# no menu (Ikemen GO's command line), so frame 40 already shows the match, still
 # in its intro, not the menu.
-./dist/openkakutou-linux-amd64 fighter rival -content "$content" -s arena -rounds 1 -p2.ai 1 -frames 30 -capture "$out/11-quick-versus.png"
+./dist/openkakutou-linux-amd64 fighter rival -content "$content" -s arena -rounds 1 -p2.ai 1 -frames 40 -capture "$out/11-quick-versus.png"
 cmp -s "$out/7-capture.png" "$out/11-quick-versus.png" && { echo "quick versus showed the menu"; exit 1; }
 
 # 4. The HUD draws the content's lifebars/default (testdata, original art):
 # P1's full life bar is its yellow front sprite (#FAD23C), not the built-in bars.
-./dist/openkakutou-linux-amd64 fighter rival -content "$content" -s arena -width 960 -height 720 -frames 30 -capture "$out/12-lifebar.png"
+# Frame 40: the round fades in from black over its first 30 ticks.
+./dist/openkakutou-linux-amd64 fighter rival -content "$content" -s arena -width 960 -height 720 -frames 40 -capture "$out/12-lifebar.png"
 bar=$(convert "$out/12-lifebar.png" -format '%[hex:u.p{150,40}]' info:)
 [ "$bar" = "FAD23C" ] || { echo "lifebar not drawn: P1 bar pixel is $bar, want FAD23C"; exit 1; }
 
@@ -392,7 +393,7 @@ bar=$(convert "$out/12-lifebar.png" -format '%[hex:u.p{150,40}]' info:)
 # -togglelifebars hides the bars drawn in step 4.
 ./dist/openkakutou-linux-amd64 fighter rival -content "$content" -s arena -width 960 -height 720 \
   -setvolume 50 -nojoy -maxpowermode -fight lifebars/default/fight.def -r default -togglelifebars \
-  -frames 30 -capture "$out/12b-options.png" >"$out/options.log" 2>&1
+  -frames 40 -capture "$out/12b-options.png" >"$out/options.log" 2>&1
 ! grep -q 'is not supported yet\|not found' "$out/options.log" || { echo "run options raised a notice:"; cat "$out/options.log"; exit 1; }
 hidden=$(convert "$out/12b-options.png" -format '%[hex:u.p{150,40}]' info:)
 [ "$hidden" != "FAD23C" ] || { echo "-togglelifebars: the life bar is still drawn"; exit 1; }
