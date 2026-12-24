@@ -18,7 +18,7 @@ pid=$!
 sleep 2
 shot() { import -window root "$out/$1.png"; }
 key() { xdotool key --clearmodifiers "$@"; sleep 0.4; }
-# shot_when NAME X,Y COLOUR: a shot taken once the pixel has the colour, or after 10 s as it is (the check then says so).
+# shot_when NAME X,Y COLOUR: a shot taken once the pixel has the colour (every screen fades in), or after 10 s as it is (the check then says so).
 shot_when() {
   for _ in $(seq 20); do
     shot "$1"
@@ -26,14 +26,14 @@ shot_when() {
     sleep 0.5
   done
 }
-shot 0a-title
-key Return; shot 0b-main-menu    # title -> main menu
+shot_when 0a-title 500,244 F0384A
+key Return; shot_when 0b-main-menu 500,244 F0384A    # title -> main menu
 key Down Down Down Down Down Down Down Down Down Return   # Versus: Arcade, Free Battle, Survival, Survival Co-op, Team Arcade, Team Co-op, Team Versus, Time Attack, Training, Versus, Versus Co-op, Watch in file-name order
-shot 1-select-p1
-key Return; shot 2-select-p2
-key Right Return; shot 3-stage
-key Return; shot 4-setup
-key Return; shot 4b-versus       # start (cursor is on "Start"): the VS screen
+shot_when 1-select-p1 200,100 2B0C15
+key Return; shot_when 2-select-p2 200,100 2B0C15
+key Right Return; shot_when 3-stage 200,100 16161C
+key Return; shot_when 4-setup 200,100 16161C
+key Return; shot_when 4b-versus 200,100 16070C       # start (cursor is on "Start"): the VS screen
 key Return                       # skip the VS screen: the match
 sleep 3; shot 5-match   # the intro and the calls hold the fight for 2.35 s (141 ticks)
 xdotool keydown f; sleep 1; xdotool keyup f; shot 6-match-attack
@@ -65,12 +65,12 @@ sky=$(convert "$out/5-match.png" -format '%[hex:u.p{200,200}]' info:)
 [ "$sky" = "5A96E6" ] || { echo "stage background layer missing: top-left pixel is $sky, want 5A96E6"; exit 1; }
 
 # The title and the main menu are drawn from the built-in screenpack (the
-# fixture has no screenpacks/), not the old flat backdrop: the logo's orange
-# underline (#FF5C38, at the window centre, 640x231 in a 1280x800 display) is
+# fixture has no screenpacks/), not the old flat backdrop: the logo's red
+# and blue rule (#F0384A at 500x244 of the 1280x800 display, #3D8BFF at 760x244) is
 # in both, and the gradient background and text give them hundreds of colours.
 for shot_name in 0a-title 0b-main-menu; do
-  logo=$(convert "$out/$shot_name.png" -format '%[hex:u.p{640,231}]' info:)
-  [ "$logo" = "FF5C38" ] || { echo "$shot_name: the screenpack logo is missing: pixel is $logo, want FF5C38"; exit 1; }
+  logo=$(convert "$out/$shot_name.png" -format '%[hex:u.p{500,244}]%[hex:u.p{760,244}]' info:)
+  [ "$logo" = "F0384A3D8BFF" ] || { echo "$shot_name: the screenpack logo is missing: pixels are $logo, want F0384A3D8BFF"; exit 1; }
   [ "$(identify -format %k "$out/$shot_name.png")" -gt 200 ] || { echo "$shot_name: too few colours for a screenpack screen"; exit 1; }
 done
 
@@ -80,7 +80,7 @@ pid=$!
 sleep 2
 key Return; key Down Down Down Down Down Down Down Down Down Return # title, Versus (after Arcade, Free Battle, Survival, Survival Co-op, Team Arcade, Team Co-op, Team Versus, Time Attack, Training)
 key Return; key Right Return; key Return   # P1, P2, stage
-key Up Right; shot 9-setup-cpu             # Player 2 row -> CPU
+key Up Right; shot_when 9-setup-cpu 200,100 16161C             # Player 2 row -> CPU
 key Down Return                            # Start
 key Return                                 # skip the VS screen
 sleep 5; shot 10-match-cpu   # the CPU moves once the fight has started (2.35 s)
@@ -116,10 +116,10 @@ cmp -s "$out/28-watch-match-a.png" "$out/29-watch-match-b.png" && { echo "the tw
 pid=$!
 sleep 2
 key Return; key Return                     # title, Arcade
-shot 30-arcade-select
-key Return; shot 31-arcade-versus          # fighter picked: no stage select, no setup, the VS screen
+shot_when 30-arcade-select 200,100 2B0C15
+key Return; shot_when 31-arcade-versus 200,100 16070C          # fighter picked: no stage select, no setup, the VS screen
 key Return                                 # skip the VS screen
-sleep 2; shot 32-arcade-match
+sleep 2; shot_when 32-arcade-match 200,200 5A96E6
 kill -0 $pid
 kill $pid; wait $pid 2>/dev/null || true
 ! grep -q "built-in Arcade mode" "$out/arcade.log" || { echo "the Arcade mode was not read from modes/:"; cat "$out/arcade.log"; exit 1; }
@@ -133,10 +133,10 @@ sky=$(convert "$out/32-arcade-match.png" -format '%[hex:u.p{200,200}]' info:)
 pid=$!
 sleep 2
 key Return; key Down Down Return                # title, Survival
-key Return; shot 32a-survival-stage         # fighter picked: the stage select
-key Return; shot 32b-survival-versus        # stage picked: the VS screen
+key Return; shot_when 32a-survival-stage 200,100 16161C         # fighter picked: the stage select
+key Return; shot_when 32b-survival-versus 200,100 16070C        # stage picked: the VS screen
 key Return                                 # skip the VS screen
-sleep 2; shot 32c-survival-match
+sleep 2; shot_when 32c-survival-match 200,200 5A96E6
 kill -0 $pid
 kill $pid; wait $pid 2>/dev/null || true
 ! grep -q "built-in Survival mode" "$out/survival.log" || { echo "the Survival mode was not read from modes/:"; cat "$out/survival.log"; exit 1; }
@@ -150,9 +150,9 @@ sky=$(convert "$out/32c-survival-match.png" -format '%[hex:u.p{200,200}]' info:)
 pid=$!
 sleep 2
 key Return; key Down Down Down Down Down Down Down Return           # title, Time Attack
-key Return; shot 32d-timeattack-versus      # fighter picked: the VS screen
+key Return; shot_when 32d-timeattack-versus 200,100 16070C      # fighter picked: the VS screen
 key Return                                 # skip the VS screen
-sleep 2; shot 32e-timeattack-match
+sleep 2; shot_when 32e-timeattack-match 200,200 5A96E6
 kill -0 $pid
 kill $pid; wait $pid 2>/dev/null || true
 ! grep -q "built-in Time Attack mode" "$out/timeattack.log" || { echo "the Time Attack mode was not read from modes/:"; cat "$out/timeattack.log"; exit 1; }
@@ -171,10 +171,10 @@ key Return                                 # side 1: Simul of 2
 key Return; key Return                     # players 1 and 3 (no pad: the shared menu)
 key Return                                 # side 2: Simul of 2
 key Return; key Return                     # players 2 and 4 (no pad: the shared menu)
-shot 32g-versuscoop-stage
+shot_when 32g-versuscoop-stage 200,100 16161C
 key Return; key Return                     # the stage, the setup: the VS screen
 key Return                                 # skip the VS screen
-sleep 2; shot 32h-versuscoop-match
+sleep 2; shot_when 32h-versuscoop-match 200,200 5A96E6
 kill -0 $pid
 kill $pid; wait $pid 2>/dev/null || true
 ! grep -q "built-in Versus Co-op mode" "$out/versuscoop.log" || { echo "the Versus Co-op mode was not read from modes/:"; cat "$out/versuscoop.log"; exit 1; }
@@ -237,9 +237,9 @@ grep -q '"music": 100' "$content/config/audio.json" || { echo "default audio.jso
 pid=$!
 sleep 2
 key Return                       # title -> main menu
-key Down Down Down Down Down Down Down Down Down Down Down Down Down Return; shot 13-options # Options (after Arcade, Free Battle, Survival, Survival Co-op, Team Arcade, Team Co-op, Team Versus, Time Attack, Training, Versus, Versus Co-op, Watch, Replays)
-key Down Return; shot 14-options-audio
-key Down Left; shot 15-options-audio-music
+key Down Down Down Down Down Down Down Down Down Down Down Down Down Return; shot_when 13-options 200,100 16161C # Options (after Arcade, Free Battle, Survival, Survival Co-op, Team Arcade, Team Co-op, Team Versus, Time Attack, Training, Versus, Versus Co-op, Watch, Replays)
+key Down Return; shot_when 14-options-audio 200,100 16161C
+key Down Left; shot_when 15-options-audio-music 200,100 16161C
 key Escape Escape                # leave Audio (saves), leave Options
 key Down Return                  # Quit
 wait $pid || { echo "the game did not quit cleanly from the main menu:"; cat "$out/options.log"; exit 1; }
@@ -257,10 +257,10 @@ pid=$!
 sleep 2
 key Return                       # title -> main menu
 key Down Down Down Down Down Down Down Down Down Down Down Down Down Return # Options (after Arcade, Free Battle, Survival, Survival Co-op, Team Arcade, Team Co-op, Team Versus, Time Attack, Training, Versus, Versus Co-op, Watch, Replays)
-key Down Down Down Return; shot 16-options-controls
-key Return; shot 17-controls-player1
-key Down Down Down Down Return; shot 18-controls-waiting   # the row of "a"
-key u; shot 19-controls-bound
+key Down Down Down Return; shot_when 16-options-controls 200,100 16161C
+key Return; shot_when 17-controls-player1 200,100 16161C
+key Down Down Down Down Return; shot_when 18-controls-waiting 200,100 16161C   # the row of "a"
+key u; shot_when 19-controls-bound 200,100 16161C
 key Escape Escape Escape         # leave Player 1 (nothing saved yet), Controls (saves), Options
 key Down Return                  # Quit
 wait $pid || { echo "the game did not quit cleanly after rebinding:"; cat "$out/controls.log"; exit 1; }
@@ -302,7 +302,7 @@ key Right; shot 22-select-portrait         # Kung Fu Man
 key Return; key Return; key Return         # P1, P2, stage
 key Return; key Return                     # Start, skip the VS screen
 sleep 2
-key Escape; key Down; key Down; key Down; key Return; sleep 0.5; shot 23-movelist
+key Escape; key Down; key Down; key Down; key Return; sleep 0.5; shot_when 23-movelist 1057,200 F59E0B
 kill -0 $pid
 kill $pid; wait $pid 2>/dev/null || true
 before=$(convert "$out/21-select-no-portrait.png" -format '%[hex:u.p{342,288}]' info:)
@@ -310,11 +310,11 @@ after=$(convert "$out/22-select-portrait.png" -format '%[hex:u.p{342,288}]' info
 [ "$before" != "$after" ] || { echo "Kung Fu Man's large portrait is not drawn: pixel 342x288 is still $after"; exit 1; }
 
 # The move list is the screenpack's: a long list (his .cmd has more than the 14
-# visible lines) shows the scrollbar, whose thumb (#FF5C38) sits at the top of
-# the track at pixel 1089x200 of the 1280x800 display; text and the dimmed match
+# visible lines) shows the scrollbar, whose thumb (#F59E0B) sits at the top of
+# the track at pixel 1057x200 of the 1280x800 display; text and the dimmed match
 # give hundreds of colours.
-thumb=$(convert "$out/23-movelist.png" -format '%[hex:u.p{1089,200}]' info:)
-[ "$thumb" = "FF5C38" ] || { echo "23-movelist: the scrollbar thumb is missing: pixel is $thumb, want FF5C38"; exit 1; }
+thumb=$(convert "$out/23-movelist.png" -format '%[hex:u.p{1057,200}]' info:)
+[ "$thumb" = "F59E0B" ] || { echo "23-movelist: the scrollbar thumb is missing: pixel is $thumb, want F59E0B"; exit 1; }
 [ "$(identify -format %k "$out/23-movelist.png")" -gt 200 ] || { echo "23-movelist: too few colours for the move list"; exit 1; }
 
 # 1f. Appearance: a second screenpack, alt, is the built-in one with its
@@ -333,10 +333,10 @@ pid=$!
 sleep 2
 key Return                       # title -> main menu
 key Down Down Down Down Down Down Down Down Down Down Down Down Down Return # Options (after Arcade, Free Battle, Survival, Survival Co-op, Team Arcade, Team Co-op, Team Versus, Time Attack, Training, Versus, Versus Co-op, Watch, Replays)
-key Down Down Down Down Return; shot 23-appearance-default   # Appearance, drawn with the default pack
-key Right; shot 24-appearance-preview-alt                    # Screenpack: alt
+key Down Down Down Down Return; shot_when 23-appearance-default 200,100 16161C   # Appearance, drawn with the default pack
+key Right; shot_when 24-appearance-preview-alt 200,100 204060                    # Screenpack: alt
 key Down; shot_when 25-appearance-lifebar-sample 310,440 FAD23C # Lifebar row: the sample, once loaded
-key Escape; sleep 0.5; shot 26-options-after-alt             # leave the page: applied and saved
+key Escape; sleep 0.5; shot_when 26-options-after-alt 200,100 204060             # leave the page: applied and saved
 key Escape                       # leave Options
 key Down Return                  # Quit
 wait $pid || { echo "the game did not quit cleanly after choosing a screenpack:"; cat "$out/appearance.log"; exit 1; }
@@ -344,7 +344,7 @@ grep -q '"screenpack": "alt"' "$alt/config/appearance.json" || { echo "appearanc
 grep -q '"lifebar": "default"' "$alt/config/appearance.json" || { echo "appearance.json lost the lifebar:"; cat "$alt/config/appearance.json"; exit 1; }
 before=$(convert "$out/23-appearance-default.png" -format '%[hex:u.p{200,100}]' info:)
 preview=$(convert "$out/24-appearance-preview-alt.png" -format '%[hex:u.p{200,100}]' info:)
-[ "$before" = "1A1826" ] || { echo "23-appearance-default: the default pack's background is missing: pixel is $before, want 1A1826"; exit 1; }
+[ "$before" = "16161C" ] || { echo "23-appearance-default: the default pack's background is missing: pixel is $before, want 16161C"; exit 1; }
 [ "$preview" != "$before" ] || { echo "the preview did not draw the alt screenpack: pixel is still $preview"; exit 1; }
 # The sample is drawn in the page's lower half (half the screen lower than
 # in a match: 360 px at 720), not over the page heading.
@@ -358,7 +358,7 @@ applied=$(convert "$out/26-options-after-alt.png" -format '%[hex:u.p{200,100}]' 
 ./dist/openkakutou-linux-amd64 -content "$alt" -width 960 -height 720 >"$out/appearance2.log" 2>&1 &
 pid=$!
 sleep 2
-shot 27-title-alt
+shot_when 27-title-alt 200,100 204060
 kill -0 $pid
 kill $pid; wait $pid 2>/dev/null || true
 relaunch=$(convert "$out/27-title-alt.png" -format '%[hex:u.p{200,100}]' info:)
@@ -399,12 +399,17 @@ hidden=$(convert "$out/12b-options.png" -format '%[hex:u.p{150,40}]' info:)
 [ "$hidden" != "FAD23C" ] || { echo "-togglelifebars: the life bar is still drawn"; exit 1; }
 
 # Options, controls, match setup and VS are drawn from the screenpack too: its
-# gradient background (#1A1826 at 200x100, not the old flat #121420) and the
+# ground (#16161C at 200x100; player 1's red side on the select and the versus) and the
 # hundreds of colours of anti-aliased text; the pause menu, drawn over the
 # frozen match, has the same colour count (the old one had about 26).
 for shot_name in 1-select-p1 2-select-p2 3-stage 13-options 14-options-audio 15-options-audio-music 16-options-controls 17-controls-player1 18-controls-waiting 19-controls-bound 4-setup 4b-versus 9-setup-cpu 31-arcade-versus; do
   bg=$(convert "$out/$shot_name.png" -format '%[hex:u.p{200,100}]' info:)
-  [ "$bg" = "1A1826" ] || { echo "$shot_name: the screenpack background is missing: pixel is $bg, want 1A1826"; exit 1; }
+  want=16161C
+  case $shot_name in
+    *select-p*) want=2B0C15 ;;
+    *versus) want=16070C ;;
+  esac
+  [ "$bg" = "$want" ] || { echo "$shot_name: the screenpack background is missing: pixel is $bg, want $want"; exit 1; }
   [ "$(identify -format %k "$out/$shot_name.png")" -gt 200 ] || { echo "$shot_name: too few colours for a screenpack screen"; exit 1; }
 done
 [ "$(identify -format %k "$out/6b-pause.png")" -gt 200 ] || { echo "6b-pause: too few colours for the screenpack pause menu"; exit 1; }
