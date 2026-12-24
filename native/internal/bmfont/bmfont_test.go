@@ -419,3 +419,31 @@ func TestPlace_AMissingSpriteBankIsAlignedAsSpaces(t *testing.T) {
 		t.Errorf("width = %d, want 18", got)
 	}
 }
+
+// A definition may name several sprite files (Ikemen GO loads each [Def]
+// section's File, loadDefInfo): the glyphs of the later sheet replace those of
+// the earlier, the earlier ones the later lacks stay.
+func TestLoad_ADefinitionOfSeveralSheetsLoadsThemAll(t *testing.T) {
+	def, err := os.ReadFile(fonts + "/num1.def")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sheet, err := os.ReadFile(fonts + "/num1.sff")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(def) + "\n[Def]\nFile = num2.sff\n"
+	fsys := fstest.MapFS{
+		"two.def":  {Data: []byte(text)},
+		"num1.sff": {Data: sheet},
+		"num2.sff": {Data: sheet},
+	}
+	f, err := Load(fsys, "two.def")
+	if err != nil {
+		t.Fatalf("a definition of two sheets: %v", err)
+	}
+	one := load(t, "num1.def")
+	if g, want := f.Glyph(0, '1'), one.Glyph(0, '1'); g == nil || want == nil || len(g.Pixels) != len(want.Pixels) {
+		t.Errorf("glyph 1 = %+v, want the one of the single sheet", g)
+	}
+}

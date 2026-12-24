@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"fmt"
 	"image/color"
+	"io"
 	"io/fs"
 	"math"
 	"path"
@@ -128,22 +129,37 @@ func loadV2(fsys fs.FS, name string, def []byte, find Finder) (*Font, error) {
 		}
 		return nil, fmt.Errorf("bmfont: %s names no glyph file", name)
 	}
-	file := v2File(def)
-	found := find(file)
-	if found == "" {
-		return nil, fmt.Errorf("bmfont: %s: %s not found", name, file)
+	// Each [Def] section that names a file loads it (loadDefInfo): the later
+	// sheet's glyphs replace the earlier's, and the palettes are the last
+	// sheet's.
+	files := fnt.V2SpriteFiles(def)
+	datas := map[string][]byte{}
+	readers := map[string]*bytes.Reader{}
+	for _, file := range files {
+		found := find(file)
+		if found == "" {
+			return nil, fmt.Errorf("bmfont: %s: %s not found", name, file)
+		}
+		data, err := fs.ReadFile(fsys, found)
+		if err != nil {
+			return nil, fmt.Errorf("bmfont: sprites of %s: %w", name, err)
+		}
+		datas[file] = data
+		readers[file] = bytes.NewReader(data)
 	}
-	sffData, err := fs.ReadFile(fsys, found)
-	if err != nil {
-		return nil, fmt.Errorf("bmfont: sprites of %s: %w", name, err)
+	if len(files) == 0 {
+		return nil, fmt.Errorf("bmfont: %s names no glyph file", name)
 	}
-	r := bytes.NewReader(sffData)
-	src, err := fnt.ParseV2(def, r)
+	src, err := fnt.ParseV2Files(def, func(file string) (io.ReaderAt, error) { return readers[file], nil })
 	if err != nil {
 		return nil, err
 	}
 	f := &Font{Size: pt(src.Size), Spacing: pt(src.Spacing), Offset: pt(src.Offset), spriteBanks: src.BankType == "sprite"}
-	pals := v2Palettes(sffData)
+	sheets := make([]*bytes.Reader, len(files))
+	for i, file := range files {
+		sheets[i] = readers[file]
+	}
+	pals := v2Palettes(datas[files[len(files)-1]])
 	if src.BankType == "sprite" {
 		maxBank := 0
 		for b := range src.Banks {
@@ -151,7 +167,7 @@ func loadV2(fsys fs.FS, name string, def []byte, find Finder) (*Font, error) {
 		}
 		f.banks = make([]map[rune]*Glyph, maxBank+1)
 		for b, glyphs := range src.Banks {
-			f.banks[b] = cutV2(r, glyphs, src, nil)
+			f.banks[b] = cutV2(sheets, glyphs, src, nil)
 		}
 		if f.banks[0] == nil {
 			f.banks[0] = map[rune]*Glyph{}
@@ -160,27 +176,13 @@ func loadV2(fsys fs.FS, name string, def []byte, find Finder) (*Font, error) {
 	}
 	glyphs := src.Banks[0]
 	if len(pals) == 0 {
-		f.banks = []map[rune]*Glyph{cutV2(r, glyphs, src, nil)}
+		f.banks = []map[rune]*Glyph{cutV2(sheets, glyphs, src, nil)}
 		return f, nil
 	}
 	for i := range pals {
-		f.banks = append(f.banks, cutV2(r, glyphs, src, &pals[i]))
+		f.banks = append(f.banks, cutV2(sheets, glyphs, src, &pals[i]))
 	}
 	return f, nil
-}
-
-// v2File is the last File key of a v2 .def, the one fnt.ParseV2 reads the
-// sprites of.
-func v2File(def []byte) string {
-	file := ""
-	for _, line := range strings.Split(string(def), "\n") {
-		line, _, _ = strings.Cut(line, ";")
-		k, v, ok := strings.Cut(line, "=")
-		if ok && strings.EqualFold(strings.TrimSpace(k), "file") {
-			file = strings.Trim(strings.TrimSpace(v), `"`)
-		}
-	}
-	return file
 }
 
 // v2Palettes returns the palettes 0,0, 0,1, ... of an sff v2, in order,
@@ -210,20 +212,28 @@ func v2Palettes(data []byte) []sff.Palette {
 	}
 }
 
-func cutV2(r *bytes.Reader, glyphs map[rune]fnt.GlyphV2, src *fnt.FontV2, pal *sff.Palette) map[rune]*Glyph {
+// cutV2 decodes the glyphs, each from the sheet it comes from (sheets are in
+// the order of src.Sheets).
+func cutV2(sheets []*bytes.Reader, glyphs map[rune]fnt.GlyphV2, src *fnt.FontV2, pal *sff.Palette) map[rune]*Glyph {
 	out := map[rune]*Glyph{}
-	axisY := map[[2]int]int{}
-	for _, g := range src.Sprites {
-		for _, s := range g.Sprites {
-			axisY[[2]int{s.Group, s.Image}] = s.AxisY
+	axisY := make([]map[[2]int]int, len(src.Sheets))
+	for i, sheet := range src.Sheets {
+		axisY[i] = map[[2]int]int{}
+		for _, g := range sheet.Sprites {
+			for _, s := range g.Sprites {
+				axisY[i][[2]int{s.Group, s.Image}] = s.AxisY
+			}
 		}
 	}
 	for ch, g := range glyphs {
-		px, w, h, err := sff.ResolveSpritePixels(r, g.Group, g.Image, pal)
+		if g.Sheet < 0 || g.Sheet >= len(sheets) {
+			continue
+		}
+		px, w, h, err := sff.ResolveSpritePixels(sheets[g.Sheet], g.Group, g.Image, pal)
 		if err != nil || w == 0 || h == 0 {
 			continue
 		}
-		out[ch] = &Glyph{Pixels: px, W: w, H: h, OffX: g.AxisX, OffY: axisY[[2]int{g.Group, g.Image}]}
+		out[ch] = &Glyph{Pixels: px, W: w, H: h, OffX: g.AxisX, OffY: axisY[g.Sheet][[2]int{g.Group, g.Image}]}
 	}
 	return out
 }
@@ -386,4 +396,17 @@ func CompanionFile(fsys fs.FS, name string) string {
 		return ""
 	}
 	return path.Join(path.Dir(name), file)
+}
+
+// v2File is the last File key of a v2 .def.
+func v2File(def []byte) string {
+	file := ""
+	for _, line := range strings.Split(string(def), "\n") {
+		line, _, _ = strings.Cut(line, ";")
+		k, v, ok := strings.Cut(line, "=")
+		if ok && strings.EqualFold(strings.TrimSpace(k), "file") {
+			file = strings.Trim(strings.TrimSpace(v), `"`)
+		}
+	}
+	return file
 }

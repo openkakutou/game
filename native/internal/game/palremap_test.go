@@ -1,6 +1,7 @@
 package game
 
 import (
+	"bytes"
 	"image/color"
 	"testing"
 
@@ -216,5 +217,48 @@ func TestSheetPalettes_ADrawnPaletteAsksForNoAllocation(t *testing.T) {
 	palettes.Drawn(list, 0, 0)
 	if allocs := testing.AllocsPerRun(100, func() { palettes.Drawn(list, 0, 0) }); allocs != 0 {
 		t.Errorf("%v allocations per call, want 0", allocs)
+	}
+}
+
+// Ikemen GO's RemapPal of 1,1 also remaps whatever palettes sprites 0,0 and
+// 9000,0 use (char.go): the portrait sprite 9000,0 and the sprites sharing its
+// palette follow the .act as the body does, a sprite of another palette block
+// does not.
+func TestSheetPalettes_V1ThePortraitPaletteFollowsARemapOfTheFirstPalette(t *testing.T) {
+	pcx, err := sff.EncodePCX(&sff.PCXImage{Width: 1, Height: 1, Pixels: []byte{5}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	palette := func(r byte) []byte {
+		p := make([]byte, 768)
+		p[15] = r
+		return p
+	}
+	sprites := []sff.V1WriteSprite{
+		{Group: 0, Image: 0, PixelData: pcx, Palette: palette(10)},
+		{Group: 0, Image: 1, PixelData: pcx, SharedPalette: true},
+		{Group: 1, Image: 0, PixelData: pcx, Palette: palette(20)},
+		{Group: 9000, Image: 0, PixelData: pcx, Palette: palette(30)},
+		{Group: 9000, Image: 1, PixelData: pcx, SharedPalette: true},
+	}
+	var buf bytes.Buffer
+	if err := sff.SerializeV1(&buf, [4]byte{1, 0, 0, 1}, true, sprites); err != nil {
+		t.Fatal(err)
+	}
+	f := v1Fighter(1)
+	palettes := f.SheetPalettes(bytes.NewReader(buf.Bytes()))
+	list := remapList(f.StartRemaps(), [4]int{1, 1, 1, 2})
+	want := Remap{On: true, Group: 1, Item: 2}
+	for _, c := range []struct {
+		group, image int
+		remapped     bool
+	}{{0, 0, true}, {0, 1, true}, {9000, 0, true}, {9000, 1, true}, {1, 0, false}} {
+		got := palettes.Drawn(list, c.group, c.image)
+		if c.remapped && got != want {
+			t.Errorf("sprite (%d,%d) = %+v, want %+v", c.group, c.image, got, want)
+		}
+		if !c.remapped && got != (Remap{}) {
+			t.Errorf("sprite (%d,%d) of another palette block = %+v, want none", c.group, c.image, got)
+		}
 	}
 }

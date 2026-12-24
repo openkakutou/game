@@ -84,7 +84,7 @@ func (f *Fighter) readV1Palettes(s *SheetPalettes, r io.ReaderAt) {
 	table, err := sff.ParseV1(r)
 	if err == nil {
 		for i, e := range table.Sprites {
-			if v1UsesFirstPalette(table, i) {
+			if table.RecolouredByPaletteFile(i) {
 				s.spritePalette[[2]int{e.Group, e.Image}] = 0
 			}
 		}
@@ -92,26 +92,6 @@ func (f *Fighter) readV1Palettes(s *SheetPalettes, r io.ReaderAt) {
 	s.base = identity(len(s.numbers))
 	s.drawn = identity(len(s.numbers))
 	s.drawn[0] = s.index[[2]int{1, f.selectedNumberV1()}]
-}
-
-// v1UsesFirstPalette tells if sprite i of an SFF v1 sheet is drawn with the
-// first palette, the one an .act replaces: the chain of the palettes sprites
-// share ends at the first sprite (sff keeps the same rule to itself).
-func v1UsesFirstPalette(table *sff.V1SpriteTable, i int) bool {
-	for i != 0 {
-		e := table.Sprites[i]
-		switch {
-		case e.Length == 0:
-			i--
-		case e.SharedPalette && e.Group == 0 && e.Image == 0:
-			i = 0
-		case e.SharedPalette:
-			i--
-		default:
-			return false
-		}
-	}
-	return true
 }
 
 func (f *Fighter) readV2Palettes(s *SheetPalettes, table *sff.V2SpriteTable) {

@@ -207,13 +207,19 @@ func TestFighterResolveSprite_V2UnknownSpriteIsReportedAsNotFound(t *testing.T) 
 	}
 }
 
-func TestFighterResolveSprite_V2BankOutOfTheTableIsAnErrorNotAPanic(t *testing.T) {
+// A palette bank the table does not have is the first bank, as Ikemen GO's
+// PaletteList.Get gives it (sff v0.12.0): the sprite is drawn, not refused.
+func TestFighterResolveSprite_V2BankOutOfTheTableIsDrawnWithTheFirstBank(t *testing.T) {
 	// Two banks only: sprite (0,2) names bank 2.
 	f := &Fighter{PaletteNo: 13}
 	f.Acts[0] = act(1, 2, 3)
 	sheet := v2Sheet(t, []sff.V2WritePalette{bank(1, 1, 10, 0, 0), bank(1, 2, 0, 20, 0)})
-	if _, _, _, err := f.ResolveSprite(sheet, 0, 2); err == nil {
-		t.Fatal("want an error for a sprite whose palette bank does not exist")
+	got, _, _, err := f.ResolveSprite(sheet, 0, 2)
+	if err != nil {
+		t.Fatalf("a sprite whose palette bank does not exist: %v", err)
+	}
+	if got[0].R != 10 {
+		t.Errorf("pixel = %v, want the first bank's red 10", got[0])
 	}
 }
 
