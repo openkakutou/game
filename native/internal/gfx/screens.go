@@ -206,7 +206,8 @@ func (r *Renderer) drawHUD(f *game.Flow) {
 	case f.Lifebar == nil:
 		r.drawBuiltInBars(f)
 	default:
-		r.drawLifebar(f)
+		// The lifebar's layers were painted among the match's ops
+		// (prepareLifebar and the OpLifebar markers).
 		if game.HasCalls(f.Lifebar.Lifebar) {
 			return // the lifebar draws its own calls
 		}
@@ -214,8 +215,13 @@ func (r *Renderer) drawHUD(f *game.Flow) {
 	r.drawBanner(f.Match)
 }
 
-// drawLifebar draws the flow's lifebar, its sprites uploaded on first use.
-func (r *Renderer) drawLifebar(f *game.Flow) {
+// prepareLifebar composes the flow's lifebar for the frame when one is shown,
+// its sprites uploaded on first use; paintMatch paints its layers where the
+// match's list marks them.
+func (r *Renderer) prepareLifebar(f *game.Flow) {
+	if f.Lifebar == nil || f.BarsHidden() {
+		return
+	}
 	if r.lifebar == nil || r.lifebar.hud != f.Lifebar {
 		if r.lifebar != nil {
 			r.lifebar.delete()
@@ -223,7 +229,7 @@ func (r *Renderer) drawLifebar(f *game.Flow) {
 		r.lifebar = newLifebarHUD(f.Lifebar, f.FS)
 	}
 	r.refreshFaces(f)
-	r.lifebar.draw(r.win, f, &r.faces)
+	r.lifebar.build(f, &r.faces)
 }
 
 // refreshFaces draws a portrait again when its fighter's last remap of the

@@ -180,6 +180,9 @@ func appendSceneOp(b []byte, op *matchview.Op) []byte {
 	case matchview.OpBody:
 		b = append(b, "[6"...)
 		b = appendCount(b, op.Body)
+	case matchview.OpLifebar:
+		b = append(b, "[7"...)
+		b = appendCount(b, op.Layer)
 	}
 	return append(b, ']')
 }

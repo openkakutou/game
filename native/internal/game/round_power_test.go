@@ -92,3 +92,24 @@ func TestLifebarTimings_CarryOverHitTimeAndOverForceWinTime(t *testing.T) {
 		t.Errorf("timings = %+v, want %+v", got, want)
 	}
 }
+
+// A combo counter tells how long ago its hit count changed (that tick being 1,
+// the shake and the text effects of the lifebar start again then) and the damage
+// percent it was last given with the hits.
+func TestComboCounter_ChangedCountsTheTicksSinceTheHitsChanged(t *testing.T) {
+	cfg := sharedlifebar.Combo{ShowSpeed: 2, HideSpeed: 1, DisplayTime: 90}
+	var c ComboCounter
+	c.Step(cfg, 320, 2, 40, 4.5)
+	if c.Changed != 1 || c.Percent != 4.5 {
+		t.Fatalf("first step: changed %d percent %v, want 1 and 4.5", c.Changed, c.Percent)
+	}
+	c.Step(cfg, 320, 2, 40, 4.5)
+	c.Step(cfg, 320, 2, 40, 4.5)
+	if c.Changed != 3 {
+		t.Errorf("changed after two more ticks = %d, want 3", c.Changed)
+	}
+	c.Step(cfg, 320, 3, 60, 6)
+	if c.Changed != 1 || c.Percent != 6 {
+		t.Errorf("hits 2 to 3: changed %d percent %v, want 1 and 6", c.Changed, c.Percent)
+	}
+}

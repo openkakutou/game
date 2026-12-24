@@ -481,21 +481,27 @@ async function startGame(
     if (await showStoryboard(shown)) return;
     const { lifebar } = shown;
     if (shown.match !== null && shown.defs !== null) {
+      if (lifebar !== null) {
+        const { matchGen } = shown.match;
+        const { p1, p2, stage } = shown.defs;
+        await lifebarPainter.load(lifebar, `${matchGen}|${p1}|${p2}|${stage}`);
+      }
       await matchRenderer.draw(context, {
         match: shown.match,
         defs: shown.defs,
         audio: shown.audio,
         lifebarShown: lifebar !== null,
+        // The lifebar's layers are painted where the match's scene marks them.
+        paintLifebar:
+          lifebar === null
+            ? undefined
+            : (target, layer) =>
+                lifebarPainter.paintLayer(target, lifebar, layer),
+        hasLifebarLayer:
+          lifebar === null
+            ? undefined
+            : (layer) => lifebar.layers.some((run) => run[0] === layer),
       });
-      if (lifebar !== null) {
-        const { matchGen } = shown.match;
-        const { p1, p2, stage } = shown.defs;
-        await lifebarPainter.paint(
-          context,
-          lifebar,
-          `${matchGen}|${p1}|${p2}|${stage}`,
-        );
-      }
       painter.paint(context, shown);
       return;
     }

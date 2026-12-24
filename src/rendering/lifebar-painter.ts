@@ -67,6 +67,14 @@ export interface LifebarPainterDeps {
 }
 
 export interface LifebarPainter {
+  /** Loads what the frame's ops need (sprites, glyphs, faces) and forgets what belongs to another lifebar or match: call it before `paintLayer`. */
+  load(lifebar: LifebarFrame, matchKey: string): Promise<void>;
+  /** Paints the runs of one layer of a loaded frame (the layers of Ikemen GO's passes over the fight screen, -1 to 2), each with its own clip, tint and blend. */
+  paintLayer(
+    ctx: CanvasRenderingContext2D,
+    lifebar: LifebarFrame,
+    layer: number,
+  ): void;
   /** Paints the lifebar over what the context shows; `matchKey` changes with the match, whose faces it keys. */
   paint(
     ctx: CanvasRenderingContext2D,
@@ -425,6 +433,8 @@ export function createLifebarPainter(
   function drawOps(
     ctx: CanvasRenderingContext2D,
     lifebar: LifebarFrame,
+    from: number,
+    to: number,
   ): boolean {
     let clipped = false;
     let tint: Tint | null = null;
@@ -458,7 +468,7 @@ export function createLifebarPainter(
       drawEffect(ctx, id, baked, q, tint, blend);
     }
 
-    for (const op of lifebar.ops) {
+    for (const op of lifebar.ops.slice(from, to)) {
       switch (op[0]) {
         case SPRITE:
           drawBaked(
@@ -546,31 +556,48 @@ export function createLifebarPainter(
     return clipped;
   }
 
+  async function load(lifebar: LifebarFrame, matchKey: string): Promise<void> {
+    if (lifebar.sheet !== sheet) {
+      sprites.clear();
+      glyphs.clear();
+      tinted.clear();
+      tintedBytes = 0;
+      sheet = lifebar.sheet;
+    }
+    if (matchKey !== faceKey) {
+      faces.clear();
+      faceKey = matchKey;
+    }
+    await Promise.all(loadMissing(lifebar));
+  }
+
+  /** Sets the context up as the lifebar's view and paints ops from to to. */
+  function paintRange(
+    ctx: CanvasRenderingContext2D,
+    lifebar: LifebarFrame,
+    from: number,
+    to: number,
+  ): void {
+    ctx.save();
+    ctx.scale(view.width / NATIVE_VIEW_WIDTH, view.height / NATIVE_VIEW_HEIGHT);
+    ctx.imageSmoothingEnabled = false;
+    ctx.font = TEXT_FONT;
+    ctx.fillStyle = "#fff";
+    ctx.textBaseline = "top";
+    if (drawOps(ctx, lifebar, from, to)) ctx.restore();
+    ctx.restore();
+  }
+
   return {
+    load,
+    paintLayer(ctx, lifebar, layer) {
+      for (const [runLayer, from, to] of lifebar.layers) {
+        if (runLayer === layer) paintRange(ctx, lifebar, from, to);
+      }
+    },
     async paint(ctx, lifebar, matchKey) {
-      if (lifebar.sheet !== sheet) {
-        sprites.clear();
-        glyphs.clear();
-        tinted.clear();
-        tintedBytes = 0;
-        sheet = lifebar.sheet;
-      }
-      if (matchKey !== faceKey) {
-        faces.clear();
-        faceKey = matchKey;
-      }
-      await Promise.all(loadMissing(lifebar));
-      ctx.save();
-      ctx.scale(
-        view.width / NATIVE_VIEW_WIDTH,
-        view.height / NATIVE_VIEW_HEIGHT,
-      );
-      ctx.imageSmoothingEnabled = false;
-      ctx.font = TEXT_FONT;
-      ctx.fillStyle = "#fff";
-      ctx.textBaseline = "top";
-      if (drawOps(ctx, lifebar)) ctx.restore();
-      ctx.restore();
+      await load(lifebar, matchKey);
+      paintRange(ctx, lifebar, 0, lifebar.ops.length);
     },
   };
 }

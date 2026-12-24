@@ -287,6 +287,27 @@ describe("the batches of a scene", () => {
     expect(built.commands[3]).toEqual({ kind: "clip", rect: null });
   });
 
+  it("breaks the batch at the marker of a lifebar layer and keeps its place in the order", () => {
+    const built = createBatchBuilder<string>().build(
+      {
+        ops: [
+          sprite(),
+          { kind: SCENE_OP.LIFEBAR, layer: 0 },
+          sprite(),
+          { kind: SCENE_OP.LIFEBAR, layer: 2 },
+        ],
+        bodies: [],
+      },
+      textureOf,
+    );
+    expect(built.commands).toEqual([
+      expect.objectContaining({ kind: "draw" }),
+      { kind: "lifebar", layer: 0 },
+      expect.objectContaining({ kind: "draw" }),
+      { kind: "lifebar", layer: 2 },
+    ]);
+  });
+
   it("grows its buffer to a large scene and reuses it for the next", () => {
     const builder = createBatchBuilder<string>();
     const many = scene(...Array.from({ length: 1000 }, () => sprite()));

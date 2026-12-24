@@ -137,10 +137,14 @@ export interface MatchGl {
     image: number,
     remap: { group: number; item: number } | null,
   ): boolean;
-  /** Draws the scene; `body` gives the picture of a 3D body of the scene. Returns the canvas it drew on, or null when it cannot draw. */
+  /**
+   * Draws the scene; `body` gives the picture of a 3D body of the scene. Returns the canvas it drew on, or null when it cannot draw.
+   * At the marker of a lifebar layer it hands the canvas drawn so far to `lifebar` (which copies it where it paints the lifebar's runs of that layer, and says whether it did: a layer with no run costs nothing), then clears it to transparent and goes on: what follows is drawn over the lifebar when the canvas is copied again. A blend that needs the backdrop (a subtraction, the darkening pass) has none to work on in those later parts.
+   */
   paint(
     scene: Scene,
     body: (index: number) => CanvasImageSource | null,
+    lifebar?: (layer: number, canvas: CanvasImageSource) => boolean,
   ): CanvasImageSource | null;
   /** Frees the GPU memory. */
   dispose(): void;
@@ -151,7 +155,7 @@ function defaultSurface(width: number, height: number): MatchSurface | null {
   canvas.width = width;
   canvas.height = height;
   const gl = canvas.getContext("webgl2", {
-    alpha: false,
+    alpha: true,
     antialias: false,
     depth: false,
     stencil: false,
@@ -371,7 +375,14 @@ export function createMatchGl(options: MatchGlOptions): MatchGl {
     return surface !== null && programs !== null && !lost;
   }
 
+  /** Set while the canvas is drawn over a transparent backdrop (after a lifebar layer): the alpha then accumulates what is drawn, as a canvas of premultiplied alpha reads it. */
+  let transparent = false;
+
   function applyBlend(gl: WebGL2RenderingContext, blend: number): void {
+    if (transparent) {
+      applyTransparentBlend(gl, blend);
+      return;
+    }
     switch (blend) {
       case BLEND.ADD:
         gl.blendEquation(gl.FUNC_ADD);
@@ -392,6 +403,33 @@ export function createMatchGl(options: MatchGlOptions): MatchGl {
           gl.ONE_MINUS_SRC_ALPHA,
           gl.ZERO,
           gl.ONE,
+        );
+        break;
+    }
+  }
+
+  /** The blends over a backdrop with no colour yet: a normal draw and an addition give the canvas their opacity; a subtraction and a darkening have nothing to take from. */
+  function applyTransparentBlend(
+    gl: WebGL2RenderingContext,
+    blend: number,
+  ): void {
+    switch (blend) {
+      case BLEND.ADD:
+        gl.blendEquation(gl.FUNC_ADD);
+        gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.SRC_ALPHA, gl.ONE);
+        break;
+      case BLEND.SUB:
+      case BLEND.DARKEN:
+        gl.blendEquation(gl.FUNC_ADD);
+        gl.blendFuncSeparate(gl.ZERO, gl.ONE, gl.ZERO, gl.ONE);
+        break;
+      default:
+        gl.blendEquation(gl.FUNC_ADD);
+        gl.blendFuncSeparate(
+          gl.SRC_ALPHA,
+          gl.ONE_MINUS_SRC_ALPHA,
+          gl.ONE,
+          gl.ONE_MINUS_SRC_ALPHA,
         );
         break;
     }
@@ -497,7 +535,7 @@ export function createMatchGl(options: MatchGlOptions): MatchGl {
     hasSprite(sheet, group, image, remap) {
       return sprites.has(textureKey(sheet, group, image, remap));
     },
-    paint(scene, body) {
+    paint(scene, body, lifebar) {
       if (surface === null || programs === null || lost) return null;
       const gl = surface.gl;
       const p = programs;
@@ -542,13 +580,32 @@ export function createMatchGl(options: MatchGlOptions): MatchGl {
         gl.STREAM_DRAW,
       );
       const state = { blend: -1 };
+      transparent = false;
       applyBlend(gl, BLEND.NORMAL);
       state.blend = BLEND.NORMAL;
+      let clip: readonly [number, number, number, number] | null = null;
       for (const command of built.commands) {
         if (command.kind === "draw") drawBatch(gl, p, command, state);
-        else if (command.kind === "clip") scissor(gl, command.rect);
-        else drawBody(gl, p, body(command.body), state);
+        else if (command.kind === "clip") {
+          clip = command.rect;
+          scissor(gl, clip);
+        } else if (command.kind === "body")
+          drawBody(gl, p, body(command.body), state);
+        else if (lifebar !== undefined) {
+          // The lifebar's layer goes over what is drawn so far; the canvas
+          // goes on transparent, to be put over the lifebar by the caller.
+          gl.disable(gl.SCISSOR_TEST);
+          if (lifebar(command.layer, surface.canvas)) {
+            gl.clearColor(0, 0, 0, 0);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+            transparent = true;
+            applyBlend(gl, BLEND.NORMAL);
+            state.blend = BLEND.NORMAL;
+          }
+          scissor(gl, clip);
+        }
       }
+      transparent = false;
       gl.disable(gl.SCISSOR_TEST);
       return surface.canvas;
     },

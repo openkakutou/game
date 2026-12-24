@@ -602,16 +602,44 @@ function lifebarOpFault(
   return null;
 }
 
+/** A list of `size` finite numbers. */
+function isRun(size: number): (run: unknown) => boolean {
+  return (run) =>
+    Array.isArray(run) && run.length === size && run.every(isFiniteNumber);
+}
+
+/** `[section, side, from, to]`: a section name then three numbers. */
+function isOwnerRun(run: unknown): boolean {
+  return (
+    Array.isArray(run) &&
+    run.length === 4 &&
+    typeof run[0] === "string" &&
+    run.slice(1).every(isFiniteNumber)
+  );
+}
+
 function parseLifebar(raw: unknown): CoreResult<LifebarFrame | null> {
   if (raw === null) return { ok: true, data: null };
   if (!isRecord(raw))
     return { ok: false, error: "frame lifebar is not an object" };
-  const { sheet, calls, faces, ops, texts } = raw;
+  const { sheet, calls, faces, ops, texts, layers, owners } = raw;
   if (typeof sheet !== "string" || typeof calls !== "boolean") {
     return { ok: false, error: "frame lifebar has no sheet and calls flag" };
   }
   if (!Array.isArray(faces) || !faces.every(isFiniteNumber)) {
     return { ok: false, error: "frame lifebar faces are not numbers" };
+  }
+  if (!Array.isArray(layers) || !layers.every(isRun(3))) {
+    return {
+      ok: false,
+      error: "frame lifebar layers are not [layer, from, to] runs",
+    };
+  }
+  if (!Array.isArray(owners) || !owners.every(isOwnerRun)) {
+    return {
+      ok: false,
+      error: "frame lifebar owners are not [section, side, from, to] runs",
+    };
   }
   if (!Array.isArray(texts) || !texts.every((t) => typeof t === "string")) {
     return { ok: false, error: "frame lifebar texts are not strings" };
@@ -629,6 +657,8 @@ function parseLifebar(raw: unknown): CoreResult<LifebarFrame | null> {
       sheet,
       calls,
       faces: faces as number[],
+      layers: layers as [number, number, number][],
+      owners: owners as [string, number, number, number][],
       ops: ops as number[][],
       texts: texts as string[],
     },

@@ -473,6 +473,40 @@ describe("drawing a frame", () => {
     expect(ctx.calls).toEqual([["drawImage", picture, 0, 0]]);
   });
 
+  it("copies what the painter drew so far where the scene marks a lifebar layer that has a run, paints the layer there, skips a layer with none, and draws the rest of the picture after", async () => {
+    const h = harness();
+    const part = { part: "so far" } as unknown as CanvasImageSource;
+    h.gl.paint.mockImplementation(
+      (
+        _scene: unknown,
+        _body: unknown,
+        lifebar?: (l: number, c: unknown) => void,
+      ) => {
+        lifebar?.(0, part);
+        lifebar?.(2, part);
+        return picture;
+      },
+    );
+    const painted: number[] = [];
+    const paintLifebar = vi.fn((c: CanvasRenderingContext2D, layer: number) => {
+      painted.push(layer);
+      void c;
+    });
+    const scene: Scene = { ops: [spriteOp(0)], bodies: [] };
+    await drawn(h, {
+      ...viewOf({ match: match({ scene }) }),
+      paintLifebar,
+      hasLifebarLayer: (layer: number) => layer !== -1,
+    });
+
+    expect(painted.slice(0, 2)).toEqual([0, 2]);
+    expect(ctx.calls.slice(0, 2)).toEqual([
+      ["drawImage", part, 0, 0],
+      ["drawImage", part, 0, 0],
+    ]);
+    expect(ctx.calls.at(-1)).toEqual(["drawImage", picture, 0, 0]);
+  });
+
   it("hands the painter each sprite the core decoded since the last frame, before it paints", async () => {
     const h = harness();
     const first = [sprite(0), sprite(1)];

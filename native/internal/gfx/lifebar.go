@@ -89,16 +89,27 @@ func (l *lifebarHUD) glyphTexture(op *view.Op) *Texture {
 	return l.glyphs[k]
 }
 
-func (l *lifebarHUD) draw(w *Window, f *game.Flow, faces *[view.Portraits]faceSprite) {
+// build fills the lifebar's list for f's match, to paint by layers.
+func (l *lifebarHUD) build(f *game.Flow, faces *[view.Portraits]faceSprite) {
 	sizes := faceSizes(faces)
 	lifebarhud.Fill(&l.state, f, &sizes)
 	l.view.Draw(&l.list, &l.state, f.Match.Ticks())
-	l.paint(w, faces)
+}
+
+// paintLayer paints the runs of the list on layer, each with a fresh state:
+// no tint, no blend, no clip left from another run.
+func (l *lifebarHUD) paintLayer(w *Window, layer int, faces *[view.Portraits]faceSprite) {
+	for _, run := range l.list.Layers {
+		if run.Layer == layer {
+			l.paintOps(w, l.list.Ops[run.From:run.To], faces)
+			w.NoClip()
+		}
+	}
 }
 
 func (l *lifebarHUD) drawSample(w *Window, ticks int) {
 	l.view.Sample(&l.list, ticks)
-	l.paint(w, &[view.Portraits]faceSprite{})
+	l.paintOps(w, l.list.Ops, &[view.Portraits]faceSprite{})
 }
 
 func faceSizes(faces *[view.Portraits]faceSprite) view.Faces {
@@ -111,11 +122,11 @@ func faceSizes(faces *[view.Portraits]faceSprite) view.Faces {
 	return out
 }
 
-// paint executes the list in order.
-func (l *lifebarHUD) paint(w *Window, faces *[view.Portraits]faceSprite) {
+// paintOps executes ops of the list in order.
+func (l *lifebarHUD) paintOps(w *Window, ops []view.Op, faces *[view.Portraits]faceSprite) {
 	l.tinted, l.blended = false, false
-	for i := range l.list.Ops {
-		op := &l.list.Ops[i]
+	for i := range ops {
+		op := &ops[i]
 		switch op.Kind {
 		case view.OpSprite:
 			l.quad(w, l.spriteTexture(op.Group, op.Image), op)

@@ -1481,7 +1481,7 @@ func (f *Flow) stepCombos() {
 		return
 	}
 	for i := range f.Combos {
-		f.Combos[i].Step(f.Lifebar.Combo[i], f.Lifebar.Localcoord[0], f.Match.ComboHits(i), f.Match.ComboDamage(i))
+		f.Combos[i].Step(f.Lifebar.Combo[i], f.Lifebar.Localcoord[0], f.Match.ComboHits(i), f.Match.ComboDamage(i), f.Match.ComboPercent(i))
 	}
 }
 

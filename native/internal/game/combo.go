@@ -29,6 +29,23 @@ func (m *Match) ComboDamage(side int) int {
 	return damage
 }
 
+// ComboPercent is the damage of side's combo as a share of the life of what it
+// hit, in percent: the mean over the opposing fighters in the combo of the
+// damage each received over its life max (fightscreen.go:5595-5612).
+func (m *Match) ComboPercent(side int) float64 {
+	total, hit := 0.0, 0
+	for slot := 1 - side; slot < match.MaxPlayers; slot += 2 {
+		if m.inCombo(slot) {
+			total += float64(m.receivedDmg[slot]) / float64(m.LifeMaxOf(slot)) * 100
+			hit++
+		}
+	}
+	if hit == 0 {
+		return 0
+	}
+	return total / float64(hit)
+}
+
 // inCombo reports that the fighter in slot is on the field with hits received
 // and not lying knocked out (Ikemen GO fightscreen.go:5599).
 func (m *Match) inCombo(slot int) bool {
@@ -122,6 +139,12 @@ func (m *Match) receivedBy(side int) int {
 type ComboCounter struct {
 	// Hits and Damage are the combo shown.
 	Hits, Damage int
+	// Percent is the combo's damage over the life of what it hit, in percent,
+	// as it was when the counter last updated.
+	Percent float64
+	// Changed is the ticks since the hit count last changed, that tick being 1
+	// (0 before any): the lifebar's shakes and text effects start again then.
+	Changed int
 	// X is the counter's slide offset: 0 shown, start.x*2 hidden.
 	X        float64
 	rest     int
@@ -129,12 +152,13 @@ type ComboCounter struct {
 	started  bool
 }
 
-// Step advances the counter a tick: hits are the combo count (Match.ComboHits)
-// and damage the life its opponents lost in it (Match.ComboDamage).
+// Step advances the counter a tick: hits are the combo count (Match.ComboHits),
+// damage the life its opponents lost in it (Match.ComboDamage) and percent
+// that damage over the life of what it hit (Match.ComboPercent).
 // shortcut: Ikemen GO starts a new combo when the hits its opponents received
 // fall under 2 (fightscreen.go:2626-2628), which differs from the count only
 // with partners taking turns; upgrade with a Match.ComboReceived.
-func (c *ComboCounter) Step(cfg sharedlifebar.Combo, localWidth, hits, damage int) {
+func (c *ComboCounter) Step(cfg sharedlifebar.Combo, localWidth, hits, damage int, percent float64) {
 	hidden := float64(cfg.StartX) * 2
 	if !c.started {
 		c.X, c.started = hidden, true
@@ -157,9 +181,15 @@ func (c *ComboCounter) Step(cfg sharedlifebar.Combo, localWidth, hits, damage in
 	if c.X == 0 {
 		c.rest--
 	}
+	if c.Changed > 0 {
+		c.Changed++
+	}
 	if hits >= 2 && (c.newCombo || c.Hits != hits || c.Damage != damage) {
 		c.rest = cfg.DisplayTime
-		c.Hits, c.Damage, c.newCombo = hits, damage, false
+		if c.newCombo || c.Hits != hits {
+			c.Changed = 1
+		}
+		c.Hits, c.Damage, c.Percent, c.newCombo = hits, damage, percent, false
 	}
 }
 

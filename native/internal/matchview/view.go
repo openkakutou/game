@@ -58,6 +58,12 @@ const (
 	OpStageModel
 	// OpBody draws the 3D body List.Bodies[Body].
 	OpBody
+	// OpLifebar is where the lifebar's runs of layer Layer (-1 to 2) are drawn
+	// among the match's ops, as Ikemen GO's passes over the fight screen
+	// (system.go:3731-3843). The lifebar is not in this list: its own list's
+	// runs (view.List.Layers) are painted at these places. A match whose
+	// lifebar is not shown has none.
+	OpLifebar
 )
 
 // Shade is how a sprite's texture makes the colour of its pixels. Its values
@@ -97,6 +103,8 @@ type Op struct {
 	Front bool
 	// Body is an OpBody's index in List.Bodies.
 	Body int
+	// Layer is an OpLifebar's layer.
+	Layer int
 }
 
 // TileRun is a run of copies of a stage layer's sprite: the stage library's
@@ -235,6 +243,7 @@ func (v *View) Match(l *List, f *game.Flow) {
 		v.drawLayers(f, v.layers.Below())
 	}
 	if env && !m.Env.Under {
+		v.lifebarAt(f, -1, 0, 1, 2)
 		return
 	}
 	v.order = m.DrawOrder(v.order)
@@ -255,19 +264,34 @@ func (v *View) Match(l *List, f *game.Flow) {
 	// What Ikemen GO draws before the shadows is drawn under them
 	// (system.go:3751).
 	v.drawPass(f, game.PassUnder)
+	v.lifebarAt(f, -1)
 	// The shadows and reflections lie on the stage under every fighter
 	// (system.go:3762-3769).
 	v.drawCasts(f)
+	v.lifebarAt(f, 0)
 	v.drawPass(f, game.PassMain)
 	v.proj.zoom = 0
 	if !env {
 		v.stageModel(m, true)
 		v.drawLayers(f, v.layers.Front())
 	}
+	v.lifebarAt(f, 1)
 	v.proj.zoomAbout(float32(zoom), ViewWidth/2, float32(v.screenGround))
 	v.drawPass(f, game.PassTop)
 	if f.ClsnDisplay {
 		v.drawClsn(m)
+	}
+	v.lifebarAt(f, 2)
+}
+
+// lifebarAt marks where the lifebar's runs of each of layers are drawn, when
+// the match shows a lifebar.
+func (v *View) lifebarAt(f *game.Flow, layers ...int) {
+	if f.Lifebar == nil || f.BarsHidden() {
+		return
+	}
+	for _, layer := range layers {
+		v.list.Ops = append(v.list.Ops, Op{Kind: OpLifebar, Layer: layer})
 	}
 }
 

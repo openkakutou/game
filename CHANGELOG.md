@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The lifebar follows lifebar 0.16.0: the trailing life waits while a fighter is hit as in Ikemen GO (the game tells the lifebar each tick whether a fighter is getting hit), the combo's text shows the damage in percent and shakes when the hit count changes, and the lifebar's layers are painted among the match's sprites in Ikemen GO's order (a lifebar element on layer 0 is under the fighters, layer 2 over everything), in both builds.
 - The lifebar of a match is composed by the lifebar library (version 0.14.0) instead of a copy in the game, so the game and the lifebar viewer draw the same list. The lifebar now shows the colour effects (tints), slanted bars, blends and shifted bars its fight.def asks for, in both builds.
 - The lifebar shows Ikemen GO's action messages ("First attack", "Counter hit", "Just defended", "Danger"...) in a match that is neither Tag nor Turns, with the fight following engine 2.101.0. Replays saved by the previous version are refused (their format version is now 14).
 - The fight follows engine 2.102.1: in a match of several rounds each fighter starts the next round with the power it ended the last with, the tick after a KO counts on the round's clock, and the lifebar's `over.hittime` and `over.forcewintime` are the round's. Replays saved by the previous version are refused (their format version is now 14).

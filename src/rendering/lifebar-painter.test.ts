@@ -103,6 +103,8 @@ function lifebar(overrides: Partial<LifebarFrame> = {}): LifebarFrame {
     sheet: "lifebars/default/fight.sff",
     calls: false,
     faces: new Array(16).fill(0),
+    layers: [],
+    owners: [],
     ops: [],
     texts: [],
     ...overrides,
@@ -639,5 +641,62 @@ describe("the lifebar painter's effects", () => {
     );
 
     expect(drawn(calls).map(markerOf)).toEqual([30]);
+  });
+});
+
+describe("the lifebar painter's layers", () => {
+  const ops = [
+    [0, 1, 0, 8, 8, 10, 10, 0],
+    [0, 2, 0, 20, 8, 10, 10, 0],
+    [0, 3, 0, 30, 8, 10, 10, 0],
+  ];
+  const layers: [number, number, number][] = [
+    [0, 0, 1],
+    [2, 1, 2],
+    [0, 2, 3],
+  ];
+
+  it("paints the runs of one layer only, in order, once its sprites are loaded", async () => {
+    const { deps } = makeDeps();
+    const painter = createLifebarPainter(view, deps);
+    const frame = lifebar({ ops, layers });
+    await painter.load(frame, "m1");
+
+    const zero = fakeContext();
+    painter.paintLayer(zero.ctx, frame, 0);
+    expect(drawn(zero.calls).map(markerOf)).toEqual([10, 30]);
+
+    const two = fakeContext();
+    painter.paintLayer(two.ctx, frame, 2);
+    expect(drawn(two.calls).map(markerOf)).toEqual([20]);
+
+    const none = fakeContext();
+    painter.paintLayer(none.ctx, frame, 1);
+    expect(drawn(none.calls)).toEqual([]);
+  });
+
+  it("keeps a clip a run opens inside the run", async () => {
+    const { deps } = makeDeps();
+    const painter = createLifebarPainter(view, deps);
+    const frame = lifebar({
+      ops: [
+        [4, 0, 0, 100, 100],
+        [0, 1, 0, 8, 8, 10, 10, 0],
+        [0, 2, 0, 8, 8, 10, 10, 0],
+      ],
+      layers: [
+        [0, 0, 2],
+        [1, 2, 3],
+      ],
+    });
+    await painter.load(frame, "m1");
+    const run = fakeContext();
+    painter.paintLayer(run.ctx, frame, 0);
+    const saves = run.calls.filter(([n]) => n === "save").length;
+    const restores = run.calls.filter(([n]) => n === "restore").length;
+    expect(saves).toBe(restores);
+    const other = fakeContext();
+    painter.paintLayer(other.ctx, frame, 1);
+    expect(other.calls.some(([n]) => n === "clip")).toBe(false);
   });
 });

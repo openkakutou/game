@@ -122,6 +122,8 @@ const lifebarOf = (calls = false): LifebarFrame => ({
   sheet: "lifebars/default/fight.sff",
   calls,
   faces: new Array(16).fill(0),
+  layers: [],
+  owners: [],
   ops: [[0, 1, 0, 8, 8, 132, 12, 0]],
   texts: [],
 });
@@ -172,7 +174,11 @@ function fakes() {
   ];
   const menuAudio = { play: vi.fn(), setVolumes: vi.fn(), stop: vi.fn() };
   const painter = { paint: vi.fn() };
-  const lifebarPainter = { paint: vi.fn(async () => {}) };
+  const lifebarPainter = {
+    paint: vi.fn(async () => {}),
+    load: vi.fn(async () => {}),
+    paintLayer: vi.fn(),
+  };
   const storyboardPainter = { paint: vi.fn(async () => {}) };
   const storyboardAudio = { play: vi.fn(), setVolumes: vi.fn(), stop: vi.fn() };
   const matchRenderer = {
@@ -849,7 +855,7 @@ describe("the frame loop", () => {
     expect(order).toEqual(["match", "list"]);
   });
 
-  it("draws the lifebar over the match and under the screens over it", async () => {
+  it("loads the lifebar before the match is drawn, has the match paint its layers, and draws the screens over it", async () => {
     const root = document.createElement("div");
     const f = fakes();
     const lifebar = lifebarOf();
@@ -859,8 +865,8 @@ describe("the frame loop", () => {
     f.matchRenderer.draw.mockImplementation(async () => {
       order.push("match");
     });
-    f.lifebarPainter.paint.mockImplementation(async () => {
-      order.push("lifebar");
+    f.lifebarPainter.load.mockImplementation(async () => {
+      order.push("load");
     });
     f.painter.paint.mockImplementation(() => {
       order.push("list");
@@ -869,16 +875,26 @@ describe("the frame loop", () => {
 
     await runFrame(f, 1000);
 
-    expect(order).toEqual(["match", "lifebar", "list"]);
-    expect(f.matchRenderer.draw).toHaveBeenCalledWith(
+    expect(order).toEqual(["load", "match", "list"]);
+    const call = f.matchRenderer.draw.mock.calls[0] as unknown as [
+      unknown,
+      {
+        lifebarShown: boolean;
+        paintLifebar: (target: unknown, layer: number) => void;
+      },
+    ];
+    expect(call[1].lifebarShown).toBe(true);
+    call[1].paintLifebar(f.context, 1);
+    expect(f.lifebarPainter.paintLayer).toHaveBeenCalledWith(
       f.context,
-      expect.objectContaining({ lifebarShown: true }),
+      lifebar,
+      1,
     );
-    expect(f.lifebarPainter.paint).toHaveBeenCalledWith(
-      f.context,
+    expect(f.lifebarPainter.load).toHaveBeenCalledWith(
       lifebar,
       "1|roster/ryu/character.def|roster/ken/character.def|stages/training-room/stage.def",
     );
+    expect(f.lifebarPainter.paint).not.toHaveBeenCalled();
   });
 
   it("draws the appearance sample's lifebar over the screen, when no match is shown", async () => {
@@ -911,6 +927,7 @@ describe("the frame loop", () => {
     await runFrame(f, 1000);
 
     expect(f.lifebarPainter.paint).not.toHaveBeenCalled();
+    expect(f.lifebarPainter.load).not.toHaveBeenCalled();
     expect(f.matchRenderer.draw).toHaveBeenCalledWith(
       f.context,
       expect.objectContaining({ lifebarShown: false }),

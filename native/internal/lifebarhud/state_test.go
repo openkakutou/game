@@ -197,3 +197,37 @@ func TestFill_MessagesAreTheOnesTheMatchKeptForEachSide(t *testing.T) {
 		t.Errorf("side 1 messages = %+v, want none", st.Messages[1])
 	}
 }
+
+// The engine's getHit goes in every tick (fightscreen.go:558): not hit before a
+// hit lands, the fighter hit while its receivedHits or its hit reaction last.
+func TestFill_HitFollowsTheFightersReceivedHitsAndMoveType(t *testing.T) {
+	f := actionMatch(t)
+	var st view.State
+	var faces view.Faces
+	Fill(&st, f, &faces)
+	if got := [2]view.HitState{st.Sides[0].Fighters[0].Hit, st.Sides[1].Fighters[0].Hit}; got != [2]view.HitState{view.HitNot, view.HitNot} {
+		t.Fatalf("hit before any hit = %v, want both HitNot (not the library's guess from the life)", got)
+	}
+	for tick := 0; ; tick++ {
+		if tick > 1500 {
+			t.Fatal("P2 was never hit in 1500 ticks")
+		}
+		pos := f.Match.FighterState(0).Position.X
+		in := input.TickInput{Right: true}
+		if pos > 20 && tick%12 < 6 {
+			in = input.TickInput{Buttons: map[string]bool{"x": true}}
+		} else if pos > 20 {
+			in = input.TickInput{}
+		}
+		if err := f.Match.Step([2]input.TickInput{in, {}}); err != nil {
+			t.Fatal(err)
+		}
+		if f.Match.FighterContext(1).ReceivedHits != 0 {
+			break
+		}
+	}
+	Fill(&st, f, &faces)
+	if st.Sides[1].Fighters[0].Hit != view.HitYes || st.Sides[0].Fighters[0].Hit != view.HitNot {
+		t.Errorf("hit after P1 landed one = %v for P1, %v for P2; want HitNot and HitYes", st.Sides[0].Fighters[0].Hit, st.Sides[1].Fighters[0].Hit)
+	}
+}

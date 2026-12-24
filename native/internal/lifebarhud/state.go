@@ -3,6 +3,7 @@ package lifebarhud
 import (
 	"fmt"
 
+	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/round"
 	"github.com/openkakutou/game/native/internal/game"
@@ -32,7 +33,7 @@ func Fill(st *view.State, f *game.Flow, faces *view.Faces) {
 	}
 	for side := range st.Combos {
 		c := f.Combos[side]
-		st.Combos[side] = view.Combo{Shown: c.Visible(f.Lifebar.Combo[side]), Hits: c.Hits, Damage: c.Damage, X: c.X}
+		st.Combos[side] = view.Combo{Shown: c.Visible(f.Lifebar.Combo[side]), Hits: c.Hits, Damage: c.Damage, X: c.X, Percent: c.Percent, Changed: c.Changed}
 	}
 	fillCalls(st, f)
 	for side := range st.Messages {
@@ -91,6 +92,7 @@ func lifebarMode(m mode.TeamMode) lifebar.TeamMode {
 func barFighter(m *game.Match, slot int) view.Fighter {
 	st := m.FighterState(slot)
 	return view.Fighter{
+		Hit:     hitOf(m.FighterContext(slot)),
 		Name:    nameOf(m.Fighter(slot)),
 		Life:    st.Health,
 		LifeMax: m.LifeMaxOf(slot),
@@ -154,4 +156,14 @@ func WinnerNames(m *game.Match, r round.RoundResult, dst []string) []string {
 		last = fighter
 	}
 	return dst
+}
+
+// hitOf is Ikemen GO's getHit of a fighter (fightscreen.go:558): it has received
+// hits or is in a hit reaction (movetype H), and is not KO'd over. The lifebar's
+// trailing life waits while it holds.
+func hitOf(ctx *evaluator.Context) view.HitState {
+	if (ctx.ReceivedHits != 0 || ctx.MoveType == 'H') && !ctx.OverKO {
+		return view.HitYes
+	}
+	return view.HitNot
 }

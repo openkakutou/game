@@ -622,3 +622,49 @@ func TestLoadLazy_TheStagePixelsAreDecodedInSlicesAfterTheFrame(t *testing.T) {
 		t.Errorf("%d still pending after the last slice", v.StagePending())
 	}
 }
+
+// With a lifebar the list says where the lifebar's layers go among the match's
+// sprites (Ikemen GO's passes, system.go:3731-3843): layers -1 and 0 under the
+// fighters (the sprites of layer 0), layer 1 over them and the stage's front
+// layers, layer 2 over everything. Without one nothing is added.
+func TestMatch_MarksWhereTheLifebarLayersAreDrawn(t *testing.T) {
+	v, f, _ := kfmFlow(t, 60)
+	var l List
+	v.Match(&l, f)
+	for _, op := range l.Ops {
+		if op.Kind == OpLifebar {
+			t.Fatal("a match without a lifebar has a lifebar marker")
+		}
+	}
+	f.Lifebar = &game.HUDLifebar{}
+	v.Match(&l, f)
+	at := map[int]int{}
+	firstFighter, lastFighter := -1, -1
+	for i, op := range l.Ops {
+		switch {
+		case op.Kind == OpLifebar:
+			at[op.Layer] = i
+		case op.Kind == OpSprite && op.Sprite.Sheet >= 0 && op.Shade == ShadeTexture:
+			if firstFighter < 0 {
+				firstFighter = i
+			}
+			lastFighter = i
+		}
+	}
+	if len(at) != 4 {
+		t.Fatalf("markers for layers %v, want -1, 0, 1 and 2", at)
+	}
+	if !(at[-1] < at[0] && at[0] < firstFighter && lastFighter < at[1] && at[1] < at[2]) {
+		t.Errorf("markers %v with the fighters' sprites from %d to %d: want -1 and 0 before them, 1 after them, 2 last", at, firstFighter, lastFighter)
+	}
+	if at[2] != len(l.Ops)-1 {
+		t.Errorf("the marker of layer 2 is op %d of %d, want the last", at[2], len(l.Ops))
+	}
+	f.HideLifebars = true
+	v.Match(&l, f)
+	for _, op := range l.Ops {
+		if op.Kind == OpLifebar {
+			t.Fatal("a match whose bars are hidden has a lifebar marker")
+		}
+	}
+}

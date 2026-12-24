@@ -16,6 +16,7 @@ func (r *Renderer) drawMatch(f *game.Flow) {
 		r.loadMatch(f)
 	}
 	r.matchView.Match(&r.matchList, f)
+	r.prepareLifebar(f)
 	r.paintMatch(f, &r.matchList)
 	r.drawHUD(f)
 }
@@ -112,6 +113,8 @@ func (r *Renderer) paintMatch(f *game.Flow, l *matchview.List) {
 		case matchview.OpStageModel:
 			s := &l.Stage
 			w.StageModel(r.stage, s.Camera, s.Mul, s.Add, op.Front, s.Ticks)
+		case matchview.OpLifebar:
+			r.lifebar.paintLayer(w, op.Layer, &r.faces)
 		case matchview.OpBody:
 			b := &l.Bodies[op.Body]
 			w.Body(r.bodyOf[b.Sheet], b.Placement, l.Skin[b.Skin:b.Skin+b.SkinLen])

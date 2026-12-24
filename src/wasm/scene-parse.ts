@@ -181,6 +181,10 @@ function parseOp(raw: unknown): SceneOp | null {
     case SCENE_OP.BODY:
       if (raw.length !== 2 || !whole(raw[1]) || raw[1] < 0) return null;
       return { kind: SCENE_OP.BODY, body: raw[1] };
+    case SCENE_OP.LIFEBAR:
+      if (raw.length !== 2 || !whole(raw[1]) || raw[1] < -1 || raw[1] > 2)
+        return null;
+      return { kind: SCENE_OP.LIFEBAR, layer: raw[1] };
     default:
       return null;
   }

@@ -80,6 +80,26 @@ describe("a scene", () => {
     });
   });
 
+  it("reads the marker of a lifebar layer and refuses one of a layer that does not exist", () => {
+    expect(
+      parseScene({
+        ops: [
+          [7, -1],
+          [7, 2],
+        ],
+        bodies: [],
+      }),
+    ).toEqual({
+      ops: [
+        { kind: SCENE_OP.LIFEBAR, layer: -1 },
+        { kind: SCENE_OP.LIFEBAR, layer: 2 },
+      ],
+      bodies: [],
+    });
+    expect(typeof parseScene({ ops: [[7, 3]], bodies: [] })).toBe("string");
+    expect(typeof parseScene({ ops: [[7]], bodies: [] })).toBe("string");
+  });
+
   it("reads the remap and the tint a sprite carries after its colour", () => {
     // flags 4 = remapped; mode 3 = PalFX, normal blend
     const scene = parseScene({

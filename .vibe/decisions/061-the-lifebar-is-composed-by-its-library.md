@@ -14,3 +14,10 @@ status: accepted
 - The combo's slide takes the `fnt_scale` factor, as the library does (its decision 007).
 
 **Not done:** the guard, stun and red life bars show only when the state says `Gauge.On` or `RedLifeOn`; engine 2.100.0 gives no guard points, dizzy points or red life, so the state never says it. Messages (`view.State.Messages`) come with the engine's `LifebarAction` events: `game.LifebarMessage` converts one.
+
+## Layers (lifebar 0.16.0)
+
+The library cuts its list into runs of one layer (`List.Layers`, -1 to 2). `matchview` marks where each layer goes among the match's ops (`OpLifebar`, only when a lifebar is shown), following Ikemen GO's passes (system.go:3731-3843): layer -1 after the sprites under the shadows, layer 0 after the shadows and before the fighters' sprites, layer 1 after the stage's front layers and before the sprites of layer 1, layer 2 over everything.
+- Native paints the runs of a layer at its marker through the same painter, each run with a clean tint, blend and clip.
+- Web: the match is WebGL on an off-screen canvas, the lifebar 2D on the page's canvas. The WebGL painter hands its canvas to the page at each marker, which copies it onto the page canvas, paints the lifebar's runs there, and the WebGL canvas goes on cleared to transparent; the last part is copied after the last marker. The lifebar is painted on top of the pixels of the match so far, so its blends (a subtraction on MFJ2's bars) still work on them; the match's drawing after a marker has no backdrop, so a subtraction or a darkening of a sprite of the match that comes after a lifebar layer takes nothing from it (limit). Two lifebar canvases (one under, one over) were not chosen: they cannot put the lifebar between two sprites of the match; drawing the lifebar as sprites in the WebGL canvas would redo its tints, shears and blends there.
+- The game gives the lifebar what the match decides: the fighter's getHit (`ReceivedHits` or movetype H, not over KO), the combo's damage percent and the ticks since its hit count changed.

@@ -181,6 +181,8 @@ function lifebarObject(
     sheet: "lifebars/default/fight.sff",
     calls: false,
     faces: new Array(16).fill(0),
+    layers: [],
+    owners: [],
     ops: [
       [0, 1, 0, 8, 8, 132, 12, 0],
       [3, 0, 40, 4],
@@ -1077,6 +1079,14 @@ describe("frame", () => {
       { lifebar: lifebarObject({ faces: ["0"] }) },
     ],
     [
+      "the lifebar layers are not runs of three numbers",
+      { lifebar: lifebarObject({ layers: [[0, 1]] }) },
+    ],
+    [
+      "the lifebar owners are not runs of a section and three numbers",
+      { lifebar: lifebarObject({ owners: [[0, 0, 0, 1]] }) },
+    ],
+    [
       "the lifebar texts are not strings",
       { lifebar: lifebarObject({ texts: [1] }) },
     ],
@@ -1240,6 +1250,8 @@ describe("frame, lifebar", () => {
       sheet: "lifebars/default/fight.sff",
       calls: true,
       faces: new Array(16).fill(0),
+      layers: [],
+      owners: [],
       ops: [
         [0, 1, 0, 8, 8, 132, 12, 1],
         [1, 0, 4, 5, 30, 30, 0],
@@ -1271,6 +1283,31 @@ describe("frame, lifebar", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.data.lifebar?.ops).toEqual(ops);
+  });
+
+  it("parses the layers and the owners the library writes", async () => {
+    const layers = [
+      [-1, 0, 1],
+      [0, 1, 2],
+    ];
+    const owners = [
+      ["lifebar", 0, 0, 1],
+      ["time", -1, 1, 2],
+    ];
+    core.frame.mockReturnValue(
+      JSON.stringify(
+        frameObject({
+          lifebar: lifebarObject({ ops: [[5], [5]], layers, owners }),
+        }),
+      ),
+    );
+
+    const result = await frame(frameRequest, loadOptions);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data.lifebar?.layers).toEqual(layers);
+    expect(result.data.lifebar?.owners).toEqual(owners);
   });
 
   it("parses a frame with no lifebar as null", async () => {

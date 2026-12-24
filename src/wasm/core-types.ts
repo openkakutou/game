@@ -121,6 +121,8 @@ export const SCENE_OP = {
   NO_CLIP: 4,
   STAGE_MODEL: 5,
   BODY: 6,
+  /** `[7, layer]`: where the lifebar's runs of layer -1 to 2 are painted among the scene's ops. */
+  LIFEBAR: 7,
 } as const;
 
 /** How a sprite's texture makes its colour (the Go side's `matchview.Shade`). */
@@ -204,7 +206,8 @@ export type SceneOp =
     }
   | { kind: typeof SCENE_OP.NO_CLIP }
   | { kind: typeof SCENE_OP.STAGE_MODEL; front: boolean }
-  | { kind: typeof SCENE_OP.BODY; body: number };
+  | { kind: typeof SCENE_OP.BODY; body: number }
+  | { kind: typeof SCENE_OP.LIFEBAR; layer: number };
 
 /**
  * A run of copies of a stage layer's sprite. Copy `(tx, ty)`, `firstX <= tx <
@@ -405,6 +408,10 @@ export interface LifebarFrame {
   /** For each of the 16 portraits, 0 or the palette (1 + group * 65536 + item) its fighter's last remap draws it with: a portrait is drawn again when its number changes. */
   faces: number[];
   ops: LifebarOp[];
+  /** Runs of `ops` on one layer of Ikemen GO's passes over the fight screen, `[layer, from, to]` (from included, to excluded), in order and without a gap; layer -1 to 2. */
+  layers: [number, number, number][];
+  /** Runs of `ops` of one element of the lifebar, `[section, side, from, to]`; nothing paints from it. */
+  owners: [string, number, number, number][];
   texts: string[];
 }
 

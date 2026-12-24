@@ -20,6 +20,8 @@ github.com/openkakutou/lifebar v0.12.0 h1:7buamjDFZy2/NY46l8bFeGpY6G9y2EvyIwLR+L
 github.com/openkakutou/lifebar v0.12.0/go.mod h1:qe+4zKMrv855wwuEcW2FqUE8rxhflmGzbuLAJmu5xnI=
 github.com/openkakutou/lifebar v0.14.0 h1:eAbB/7n0v7KoaDN9dJu8t8oBERQ0eRx2i8cuaX4Kkng=
 github.com/openkakutou/lifebar v0.14.0/go.mod h1:qe+4zKMrv855wwuEcW2FqUE8rxhflmGzbuLAJmu5xnI=
+github.com/openkakutou/lifebar v0.16.0 h1:CP1T5PfrOpSgIcePuYY6ybNfLwg9pL2tA7DmLCdGmvs=
+github.com/openkakutou/lifebar v0.16.0/go.mod h1:qe+4zKMrv855wwuEcW2FqUE8rxhflmGzbuLAJmu5xnI=
 github.com/openkakutou/screenpack v0.10.0 h1:ECN3rzeeSjgZa2KwLvjmyWy+QbrGIszXpy2JhE+EXiI=
 github.com/openkakutou/screenpack v0.10.0/go.mod h1:MC9xU1YkLRl3OYYH6u2PHiSaiRLLvd8IMdmq1NNnf1I=
 github.com/openkakutou/sff v0.11.1 h1:PrxZtkHTfgf1silOD/a4LQeBBmOu1OiseSrTIKjodlA=

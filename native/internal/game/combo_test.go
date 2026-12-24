@@ -17,24 +17,24 @@ func comboCfg() sharedlifebar.Combo {
 func TestComboCounter_SlidesInStaysThenOut(t *testing.T) {
 	cfg := comboCfg()
 	var c ComboCounter
-	c.Step(cfg, 320, 0, 0)
+	c.Step(cfg, 320, 0, 0, 0)
 	if c.Visible(cfg) || c.X != -80 {
 		t.Fatalf("idle counter visible %v at %v, want hidden at -80", c.Visible(cfg), c.X)
 	}
-	c.Step(cfg, 320, 1, 50)
-	c.Step(cfg, 320, 2, 100)
+	c.Step(cfg, 320, 1, 50, 0)
+	c.Step(cfg, 320, 2, 100, 0)
 	if !c.Visible(cfg) || c.Hits != 2 || c.Damage != 100 {
 		t.Fatalf("2-hit combo: visible %v hits %d damage %d, want shown 2 hits for 100", c.Visible(cfg), c.Hits, c.Damage)
 	}
 	ticks := 0
 	for ; c.X != 0 && ticks < 50; ticks++ {
-		c.Step(cfg, 320, 2, 100)
+		c.Step(cfg, 320, 2, 100, 0)
 	}
 	if c.X != 0 {
 		t.Fatal("never slid in")
 	}
 	for range 30 {
-		c.Step(cfg, 320, 0, 0)
+		c.Step(cfg, 320, 0, 0, 0)
 	}
 	if c.Visible(cfg) {
 		t.Errorf("still visible at %v after the combo ended and its display time", c.X)
@@ -45,7 +45,7 @@ func TestComboCounter_OneHitShowsNothing(t *testing.T) {
 	cfg := comboCfg()
 	var c ComboCounter
 	for range 20 {
-		c.Step(cfg, 320, 1, 50)
+		c.Step(cfg, 320, 1, 50, 0)
 	}
 	if c.Visible(cfg) || c.Hits != 0 {
 		t.Errorf("single hit shown: %+v", c)

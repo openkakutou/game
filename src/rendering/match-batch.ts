@@ -64,7 +64,13 @@ export interface BodyCommand {
   body: number;
 }
 
-export type Command<T> = Batch<T> | ClipCommand | BodyCommand;
+/** Where the lifebar's runs of a layer are painted among the draws. */
+export interface LifebarCommand {
+  kind: "lifebar";
+  layer: number;
+}
+
+export type Command<T> = Batch<T> | ClipCommand | BodyCommand | LifebarCommand;
 
 /** The vertices of a scene and the commands that draw them in order. */
 export interface Built<T> {
@@ -306,6 +312,10 @@ export function createBatchBuilder<T>(): BatchBuilder<T> {
           case SCENE_OP.BODY:
             open = null;
             commands.push({ kind: "body", body: op.body });
+            break;
+          case SCENE_OP.LIFEBAR:
+            open = null;
+            commands.push({ kind: "lifebar", layer: op.layer });
             break;
           default:
             // The 3D stage is not drawn on the web yet (item 136): its place is kept in the order, nothing is drawn there.

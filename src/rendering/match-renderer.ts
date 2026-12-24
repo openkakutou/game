@@ -76,6 +76,10 @@ export interface MatchView {
   audio: AudioVolumes;
   /** The frame carries the core's lifebar, whose bars replace the web's own (its round announcement stays). */
   lifebarShown: boolean;
+  /** Paints the lifebar's runs of a layer (-1 to 2) on the context at the place the scene marks it, among the match's own drawing. Without it the scene's lifebar markers do nothing. */
+  paintLifebar?: (ctx: CanvasRenderingContext2D, layer: number) => void;
+  /** Whether the lifebar has a run on a layer: the match's canvas is only copied for a layer that has one (default: every layer has). */
+  hasLifebarLayer?: (layer: number) => boolean;
 }
 
 export interface MatchRenderer {
@@ -305,11 +309,23 @@ export function createMatchRenderer(
     }
     const hasBodies = match.scene.ops.some((op) => op.kind === SCENE_OP.BODY);
     const skin = hasBodies ? await sceneSkin() : new Float32Array(0);
-    const picture = matchGl.paint(match.scene, (index) => {
-      const body = match.scene.bodies[index];
-      if (body === undefined) return null;
-      return bodyPicture(prepared, body, skin);
-    });
+    const { paintLifebar } = view;
+    const picture = matchGl.paint(
+      match.scene,
+      (index) => {
+        const body = match.scene.bodies[index];
+        if (body === undefined) return null;
+        return bodyPicture(prepared, body, skin);
+      },
+      paintLifebar === undefined
+        ? undefined
+        : (layer, drawnSoFar) => {
+            if (view.hasLifebarLayer?.(layer) === false) return false;
+            ctx.drawImage(drawnSoFar, 0, 0);
+            paintLifebar(ctx, layer);
+            return true;
+          },
+    );
     if (picture !== null) ctx.drawImage(picture, 0, 0);
     prepared.hud.setBarsHidden(view.lifebarShown || match.barsHidden);
     prepared.hud.update(match);
