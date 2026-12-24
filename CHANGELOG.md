@@ -7,8 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The round starts dark and fades in over the lifebar's `fadein.time` (30 ticks, black, by default), as Ikemen GO does, natively and on the web (lifebar 0.23.0).
+- The lifebar's red life bar shows what a hit took that a fighter can win back (engine 2.107.0, `Context.RedLife`).
+
 ### Changed
 
+- The KO slow motion is the engine's (2.107.0: the frames of each tick, the round's clock counting frames; explods of `removetime = -2` end a tick sooner; an animation element of no time lasts no time), read from the lifebar's `slow.time`, `slow.fadetime` and `slow.speed`.
 - Replays saved by the previous version are refused (their format version is now 17: engine 2.106.0 evaluates every HitDef parameter in Ikemen GO's order, so a Random in one draws as often as there).
 
 ### Fixed
