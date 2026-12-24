@@ -272,3 +272,24 @@ func TestCasts_AFrameAllocatesNothingOnceItsBuffersAreWarm(t *testing.T) {
 		t.Errorf("allocations per frame = %v, want 0", got)
 	}
 }
+
+// A frame drawn with a blend (an AIR "AS128D128") lets the stage through
+// 128 of 255 in its shadow, as it lets the background through the sprite
+// (anim.go:1726-1730): the shadow's weight follows the frame, not only a
+// Trans controller.
+func TestCasts_AShadowUnderABlendedFrameIsAsFaintAsTheFramesDestinationAlphaLeavesIt(t *testing.T) {
+	m := castMatch(t, shadowStage(stage.FighterImage{Intensity: 96, XScale: 1, YScale: 0.3, YDelta: 1}, stage.Reflection{}))
+	ctx := &m.runtimes[0].Context
+	frames := ctx.ShownAnims()[ctx.Anim].Frames
+	frames[0].Blend = "AS128D128"
+	var got float64
+	for _, c := range m.Casts(nil) {
+		if c.Owner == 0 {
+			got = c.Weight
+		}
+	}
+	// alpha 255 - 128 = 127; intensity 96 * 127 >> 8 = 47.
+	if want := 47.0 / 255; !near(got, want) {
+		t.Errorf("weight of a shadow under an AS128D128 frame = %v, want %v", got, want)
+	}
+}

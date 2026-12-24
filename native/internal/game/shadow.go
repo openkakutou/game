@@ -287,7 +287,7 @@ func (m *Match) castOf(dst []Cast, c caster) []Cast {
 	unit := StageScale(m.stage, FighterSpace)
 	above := c.pos.Y // the height over the ground: the draw offset is not part of it
 	base := Cast{Owner: c.slot, Group: fr.Group, Image: fr.Image, Helper: c.helper, priority: c.ctx.SprPriority}
-	trans, transAlpha := c.ctx.Trans, c.ctx.TransAlpha
+	trans := c.ctx.Trans
 
 	if img := m.stage.Reflection; img.Intensity > 0 {
 		fade := fadeFactor(img.FighterImage, unit, above)
@@ -308,10 +308,9 @@ func (m *Match) castOf(dst []Cast, c caster) []Cast {
 	}
 
 	if img := m.stage.Shadow; img.Intensity > 0 || img.Color != (stage.RGB{}) {
-		alpha := 255
-		if trans != "" {
-			alpha = 255 - transAlpha[1]
-		}
+		// 255 less the destination alpha of the Trans controller, or of the
+		// frame's blend when there is none (anim.go:1726-1730, char.go:13667).
+		alpha := c.ctx.ShadowAlpha()
 		fade := fadeFactor(img, unit, above)
 		alpha = int(float32(alpha) * float32(1-fade))
 		if alpha > 0 {
