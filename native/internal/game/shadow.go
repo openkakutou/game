@@ -375,6 +375,7 @@ func (m *Match) castOf(dst []Cast, c caster) []Cast {
 		if c.ctx.Asserted.Has("invisible") || c.ctx.Asserted.Has("noshadow") {
 			return dst
 		}
+		shadowMod, reflectMod = c.ctx.Shadow, c.ctx.Reflection
 	}
 	// The frame is the animation owner's, the sprite the fighter's own (a thrown
 	// fighter, a ChangeAnim2).

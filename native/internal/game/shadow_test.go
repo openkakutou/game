@@ -405,3 +405,28 @@ func TestCasts_AReflectionFollowsTheShadowOfAnExplodOrAProjectileUnlessTold(t *t
 		t.Errorf("projectile with projshadow: %d shadows, want 1", got)
 	}
 }
+
+func TestCasts_AModifyShadowGivesTheFightersShadowItsOwnIntensityOffsetAndScale(t *testing.T) {
+	m := castMatch(t, shadowStage(stage.FighterImage{Intensity: 96, XScale: 1, YScale: 0.3, YDelta: 1}, stage.Reflection{}))
+	shadowOf := func() Cast {
+		for _, c := range m.Casts(nil) {
+			if c.Owner == 0 && c.Kind == CastShadow {
+				return c
+			}
+		}
+		t.Fatal("no shadow of P1")
+		return Cast{}
+	}
+	plain := shadowOf()
+	m.runtimes[0].Context.Shadow = evaluator.ShadowModifiers{HasIntensity: true, Intensity: 200, Offset: [2]float64{5, 0}, YScale: 0.6}
+	got := shadowOf()
+	if !near(got.Weight, 200.0/255) {
+		t.Errorf("weight = %v, want 200/255", got.Weight)
+	}
+	if shift := got.Corners[2][0] - plain.Corners[2][0]; !near(shift, 5) {
+		t.Errorf("the shadow moved %v along x, want 5", shift)
+	}
+	if ratio := (got.Corners[0][1] - got.Corners[3][1]) / (plain.Corners[0][1] - plain.Corners[3][1]); !near(ratio, 2) {
+		t.Errorf("the shadow is %v times as tall, want 2 (y scale 0.6 for 0.3)", ratio)
+	}
+}
