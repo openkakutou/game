@@ -305,3 +305,10 @@ func TestBodyPlacement_ZoomsAboutTheViewMiddleAndTheGroundLine(t *testing.T) {
 		}
 	}
 }
+
+func TestAvailablePalettes_ACharacterOfAModelHasOneForEachMaterialVariantOfItsModel(t *testing.T) {
+	f := loadModelFighter(t, modelContent(t), "mannequin")
+	if got := f.AvailablePalettes(nil); !slices.Equal(got, []int{1, 2}) {
+		t.Errorf("AvailablePalettes = %v, want the model's two variants [1 2]", got)
+	}
+}

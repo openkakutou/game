@@ -14,8 +14,8 @@ import type {
 import type { RosterManifestEntry } from "./manifest.ts";
 
 export type DiscoveredCharacter =
-  | { id: string; portrait: string; status: "ok"; name: string }
-  | { id: string; portrait: string; status: "error"; message: string };
+  | { id: string; portrait?: string; status: "ok"; name: string }
+  | { id: string; portrait?: string; status: "error"; message: string };
 
 export interface DiscoverRosterDeps {
   /** Fetches one file's raw bytes: a manifest path, or a game-root path the core's loader probed. */

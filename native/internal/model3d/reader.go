@@ -172,13 +172,24 @@ func (a accessor) floats(name string, normalizedOK bool) ([]float32, error) {
 		return nil, fmt.Errorf("model3d: %s has component type %d (normalized %t), unsupported", name, a.ctype, a.normalized)
 	}
 	out := make([]float32, a.count*a.comps)
+	if isFloat {
+		// The usual case, read without the per-component dispatch: a float32
+		// is finite unless its exponent bits are all ones.
+		for i := 0; i < a.count; i++ {
+			row := a.data[i*a.stride:]
+			for c := 0; c < a.comps; c++ {
+				bits := binary.LittleEndian.Uint32(row[4*c:])
+				if bits&0x7f800000 == 0x7f800000 {
+					return nil, fmt.Errorf("model3d: %s holds a non-finite value", name)
+				}
+				out[i*a.comps+c] = math.Float32frombits(bits)
+			}
+		}
+		return out, nil
+	}
 	for i := 0; i < a.count; i++ {
 		for c := 0; c < a.comps; c++ {
-			v := a.float(i, c)
-			if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) {
-				return nil, fmt.Errorf("model3d: %s holds a non-finite value", name)
-			}
-			out[i*a.comps+c] = v
+			out[i*a.comps+c] = a.float(i, c)
 		}
 	}
 	return out, nil

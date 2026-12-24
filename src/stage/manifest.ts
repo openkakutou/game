@@ -12,7 +12,8 @@ export interface StageManifestEntry {
   files: {
     def: string;
   };
-  portrait: string;
+  /** Unused by the game, which draws portraits from the sprite files; kept for manifests written for it. */
+  portrait?: string;
 }
 
 export type StageManifestResult =
@@ -38,7 +39,7 @@ function isValidEntry(value: unknown): value is StageManifestEntry {
   if (typeof value !== "object" || value === null) return false;
   const entry = value as Record<string, unknown>;
   if (typeof entry.id !== "string" || entry.id.length === 0) return false;
-  if (typeof entry.portrait !== "string" || entry.portrait.length === 0) {
+  if (entry.portrait !== undefined && typeof entry.portrait !== "string") {
     return false;
   }
   const files = entry.files;
@@ -86,7 +87,7 @@ export async function fetchStageManifest(
     if (!isValidEntry(item)) {
       return {
         ok: false,
-        error: `stage manifest entry at index ${index} is missing required fields (id, portrait, files.def)`,
+        error: `stage manifest entry at index ${index} is missing required fields (id, files.def)`,
       };
     }
     entries.push(item);

@@ -1,1 +1,9 @@
-[]
+[
+  {
+    "id": "default",
+    "files": [
+      "fight.def",
+      "fight.sff"
+    ]
+  }
+]

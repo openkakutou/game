@@ -93,8 +93,15 @@ describe("deploy wiring", () => {
   ).scripts;
 
   it("runs the copy before dev and before build", () => {
-    expect(scripts.predev).toBe("node scripts/copy-common.mjs");
-    expect(scripts.prebuild).toBe("node scripts/copy-common.mjs");
+    for (const hook of [scripts.predev, scripts.prebuild]) {
+      expect(hook.split(" && ")[0]).toBe("node scripts/copy-common.mjs");
+    }
+  });
+
+  it("then prepares the content the game ships with", () => {
+    for (const hook of [scripts.predev, scripts.prebuild]) {
+      expect(hook).toContain("node scripts/prepare-demo-content.mjs");
+    }
   });
 
   it("copies the repo's common folder into the served public/common", () => {

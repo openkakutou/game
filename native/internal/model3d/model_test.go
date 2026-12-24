@@ -581,3 +581,12 @@ func TestNRGBAUnPremultipliesAnImageOfAnotherType(t *testing.T) {
 		t.Errorf("texel = %v, want about 199,99,50,128", c)
 	}
 }
+
+func TestHasVariantTellsWhichPaletteSlotsTheModelHas(t *testing.T) {
+	m := loadMannequin(t)
+	for slot, want := range map[int]bool{1: true, 2: true, 3: false} {
+		if got := m.HasVariant(slot); got != want {
+			t.Errorf("HasVariant(%d) = %v, want %v", slot, got, want)
+		}
+	}
+}
