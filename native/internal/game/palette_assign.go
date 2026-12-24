@@ -13,7 +13,13 @@ import (
 // v2 sheet, a palette (1, n) (Select.preloadChar, system.go:5188-5214); an SFF
 // v1 sheet has the .def's .act ones, else palette 1. An unreadable sheet, or
 // none (a nil fsys), leaves the .act ones.
+//
+// A character of a 3D model has one for each material variant "palN" its model
+// has (OpenKakutou's extension, no sprite sheet to read).
 func (f *Fighter) AvailablePalettes(fsys fs.FS) []int {
+	if f.Model != nil {
+		return f.modelPalettes()
+	}
 	var table *sff.V2SpriteTable
 	if fsys != nil {
 		if data, err := fs.ReadFile(fsys, f.SffPath); err == nil {
@@ -23,6 +29,21 @@ func (f *Fighter) AvailablePalettes(fsys fs.FS) []int {
 	var out []int
 	for n := 1; n <= PaletteMax; n++ {
 		if f.Acts[n-1] != nil || (table != nil && sheetPaletteIndex(table, 1, n) >= 0) {
+			out = append(out, n)
+		}
+	}
+	if len(out) == 0 {
+		return []int{1}
+	}
+	return out
+}
+
+// modelPalettes are the palette slots, rising, the model has a material
+// variant for; the first when it has none.
+func (f *Fighter) modelPalettes() []int {
+	var out []int
+	for n := 1; n <= PaletteMax; n++ {
+		if f.Model.HasVariant(n) {
 			out = append(out, n)
 		}
 	}

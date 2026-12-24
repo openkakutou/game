@@ -78,7 +78,7 @@ func mannequinModel(t *testing.T) *model3d.Model {
 func TestModelMesh_GivesTheModelOfASheetAsBinaryData(t *testing.T) {
 	c, _ := mannequinMatch(t)
 	want := mannequinModel(t)
-	got := c.ModelMesh(1)
+	got := c.ModelMesh(0) // the first fighter wears the first palette
 	if got.Err != "" {
 		t.Fatal(got.Err)
 	}
@@ -190,7 +190,7 @@ func TestMeshOf_CarriesThePixelsOfTheTextureOfAPrimitivesMaterial(t *testing.T) 
 		Materials:  []model3d.Material{{BaseColor: [4]float32{1, 1, 1, 1}, Texture: -1}, {BaseColor: [4]float32{1, 1, 1, 1}, Texture: 0}},
 		Textures:   []image.Image{img},
 	}
-	mesh := meshOf(m)
+	mesh := meshOf(m, game.ModelPaletteSlot)
 	if mesh.Primitives[0].Texture != nil || mesh.Primitives[0].TexWidth != 0 {
 		t.Errorf("untextured primitive carries a texture: %v", mesh.Primitives[0])
 	}
@@ -210,5 +210,22 @@ func TestModelMesh_GivesTheReasonAModelFailedToLoad(t *testing.T) {
 	fighter.Model, fighter.ModelErr = nil, errors.New("parsing model: bad glb")
 	if got := c.ModelMesh(0); !strings.Contains(got.Err, "bad glb") {
 		t.Errorf("error = %q, want the load error of the model", got.Err)
+	}
+}
+
+func TestModelMesh_TheSecondFighterOfAMirrorMatchWearsTheSecondPalette(t *testing.T) {
+	c, _ := mannequinMatch(t)
+	want := mannequinModel(t)
+	first, second := c.ModelMesh(0), c.ModelMesh(1)
+	if first.Err != "" || second.Err != "" {
+		t.Fatalf("meshes: %q, %q", first.Err, second.Err)
+	}
+	for i := range want.Primitives {
+		if got, wantColor := first.Primitives[i].BaseColor, want.Materials[want.VariantMaterials(1)[i]].BaseColor; got != wantColor {
+			t.Errorf("primitive %d of the first fighter = %v, want the first palette's %v", i, got, wantColor)
+		}
+		if got, wantColor := second.Primitives[i].BaseColor, want.Materials[want.VariantMaterials(2)[i]].BaseColor; got != wantColor {
+			t.Errorf("primitive %d of the second fighter = %v, want the second palette's %v", i, got, wantColor)
+		}
 	}
 }
