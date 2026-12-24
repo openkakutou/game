@@ -58,7 +58,7 @@ interface FakeCore {
   sceneSkin: ReturnType<typeof vi.fn>;
   lifebarGlyph: ReturnType<typeof vi.fn>;
   loadCharacter: ReturnType<typeof vi.fn>;
-  takeSoundBytes: ReturnType<typeof vi.fn>;
+  soundData: ReturnType<typeof vi.fn>;
   characterName: ReturnType<typeof vi.fn>;
   missingFiles: ReturnType<typeof vi.fn>;
   loadStage: ReturnType<typeof vi.fn>;
@@ -86,7 +86,7 @@ function installFakeCore(): FakeCore {
     sceneSkin: vi.fn(),
     lifebarGlyph: vi.fn(),
     loadCharacter: vi.fn(),
-    takeSoundBytes: vi.fn(() => new Uint8Array(0)),
+    soundData: vi.fn(),
     characterName: vi.fn(),
     missingFiles: vi.fn(),
     loadStage: vi.fn(),
@@ -1924,27 +1924,19 @@ describe("loadCharacter", () => {
     expect(result).toEqual({ ok: true, character });
   });
 
-  it("gives each sound its samples, read from the block of bytes the core hands over after the load", async () => {
-    // two sounds: 3 samples of -2, 256, 32767 then 2 samples of 1, -32768
-    const block = new Uint8Array([
-      0xfe, 0xff, 0x00, 0x01, 0xff, 0x7f, 0x01, 0x00, 0x00, 0x80,
-    ]);
-    core.takeSoundBytes.mockReturnValue(block);
-    const sound = (sample: number, start: number, length: number) => ({
-      group: 1,
-      sample,
+  it("decodes a sound in the core the first time its samples or format are read, once", async () => {
+    core.soundData.mockReturnValue({
       sampleRate: 11025,
       channels: 1,
       bitsPerSample: 16,
-      pcmStart: start,
-      pcmLength: length,
+      pcm: new Uint8Array([0xfe, 0xff, 0x00, 0x01, 0xff, 0x7f]),
     });
     core.loadCharacter.mockReturnValue(
       JSON.stringify({
         ok: true,
         character: {
           name: "K",
-          sounds: [{ index: 1, sounds: [sound(0, 0, 3), sound(1, 3, 2)] }],
+          sounds: [{ index: 1, sounds: [{ group: 1, sample: 7 }] }],
         },
       }),
     );
@@ -1952,9 +1944,35 @@ describe("loadCharacter", () => {
     const result = await loadCharacter("chars/k/k.def", loadOptions);
 
     if (!result.ok) throw new Error(result.error);
-    const [first, second] = result.character.sounds[0].sounds;
-    expect(Array.from(first.pcm)).toEqual([-2, 256, 32767]);
-    expect(Array.from(second.pcm)).toEqual([1, -32768]);
+    const [sound] = result.character.sounds[0].sounds;
+    expect(core.soundData).not.toHaveBeenCalled();
+    expect(sound.group).toBe(1);
+    expect(sound.sample).toBe(7);
+    expect(Array.from(sound.pcm)).toEqual([-2, 256, 32767]);
+    expect(sound.sampleRate).toBe(11025);
+    expect(sound.channels).toBe(1);
+    expect(core.soundData).toHaveBeenCalledTimes(1);
+    expect(core.soundData).toHaveBeenCalledWith("chars/k/k.def", 1, 7);
+  });
+
+  it("gives a sound the core could not decode no samples and no format", async () => {
+    core.soundData.mockReturnValue({ error: "group 1, sample 7: bad wav" });
+    core.loadCharacter.mockReturnValue(
+      JSON.stringify({
+        ok: true,
+        character: {
+          name: "K",
+          sounds: [{ index: 1, sounds: [{ group: 1, sample: 7 }] }],
+        },
+      }),
+    );
+
+    const result = await loadCharacter("chars/k/k.def", loadOptions);
+
+    if (!result.ok) throw new Error(result.error);
+    const [sound] = result.character.sounds[0].sounds;
+    expect(sound.pcm).toHaveLength(0);
+    expect(sound.sampleRate).toBe(0);
   });
 
   it("returns the core's reason when the character cannot be loaded", async () => {

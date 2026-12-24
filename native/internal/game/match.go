@@ -12,6 +12,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/openkakutou/character"
 	"github.com/openkakutou/character/cmd"
@@ -72,7 +73,8 @@ type Fighter struct {
 	ModelErr error
 
 	pose   *model3d.Pose                // scratch of Model's sampler, sized at load
-	sounds map[soundKey]character.Sound // built lazily by FindSound
+	sounds map[soundKey]character.Sound // the sounds FindSound was asked for, decoded
+	warmed int                          // how many of the character's sounds WarmSounds went over
 }
 
 // LoadFighter is the loader of every fighter of a match that is neither Tag
@@ -118,7 +120,7 @@ func LoadTurnsFighter(fsys fs.FS, defName string, searchDirs ...string) (*Fighte
 type programLoader func(fsys fs.FS, c *character.Character, defName string, searchDirs ...string) (engine.FighterProgram, []string, error)
 
 func loadFighterWith(load programLoader, fsys fs.FS, defName string, searchDirs ...string) (*Fighter, error) {
-	c, err := character.LoadFS(fsys, defName)
+	c, err := character.LoadFSLazySounds(fsys, defName)
 	if err != nil {
 		return nil, err
 	}
@@ -767,6 +769,7 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 		m.stageTicks++
 	}
 	m.trackDamage()
+	m.warmSounds()
 	m.syncAnim()
 	m.queueCues(sounds)
 	m.Sparks.Step(m.commonAnims, m.fighterAnims)
@@ -1288,4 +1291,20 @@ func (m *Match) NextRound() error {
 // CPU tells which sides the CPU opponent drives: those with an AI level.
 func (s Setup) CPU() [2]bool {
 	return [2]bool{s.AILevel[0] > 0, s.AILevel[1] > 0}
+}
+
+// soundWarmBudget is the time a tick spends decoding the characters' sounds
+// ahead of their first cue.
+const soundWarmBudget = 2 * time.Millisecond
+
+// warmSounds decodes a few of the fighters' sounds not yet decoded (see
+// Fighter.WarmSounds), the first seconds of a match.
+func (m *Match) warmSounds() {
+	for slot := range match.MaxPlayers {
+		if m.Present(slot) {
+			if m.Fighter(slot).WarmSounds(soundWarmBudget) > 0 {
+				return // one fighter's turn this tick
+			}
+		}
+	}
 }

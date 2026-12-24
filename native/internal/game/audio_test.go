@@ -6,6 +6,7 @@ import (
 	"os"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/openkakutou/character"
 	"github.com/openkakutou/engine/v2/evaluator"
@@ -286,5 +287,43 @@ func TestMatch_ATeammatesSoundCarriesItsSlot(t *testing.T) {
 	want := []Cue{{Slot: 2, Group: 7, Sample: 1, Channel: 4}}
 	if got := m.DrainCues(nil); !reflect.DeepEqual(got, want) {
 		t.Fatalf("cues = %v, want %v", got, want)
+	}
+}
+
+// A character's sounds are decoded at their first use; WarmSounds goes over
+// them a little at a time so the first cue finds its sound decoded.
+func TestWarmSounds_GoesOverEverySoundAFewAtATimeAndChangesNoSound(t *testing.T) {
+	f, err := LoadFighter(os.DirFS(reference), "chars/kfm/kfm.def", "common")
+	if err != nil {
+		t.Fatal(err)
+	}
+	total := f.soundCount()
+	if total < 10 {
+		t.Fatalf("setup: %d sounds", total)
+	}
+	before, found := f.FindSound(5, 0)
+	if !found {
+		t.Fatal("setup: kfm has no sound 5,0")
+	}
+
+	left := f.WarmSounds(0)
+	if left != total-1 {
+		t.Fatalf("a call with no budget left %d of %d, want one decoded", left, total)
+	}
+	calls := 1
+	for left > 0 && calls < total+1 {
+		left = f.WarmSounds(time.Hour)
+		calls++
+	}
+	after, _ := f.FindSound(5, 0)
+
+	if left != 0 || calls != 2 {
+		t.Errorf("left %d after %d calls, want all of them in the second (an hour's budget)", left, calls)
+	}
+	if !reflect.DeepEqual(before, after) {
+		t.Error("warming changed a sound")
+	}
+	if (&Fighter{}).WarmSounds(time.Hour) != 0 {
+		t.Error("a fighter with no character has sounds left")
 	}
 }

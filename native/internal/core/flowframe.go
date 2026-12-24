@@ -143,6 +143,7 @@ func (s *flowSession) releaseMatch() {
 		return
 	}
 	s.match = session{gen: s.match.gen}
+	clear(s.soundOwners)
 	runtime.GC()
 }
 

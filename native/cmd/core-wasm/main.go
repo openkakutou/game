@@ -154,8 +154,18 @@ func matchSprites(_ js.Value, _ []js.Value) any {
 	return out
 }
 
-func takeSoundBytes(_ js.Value, _ []js.Value) any {
-	return bytesToJS(c.TakeSoundBytes())
+// soundData(def, group, sample) is {sampleRate, channels, bitsPerSample, pcm:
+// Uint8Array of little-endian 16 bit numbers} or {error}: one sound of a
+// character loaded by loadCharacter, decoded now.
+func soundData(_ js.Value, args []js.Value) any {
+	if len(args) != 3 || args[0].Type() != js.TypeString {
+		return map[string]any{"error": "soundData(def, group, sample) takes a string and two numbers"}
+	}
+	d := c.SoundData(args[0].String(), args[1].Int(), args[2].Int())
+	if d.Err != "" {
+		return map[string]any{"error": d.Err}
+	}
+	return map[string]any{"sampleRate": d.SampleRate, "channels": d.Channels, "bitsPerSample": d.BitsPerSample, "pcm": bytesToJS(d.PCM)}
 }
 
 // takeStageJobs is {jobs: Int32Array (sheet, group, image of each), sheet:
@@ -340,7 +350,7 @@ func main() {
 	js.Global().Set("OpenKakutouCore", js.ValueOf(map[string]any{
 		"mount":            js.FuncOf(mount),
 		"loadCharacter":    js.FuncOf(stringCall("loadCharacter", c.LoadCharacter)),
-		"takeSoundBytes":   js.FuncOf(takeSoundBytes),
+		"soundData":        js.FuncOf(soundData),
 		"takeStageJobs":    js.FuncOf(takeStageJobs),
 		"requeueStageJobs": js.FuncOf(requeueStageJobs),
 		"characterName":    js.FuncOf(stringCall("characterName", c.CharacterName)),

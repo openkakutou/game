@@ -99,7 +99,18 @@ interface OpenKakutouCoreGlobal {
     error: string | null;
   };
   loadCharacter(def: string): string;
-  takeSoundBytes(): Uint8Array;
+  soundData(
+    def: string,
+    group: number,
+    sample: number,
+  ):
+    | { error: string }
+    | {
+        sampleRate: number;
+        channels: number;
+        bitsPerSample: number;
+        pcm: Uint8Array;
+      };
   characterName(def: string): string;
   missingFiles(def: string): string;
   loadStage(def: string): string;
@@ -1510,15 +1521,7 @@ export async function loadCharacter(
 ): Promise<CharacterResult> {
   const ready = await ensureGoRuntimeReadyOrError(options);
   if (!ready.ok) return ready;
-  // The samples of the sounds come apart from the reply, as one block of
-  // bytes the core hands over once: taken in the same call, before another
-  // character is loaded.
-  let samples: Uint8Array = new Uint8Array(0);
-  const called = callCore("loadCharacter", (core) => {
-    const reply = core.loadCharacter(def);
-    samples = core.takeSoundBytes();
-    return reply;
-  });
+  const called = callCore("loadCharacter", (core) => core.loadCharacter(def));
   const loaded = replyObject(called, "loadCharacter", "character");
   if (!loaded.ok) return loaded;
   const character = loaded.data as unknown as RawCharacter;
@@ -1528,32 +1531,70 @@ export async function loadCharacter(
       name: character.name,
       sounds: character.sounds.map((group) => ({
         index: group.index,
-        sounds: group.sounds.map((sound) => soundOf(sound, samples)),
+        sounds: group.sounds.map((sound) => lazySound(def, sound)),
       })),
     },
   };
 }
 
-/** What the core replies for a sound: where its samples are in the block of bytes, not the samples. */
-interface RawSound extends Omit<Sound, "pcm"> {
-  pcmStart: number;
-  pcmLength: number;
-}
-
 interface RawCharacter {
   name: string;
-  sounds: { index: number; sounds: RawSound[] }[];
+  sounds: { index: number; sounds: { group: number; sample: number }[] }[];
 }
 
-/** The sound with its samples: a view on the block, without a copy. */
-function soundOf(raw: RawSound, block: Uint8Array): Sound {
-  const { pcmStart, pcmLength, ...sound } = raw;
-  const pcm = new Int16Array(
-    block.buffer,
-    block.byteOffset + pcmStart * 2,
-    pcmLength,
-  );
-  return { ...sound, pcm };
+const SILENT_SOUND = {
+  sampleRate: 0,
+  channels: 1,
+  bitsPerSample: 16,
+  pcm: new Int16Array(0),
+};
+
+/**
+ * A sound the core only listed: its format and samples are asked of the core
+ * the first time either is read (the first time it is played), once. A sound
+ * the core cannot decode is silent.
+ */
+function lazySound(
+  def: string,
+  listed: { group: number; sample: number },
+): Sound {
+  let data: Omit<Sound, "group" | "sample"> | null = null;
+  const decoded = (): Omit<Sound, "group" | "sample"> => {
+    if (data !== null) return data;
+    const reply = getCore().soundData(def, listed.group, listed.sample);
+    if ("error" in reply) {
+      data = SILENT_SOUND;
+      return data;
+    }
+    const bytes = reply.pcm;
+    data = {
+      sampleRate: reply.sampleRate,
+      channels: reply.channels,
+      bitsPerSample: reply.bitsPerSample,
+      pcm: new Int16Array(
+        bytes.buffer,
+        bytes.byteOffset,
+        Math.floor(bytes.byteLength / 2),
+      ),
+    };
+    return data;
+  };
+  return {
+    group: listed.group,
+    sample: listed.sample,
+    get sampleRate() {
+      return decoded().sampleRate;
+    },
+    get channels() {
+      return decoded().channels;
+    },
+    get bitsPerSample() {
+      return decoded().bitsPerSample;
+    },
+    get pcm() {
+      return decoded().pcm;
+    },
+  };
 }
 
 /** Reads only a mounted character's name, for the roster; a broken character fails here as in `loadCharacter`. */

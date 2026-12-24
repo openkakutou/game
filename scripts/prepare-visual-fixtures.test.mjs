@@ -56,6 +56,7 @@ describe("prepareVisualFixtures", () => {
   it("copies the game core and its runtime glue by default", async () => {
     await writeFile(path.join(sourceDir, "core.wasm"), "core-bytes");
     await writeFile(path.join(sourceDir, "core-wasm_exec.js"), "core-glue");
+    await writeFile(path.join(sourceDir, "decode.wasm"), "decoder-bytes");
     await writeFile(path.join(sourceDir, "character.wasm"), "not wanted");
 
     await prepareVisualFixtures({ sourceDir, targetDir, log: { log() {} } });
@@ -63,6 +64,7 @@ describe("prepareVisualFixtures", () => {
     expect((await readdir(targetDir)).sort()).toEqual([
       "core-wasm_exec.js",
       "core.wasm",
+      "decode.wasm",
     ]);
   });
 

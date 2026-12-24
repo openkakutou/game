@@ -11,6 +11,7 @@ package core
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/openkakutou/character"
 	"io/fs"
 	"strings"
 	"testing/fstest"
@@ -23,9 +24,10 @@ import (
 type Core struct {
 	files fstest.MapFS
 	flow  *flowSession // nil until StartFlow
-	// soundBytes are the samples of the last character loaded, until the page
-	// takes them (TakeSoundBytes).
-	soundBytes []byte
+	// soundOwners are the characters LoadCharacter listed, by .def, to decode a
+	// sound of when the page plays it (SoundData); the flow's frames empty it
+	// when the match is left.
+	soundOwners map[string]*character.Character
 }
 
 // session is the flow's match as the frame reads it: its draw list and the
@@ -59,7 +61,7 @@ type session struct {
 
 // New returns a Core with no content and no flow.
 func New() *Core {
-	return &Core{files: fstest.MapFS{}}
+	return &Core{files: fstest.MapFS{}, soundOwners: map[string]*character.Character{}}
 }
 
 func fail(format string, args ...any) string {
