@@ -1,16 +1,13 @@
 package model3d
 
 import (
-	"encoding/json"
 	"errors"
-	"fmt"
 	"time"
 )
 
 // StageParser reads a 3D stage in steps that the page runs between frames, so
 // that a heavy model does not freeze the picture. The units of work, none of
-// which is cut: the glTF's JSON (the largest of a big stage, a task of its
-// own), the textures' table, the nodes, then for each of the four draw calls
+// which is cut: the glTF's JSON, read 32 KB at a time, the textures' table, the nodes, then for each of the four draw calls
 // the ordering of its nodes, one node's meshes at a time, and the join of its
 // passes, then one animation at a time. ParseStageGeometry and ParseStage run
 // them all at once.
@@ -19,6 +16,8 @@ type StageParser struct {
 	glb    []byte
 	phase  parsePhase
 	call   int // the draw call being read, then the animation
+	stream *gltfStream
+	bin    []byte
 	err    error
 }
 
@@ -26,6 +25,7 @@ type parsePhase int
 
 const (
 	phaseJSON parsePhase = iota
+	phaseJSONBody
 	phaseTextures
 	phaseNodes
 	phaseCallBegin
@@ -76,11 +76,13 @@ func (p *StageParser) Stage() *Stage {
 
 // Progress is how far the parse is, from 0 to 1, by the units left to run.
 func (p *StageParser) Progress() float64 {
-	const jsonShare, nodesShare, buildShare = 0.05, 0.10, 0.75
+	const jsonShare, nodesShare, buildShare = 0.25, 0.05, 0.60
 	s := p.reader
 	switch p.phase {
 	case phaseJSON:
 		return 0
+	case phaseJSONBody:
+		return jsonShare * p.stream.progress()
 	case phaseTextures:
 		return jsonShare
 	case phaseNodes:
@@ -105,6 +107,8 @@ func (p *StageParser) unit() error {
 	switch p.phase {
 	case phaseJSON:
 		return p.readJSON()
+	case phaseJSONBody:
+		return p.readJSONBody()
 	case phaseTextures:
 		err := s.readTextures()
 		p.phase = phaseNodes
@@ -161,23 +165,30 @@ func (p *StageParser) unit() error {
 	return nil
 }
 
-// readJSON splits the glb and reads its JSON: one unit, the biggest of a stage
-// with thousands of nodes and animations.
+// readJSON splits the glb and starts the JSON's stream.
 func (p *StageParser) readJSON() error {
 	jsonChunk, bin, err := splitGLB(p.glb)
 	if err != nil {
 		return err
 	}
-	var doc gltf
-	err = json.Unmarshal(jsonChunk, &doc)
-	if err != nil {
-		return fmt.Errorf("model3d: glTF JSON: %w", err)
+	p.reader.doc = &gltf{}
+	p.stream = newGLTFStream(jsonChunk, p.reader.doc)
+	p.bin = bin
+	p.phase = phaseJSONBody
+	return nil
+}
+
+// readJSONBody reads a batch of the JSON; the last one makes the reader.
+func (p *StageParser) readJSONBody() error {
+	done, err := p.stream.step()
+	if err != nil || !done {
+		return err
 	}
-	p.reader.doc = &doc
-	p.reader.rd, err = newReader(&doc, bin)
+	p.reader.rd, err = newReader(p.reader.doc, p.bin)
 	if err != nil {
 		return err
 	}
+	p.stream = nil
 	p.phase = phaseTextures
 	return nil
 }

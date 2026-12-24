@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"io/fs"
+	"time"
 
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/game/native/internal/model3d"
@@ -41,8 +42,27 @@ type stageSession struct {
 // LoadStageModel reads the 3D model of the match's stage from the mounted
 // file name (the page mounts it first) and gives it to the match's view, then
 // takes the file out of the mounted files: the page keeps the bytes for the
-// images. An error leaves the stage without a model.
+// images. An error leaves the stage without a model. It reads the whole file
+// at once; the web reads it in steps (BeginStageModel, StepStageModel).
 func (c *Core) LoadStageModel(name string) error {
+	err := c.BeginStageModel(name)
+	if err != nil {
+		return err
+	}
+	for {
+		done, _, err := c.StepStageModel(time.Hour)
+		if err != nil {
+			return err
+		}
+		if done {
+			return nil
+		}
+	}
+}
+
+// BeginStageModel takes the mounted file name out of the mounted files and
+// readies its reading in steps, which StepStageModel runs between frames.
+func (c *Core) BeginStageModel(name string) error {
 	s := c.flow
 	if s == nil || s.match.view == nil || s.flow.Stage == nil {
 		return fmt.Errorf("no match to give a stage model to")
@@ -52,15 +72,34 @@ func (c *Core) LoadStageModel(name string) error {
 		return err
 	}
 	delete(c.files, name)
-	parsed, err := model3d.ParseStageGeometry(raw)
-	if err != nil {
-		return err
+	s.stageParser = model3d.NewStageParser(raw)
+	return nil
+}
+
+// StepStageModel runs the reading for about budget, and says whether it is
+// done and how far it is (0 to 1). The last step gives the model to the
+// match's view. An error ends the reading and leaves the stage without a
+// model.
+func (c *Core) StepStageModel(budget time.Duration) (bool, float64, error) {
+	s := c.flow
+	if s == nil || s.stageParser == nil {
+		return false, 0, fmt.Errorf("no stage model being read")
 	}
+	done, err := s.stageParser.Step(budget)
+	if err != nil {
+		s.stageParser = nil
+		return false, 0, err
+	}
+	if !done {
+		return false, s.stageParser.Progress(), nil
+	}
+	parsed := s.stageParser.Stage()
+	s.stageParser = nil
 	view := game.StageView3D(s.flow.Stage)
 	s.match.view.SetStageModel(parsed, view)
 	rows := (parsed.MatrixCount() + model3d.StageMatricesPerRow - 1) / model3d.StageMatricesPerRow
 	s.stage = &stageSession{model: parsed, view: view, rows: rows, worlds: make([]float32, 16*model3d.StageMatricesPerRow*rows)}
-	return nil
+	return true, 1, nil
 }
 
 // StageModelData is the loaded model's geometry, nil without one.

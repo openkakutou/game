@@ -7,6 +7,8 @@
 //	mount(name, bytes)    add a file (Uint8Array) under a slash name from the game root
 //	loadCharacter(def)    {name, sounds} of a mounted character .def, the samples of its sounds not in it
 //	loadStageModel(name)  {error} or {}: reads the stage's 3D model from the mounted file, then forgets the file
+//	beginStageModel(name) {error} or {}: readies the reading of the 3D model in steps, forgets the mounted file
+//	stepStageModel(ms)    {error} or {done, progress}: runs the reading for about ms milliseconds
 //	stageModel()          the loaded model's geometry once, or null
 //	stageFrame()          what the model's frame changes, or null
 //	pixelFont()           {font: {width, height, glyphs: {char: 7 row bitmasks}}}: the built-in bitmap font of the game's own texts
@@ -198,6 +200,32 @@ func loadStageModel(_ js.Value, args []js.Value) any {
 		return map[string]any{"error": err.Error()}
 	}
 	return map[string]any{}
+}
+
+// beginStageModel(name) readies the reading of the stage's model from the
+// mounted file in steps: {error} or {}.
+func beginStageModel(_ js.Value, args []js.Value) any {
+	if len(args) != 1 || args[0].Type() != js.TypeString {
+		return map[string]any{"error": "beginStageModel(name) takes a string"}
+	}
+	if err := c.BeginStageModel(args[0].String()); err != nil {
+		return map[string]any{"error": err.Error()}
+	}
+	return map[string]any{}
+}
+
+// stepStageModel(ms) runs the reading for about ms milliseconds: {error} or
+// {done, progress} (0 to 1).
+func stepStageModel(_ js.Value, args []js.Value) any {
+	if len(args) != 1 || args[0].Type() != js.TypeNumber {
+		return map[string]any{"error": "stepStageModel(ms) takes a number"}
+	}
+	budget := time.Duration(args[0].Float() * float64(time.Millisecond))
+	done, progress, err := c.StepStageModel(budget)
+	if err != nil {
+		return map[string]any{"error": err.Error()}
+	}
+	return map[string]any{"done": done, "progress": progress}
 }
 
 // stageModel() is the loaded model's geometry once: {vertices Float32Array,
@@ -445,6 +473,8 @@ func main() {
 		"takeStageJobs":    js.FuncOf(takeStageJobs),
 		"pixelFont":        js.FuncOf(func(js.Value, []js.Value) any { return c.PixelFont() }),
 		"loadStageModel":   js.FuncOf(loadStageModel),
+		"beginStageModel":  js.FuncOf(beginStageModel),
+		"stepStageModel":   js.FuncOf(stepStageModel),
 		"stageModel":       js.FuncOf(stageModel),
 		"stageFrame":       js.FuncOf(stageFrame),
 		"requeueStageJobs": js.FuncOf(requeueStageJobs),

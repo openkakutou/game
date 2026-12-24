@@ -206,3 +206,57 @@ func TestFrame_CarriesNoCallOutsideAMatch(t *testing.T) {
 		t.Errorf("banner %q on the title", got)
 	}
 }
+
+func TestStageModel_IsReadInStepsTheSameAsAtOnce(t *testing.T) {
+	c, png := modelStageCore(t)
+	c, _ = matchOnMounted(t, c, "stages/hall/hall.def")
+	c.Mount("stages/hall/hall.glb", triangleGLB(t, png))
+	if err := c.BeginStageModel("stages/hall/hall.glb"); err != nil {
+		t.Fatal(err)
+	}
+	if c.StageModelData() != nil {
+		t.Fatal("a model before its steps are run")
+	}
+	if _, still := c.files["stages/hall/hall.glb"]; still {
+		t.Error("the mounted copy of the file is kept once the steps began")
+	}
+
+	steps := 0
+	for {
+		done, progress, err := c.StepStageModel(0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		steps++
+		if done {
+			if progress != 1 {
+				t.Errorf("progress %g at the end, want 1", progress)
+			}
+			break
+		}
+	}
+
+	data := c.StageModelData()
+	if steps < 3 || data == nil || len(data.Vertices) != 3*model3d.StageVertexStride || len(data.Indices) != 3 {
+		t.Fatalf("%d steps, model data = %+v", steps, data)
+	}
+	frame(t, c, `{"elapsedMs":16.7}`)
+	if f := c.StageFrame(); f == nil || len(f.Worlds) == 0 {
+		t.Errorf("no matrices for the first frame: %+v", f)
+	}
+}
+
+func TestStageModel_AStepOfABrokenFileFailsAndKeepsNothing(t *testing.T) {
+	c, _ := modelStageCore(t)
+	c, _ = matchOnMounted(t, c, "stages/hall/hall.def")
+	c.Mount("stages/hall/hall.glb", []byte("not a glb"))
+	if err := c.BeginStageModel("stages/hall/hall.glb"); err != nil {
+		t.Fatal(err)
+	}
+
+	_, _, err := c.StepStageModel(0)
+
+	if err == nil || c.StageModelData() != nil {
+		t.Errorf("err = %v, model kept = %v", err, c.StageModelData() != nil)
+	}
+}
