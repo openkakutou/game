@@ -294,7 +294,9 @@ func (m *Match) casters(slot int) []caster {
 		}
 		c := caster{slot: slot, ctx: hc, anim: Anim{No: hc.Anim, Time: ShownTime(hc.AnimElapsed), Owner: animOwner}, pos: CommonPosition(hc.Position, hc.Scl()), facing: hc.Facing, helper: true}
 		c.palMul = [3]float32{1, 1, 1}
-		c.shadowDrop = match.ToCommon(m.program(slot).Constants.Lookup("size.shadowoffset").Float(), hc.Scl())
+		// The helper's own size.shadowoffset, its player's unless the Helper
+		// controller gave one.
+		c.shadowDrop = match.ToCommon(hc.Consts.Lookup("size.shadowoffset").Float(), hc.Scl())
 		c.fillFrom(hc)
 		m.casterBuf = append(m.casterBuf, c)
 	}

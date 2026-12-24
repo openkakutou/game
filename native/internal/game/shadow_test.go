@@ -3,6 +3,7 @@ package game
 import (
 	"math"
 	"slices"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -428,5 +429,33 @@ func TestCasts_AModifyShadowGivesTheFightersShadowItsOwnIntensityOffsetAndScale(
 	}
 	if ratio := (got.Corners[0][1] - got.Corners[3][1]) / (plain.Corners[0][1] - plain.Corners[3][1]); !near(ratio, 2) {
 		t.Errorf("the shadow is %v times as tall, want 2 (y scale 0.6 for 0.3)", ratio)
+	}
+}
+
+// A helper made with its own size.shadowoffset drops its shadow by that, not by
+// its player's (char.go:13647-13650).
+func TestCasts_AHelperDropsItsShadowByItsOwnShadowOffset(t *testing.T) {
+	m := castMatch(t, shadowStage(stage.FighterImage{Intensity: 96, XScale: 1, YScale: 0.3, YDelta: 1}, stage.Reflection{}))
+	helper := engine.Helper{}
+	helper.Context.Position = match.Position{X: 40}
+	helper.Context.Facing = match.FacingRight
+	m.runtimes[1].Helpers = []engine.Helper{helper}
+	feetOfHelper := func() float64 {
+		for _, c := range m.Casts(nil) {
+			if c.Helper {
+				return c.Corners[2][1]
+			}
+		}
+		t.Fatal("no shadow of the helper")
+		return 0
+	}
+	plain := feetOfHelper()
+	consts, err := evaluator.ParseConstants(strings.NewReader("[Size]\nshadowoffset = 12\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.runtimes[1].Helpers[0].Context.Consts = consts
+	if got := feetOfHelper() - plain; !near(got, 12-m.program(1).Constants.Lookup("size.shadowoffset").Float()) {
+		t.Errorf("the helper's shadow moved %v, want to its own shadowoffset 12 (its player's is %v)", got, m.program(1).Constants.Lookup("size.shadowoffset").Float())
 	}
 }
