@@ -2,6 +2,9 @@ package main
 
 import (
 	"bytes"
+	"image/color"
+	"os"
+	"slices"
 	"testing"
 
 	"github.com/openkakutou/character/air"
@@ -100,5 +103,50 @@ func TestGenerationIsDeterministic(t *testing.T) {
 	_, second := buildFromCensus(t)
 	if !bytes.Equal(first.Sff, second.Sff) || !bytes.Equal(first.Air, second.Air) || !bytes.Equal(first.Snd, second.Snd) {
 		t.Error("two runs produced different bytes")
+	}
+}
+
+// drawnPixels are the pixels sprite of the generator is meant to show: its
+// indices through its palette, index 0 transparent.
+func drawnPixels(t *testing.T, sprite sff.V1WriteSprite) []color.RGBA {
+	t.Helper()
+	pcx, err := sff.DecodePCX(sprite.PixelData)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pixels := make([]color.RGBA, len(pcx.Pixels))
+	for i, index := range pcx.Pixels {
+		if index == 0 {
+			continue
+		}
+		pixels[i] = color.RGBA{sprite.Palette[3*int(index)], sprite.Palette[3*int(index)+1], sprite.Palette[3*int(index)+2], 255}
+	}
+	return pixels
+}
+
+// Ikemen GO finds a sprite's palette after the 0x0C marker that ends its
+// pixels (image.go, readSpriteV1); a committed file without the marker would
+// show every sprite in colours read from the middle of its pixels.
+func TestCommittedFightFxIsReadAsGenerated(t *testing.T) {
+	data, err := os.ReadFile("../../common/fightfx.sff")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader := bytes.NewReader(data)
+	for group, e := range effects {
+		for frame := 0; frame < e.frames; frame++ {
+			sprite, err := spriteFor(group, frame)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, _, _, err := sff.ResolveSpritePixels(reader, group, frame, nil)
+			if err != nil {
+				t.Errorf("sprite %d,%d: %v", group, frame, err)
+				continue
+			}
+			if !slices.Equal(got, drawnPixels(t, sprite)) {
+				t.Errorf("sprite %d,%d is not drawn in the colours the generator gave it", group, frame)
+			}
+		}
 	}
 }

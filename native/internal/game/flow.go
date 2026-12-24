@@ -1402,7 +1402,7 @@ func (f *Flow) Tick(in [2]input.TickInput) {
 		f.Combos = [2]ComboCounter{} // a new round's intro: the counters start over
 	}
 	if intro, ok := f.Match.Intro(); ok && f.Lifebar != nil {
-		f.Announcer.Tick(f.Lifebar.Lifebar, f.Match.State.Round, intro, f.Match.DecidedResult())
+		f.Announcer.Tick(f.Lifebar.Lifebar, f.Match.State.Round, f.Match.RoundIsSingle(), intro, f.Match.DecidedResult())
 	}
 	f.queueCallSounds()
 	f.stepCombos()

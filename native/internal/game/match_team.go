@@ -89,6 +89,22 @@ func (m *Match) WinsNeeded(side int) int {
 	return m.Progress.RoundsToWin()
 }
 
+// RoundIsSingle reports the first round of a match each side wins with one
+// round: both sides are on their decisive round (Ikemen GO's roundIsSingle,
+// system.go:1986, 2536), which the lifebar's round.single call announces.
+func (m *Match) RoundIsSingle() bool {
+	if m.State.Round != 1 {
+		return false
+	}
+	for side := range m.Wins {
+		needed := m.WinsNeeded(side)
+		if needed < 1 || len(m.Wins[side]) < needed-1 {
+			return false
+		}
+	}
+	return true
+}
+
 // teamSetup is side's team for the engine: its members at their starts and,
 // for a Turns side, the members after the first in its queue. A Simul
 // member a person plays loses the round alone when knocked out (Ikemen GO's

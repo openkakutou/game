@@ -29,7 +29,9 @@ async function openGame(page: Page) {
   await installClock(page);
   await page.goto("/");
   const canvas = page.locator("canvas.app-canvas");
-  await expect(canvas).toBeVisible();
+  // The assertion is that the game opens, not that it opens in 5 s: a loaded
+  // machine takes longer to compile the WebAssembly core.
+  await expect(canvas).toBeVisible({ timeout: 60_000 });
   await waitForVisualReady(page);
   await pauseClock(page);
   await playFrames(page, FRAMES_MS);

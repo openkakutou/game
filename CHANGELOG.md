@@ -7,14 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.64.0] - 2026-12-24
+
 ### Changed
 
+- The first round of a one-round match shows the call the lifebar has for it (`round.single`, "GET READY" in some lifebars) instead of "ROUND 1", and the round, fight, KO and win calls are drawn with all their layers: a "FIGHT!" made of four pieces no longer shows its first piece only.
 - Characters whose sprite sheet (version 1) has sprites that link to another are drawn with the right sprites and colours, as Ikemen GO draws them (74,029 sprites of 394 of the 562 characters tried), through sff 0.12.0: Hiryu's, Blanka's and Mai's intros show their own costume colours, also with their second palette. A sprite whose palette bank does not exist is drawn with the first bank instead of being left out. Bitmap fonts that name several sprite files are read.
-- The lifebar follows lifebar 0.16.0: the trailing life waits while a fighter is hit as in Ikemen GO (the game tells the lifebar each tick whether a fighter is getting hit), the combo's text shows the damage in percent and shakes when the hit count changes, and the lifebar's layers are painted among the match's sprites in Ikemen GO's order (a lifebar element on layer 0 is under the fighters, layer 2 over everything), in both builds.
+- The lifebar follows lifebar 0.19.0: the trailing life waits while a fighter is hit as in Ikemen GO (the game tells the lifebar each tick whether a fighter is getting hit), the combo's text shows the damage in percent and shakes when the hit count changes, and the lifebar's layers are painted among the match's sprites in Ikemen GO's order (a lifebar element on layer 0 is under the fighters, layer 2 over everything), in both builds.
 - On the web, a match loads faster and holds less memory: a character's sounds travel from the game core as one block of bytes instead of JSON numbers (a heavy character's load fell from 2.5 s to 0.4 s in the core's own test, and its reply from 91 MB to 20 KB), and the memory of a match is freed when the match is left instead of when the next one starts.
 - On the web, a match being loaded shows a loading bar that fills as the stage's sprites are decoded, instead of the screen the match was started from.
 - On the web, a stage's sprite sheet and music are looked for as the native game looks for them: beside the stage's `.def` first, then from the content root, in a subfolder as written in the `.def` (a `bgmusic = sound/theme.mp3` is found). The game core names the files to fetch.
-- The lifebar of a match is composed by the lifebar library (version 0.14.0) instead of a copy in the game, so the game and the lifebar viewer draw the same list. The lifebar now shows the colour effects (tints), slanted bars, blends and shifted bars its fight.def asks for, in both builds.
+- The lifebar of a match is composed by the lifebar library instead of a copy in the game, so the game and the lifebar viewer draw the same list. The lifebar now shows the colour effects (tints), slanted bars, blends and shifted bars its fight.def asks for, in both builds.
 - The lifebar shows Ikemen GO's action messages ("First attack", "Counter hit", "Just defended", "Danger"...) in a match that is neither Tag nor Turns.
 - The fight follows engine 2.103.0: in a match of several rounds each fighter starts the next round with the power it ended the last with, the tick after a KO counts on the round's clock, and the lifebar's `over.hittime` and `over.forcewintime` are the round's. Replays saved by the previous version are refused (their format version is now 15).
 - The lifebar's portrait of a fighter follows the fighter's last palette remap, as Ikemen GO draws the face again with it, in both builds.
@@ -721,7 +724,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.63.1...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.64.0...HEAD
+[0.64.0]: https://github.com/openkakutou/game/compare/v0.63.1...v0.64.0
 [0.63.1]: https://github.com/openkakutou/game/compare/v0.63.0...v0.63.1
 [0.63.0]: https://github.com/openkakutou/game/compare/v0.62.0...v0.63.0
 [0.62.0]: https://github.com/openkakutou/game/compare/v0.61.0...v0.62.0
