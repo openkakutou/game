@@ -58,7 +58,7 @@ export function renderHelpPanel(): HTMLElement {
   for (const text of [
     t(
       "help.menus",
-      "Menus: arrow keys or W A S D, Enter or Space to confirm, Esc or Backspace to go back. Press Enter on the title screen to start.",
+      "Menus: arrow keys or W A S D, Enter or Space to confirm, Esc or Backspace to go back. Press Enter on the title screen, then Enter on Quick match: pick your fighter and the computer's, then the stage, and fight for a minute.",
     ),
     t(
       "help.pause",

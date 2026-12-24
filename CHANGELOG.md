@@ -11,11 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The web game can be played at once: it ships with a character, a stage and a lifebar that are ours to give (the CC0 mannequin, a dojo at dusk drawn by a script, the test lifebar), copied and listed by the build (`scripts/prepare-demo-content.mjs`), no longer an empty list. The page used to open on "No characters found".
 - On the web, "Your own characters" opens a folder of the visitor's computer: a game folder (chars, stages, lifebars), one of those folders, or one character's folder. It is read in the browser and sent nowhere; what is found is added to the roster, and what cannot be loaded is named with its reason while the rest plays.
+- On the web, "Quick match" is the first entry of the menu: the fighters, the stage, then one round of a minute against the computer (a mode file the site lists in `mode-manifest.json`, mounted before the flow starts).
 - The controls (two players on one keyboard, a gamepad, the menus and the pause) are shown beside the game, with a note that a keyboard or a gamepad is needed because there is no touch control yet.
 - The web game keeps its settings from one visit to the next (rounds, time, difficulty, volumes, appearance): the core hands the files it writes to the page with the frames, as it does for the best times, and the page mounts them back.
 
 ### Changed
 
+- The mannequin walks: its commands lacked `holdfwd` and `holdback`, so the walk was entered with a speed of nothing, and the computer, which walks to its opponent the same way, never reached it: no blow landed in either direction.
+- A folder the visitor opens with one character definition is that character, whatever its name; with several, the one named like the folder, else the visitor is told which to choose from.
 - The page is titled OpenKakutou, with the version of `package.json` (it said "Quick Versus - v0.1.0").
 - A 3D character wears the palette its fighter has: the palettes of a character of a model are the material variants of its model, so in a mirror match the second mannequin wears the blue and yellow one (on the web; the desktop game still draws the first).
 - A manifest entry's portrait, which nothing read, is optional.

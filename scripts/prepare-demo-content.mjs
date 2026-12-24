@@ -43,6 +43,8 @@ const ROSTER = [
     },
   },
 ];
+/** The modes the site adds to the built-in ones, in `scripts/demo-modes/`. */
+const MODES = ["quickmatch.jsonc"];
 const STAGES = [{ id: "dojo", files: { def: STAGE_FILES.def } }];
 const LIFEBARS = [{ id: "default", files: ["fight.def", "fight.sff"] }];
 
@@ -50,7 +52,7 @@ export async function prepareDemoContent({
   targetDir = "public",
   log = console,
 } = {}) {
-  for (const folder of ["chars", "stages", "lifebars"]) {
+  for (const folder of ["chars", "stages", "lifebars", "modes"]) {
     await rm(path.join(targetDir, folder), { recursive: true, force: true });
   }
   const stage = buildDemoStage();
@@ -67,7 +69,15 @@ export async function prepareDemoContent({
       await copyFile(sourceOf(file), destination);
     }
   }
+  await mkdir(path.join(targetDir, "modes"), { recursive: true });
+  for (const mode of MODES) {
+    await copyFile(
+      `scripts/demo-modes/${mode}`,
+      path.join(targetDir, "modes", mode),
+    );
+  }
   const manifests = {
+    "mode-manifest.json": MODES,
     "roster-manifest.json": ROSTER,
     "stage-manifest.json": STAGES,
     "lifebar-manifest.json": LIFEBARS,

@@ -39,6 +39,10 @@ describe("the controls shown before the first match", () => {
     expect(text.toLowerCase()).toContain("gamepad");
   });
 
+  it("points a first visitor at the quick match", () => {
+    expect(panel().textContent).toContain("Quick match");
+  });
+
   it("tells what the pause menu holds and the moves of the character the page ships with", () => {
     const text = panel().textContent ?? "";
     expect(text).toContain("move list");

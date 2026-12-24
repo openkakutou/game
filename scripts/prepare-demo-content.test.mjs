@@ -6,7 +6,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { fetchLifebarManifest } from "../src/lifebar/manifest.ts";
 import { fetchRosterManifest } from "../src/roster/manifest.ts";
 import { fetchStageManifest } from "../src/stage/manifest.ts";
-import { DEMO_CONTENT, prepareDemoContent } from "./prepare-demo-content.mjs";
+import {
+  DEMO_CONTENT,
+  QUICK_MATCH,
+  prepareDemoContent,
+} from "./prepare-demo-content.mjs";
 
 let target;
 const quiet = { log() {} };
@@ -55,6 +59,18 @@ describe("the content the deployed game ships with", () => {
     expect(lifebars.ok && lifebars.entries.map((entry) => entry.id)).toEqual([
       "default",
     ]);
+  });
+
+  it("lists a quick match mode, one round of a minute against the computer, and ships its file", () => {
+    expect(JSON.parse(read("mode-manifest.json"))).toEqual([
+      "quickmatch.jsonc",
+    ]);
+    const quickMatch = read("modes/quickmatch.jsonc");
+    expect(quickMatch).toBe(
+      readFileSync("scripts/demo-modes/quickmatch.jsonc", "utf8"),
+    );
+    expect(quickMatch).toContain('"rounds": 1');
+    expect(quickMatch).toContain('"timeLimitSeconds": 60');
   });
 
   it("only lists files it has copied", () => {

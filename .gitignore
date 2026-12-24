@@ -30,6 +30,8 @@ native/android/build/
 public/chars/
 public/stages/
 public/lifebars/
+public/modes/
+public/mode-manifest.json
 public/roster-manifest.json
 public/stage-manifest.json
 public/lifebar-manifest.json

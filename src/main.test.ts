@@ -212,6 +212,7 @@ function fakes() {
         fetchManifestSource: async () => stageManifestSource,
       },
       lifebarManifestOptions: { fetchManifestSource: async () => "[]" },
+      fetchModeManifestSource: async () => "[]",
       fetchBytes: async (_filePath: string) => new Uint8Array(),
       mountFiles,
       missingFiles: vi.fn(async () => ({
@@ -1328,6 +1329,28 @@ describe("the frame loop", () => {
     await renderApp(root, "0.2.0", fakes().options);
 
     expect(first.menuDispose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the modes a site adds", () => {
+  it("are mounted into the core before the flow starts", async () => {
+    const f = fakes();
+    f.options.fetchModeManifestSource = async () =>
+      JSON.stringify(["quickmatch.jsonc"]);
+    const startFlow = vi.fn(async (_request: FlowRequest) => {
+      const mounted = f.mountFiles.mock.calls.flatMap((call) =>
+        call[0].map((file) => file.name),
+      );
+      expect(mounted).toContain("modes/quickmatch.jsonc");
+      return { ok: true as const, data: {} as Record<string, never> };
+    });
+
+    await renderApp(document.createElement("div"), "0.1.0", {
+      ...f.options,
+      startFlow,
+    });
+
+    expect(startFlow).toHaveBeenCalledTimes(1);
   });
 });
 

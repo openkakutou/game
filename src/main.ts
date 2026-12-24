@@ -28,6 +28,7 @@ import {
   type FetchLifebarManifestOptions,
   fetchLifebarManifest,
 } from "./lifebar/manifest.ts";
+import { mountModes } from "./modes/discovery.ts";
 import { renderHelpPanel } from "./page/help-panel.ts";
 import {
   type DrawListPainter,
@@ -109,6 +110,8 @@ export interface RenderAppOptions {
   stageManifestOptions?: FetchStageManifestOptions;
   /** Forwarded to `fetchLifebarManifest`; injectable for testing. */
   lifebarManifestOptions?: FetchLifebarManifestOptions;
+  /** Where the manifest of the site's game modes comes from; injectable for testing. */
+  fetchModeManifestSource?: () => Promise<string>;
   /**
    * Overrides how the game core is driven, bypassing the real WASM bridge
    * entirely -- the composition/wiring this module owns is tested against
@@ -435,6 +438,13 @@ async function startGame(
     userContent?.lifebars ?? [],
   );
 
+  // The modes the site adds (a quick match) cost the menu a line, not the game.
+  const modesNotice = await mountModes({
+    fetchManifestSource: options.fetchModeManifestSource,
+    fetchBytes,
+    mountFiles,
+  });
+
   // A character or stage that failed discovery is not in the game: the core
   // lists only what it has files for.
   const characters = rosterEntries.filter(
@@ -496,7 +506,7 @@ async function startGame(
     return null;
   }
   const context: CanvasRenderingContext2D = ctx;
-  status.textContent = [lifebarNotice, savesNotice]
+  status.textContent = [lifebarNotice, modesNotice, savesNotice]
     .filter((notice) => notice !== "")
     .join(" ");
   canvas.hidden = false;

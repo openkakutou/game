@@ -33,7 +33,7 @@
     "arrowKeys": "Arrow keys",
     "buttonsABC": "Buttons a b c",
     "buttonsXYZ": "Buttons x y z",
-    "menus": "Menus: arrow keys or W A S D, Enter or Space to confirm, Esc or Backspace to go back. Press Enter on the title screen to start.",
+    "menus": "Menus: arrow keys or W A S D, Enter or Space to confirm, Esc or Backspace to go back. Press Enter on the title screen, then Enter on Quick match: pick your fighter and the computer's, then the stage, and fight for a minute.",
     "pause": "In a match, Esc opens the pause menu, with the move list of your character.",
     "gamepad": "A gamepad is used as soon as it is connected, the first for player 1 and the second for player 2: the d-pad moves, A and B confirm and go back, Start pauses.",
     "mannequin": "The mannequin the page ships with: x jab, y cross, a kick, down and x a crouching punch (R, T, F and S then R for player 1). Jump with up."
