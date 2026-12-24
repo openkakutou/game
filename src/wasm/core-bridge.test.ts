@@ -9,6 +9,7 @@ import {
   lifebarGlyph,
   loadCharacter,
   loadStage,
+  loadStageModel,
   matchLoad,
   matchSprites,
   missingFiles,
@@ -20,6 +21,7 @@ import {
   resetCoreBridgeForTests,
   resolveSprites,
   sceneSkin,
+  stageFrame,
   startFlow,
   storyboardGlyph,
   storyboardMusic,
@@ -54,6 +56,9 @@ interface FakeCore {
   matchSprites: ReturnType<typeof vi.fn>;
   matchLoad: ReturnType<typeof vi.fn>;
   takeStageJobs: ReturnType<typeof vi.fn>;
+  loadStageModel: ReturnType<typeof vi.fn>;
+  stageModel: ReturnType<typeof vi.fn>;
+  stageFrame: ReturnType<typeof vi.fn>;
   requeueStageJobs: ReturnType<typeof vi.fn>;
   sceneSkin: ReturnType<typeof vi.fn>;
   lifebarGlyph: ReturnType<typeof vi.fn>;
@@ -82,6 +87,9 @@ function installFakeCore(): FakeCore {
     matchSprites: vi.fn(),
     matchLoad: vi.fn(() => 0),
     takeStageJobs: vi.fn(() => null),
+    loadStageModel: vi.fn(() => ({})),
+    stageModel: vi.fn(() => null),
+    stageFrame: vi.fn(() => null),
     requeueStageJobs: vi.fn(),
     sceneSkin: vi.fn(),
     lifebarGlyph: vi.fn(),
@@ -2571,5 +2579,83 @@ describe("matchLoad with a decode worker", () => {
     expect(core.takeStageJobs).not.toHaveBeenCalled();
     expect(state.submitted).toEqual([]);
     expect(result).toEqual({ ok: true, data: 3 });
+  });
+});
+
+describe("the 3D stage's model", () => {
+  const rawModel = () => ({
+    vertices: new Float32Array(18 * 3),
+    indices: new Uint32Array([0, 1, 2]),
+    groups: new Float32Array(11),
+    backCount: 1,
+    textures: [
+      {
+        offset: 4,
+        length: 8,
+        mag: 9729,
+        min: 9987,
+        wrapS: 10497,
+        wrapT: 10497,
+      },
+    ],
+    matrixRows: 1,
+    vertexShader: "v",
+    fragmentShader: "f",
+  });
+
+  it("mounts the file under its own name each time, reads it in the core and returns the model to upload", async () => {
+    core.stageModel.mockReturnValue(rawModel());
+    const bytes = new Uint8Array([1, 2, 3]);
+
+    await loadStageModel("stages/a/a.glb", bytes, loadOptions);
+    const again = await loadStageModel("stages/a/a.glb", bytes, loadOptions);
+
+    expect(core.mount).toHaveBeenCalledTimes(2);
+    expect(core.mount).toHaveBeenCalledWith("stages/a/a.glb", bytes);
+    expect(core.loadStageModel).toHaveBeenCalledWith("stages/a/a.glb");
+    expect(again.ok).toBe(true);
+    if (!again.ok) return;
+    expect(again.data.backCount).toBe(1);
+    expect(again.data.textures[0].length).toBe(8);
+  });
+
+  it("returns the core's reason when it cannot read the model", async () => {
+    core.loadStageModel.mockReturnValue({ error: "model3d: bad magic" });
+
+    const result = await loadStageModel(
+      "stages/a/a.glb",
+      new Uint8Array(1),
+      loadOptions,
+    );
+
+    expect(result).toEqual({
+      ok: false,
+      error: "game core loadStageModel: model3d: bad magic",
+    });
+  });
+
+  it("refuses a model that is not whole", async () => {
+    core.stageModel.mockReturnValue({ ...rawModel(), indices: [0, 1, 2] });
+
+    expect(
+      (await loadStageModel("a.glb", new Uint8Array(1), loadOptions)).ok,
+    ).toBe(false);
+  });
+
+  it("returns the frame the core gives, and null without a model or a valid reply", async () => {
+    await matchLoad(1, loadOptions); // the core is up
+    expect(stageFrame()).toBeNull();
+    const frame = {
+      viewProj: new Float32Array(16),
+      worlds: null,
+      morphs: [],
+      mul: new Float32Array([1, 1, 1]),
+      add: new Float32Array(3),
+    };
+    core.stageFrame.mockReturnValue(frame);
+    expect(stageFrame()).toEqual(frame);
+
+    core.stageFrame.mockReturnValue({ ...frame, viewProj: [1] });
+    expect(stageFrame()).toBeNull();
   });
 });

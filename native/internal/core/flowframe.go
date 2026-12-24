@@ -144,6 +144,7 @@ func (s *flowSession) releaseMatch() {
 	}
 	s.match = session{gen: s.match.gen}
 	clear(s.soundOwners)
+	s.stage = nil
 	runtime.GC()
 }
 

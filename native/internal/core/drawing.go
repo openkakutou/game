@@ -43,6 +43,9 @@ type drawnStage struct {
 	// music, in the order to try them (game.StageFileCandidates).
 	SpriteFiles []string `json:"spriteFiles"`
 	MusicFiles  []string `json:"musicFiles"`
+	// ModelFiles are the names to fetch the 3D model under ("" in the .def:
+	// none), tried in order, when the match is prepared.
+	ModelFiles []string `json:"modelFiles"`
 }
 
 // LoadCharacter replies {"ok":true,"character":{name, sounds}} for a
@@ -153,7 +156,7 @@ func (c *Core) LoadStage(def string) string {
 	}
 	return reply("stage", drawnStage{
 		Name: st.Name, MusicFile: st.MusicFile, BGdef: st.BGdef,
-		SpriteFiles: stageFiles(def, st.BGdef.SpriteFile), MusicFiles: stageFiles(def, st.MusicFile),
+		SpriteFiles: stageFiles(def, st.BGdef.SpriteFile), MusicFiles: stageFiles(def, st.MusicFile), ModelFiles: stageFiles(def, st.BGdef.ModelFile),
 	})
 }
 

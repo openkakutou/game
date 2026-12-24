@@ -6,6 +6,9 @@
 //
 //	mount(name, bytes)    add a file (Uint8Array) under a slash name from the game root
 //	loadCharacter(def)    {name, sounds} of a mounted character .def, the samples of its sounds not in it
+//	loadStageModel(name)  {error} or {}: reads the stage's 3D model from the mounted file, then forgets the file
+//	stageModel()          the loaded model's geometry once, or null
+//	stageFrame()          what the model's frame changes, or null
 //	takeStageJobs()       {jobs: Int32Array of (sheet, group, image), sheet: Uint8Array} or null: the queued stage sprites, to decode elsewhere
 //	requeueStageJobs(a)   takes back jobs (a plain array, three numbers each) that were not decoded
 //	takeSoundBytes()      Uint8Array: the samples of the last loadCharacter, once (little-endian 16 bit, at the places the sounds give)
@@ -55,6 +58,7 @@ import (
 
 	"github.com/openkakutou/game/native/internal/core"
 	"github.com/openkakutou/game/native/internal/matchview"
+	"github.com/openkakutou/game/native/internal/model3d"
 )
 
 var c = core.New()
@@ -170,6 +174,79 @@ func soundData(_ js.Value, args []js.Value) any {
 
 // takeStageJobs is {jobs: Int32Array (sheet, group, image of each), sheet:
 // Uint8Array}, or null when no stage sprite waits.
+// loadStageModel(name) reads the stage's model from the mounted file: {error}
+// or {}.
+func loadStageModel(_ js.Value, args []js.Value) any {
+	if len(args) != 1 || args[0].Type() != js.TypeString {
+		return map[string]any{"error": "loadStageModel(name) takes a string"}
+	}
+	if err := c.LoadStageModel(args[0].String()); err != nil {
+		return map[string]any{"error": err.Error()}
+	}
+	return map[string]any{}
+}
+
+// stageModel() is the loaded model's geometry once: {vertices Float32Array,
+// indices Uint32Array, groups Float32Array of 11 numbers a group (first,
+// count, texture, factor x4, mode, cutoff, doubleSided, add), backCount,
+// textures [{offset, length, mag, min, wrapS, wrapT}], matrixRows,
+// vertexShader, fragmentShader}, or null without a model.
+func stageModel(_ js.Value, _ []js.Value) any {
+	d := c.StageModelData()
+	if d == nil {
+		return nil
+	}
+	groups := make([]float32, 0, 11*len(d.Groups))
+	for _, g := range d.Groups {
+		groups = append(groups, float32(g.First), float32(g.Count), float32(g.Texture),
+			g.Factor[0], g.Factor[1], g.Factor[2], g.Factor[3],
+			float32(g.Mode), g.Cutoff, float32(boolNumber(g.DoubleSided)), float32(boolNumber(g.Add)))
+	}
+	textures := make([]any, len(d.Textures))
+	for i, t := range d.Textures {
+		textures[i] = map[string]any{
+			"offset": t.Source.Offset, "length": t.Source.Length,
+			"mag": t.MagFilter, "min": t.MinFilter, "wrapS": t.WrapS, "wrapT": t.WrapT,
+		}
+	}
+	return map[string]any{
+		"vertices": floatsToJS(d.Vertices), "indices": indicesToJS(d.Indices),
+		"groups": floatsToJS(groups), "backCount": d.BackCount, "textures": textures,
+		"matrixRows":     d.MatrixRows,
+		"vertexShader":   model3d.StageVertexShader,
+		"fragmentShader": model3d.StageFragmentShader,
+	}
+}
+
+func boolNumber(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// stageFrame() is what the model's frame changes: {viewProj Float32Array(16),
+// worlds Float32Array or null, morphs [{first, count, data Float32Array}],
+// mul [3], add [3]}, or null without a model. Once a frame.
+func stageFrame(_ js.Value, _ []js.Value) any {
+	d := c.StageFrame()
+	if d == nil {
+		return nil
+	}
+	var worlds any
+	if d.Worlds != nil {
+		worlds = floatsToJS(d.Worlds)
+	}
+	morphs := make([]any, len(d.Morphs))
+	for i, m := range d.Morphs {
+		morphs[i] = map[string]any{"first": m.First, "count": m.Count, "data": floatsToJS(m.Data)}
+	}
+	return map[string]any{
+		"viewProj": floatsToJS(d.ViewProj[:]), "worlds": worlds, "morphs": morphs,
+		"mul": floatsToJS(d.Mul[:]), "add": floatsToJS(d.Add[:]),
+	}
+}
+
 func takeStageJobs(_ js.Value, _ []js.Value) any {
 	jobs, sheet := c.TakeStageJobs()
 	if len(jobs) == 0 {
@@ -352,6 +429,9 @@ func main() {
 		"loadCharacter":    js.FuncOf(stringCall("loadCharacter", c.LoadCharacter)),
 		"soundData":        js.FuncOf(soundData),
 		"takeStageJobs":    js.FuncOf(takeStageJobs),
+		"loadStageModel":   js.FuncOf(loadStageModel),
+		"stageModel":       js.FuncOf(stageModel),
+		"stageFrame":       js.FuncOf(stageFrame),
 		"requeueStageJobs": js.FuncOf(requeueStageJobs),
 		"characterName":    js.FuncOf(stringCall("characterName", c.CharacterName)),
 		"missingFiles":     js.FuncOf(stringCall("missingFiles", c.MissingFiles)),

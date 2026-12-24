@@ -1,0 +1,191 @@
+import { describe, expect, it } from "vitest";
+import type { StageModel, StageModelFrame } from "../wasm/stage-model-types.ts";
+import { createStagePainter } from "./stage-painter.ts";
+
+/** A WebGL2 context that records the calls the painter makes, answering what it asks for. */
+function recordingGl() {
+  const calls: [string, ...unknown[]][] = [];
+  let next = 1;
+  const handler: ProxyHandler<object> = {
+    get(_target, name: string) {
+      if (name === "getShaderParameter" || name === "getProgramParameter")
+        return () => true;
+      if (/^create/.test(name)) return () => ({ id: next++ });
+      if (name === "getUniformLocation")
+        return (_p: unknown, uniform: string) => uniform;
+      if (name === "getShaderInfoLog" || name === "getProgramInfoLog")
+        return () => "";
+      if (name === name.toUpperCase()) return name;
+      return (...args: unknown[]) => {
+        calls.push([name, ...args]);
+      };
+    },
+  };
+  return {
+    gl: new Proxy({}, handler) as unknown as WebGL2RenderingContext,
+    calls,
+  };
+}
+
+const group = (
+  first: number,
+  count: number,
+  texture: number,
+  extra: { add?: number; mode?: number; double?: number } = {},
+) => [
+  first,
+  count,
+  texture,
+  1,
+  0.5,
+  0.25,
+  1,
+  extra.mode ?? 0,
+  0.5,
+  extra.double ?? 0,
+  extra.add ?? 0,
+];
+
+function model(overrides: Partial<StageModel> = {}): StageModel {
+  return {
+    vertices: new Float32Array(18 * 4),
+    indices: new Uint32Array(12),
+    groups: new Float32Array([
+      ...group(0, 3, 0),
+      ...group(3, 3, 0, { add: 1 }),
+      ...group(6, 3, -1),
+      ...group(9, 3, 1), // in front
+    ]),
+    backCount: 3,
+    textures: [
+      {
+        offset: 0,
+        length: 1,
+        mag: 9729,
+        min: 9987,
+        wrapS: 10497,
+        wrapT: 33071,
+      },
+      {
+        offset: 1,
+        length: 1,
+        mag: 9728,
+        min: 9728,
+        wrapS: 33648,
+        wrapT: 10497,
+      },
+    ],
+    matrixRows: 2,
+    vertexShader: "void main(){}",
+    fragmentShader: "void main(){}",
+    ...overrides,
+  };
+}
+
+const bitmap = () => ({ close() {} }) as unknown as ImageBitmap;
+
+const frame = (worlds: Float32Array | null = null): StageModelFrame => ({
+  viewProj: new Float32Array(16),
+  worlds,
+  morphs: [],
+  mul: new Float32Array([1, 1, 1]),
+  add: new Float32Array([0, 0, 0]),
+});
+
+const named = (calls: [string, ...unknown[]][], name: string) =>
+  calls.filter((c) => c[0] === name);
+
+describe("createStagePainter", () => {
+  it("draws the groups behind the fighters in order, with their own blend, factor and texture, over a cleared depth", () => {
+    const { gl, calls } = recordingGl();
+    const painter = createStagePainter(gl, model(), [bitmap(), bitmap()]);
+    painter.beginFrame(frame());
+    calls.length = 0;
+
+    painter.draw(false);
+
+    const draws = named(calls, "drawElements");
+    expect(draws.map((c) => [c[2], c[4]])).toEqual([
+      [3, 0],
+      [3, 12],
+      [3, 24],
+    ]);
+    expect(named(calls, "clear")).toHaveLength(1);
+    // The addition's own blend, then back to the normal one for the third group.
+    const blends = named(calls, "blendFuncSeparate").map((c) => [c[1], c[2]]);
+    expect(blends).toEqual([
+      ["ONE", "ONE_MINUS_SRC_ALPHA"],
+      ["ONE", "ONE"],
+      ["ONE", "ONE_MINUS_SRC_ALPHA"],
+    ]);
+    // The third group has no texture: the shader is told so.
+    const textured = named(calls, "uniform1i")
+      .filter((c) => c[1] === "textured")
+      .map((c) => c[2]);
+    expect(textured).toEqual([1, 1, 0]);
+    expect(named(calls, "enable").some((c) => c[1] === "DEPTH_TEST")).toBe(
+      true,
+    );
+    expect(calls.at(-2)?.slice(0, 2)).toEqual(["disable", "DEPTH_TEST"]);
+  });
+
+  it("draws the groups in front of the fighters apart, and nothing when a layer has none", () => {
+    const { gl, calls } = recordingGl();
+    const painter = createStagePainter(gl, model(), [bitmap(), bitmap()]);
+    painter.beginFrame(frame());
+    calls.length = 0;
+
+    painter.draw(true);
+
+    expect(named(calls, "drawElements").map((c) => c[4])).toEqual([36]);
+    calls.length = 0;
+    createStagePainter(gl, model({ backCount: 4 }), [bitmap(), bitmap()]).draw(
+      true,
+    );
+    expect(named(calls, "drawElements")).toEqual([]);
+  });
+
+  it("binds a texture only when it changes, and draws a group without its image untextured", () => {
+    const { gl, calls } = recordingGl();
+    const painter = createStagePainter(gl, model(), [bitmap(), null]);
+    painter.beginFrame(frame());
+    calls.length = 0;
+
+    painter.draw(true); // texture 1, whose image could not be decoded
+
+    const textured = named(calls, "uniform1i")
+      .filter((c) => c[1] === "textured")
+      .map((c) => c[2]);
+    expect(textured).toEqual([0]);
+  });
+
+  it("sends the matrices only when they moved, and the morphed vertices at their place", () => {
+    const { gl, calls } = recordingGl();
+    const painter = createStagePainter(gl, model(), [bitmap(), bitmap()]);
+    calls.length = 0;
+
+    painter.beginFrame(frame(new Float32Array(16)));
+    expect(named(calls, "texSubImage2D")).toHaveLength(1);
+    painter.beginFrame(frame(null));
+    expect(named(calls, "texSubImage2D")).toHaveLength(1);
+
+    const data = new Float32Array(18).fill(7);
+    painter.beginFrame({ ...frame(), morphs: [{ first: 2, count: 1, data }] });
+    const sub = named(calls, "bufferSubData");
+    expect(sub).toHaveLength(1);
+    expect(sub[0][2]).toBe(2 * 18 * 4);
+    expect(sub[0][3]).toBe(data);
+  });
+
+  it("frees what it made", () => {
+    const { gl, calls } = recordingGl();
+    const painter = createStagePainter(gl, model(), [bitmap(), bitmap()]);
+    calls.length = 0;
+
+    painter.dispose();
+
+    expect(named(calls, "deleteTexture")).toHaveLength(3); // two images and the matrices
+    expect(named(calls, "deleteBuffer")).toHaveLength(2);
+    expect(named(calls, "deleteProgram")).toHaveLength(1);
+  });
+});

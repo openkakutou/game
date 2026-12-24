@@ -45,6 +45,7 @@ import {
   createDecodePool,
 } from "./decode-pool.ts";
 import { parseScene } from "./scene-parse.ts";
+import type { StageModel, StageModelFrame } from "./stage-model-types.ts";
 import type { StageResult, StageSummary } from "./stage-types.ts";
 import type { CharacterResult, Sound, SpritePixelResult } from "./types.ts";
 
@@ -79,6 +80,9 @@ interface OpenKakutouCoreGlobal {
   };
   matchSprites(): RawMatchSprite[];
   takeStageJobs(): { jobs: Int32Array; sheet: Uint8Array } | null;
+  loadStageModel(name: string): { error?: string };
+  stageModel(): Record<string, unknown> | null;
+  stageFrame(): Record<string, unknown> | null;
   requeueStageJobs(jobs: number[]): void;
   matchLoad(budgetMs: number): number;
   sceneSkin(): Float32Array;
@@ -1730,4 +1734,92 @@ async function resolveSpritesCall(
     );
   }
   return raw.map((one) => spritePixelResult(one, call));
+}
+
+/**
+ * Gives the core the `.glb` of the match's 3D stage, which reads its geometry
+ * and forgets the bytes (the page keeps them for the images), and returns the
+ * model the painter uploads. The file is mounted under its own name each
+ * time: a stage's file is read again for each match that has it.
+ */
+export async function loadStageModel(
+  name: string,
+  bytes: Uint8Array,
+  options: CoreWasmBridgeOptions = {},
+): Promise<CoreResult<StageModel>> {
+  const ready = await ensureGoRuntimeReadyOrError(options);
+  if (!ready.ok) return ready;
+  const mounted = callCore("mount", (core) => core.mount(name, bytes));
+  if (!mounted.ok) return mounted;
+  let raw: Record<string, unknown> | null;
+  try {
+    const loaded = getCore().loadStageModel(name);
+    if (typeof loaded.error === "string") {
+      return { ok: false, error: `game core loadStageModel: ${loaded.error}` };
+    }
+    raw = getCore().stageModel();
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { ok: false, error: `game core loadStageModel failed: ${message}` };
+  }
+  const model = stageModelOf(raw);
+  if (model === null) {
+    return { ok: false, error: "game core stageModel returned no valid model" };
+  }
+  return { ok: true, data: model };
+}
+
+function stageModelOf(raw: Record<string, unknown> | null): StageModel | null {
+  if (raw === null) return null;
+  const { vertices, indices, groups, backCount, textures, matrixRows } = raw;
+  if (
+    !(vertices instanceof Float32Array) ||
+    !(indices instanceof Uint32Array) ||
+    !(groups instanceof Float32Array) ||
+    !isFiniteNumber(backCount) ||
+    !Array.isArray(textures) ||
+    !isFiniteNumber(matrixRows) ||
+    typeof raw.vertexShader !== "string" ||
+    typeof raw.fragmentShader !== "string"
+  ) {
+    return null;
+  }
+  return {
+    vertices,
+    indices,
+    groups,
+    backCount,
+    textures: textures as StageModel["textures"],
+    matrixRows,
+    vertexShader: raw.vertexShader,
+    fragmentShader: raw.fragmentShader,
+  };
+}
+
+/** What the last frame's 3D stage changes (the camera, the matrices when they moved, the morphed vertices), once a paint; null without a model or when the core's reply is not valid. */
+export function stageFrame(): StageModelFrame | null {
+  let raw: Record<string, unknown> | null;
+  try {
+    raw = getCore().stageFrame();
+  } catch {
+    return null;
+  }
+  if (raw === null) return null;
+  const { viewProj, worlds, morphs, mul, add } = raw;
+  if (
+    !(viewProj instanceof Float32Array) ||
+    !(worlds === null || worlds instanceof Float32Array) ||
+    !Array.isArray(morphs) ||
+    !(mul instanceof Float32Array) ||
+    !(add instanceof Float32Array)
+  ) {
+    return null;
+  }
+  return {
+    viewProj,
+    worlds,
+    morphs: morphs as StageModelFrame["morphs"],
+    mul,
+    add,
+  };
 }

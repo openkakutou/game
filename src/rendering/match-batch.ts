@@ -70,7 +70,18 @@ export interface LifebarCommand {
   layer: number;
 }
 
-export type Command<T> = Batch<T> | ClipCommand | BodyCommand | LifebarCommand;
+/** Where the 3D stage's model is drawn among the draws: the groups behind the fighters, or the ones in front of them. */
+export interface StageCommand {
+  kind: "stage";
+  front: boolean;
+}
+
+export type Command<T> =
+  | Batch<T>
+  | ClipCommand
+  | BodyCommand
+  | LifebarCommand
+  | StageCommand;
 
 /** The vertices of a scene and the commands that draw them in order. */
 export interface Built<T> {
@@ -317,8 +328,11 @@ export function createBatchBuilder<T>(): BatchBuilder<T> {
             open = null;
             commands.push({ kind: "lifebar", layer: op.layer });
             break;
+          case SCENE_OP.STAGE_MODEL:
+            open = null;
+            commands.push({ kind: "stage", front: op.front });
+            break;
           default:
-            // The 3D stage is not drawn on the web yet (item 136): its place is kept in the order, nothing is drawn there.
             break;
         }
       }

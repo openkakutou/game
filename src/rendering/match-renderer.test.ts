@@ -33,6 +33,7 @@ function stage(): StageSummary {
     musicFile: "sound/theme.mp3",
     spriteFiles: ["stages/s/sheet.sff", "sheet.sff"],
     musicFiles: ["stages/s/sound/theme.mp3", "sound/theme.mp3"],
+    modelFiles: [],
   };
 }
 
@@ -166,6 +167,8 @@ interface Harness {
   huds: ReturnType<typeof fakeHud>[];
   audios: ReturnType<typeof fakeAudio>[];
   gl: {
+    setStage: ReturnType<typeof vi.fn>;
+    context: ReturnType<typeof vi.fn>;
     addSprite: ReturnType<typeof vi.fn>;
     clearSprites: ReturnType<typeof vi.fn>;
     paint: ReturnType<typeof vi.fn>;
@@ -191,6 +194,8 @@ function harness(overrides: Partial<MatchRendererOptions> = {}): Harness {
   });
   const gl = {
     ready: true,
+    setStage: vi.fn(),
+    context: vi.fn(() => ({ getParameter: () => 4096 })),
     addSprite: vi.fn(),
     clearSprites: vi.fn(),
     hasSprite: vi.fn(() => true),
@@ -255,6 +260,127 @@ async function drawn(h: Harness, view: MatchView = viewOf()) {
   await renderer.draw(asContext(ctx), view);
   return renderer;
 }
+
+describe("a match on a stage with a 3D model", () => {
+  const model = {
+    vertices: new Float32Array(18),
+    indices: new Uint32Array(3),
+    groups: new Float32Array(11),
+    backCount: 1,
+    textures: [
+      {
+        offset: 2,
+        length: 3,
+        mag: 9729,
+        min: 9987,
+        wrapS: 10497,
+        wrapT: 10497,
+      },
+    ],
+    matrixRows: 1,
+    vertexShader: "v",
+    fragmentShader: "f",
+  };
+  const withModel = () => ({
+    ...stage(),
+    modelFiles: ["stages/s/hall.glb", "hall.glb"],
+  });
+  const modelHarness = (extra: Partial<MatchRendererOptions> = {}) => {
+    const painter = { beginFrame: vi.fn(), draw: vi.fn(), dispose: vi.fn() };
+    const images = [{ close: vi.fn() }];
+    const parts = {
+      loadStage: vi.fn(async () => ({ ok: true as const, stage: withModel() })),
+      loadStageModel: vi.fn(async () => ({ ok: true as const, data: model })),
+      decodeImage: vi.fn(async () => images[0] as unknown as ImageBitmap),
+      createStagePainter: vi.fn(() => painter),
+      stageFrame: vi.fn(() => null),
+      fetchBytes: vi.fn(async (name: string) => {
+        if (name === "stages/s/hall.glb") throw new Error("404");
+        return new Uint8Array([10, 11, 12, 13, 14, 15]);
+      }),
+      ...extra,
+    };
+    return {
+      h: harness(parts as Partial<MatchRendererOptions>),
+      parts,
+      painter,
+    };
+  };
+
+  it("fetches the model when the match is prepared, gives it to the core, decodes its images off the page and hands the painter to the GL", async () => {
+    const { h, parts, painter } = modelHarness();
+    expect(h.fetchBytes).not.toHaveBeenCalled();
+
+    await drawn(h);
+
+    expect(parts.fetchBytes).toHaveBeenCalledWith("stages/s/hall.glb");
+    expect(parts.loadStageModel).toHaveBeenCalledWith(
+      "hall.glb",
+      new Uint8Array([10, 11, 12, 13, 14, 15]),
+    );
+    // The image is the texture's range of the file.
+    expect(parts.decodeImage).toHaveBeenCalledWith(
+      new Uint8Array([12, 13, 14]),
+      4096,
+      4096,
+    );
+    expect(parts.createStagePainter).toHaveBeenCalledWith(
+      expect.anything(),
+      model,
+      [expect.anything()],
+    );
+    expect(h.gl.setStage).toHaveBeenCalledWith(painter, parts.stageFrame);
+  });
+
+  it("starts no model for a stage that has none", async () => {
+    const { h, parts } = modelHarness({
+      loadStage: vi.fn(async () => ({ ok: true as const, stage: stage() })),
+    });
+
+    await drawn(h);
+
+    expect(parts.loadStageModel).not.toHaveBeenCalled();
+    expect(h.gl.setStage).not.toHaveBeenCalled();
+  });
+
+  it("reports a model the core cannot read once and draws the match without it", async () => {
+    const onProblem = vi.fn();
+    const { h } = modelHarness({
+      onProblem,
+      loadStageModel: vi.fn(async () => ({
+        ok: false as const,
+        error: "bad glb",
+      })),
+    });
+
+    await drawn(h);
+
+    expect(onProblem).toHaveBeenCalledWith("bad glb");
+    expect(h.gl.setStage).not.toHaveBeenCalled();
+    expect(h.gl.paint).toHaveBeenCalled();
+  });
+
+  it("says it is preparing while the model is being had, and not after", async () => {
+    let arrive: (bytes: Uint8Array) => void = () => {};
+    const { h } = modelHarness({
+      fetchBytes: vi.fn(
+        () =>
+          new Promise<Uint8Array>((resolve) => {
+            arrive = resolve;
+          }),
+      ),
+    });
+    const renderer = createMatchRenderer(h.options);
+    renderer.prepare(viewOf());
+    await settle();
+    expect(renderer.isPreparing()).toBe(true);
+
+    arrive(new Uint8Array([1, 2, 3, 4, 5, 6]));
+    await settle();
+
+    expect(renderer.isPreparing()).toBe(false);
+  });
+});
 
 describe("starting a match", () => {
   it("draws nothing until the match's files are loaded, then paints its scene", async () => {

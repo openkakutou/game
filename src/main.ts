@@ -575,7 +575,11 @@ async function startGame(
       }
       await matchRenderer.takeSprites();
       if (loaded.data > 0) paintLoadingBar(loaded.data);
-      if (loaded.data === 0) {
+      // The match's files (a 3D stage's model) are still coming: the bar stays full.
+      if (loaded.data === 0 && matchRenderer.isPreparing()) {
+        paintLoadingBar(0);
+      }
+      if (loaded.data === 0 && !matchRenderer.isPreparing()) {
         loadingMatch = false;
         // The time the decoding took is not the match's.
         lastTimestamp = null;

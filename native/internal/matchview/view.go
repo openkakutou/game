@@ -210,6 +210,13 @@ func (v *View) LoadedFor(m *game.Match) bool { return m != nil && v.loadedFor ==
 // camera's definition, nil for a 2D stage.
 func (v *View) StageModel() (*model3d.Stage, model3d.StageView) { return v.model, v.modelView }
 
+// SetStageModel gives the view the stage's 3D model, read elsewhere than by
+// Load (the web reads it once the page has fetched the file): the scene then
+// names it, from the next Match.
+func (v *View) SetStageModel(m *model3d.Stage, view model3d.StageView) {
+	v.model, v.modelView = m, view
+}
+
 // Match composes f's match into l: the whole picture of the fight, under the
 // lifebar.
 func (v *View) Match(l *List, f *game.Flow) {

@@ -259,7 +259,7 @@ describe("the batches of a scene", () => {
     ]);
   });
 
-  it("breaks the batch at a clip and at a 3D body, keeps the order and ignores the 3D stage", () => {
+  it("breaks the batch at a clip and at a 3D body, keeps the order and marks the place of the 3D stage", () => {
     const built = createBatchBuilder<string>().build(
       {
         ops: [
@@ -280,11 +280,13 @@ describe("the batches of a scene", () => {
       "clip",
       "draw",
       "clip",
+      "stage",
       "body",
       "draw",
     ]);
     expect(built.commands[1]).toEqual({ kind: "clip", rect: [0, 8, 320, 100] });
     expect(built.commands[3]).toEqual({ kind: "clip", rect: null });
+    expect(built.commands[4]).toEqual({ kind: "stage", front: false });
   });
 
   it("breaks the batch at the marker of a lifebar layer and keeps its place in the order", () => {

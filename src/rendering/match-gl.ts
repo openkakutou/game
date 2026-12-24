@@ -1,3 +1,13 @@
+import type { MatchSprite, Scene } from "../wasm/core-types.ts";
+import { BLEND } from "../wasm/core-types.ts";
+import type { StageModelFrame } from "../wasm/stage-model-types.ts";
+import {
+  BODY_QUAD,
+  type Batch,
+  FLOATS_PER_VERTEX,
+  MODE,
+  createBatchBuilder,
+} from "./match-batch.ts";
 // The WebGL2 painter of the match's scene: the executor of the commands
 // `match-batch.ts` builds, with the native renderer's shader, blends and
 // scissor (`native/internal/gfx/batch.go`), on an off-screen canvas the size
@@ -6,15 +16,7 @@
 // the browser takes the context away and gives it back), and draws a 3D body
 // as a texture over the whole view where the scene puts it. See
 // `.vibe/decisions/060`.
-import type { MatchSprite, Scene } from "../wasm/core-types.ts";
-import { BLEND } from "../wasm/core-types.ts";
-import {
-  BODY_QUAD,
-  type Batch,
-  FLOATS_PER_VERTEX,
-  MODE,
-  createBatchBuilder,
-} from "./match-batch.ts";
+import type { StagePainter } from "./stage-painter.ts";
 
 /** The view the scene is laid out in (the native renderer's). */
 const VIEW_WIDTH = 320;
@@ -128,6 +130,13 @@ export interface MatchGl {
   readonly ready: boolean;
   /** Keeps a sprite the core handed over, as a texture. */
   addSprite(sprite: MatchSprite): void;
+  /** Gives the painter the 3D stage's model to draw where the scene names it (`frame` gives what each paint changes); null takes it away, freeing its GPU memory. The painter is built on this context: `context()` gives it. */
+  setStage(
+    painter: StagePainter | null,
+    frame?: () => StageModelFrame | null,
+  ): void;
+  /** The WebGL2 context the match is drawn with, null when there is none. */
+  context(): WebGL2RenderingContext | null;
   /** Forgets every sprite: the match is over. */
   clearSprites(): void;
   /** Whether the page has the sprite (a scene op that names another is skipped). */
@@ -157,7 +166,7 @@ function defaultSurface(width: number, height: number): MatchSurface | null {
   const gl = canvas.getContext("webgl2", {
     alpha: true,
     antialias: false,
-    depth: false,
+    depth: true,
     stencil: false,
     preserveDrawingBuffer: false,
   });
@@ -234,6 +243,10 @@ export function createMatchGl(options: MatchGlOptions): MatchGl {
   let programs: Programs | null = null;
   let lost = false;
   let reported = false;
+  let stage: {
+    painter: StagePainter;
+    frame: () => StageModelFrame | null;
+  } | null = null;
 
   function problem(message: string): void {
     if (reported) return;
@@ -524,7 +537,17 @@ export function createMatchGl(options: MatchGlOptions): MatchGl {
         surface !== null && ready() ? upload(surface.gl, sprite) : null;
       sprites.set(key, { sprite, texture });
     },
+    setStage(painter, frame) {
+      stage?.painter.dispose();
+      stage =
+        painter === null ? null : { painter, frame: frame ?? (() => null) };
+    },
+    context() {
+      return surface === null || lost ? null : surface.gl;
+    },
     clearSprites() {
+      stage?.painter.dispose();
+      stage = null;
       if (surface !== null && !lost) {
         for (const stored of sprites.values()) {
           if (stored.texture !== null) surface.gl.deleteTexture(stored.texture);
@@ -579,6 +602,10 @@ export function createMatchGl(options: MatchGlOptions): MatchGl {
         built.vertices.subarray(0, built.vertexCount * FLOATS_PER_VERTEX),
         gl.STREAM_DRAW,
       );
+      if (stage !== null && built.commands.some((c) => c.kind === "stage")) {
+        const changes = stage.frame();
+        if (changes !== null) stage.painter.beginFrame(changes);
+      }
       const state = { blend: -1 };
       transparent = false;
       applyBlend(gl, BLEND.NORMAL);
@@ -589,6 +616,20 @@ export function createMatchGl(options: MatchGlOptions): MatchGl {
         else if (command.kind === "clip") {
           clip = command.rect;
           scissor(gl, clip);
+        } else if (command.kind === "stage") {
+          if (stage !== null) {
+            stage.painter.draw(command.front);
+            // The sprite batch's state, which the model's draw changed.
+            gl.useProgram(p.program);
+            gl.bindVertexArray(p.vao);
+            gl.bindBuffer(gl.ARRAY_BUFFER, p.vbo);
+            gl.activeTexture(gl.TEXTURE0);
+            gl.enable(gl.BLEND);
+            state.blend = -1;
+            applyBlend(gl, BLEND.NORMAL);
+            state.blend = BLEND.NORMAL;
+            scissor(gl, clip);
+          }
         } else if (command.kind === "body")
           drawBody(gl, p, body(command.body), state);
         else if (lifebar !== undefined) {

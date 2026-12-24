@@ -28,6 +28,8 @@ type packView struct {
 // draws it: the same wiring as the native program's main loop, driven by
 // Frame calls instead of a window.
 type flowSession struct {
+	// stage is the 3D model of the stage of the match on show, once the page has given its file (LoadStageModel).
+	stage *stageSession
 	// soundOwners is the Core's own map, emptied when the match is left.
 	soundOwners map[string]*character.Character
 	files       fs.FS

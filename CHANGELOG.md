@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- On the web, a stage made of a 3D model (the `.glb` stages) shows its model, as the native game does: the file is fetched only when a match on that stage is prepared, the browser decodes its images, and everything is freed when the match ends.
+
 ### Changed
 
 - The start of a match is shorter, natively and on the web: a character's sounds are decoded when they are first played (and a few each tick in the first seconds of the match) instead of all at the start, and character files are read at their size. Measured natively on a heavy character, the start went from 0.5 to 1 s to 0.2 to 0.3 s, with a third of the memory allocated. A creator's broken sound is now found when it is first played, not at the match's start.

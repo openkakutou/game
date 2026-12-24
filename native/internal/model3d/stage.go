@@ -60,12 +60,18 @@ const (
 // texture without sampler is nearest, repeating, as in Ikemen GO. Textures that
 // share a source share the same Image value.
 type StageTexture struct {
-	Image     image.Image
+	Image image.Image
+	// Source is where the image's encoded bytes are in the glb, when the model
+	// was read by ParseStageGeometry (Image is then nil).
+	Source    StageImageSource
 	MagFilter int
 	MinFilter int
 	WrapS     int
 	WrapT     int
 }
+
+// StageImageSource is a range of the glb file.
+type StageImageSource struct{ Offset, Length int }
 
 // StageNode is a node of the stage: its parent and its local transform, which
 // Play changes. Matrix, when set, replaces the translation, rotation and scale.
@@ -203,6 +209,18 @@ func nodeLocal(n *StageNode) [16]float32 {
 // untrusted: every offset, count and index is checked, and a model over the
 // stage budget is refused.
 func ParseStage(glb []byte) (*Stage, error) {
+	return parseStage(glb, true)
+}
+
+// ParseStageGeometry is ParseStage without decoding the images: a texture has
+// no Image but its Source, the range of the glb that holds its encoded bytes
+// (checked as ParseStage checks them, the sizes included). The web hands those
+// bytes to the browser, which decodes them off the page's main thread.
+func ParseStageGeometry(glb []byte) (*Stage, error) {
+	return parseStage(glb, false)
+}
+
+func parseStage(glb []byte, decode bool) (*Stage, error) {
 	jsonChunk, bin, err := splitGLB(glb)
 	if err != nil {
 		return nil, err
@@ -216,7 +234,7 @@ func ParseStage(glb []byte) (*Stage, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &stageReader{doc: &doc, rd: rd, stage: &Stage{}, skinBase: map[int]int{}, skipped: map[string]int{}}
+	s := &stageReader{doc: &doc, rd: rd, stage: &Stage{}, skinBase: map[int]int{}, skipped: map[string]int{}, decode: decode, glb: glb}
 	err = s.readTextures()
 	if err != nil {
 		return nil, err
@@ -314,6 +332,8 @@ type pass struct {
 }
 
 type stageReader struct {
+	decode bool
+	glb    []byte
 	// textureOf maps a glTF texture to its index in Stage.Textures.
 	textureOf []int
 	doc       *gltf
@@ -372,9 +392,20 @@ func (s *stageReader) readTextures() error {
 		return err
 	}
 	for k, index := range known {
-		s.stage.Textures[index].Image = images[k.source]
+		if s.decode {
+			s.stage.Textures[index].Image = images[k.source]
+			continue
+		}
+		s.stage.Textures[index].Source = s.sourceOf(k.source)
 	}
 	return nil
+}
+
+// sourceOf is the range of the glb an image's bytes are in. The image's view is
+// a slice of the glb, so its offset is how much capacity it has lost.
+func (s *stageReader) sourceOf(source int) StageImageSource {
+	view, _ := s.rd.bufferView(*s.doc.Images[source].BufferView)
+	return StageImageSource{Offset: cap(s.glb) - cap(view.data), Length: len(view.data)}
 }
 
 // decodeImages decodes the images, a few at a time: it is most of the time
@@ -403,6 +434,10 @@ func (s *stageReader) decodeImages(sources []int) (map[int]image.Image, error) {
 			return nil, fmt.Errorf("model3d: textures decode to more than MaxStageDecodedBytes %d", MaxStageDecodedBytes)
 		}
 		views[i] = view.data
+	}
+	if !s.decode {
+		// The sizes were checked above; the caller decodes.
+		return map[int]image.Image{}, nil
 	}
 	out := make([]image.Image, len(sources))
 	errs := make([]error, len(sources))

@@ -62,6 +62,7 @@ function okLoadStage(name: string, spriteFile = "") {
         spriteFiles:
           spriteFile === "" ? [] : [`stages/training-room/${spriteFile}`],
         musicFiles: [],
+        modelFiles: [],
       },
     }),
   );
@@ -189,6 +190,7 @@ function fakes() {
     draw: vi.fn(async () => {}),
     prepare: vi.fn(),
     takeSprites: vi.fn(async () => {}),
+    isPreparing: vi.fn(() => false),
     end: vi.fn(),
   };
   const rendererOptions: MatchRendererOptions[] = [];
