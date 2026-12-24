@@ -76,8 +76,21 @@ main {
   color: var(--wuik-color-text-muted);
 }
 
-/* On a touch screen there is no way to play: say it first. */
+/* On a touch screen there is no way to play: say it before the game, and first among the controls. */
+.app-touch-note {
+  display: none;
+  margin: 0;
+  max-width: 60rem;
+  border-left: 4px solid var(--wuik-color-primary);
+  padding-left: var(--wuik-space-3);
+  font-weight: var(--wuik-font-weight-bold);
+}
+
 @media (pointer: coarse) {
+  .app-touch-note {
+    display: block;
+  }
+
   .help-needs-keys {
     color: var(--wuik-color-text);
     border-left: 4px solid var(--wuik-color-primary);

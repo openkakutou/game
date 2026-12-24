@@ -509,6 +509,19 @@ describe("the page around the game", () => {
     ).not.toBeNull();
   });
 
+  it("says above the canvas, for a touch screen (CSS shows it there only), that a keyboard or a gamepad is needed", async () => {
+    const root = document.createElement("div");
+
+    await renderApp(root, "0.1.0", fakes().options);
+
+    const note = root.querySelector("main > .app-touch-note") as HTMLElement;
+    expect(note.textContent).toMatch(/keyboard or a gamepad/);
+    const children = [...(root.querySelector("main")?.children ?? [])];
+    expect(children.indexOf(note)).toBeLessThan(
+      children.indexOf(root.querySelector("canvas") as HTMLElement),
+    );
+  });
+
   it("adds the characters, stages and lifebars of an opened folder to the game's own, and reads its files before the network", async () => {
     const root = document.createElement("div");
     const f = fakes();

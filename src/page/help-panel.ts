@@ -60,7 +60,14 @@ export function renderHelpPanel(): HTMLElement {
       "help.menus",
       "Menus: arrow keys or W A S D, Enter or Space to confirm, Esc or Backspace to go back. Press Enter on the title screen to start.",
     ),
-    t("help.pause", "In a match, Esc opens the pause menu."),
+    t(
+      "help.pause",
+      "In a match, Esc opens the pause menu, with the move list of your character.",
+    ),
+    t(
+      "help.mannequin",
+      "The mannequin the page ships with: x jab, y cross, a kick, down and x a crouching punch (R, T, F and S then R for player 1). Jump with up, guard by holding back as you are hit.",
+    ),
     t(
       "help.gamepad",
       "A gamepad is used as soon as it is connected, the first for player 1 and the second for player 2: the d-pad moves, A and B confirm and go back, Start pauses.",

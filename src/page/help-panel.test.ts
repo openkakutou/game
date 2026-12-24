@@ -39,6 +39,12 @@ describe("the controls shown before the first match", () => {
     expect(text.toLowerCase()).toContain("gamepad");
   });
 
+  it("tells what the pause menu holds and the moves of the character the page ships with", () => {
+    const text = panel().textContent ?? "";
+    expect(text).toContain("move list");
+    expect(text).toContain("crouching punch");
+  });
+
   it("says a keyboard or a gamepad is needed, since there is no touch control", () => {
     const note = panel().querySelector(".help-needs-keys") as HTMLElement;
     expect(note.textContent).toMatch(/keyboard or a gamepad/i);

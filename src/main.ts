@@ -241,7 +241,13 @@ export async function renderApp(
   const aside = document.createElement("div");
   aside.className = "app-aside";
   aside.append(renderHelpPanel(), folderPanel);
-  main.append(status, hudRoot, canvas, aside);
+  const touchNote = document.createElement("p");
+  touchNote.className = "app-touch-note";
+  touchNote.textContent = t(
+    "help.needsKeys",
+    "You need a keyboard or a gamepad: there is no touch control yet.",
+  );
+  main.append(touchNote, status, hudRoot, canvas, aside);
   shell.appendChild(main);
 
   root.appendChild(shell);
