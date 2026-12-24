@@ -19,13 +19,15 @@ import (
 
 const (
 	matchDir = "../../testdata/differential/kfm-mirror"
-	// divergingDir is a recorded match the game does not match to the end (it
-	// stops at tick 208, engine item 097), for the tests of a divergence.
+	// divergingDir is a recorded match; copyMatch changes its frame 208, for the
+	// tests of a divergence (the game matches every recorded match whole).
 	divergingDir = "../../testdata/differential/kfm_zss-mirror"
 	referenceDir = "../../testdata/reference"
 )
 
-// copyMatch copies the recorded kfm_zss mirror, which diverges, to a temporary folder.
+// copyMatch copies the recorded kfm_zss mirror to a temporary folder, with the
+// first fighter's life of Ikemen GO's frame 208 changed: the two programs
+// diverge there, after 207 identical frames.
 func copyMatch(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -34,11 +36,30 @@ func copyMatch(t *testing.T) string {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if name == "ikemen.jsonl" {
+			raw = diverged(t, raw, 207)
+		}
+		if name == "baseline.json" {
+			raw = []byte(`{"identicalFrames":207,"matchingFrames":207}`)
+		}
 		if err := os.WriteFile(filepath.Join(dir, name), raw, 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
 	return dir
+}
+
+// diverged returns trace with the life of the first fighter of line index
+// changed.
+func diverged(t *testing.T, trace []byte, index int) []byte {
+	t.Helper()
+	lines := strings.Split(string(trace), "\n")
+	changed := strings.Replace(lines[index], `"life":`, `"life":9`, 1)
+	if changed == lines[index] {
+		t.Fatalf("no life in line %d: %s", index, lines[index])
+	}
+	lines[index] = changed
+	return []byte(strings.Join(lines, "\n"))
 }
 
 func TestCompare_PrintsTheReportLine(t *testing.T) {
@@ -244,7 +265,7 @@ func TestVideoText_WritesTheFrameTextsAndTheCaptions(t *testing.T) {
 
 	var stdout strings.Builder
 
-	err := run([]string{"video-text", "-match", divergingDir, "-content", referenceDir, "-ikemen", ikemen, "-frames", "999", "-dir", out}, &stdout)
+	err := run([]string{"video-text", "-match", copyMatch(t), "-content", referenceDir, "-ikemen", ikemen, "-frames", "999", "-dir", out}, &stdout)
 
 	if err != nil {
 		t.Fatal(err)
