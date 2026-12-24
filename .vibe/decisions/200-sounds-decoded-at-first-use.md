@@ -14,3 +14,7 @@ status: accepted
 - The game takes `character` through a `replace` until a release of the library carries the change.
 
 **Not done:** the first cue of a very large sound decoded in a tick before the warm-up reaches it (the decode is not split).
+
+**Memory over forty matches (web, c18 on Otherworldly Forest, load 3 to 30):** the live bytes of the core's Go heap after a collection at each match's end are 45 MB from the second match to the fortieth (39 MB after the first): no leak. The WASM memory goes 85, 125, 145, 149, 153 MB over the first five matches and then 154 to 156 MB to the fortieth, the Go heap's reserved size (72 MB at the first match, 143 MB later): the collector's habit, not a leak; there was nothing to correct. (The 130 to 159 MB seen over twenty matches was this plateau being reached.)
+
+**Largest sounds:** the `snd` library decodes a sound from its whole blob in one call (`DecodeV1Sound`, `DecodeV2Sound`); there is no reader giving samples as they come. So a sound of 887 040 samples is one decode of 14 to 24 ms natively. A player would notice it only if that sound's first cue comes in the first seconds of a match, before the warm-up (2 ms a tick) has reached it: one frame, perhaps two in the browser, late once for that sound. It is left.
