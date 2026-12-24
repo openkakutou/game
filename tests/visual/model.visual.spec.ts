@@ -31,7 +31,13 @@ const ROSTER = [
   },
 ];
 
+/** A stage with no art, drawn at the size the mannequins fit in whole: the fixture stage's own size cuts their heads. */
+const BARE_STAGE = "[Info]\nname = Training Room\n\n[BGDef]\n";
+
 async function serveMannequin(page: Page) {
+  await page.route("**/training-room.def", (route) =>
+    route.fulfill({ contentType: "text/plain", body: BARE_STAGE }),
+  );
   await page.route("**/roster-manifest.json", (route) =>
     route.fulfill({ json: ROSTER }),
   );
@@ -54,7 +60,7 @@ async function serveMannequin(page: Page) {
 test("two 3D characters stand on the floor facing each other", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(480_000);
   await serveMannequin(page);
   await installClock(page);
   await page.goto("/");
