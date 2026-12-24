@@ -22,7 +22,9 @@ main {
 
 .app-status {
   margin: 0;
-  min-height: 1.4em;
+  /* Whole pixels, so the canvas below stays on a whole pixel: a fractional offset made its screenshots a row taller. */
+  min-height: 1.5rem;
+  line-height: 1.5rem;
   max-width: 60rem;
 }
 
