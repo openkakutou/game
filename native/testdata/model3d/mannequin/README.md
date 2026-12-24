@@ -8,8 +8,9 @@ standard action of section 6 of the spec, and two palettes. CC0 1.0, see
 | File | Role |
 |---|---|
 | `mannequin.def` | character definition, `model = mannequin.glb`, no sprite file |
-| `mannequin.air` | 68 actions of `Pose3D` frames with hand-written `Clsn1`/`Clsn2` boxes |
-| `mannequin.cns`, `mannequin.cmd` (this repository adds `holdfwd` and `holdback` to it: the walk of `common1.cns` reads them, and without them the fighter enters the walk and stands still) | constants, and the states and buttons of its own attacks (200 jab, 210 cross, 230 kick, 400 crouching punch); the rest comes from the engine's `common1.cns` (`stcommon`, not shipped) |
+| `mannequin.air` | 74 actions of `Pose3D` frames with hand-written `Clsn1`/`Clsn2` boxes |
+| `mannequin.cns`, `mannequin.cmd` (this repository adds `holdfwd` and `holdback` to it: the walk of `common1.cns` reads them, and without them the fighter enters the walk and stands still) | constants, and the states and buttons of its own moves (200 jab, 210 cross, 230 kick, 400 crouching punch, 440 sweep, 600 jump kick, 800 throw, 1000 dive) and its AI (700, 701 and the `AILevel` states of `[Statedef -1]`); the rest comes from the engine's `common1.cns` (`stcommon`, not shipped) |
+| `movelist.dat` | the move list the pause menu shows (`movelist` in the `.def`) |
 | `mannequin.glb` | the model and 25 clips; declares `OPENKAKUTOU_character` (scale 93, root bone `root`) and `KHR_materials_variants` (`pal1` orange and purple, `pal2` blue and yellow) |
 | `mannequin.blend` | Blender source of the glb (compressed) |
 | `build_blend.py`, `author_actions.py` | build the `.blend` from the Quaternius pack |
@@ -19,7 +20,22 @@ standard action of section 6 of the spec, and two palettes. CC0 1.0, see
 The facing is the spec's: the model looks toward +X, in-place clips (the `_RM`
 root motion clips are not used), the root bone does not move, feet at Y = 0.
 The attack actions play `Punch_Jab`, `Punch_Cross`, `Kick_Mid` and
-`Crouch_Punch`. Walking back (action 21) plays `Walk_Loop` backward, and
+`Crouch_Punch`. The model has no clip made for a sweep, a jump kick, a throw or
+a dive, so the added moves reuse clips: the sweep and the jump kick play
+`Kick_Mid` (the foot measured 36 to 60 high on the sweep's frames, 59 to 83 on
+the jump kick's), the throw plays `Punch_Enter` (hands 90 to 145 high) then
+`Punch_Cross`, and the dive plays `Trip` forward (head and arms 110 forward and
+47 to 128 high at the end). The hit boxes are measured on the skinned poses.
+
+| Move | Command | State | Damage |
+|---|---|---|---|
+| Jab, cross, kick | x, y, a | 200, 210, 230 | 30, 45, 60 |
+| Chain | x, then y, then a, each must hit | | |
+| Crouching punch | down + x | 400 | 30 |
+| Sweep (low, trips) | down + a | 440 | 50 |
+| Jump kick | a in the air | 600 | 55 |
+| Throw (nothing guards it) | b, close | 800, 810 | 90 |
+| Dive (knocks down) | quarter circle forward, x | 1000 | 110 | Walking back (action 21) plays `Walk_Loop` backward, and
 standing up from a crouch (12) plays `Crouch_Down` backward, by listing
 descending ticks in the `.air`.
 

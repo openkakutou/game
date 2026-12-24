@@ -16,9 +16,15 @@ const MANNEQUIN = `${SOURCE}/model3d/mannequin`;
 
 /** Where each file goes in the deployed folder, by what it is part of. */
 export const DEMO_CONTENT = {
-  character: ["def", "air", "cns", "cmd", "glb"]
-    .map((extension) => `chars/mannequin/mannequin.${extension}`)
-    .concat("chars/mannequin/CREDITS"),
+  character: [
+    "mannequin.def",
+    "mannequin.air",
+    "mannequin.cns",
+    "mannequin.cmd",
+    "mannequin.glb",
+    "movelist.dat",
+    "CREDITS",
+  ].map((name) => `chars/mannequin/${name}`),
   stage: [STAGE_FILES.def, STAGE_FILES.sheet],
   lifebar: ["lifebars/default/fight.def", "lifebars/default/fight.sff"],
 };
