@@ -190,3 +190,20 @@ func TestFlow_AReplayPlaysTheKOSlowMotionOfTheLifebar(t *testing.T) {
 		t.Errorf("slow motion = %+v, want %+v", got, want)
 	}
 }
+
+// A lifebar that names one of the fonts Ikemen GO keeps in its own font folder
+// and has no copy is not told its font is missing: the game finds it.
+func TestSelectLifebarFindsTheFontsOfIkemenGOsOwnFolder(t *testing.T) {
+	root := t.TempDir()
+	put(t, filepath.Join(root, "lifebars", "default", "fight.def"), "[Files]\nfont1 = font/default-3x5.def\nfont2 = default-3x5-bold.def\n[Lifebar]\n")
+	hud, notices := selectLifebar(root, "default")
+	if hud == nil {
+		t.Fatalf("no lifebar, notices %v", notices)
+	}
+	if len(notices) != 0 {
+		t.Errorf("notices = %v, want none: Ikemen GO's own fonts are not missing", notices)
+	}
+	if got := hud.Resources.Fonts[1].Engine; got != "default-3x5.def" {
+		t.Errorf("font 1 = %+v, want Ikemen GO's default-3x5.def", hud.Resources.Fonts[1])
+	}
+}
