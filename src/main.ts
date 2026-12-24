@@ -451,14 +451,6 @@ async function startGame(
   }
 
   const matchRenderer = createMatchRenderer({
-    content: {
-      stageDefPaths: new Map(
-        playableStages.map((entry): [string, string] => [
-          coreName(entry.files.def),
-          entry.files.def,
-        ]),
-      ),
-    },
     view: { width: VIEW_WIDTH, height: VIEW_HEIGHT },
     hudRoot,
     fetchBytes,

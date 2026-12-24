@@ -7,7 +7,7 @@
 // sprite sheet is mounted too: the core's match reads it from there.
 import { coreName } from "../wasm/core-bridge.ts";
 import type { loadStage, mountFiles } from "../wasm/core-bridge.ts";
-import { type StageManifestEntry, resolveStageAssetPath } from "./manifest.ts";
+import { type StageManifestEntry, fetchFirstFile } from "./manifest.ts";
 
 export type DiscoveredStage =
   | { id: string; portrait: string; status: "ok"; name: string }
@@ -74,8 +74,8 @@ async function discoverOne(
   }
 
   const sheetFailure = await mountSheet(
-    entry,
     result.stage.bgDef.spriteFile,
+    result.stage.spriteFiles,
     deps,
   );
   if (sheetFailure !== null) {
@@ -97,15 +97,19 @@ async function discoverOne(
 
 /** Mounts the sprite sheet the stage's `.def` names, if it names one; the reason when it cannot. */
 async function mountSheet(
-  entry: StageManifestEntry,
   spriteFile: string,
+  spriteFiles: readonly string[],
   deps: DiscoverStagesDeps,
 ): Promise<string | null> {
   if (spriteFile === "") return null;
-  const sheetPath = resolveStageAssetPath(entry.files.def, spriteFile);
   let bytes: Uint8Array;
+  let sheetPath = "";
   try {
-    bytes = await deps.fetchBytes(sheetPath);
+    bytes = await fetchFirstFile(spriteFiles, async (name) => {
+      const fetched = await deps.fetchBytes(name);
+      sheetPath = name;
+      return fetched;
+    });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     return `could not fetch stage file: ${message}`;

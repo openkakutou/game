@@ -1,7 +1,7 @@
 import { type MatchAudio, createMatchAudio } from "../audio/match-audio.ts";
 import { buildSoundLookup, findSound } from "../audio/sound-lookup.ts";
 import { type Hud, createHud } from "../hud/hud-renderer.ts";
-import { resolveStageAssetPath } from "../stage/manifest.ts";
+import { fetchFirstFile } from "../stage/manifest.ts";
 import {
   loadCharacter as defaultLoadCharacter,
   loadStage as defaultLoadStage,
@@ -35,14 +35,7 @@ import {
   createModelPainter as defaultCreateModelPainter,
 } from "./model-painter.ts";
 
-/** What the match renderer knows of the content, by name in the core's file system. */
-export interface MatchContent {
-  /** The path a stage's `.def` is fetched from, by the name of the `.def`: its music is fetched beside it. */
-  stageDefPaths: ReadonlyMap<string, string>;
-}
-
 export interface MatchRendererOptions {
-  content: MatchContent;
   /** The size of the canvas, which the match fills across. */
   view: { width: number; height: number };
   /** Where the HUD's element goes while a match is shown. */
@@ -188,20 +181,14 @@ export function createMatchRenderer(
   }
 
   /**
-   * The stage's background music, fetched beside its `.def`. A stage with no
-   * `[Music]` section, or a fetch that fails, plays without music rather than
-   * blocking the match.
+   * The stage's background music, fetched under the first of the names the
+   * core gives it. A stage with no `[Music]` section, or a fetch that fails,
+   * plays without music rather than blocking the match.
    */
-  async function loadMusic(
-    stageDef: string,
-    stage: StageSummary,
-  ): Promise<Uint8Array | null> {
-    const defPath = options.content.stageDefPaths.get(stageDef);
-    if (!stage.musicFile || defPath === undefined) return null;
+  async function loadMusic(stage: StageSummary): Promise<Uint8Array | null> {
+    if (!stage.musicFile) return null;
     try {
-      return await options.fetchBytes(
-        resolveStageAssetPath(defPath, stage.musicFile),
-      );
+      return await fetchFirstFile(stage.musicFiles, options.fetchBytes);
     } catch {
       return null;
     }
@@ -227,7 +214,7 @@ export function createMatchRenderer(
       // A demo has no stage music (Ikemen GO's fight.playbgm = 0).
       if (view.match.demo) return;
       // Not waited for: the match is drawn and played while the music loads.
-      void loadMusic(view.defs.stage, prepared.stage).then((music) => {
+      void loadMusic(prepared.stage).then((music) => {
         if (currentKey === key) void prepared.audio.playMusic(music);
       });
     });

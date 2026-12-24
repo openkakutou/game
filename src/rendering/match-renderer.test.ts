@@ -30,7 +30,9 @@ function stage(): StageSummary {
       xScale: 1,
       yScale: 1,
     },
-    musicFile: "theme.mp3",
+    musicFile: "sound/theme.mp3",
+    spriteFiles: ["stages/s/sheet.sff", "sheet.sff"],
+    musicFiles: ["stages/s/sound/theme.mp3", "sound/theme.mp3"],
   };
 }
 
@@ -200,9 +202,6 @@ function harness(overrides: Partial<MatchRendererOptions> = {}): Harness {
     sprites: [] as MatchSprite[],
   }));
   const options = {
-    content: {
-      stageDefPaths: new Map([["stages/s/s.def", "./stages/s/s.def"]]),
-    },
     view: { width: 640, height: 480 },
     hudRoot,
     fetchBytes,
@@ -303,11 +302,11 @@ describe("starting a match", () => {
     expect(h.huds).toHaveLength(1);
   });
 
-  it("plays the stage's music, fetched beside its .def", async () => {
+  it("plays the stage's music, fetched under the first name the core gives it", async () => {
     const h = harness();
     await drawn(h);
 
-    expect(h.fetchBytes).toHaveBeenCalledWith("./stages/s/theme.mp3");
+    expect(h.fetchBytes).toHaveBeenCalledWith("stages/s/sound/theme.mp3");
     expect(h.audios[0].playMusic).toHaveBeenCalledWith(
       new Uint8Array([1, 2, 3]),
     );
@@ -337,9 +336,21 @@ describe("starting a match", () => {
       }),
     );
 
-    expect(h.fetchBytes).not.toHaveBeenCalledWith("./stages/s/theme.mp3");
+    expect(h.fetchBytes).not.toHaveBeenCalledWith("stages/s/sound/theme.mp3");
     expect(h.audios[0].playMusic).not.toHaveBeenCalled();
     expect(h.audios[0].playSound).toHaveBeenCalledWith(punch);
+  });
+
+  it("falls back to the content root for a music file that is not beside the .def", async () => {
+    const h = harness({
+      fetchBytes: vi.fn(async (name: string) => {
+        if (name !== "sound/theme.mp3") throw new Error("404");
+        return new Uint8Array([7]);
+      }),
+    });
+    await drawn(h);
+
+    expect(h.audios[0].playMusic).toHaveBeenCalledWith(new Uint8Array([7]));
   });
 
   it("draws the match while the music is still being fetched, and starts it when it arrives", async () => {

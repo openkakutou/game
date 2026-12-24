@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
+	"fmt"
 	"github.com/openkakutou/game/native/internal/matchview"
 	"github.com/openkakutou/sff"
 	"image/color"
@@ -166,6 +167,34 @@ func TestLoadStage_MusicFileIsEmptyWithoutAMusicSection(t *testing.T) {
 	st := objectAt(t, decode(t, c.LoadStage("stages/quiet.def")), "stage")
 	if st["name"] != "Quiet" || st["musicFile"] != "" {
 		t.Errorf("stage = %v", st)
+	}
+}
+
+// The web has no folder to look in: it fetches the files the core names, in
+// the order the game looks for them (beside the .def, then from the content
+// root, game.StageFileCandidates).
+func TestLoadStage_NamesWhereToFindTheSheetAndTheMusic(t *testing.T) {
+	c := loaded(t)
+	c.Mount("stages/lake/lake.def", []byte("[Info]\nname = Lake\n\n[BGDef]\nspr = art\\lake.sff\n\n[Music]\nbgmusic = sound/lake.mp3\n"))
+
+	st := objectAt(t, decode(t, c.LoadStage("stages/lake/lake.def")), "stage")
+
+	if got := fmt.Sprint(st["spriteFiles"]); got != "[stages/lake/art/lake.sff art/lake.sff]" {
+		t.Errorf("spriteFiles = %s", got)
+	}
+	if got := fmt.Sprint(st["musicFiles"]); got != "[stages/lake/sound/lake.mp3 sound/lake.mp3]" {
+		t.Errorf("musicFiles = %s", got)
+	}
+}
+
+func TestLoadStage_NamesNoFileForAnEscapingReference(t *testing.T) {
+	c := loaded(t)
+	c.Mount("stages/bad.def", []byte("[Info]\nname = Bad\n\n[BGDef]\nspr = ../../x.sff\n\n[Music]\nbgmusic = /etc/x.mp3\n"))
+
+	st := objectAt(t, decode(t, c.LoadStage("stages/bad.def")), "stage")
+
+	if got := fmt.Sprint(st["spriteFiles"], st["musicFiles"]); got != "[] []" {
+		t.Errorf("files = %s, want none (the game rejects both)", got)
 	}
 }
 

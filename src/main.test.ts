@@ -58,6 +58,9 @@ function okLoadStage(name: string, spriteFile = "") {
           yScale: 1,
         },
         musicFile: "",
+        spriteFiles:
+          spriteFile === "" ? [] : [`stages/training-room/${spriteFile}`],
+        musicFiles: [],
       },
     }),
   );
@@ -592,16 +595,12 @@ describe("starting the game", () => {
     expect(f.options.requestAnimationFrame).not.toHaveBeenCalled();
   });
 
-  it("hands the match renderer the path of each stage's .def", async () => {
+  it("gives the match renderer the canvas size", async () => {
     const root = document.createElement("div");
     const f = fakes();
 
     await renderApp(root, "0.1.0", f.options);
 
-    const content = f.rendererOptions[0].content;
-    expect(content.stageDefPaths.get("stages/training-room/stage.def")).toBe(
-      "stages/training-room/stage.def",
-    );
     expect(f.rendererOptions[0].view).toEqual({ width: 960, height: 720 });
   });
 });

@@ -486,6 +486,8 @@ describe("the real game core's drawing data through the bridge", () => {
     const { stage } = loaded;
     expect(stage.name).toBe("Training Room");
     expect(stage.musicFile).toBe("arena.wav");
+    expect(stage.spriteFiles).toEqual(["stages/stage0.sff", "stage0.sff"]);
+    expect(stage.musicFiles).toEqual(["stages/arena.wav", "arena.wav"]);
     expect(stage.bgDef).toMatchObject({
       spriteFile: "stage0.sff",
       localCoordWidth: 320,

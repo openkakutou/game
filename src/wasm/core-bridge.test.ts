@@ -1988,6 +1988,8 @@ describe("loadStage", () => {
   const stageReply = {
     name: "Training Room",
     musicFile: "arena.wav",
+    spriteFiles: ["stages/stage0.sff", "stage0.sff"],
+    musicFiles: ["stages/arena.wav", "arena.wav"],
     bgDef: {
       spriteFile: "stage0.sff",
       localCoordWidth: 320,

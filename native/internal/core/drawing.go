@@ -24,6 +24,10 @@ type drawnStage struct {
 	Name      string      `json:"name"`
 	MusicFile string      `json:"musicFile"`
 	BGdef     stage.BGdef `json:"bgDef"`
+	// SpriteFiles and MusicFiles are the names to fetch for the sheet and the
+	// music, in the order to try them (game.StageFileCandidates).
+	SpriteFiles []string `json:"spriteFiles"`
+	MusicFiles  []string `json:"musicFiles"`
 }
 
 // LoadCharacter replies {"ok":true,"character":{name, sprites, sounds}} for a
@@ -73,7 +77,19 @@ func (c *Core) LoadStage(def string) string {
 	if err != nil {
 		return fail("cannot load stage %q: %v", def, err)
 	}
-	return reply("stage", drawnStage{st.Name, st.MusicFile, st.BGdef})
+	return reply("stage", drawnStage{
+		Name: st.Name, MusicFile: st.MusicFile, BGdef: st.BGdef,
+		SpriteFiles: stageFiles(def, st.BGdef.SpriteFile), MusicFiles: stageFiles(def, st.MusicFile),
+	})
+}
+
+// stageFiles are the names to try for a stage's file rel, none when the stage
+// names no file.
+func stageFiles(def, rel string) []string {
+	if rel == "" {
+		return []string{}
+	}
+	return game.StageFileCandidates(def, rel)
 }
 
 // reply is {"ok":true,key:value}.
