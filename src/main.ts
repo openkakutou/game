@@ -746,6 +746,8 @@ async function startGame(
       } else {
         await showFrame(played.data);
       }
+      // Which screen the core shows, for whoever drives the page (a test, a tool).
+      canvas.dataset.screen = played.data.screen;
       inMatch = played.data.screen === "match";
       onStoryboard = played.data.screen === "storyboard";
       onCharacterSelect = played.data.screen === "characterSelect";

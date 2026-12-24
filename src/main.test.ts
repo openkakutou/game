@@ -1294,6 +1294,24 @@ describe("the frame loop", () => {
   });
 });
 
+describe("the screen the core shows", () => {
+  it("is named on the canvas after each frame, for whoever drives the page", async () => {
+    const root = document.createElement("div");
+    const f = fakes();
+    f.frame.mockResolvedValue({
+      ok: true,
+      data: frameOf({ screen: "characterSelect" }),
+    });
+
+    await renderApp(root, "0.1.0", f.options);
+    await runFrame(f, 16);
+
+    expect(root.querySelector("canvas")?.dataset.screen).toBe(
+      "characterSelect",
+    );
+  });
+});
+
 describe("live locale switching (backlog item 009)", () => {
   afterEach(async () => {
     const instance = await initAppI18n();
