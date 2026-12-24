@@ -2697,7 +2697,7 @@ describe("the 3D stage's model", () => {
 
     expect(result.ok).toBe(true);
     expect(core.stepStageModel).toHaveBeenCalledTimes(3);
-    expect(core.stepStageModel).toHaveBeenCalledWith(8);
+    expect(core.stepStageModel).toHaveBeenCalledWith(16);
     expect(turns).toHaveLength(2);
     expect(progress).toEqual([0.25, 0.75, 1]);
   });

@@ -1755,7 +1755,7 @@ async function resolveSpritesCall(
 }
 
 /** How long one step of the model's reading runs, in milliseconds. */
-const STAGE_MODEL_STEP_MS = 8;
+const STAGE_MODEL_STEP_MS = 16;
 
 /** The reading of a 3D stage's model, and what the page does between its steps. */
 export interface StageModelLoadOptions extends CoreWasmBridgeOptions {
