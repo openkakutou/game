@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"image/color"
+	"slices"
 
 	"github.com/openkakutou/character"
 	"github.com/openkakutou/game/native/internal/game"
@@ -11,11 +12,30 @@ import (
 	"github.com/openkakutou/stage"
 )
 
-// drawnCharacter is the part of a loaded character the web draws with; the
-// field names are character.Character's own JSON names.
+// drawnCharacter is the part of a loaded character the web draws with.
 type drawnCharacter struct {
-	Name   string                 `json:"name"`
-	Sounds []character.SoundGroup `json:"sounds"`
+	Name   string            `json:"name"`
+	Sounds []drawnSoundGroup `json:"sounds"`
+}
+
+// drawnSoundGroup is character.SoundGroup, its sounds without their samples.
+type drawnSoundGroup struct {
+	Index  int          `json:"index"`
+	Sounds []drawnSound `json:"sounds"`
+}
+
+// drawnSound is character.Sound with the place of its samples in the block of
+// bytes TakeSoundBytes hands over, in samples (16 bits each), instead of the
+// samples: as JSON numbers they took most of a heavy character's load.
+type drawnSound struct {
+	Group         int    `json:"group"`
+	Sample        int    `json:"sample"`
+	SampleRate    int    `json:"sampleRate"`
+	Channels      int    `json:"channels"`
+	BitsPerSample int    `json:"bitsPerSample"`
+	PCMStart      int    `json:"pcmStart"`
+	PCMLength     int    `json:"pcmLength"`
+	Error         string `json:"error,omitempty"`
 }
 
 // drawnStage is the part of a loaded stage the web draws with, under
@@ -30,32 +50,47 @@ type drawnStage struct {
 	MusicFiles  []string `json:"musicFiles"`
 }
 
-// LoadCharacter replies {"ok":true,"character":{name, sprites, sounds}} for a
-// character .def mounted earlier, read through the same loader as a match. Sound samples are JSON number arrays.
+// LoadCharacter replies {"ok":true,"character":{name, sounds}} for a
+// character .def mounted earlier, read through the same loader as a match. The
+// samples of its sounds are not in the reply: the page takes them once, as one
+// block of bytes, with TakeSoundBytes, right after.
 func (c *Core) LoadCharacter(def string) string {
 	ch, err := character.LoadFS(c.files, def)
 	if err != nil {
 		return fail("cannot load character %q: %v", def, err)
 	}
-	emptyListsForJSON(ch)
-	return reply("character", drawnCharacter{ch.Name, ch.Sounds})
+	var samples []byte
+	groups := make([]drawnSoundGroup, len(ch.Sounds))
+	for i, g := range ch.Sounds {
+		groups[i] = drawnSoundGroup{Index: g.Index, Sounds: make([]drawnSound, len(g.Sounds))}
+		for j, snd := range g.Sounds {
+			groups[i].Sounds[j] = drawnSound{
+				Group: snd.Group, Sample: snd.Sample, SampleRate: snd.SampleRate, Channels: snd.Channels,
+				BitsPerSample: snd.BitsPerSample, PCMStart: len(samples) / 2, PCMLength: len(snd.PCM), Error: snd.Error,
+			}
+			samples = appendSamples(samples, snd.PCM)
+		}
+	}
+	c.soundBytes = samples
+	return reply("character", drawnCharacter{ch.Name, groups})
 }
 
-// emptyListsForJSON turns every nil list the web reads into an empty one: its types have no null.
-func emptyListsForJSON(ch *character.Character) {
-	if ch.Sounds == nil {
-		ch.Sounds = []character.SoundGroup{}
+// appendSamples appends pcm as little-endian 16 bit numbers.
+func appendSamples(b []byte, pcm []int16) []byte {
+	b = slices.Grow(b, 2*len(pcm))
+	for _, v := range pcm {
+		b = append(b, byte(v), byte(uint16(v)>>8))
 	}
-	for i := range ch.Sounds {
-		if ch.Sounds[i].Sounds == nil {
-			ch.Sounds[i].Sounds = []character.Sound{}
-		}
-		for j := range ch.Sounds[i].Sounds {
-			if ch.Sounds[i].Sounds[j].PCM == nil {
-				ch.Sounds[i].Sounds[j].PCM = []int16{}
-			}
-		}
-	}
+	return b
+}
+
+// TakeSoundBytes hands over the samples of the sounds the last LoadCharacter
+// replied, once: little-endian 16 bit numbers, the sounds one after the other
+// at the places the reply gives.
+func (c *Core) TakeSoundBytes() []byte {
+	b := c.soundBytes
+	c.soundBytes = nil
+	return b
 }
 
 // CharacterName replies {"ok":true,"name":...}. It loads the whole character,
@@ -141,9 +176,10 @@ func (c *Core) resolveSprites(sheet string, refs [][2]int, decode func(*bytes.Re
 }
 
 func rgbaBytes(pixels []color.RGBA) []byte {
-	b := make([]byte, 0, len(pixels)*4)
-	for _, p := range pixels {
-		b = append(b, p.R, p.G, p.B, p.A)
+	b := make([]byte, len(pixels)*4)
+	for i, p := range pixels {
+		at := b[i*4 : i*4+4 : i*4+4]
+		at[0], at[1], at[2], at[3] = p.R, p.G, p.B, p.A
 	}
 	return b
 }

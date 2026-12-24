@@ -31,6 +31,7 @@ import {
   type LifebarPainter,
   createLifebarPainter as createLifebarPainterDefault,
 } from "./rendering/lifebar-painter.ts";
+import { paintLoading } from "./rendering/loading-indicator.ts";
 import {
   type MatchRenderer,
   type MatchRendererOptions,
@@ -521,6 +522,19 @@ async function startGame(
   // shown (it carries the sounds of its tick).
   let loadingMatch = false;
   let heldFrame: FlowFrame | null = null;
+  // How many sprites the held match had to decode when its loading began.
+  let toDecode = 1;
+
+  /** Draws the loading bar over the screen the match was started from. */
+  function paintLoadingBar(remaining: number): void {
+    paintLoading(
+      context,
+      VIEW_WIDTH,
+      VIEW_HEIGHT,
+      1 - remaining / toDecode,
+      t("match.loading", "Loading the match"),
+    );
+  }
   // The match on show: a frame of it that names a sprite not decoded yet is
   // not held, its sprites are decoded before it is shown.
   let matchOnShow: number | null = null;
@@ -553,6 +567,7 @@ async function startGame(
         fail(loaded.error);
         return;
       }
+      if (loaded.data > 0) paintLoadingBar(loaded.data);
       if (loaded.data === 0) {
         loadingMatch = false;
         // The time the decoding took is not the match's.
@@ -614,6 +629,8 @@ async function startGame(
       if (pending > 0 && matchGen !== matchOnShow) {
         loadingMatch = true;
         heldFrame = played.data;
+        toDecode = pending;
+        paintLoadingBar(pending);
         prepareMatch(played.data);
       } else if (pending > 0) {
         const decoded = await decodeStage();

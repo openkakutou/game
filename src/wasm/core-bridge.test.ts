@@ -53,6 +53,7 @@ interface FakeCore {
   sceneSkin: ReturnType<typeof vi.fn>;
   lifebarGlyph: ReturnType<typeof vi.fn>;
   loadCharacter: ReturnType<typeof vi.fn>;
+  takeSoundBytes: ReturnType<typeof vi.fn>;
   characterName: ReturnType<typeof vi.fn>;
   missingFiles: ReturnType<typeof vi.fn>;
   loadStage: ReturnType<typeof vi.fn>;
@@ -77,6 +78,7 @@ function installFakeCore(): FakeCore {
     sceneSkin: vi.fn(),
     lifebarGlyph: vi.fn(),
     loadCharacter: vi.fn(),
+    takeSoundBytes: vi.fn(() => new Uint8Array(0)),
     characterName: vi.fn(),
     missingFiles: vi.fn(),
     loadStage: vi.fn(),
@@ -1865,7 +1867,6 @@ describe("loading the core", () => {
 describe("loadCharacter", () => {
   const character = {
     name: "Kung Fu Man",
-    sprites: [{ index: 0, sprites: [] }],
     sounds: [],
   };
 
@@ -1876,6 +1877,39 @@ describe("loadCharacter", () => {
 
     expect(core.loadCharacter).toHaveBeenCalledWith("chars/kfm/kfm.def");
     expect(result).toEqual({ ok: true, character });
+  });
+
+  it("gives each sound its samples, read from the block of bytes the core hands over after the load", async () => {
+    // two sounds: 3 samples of -2, 256, 32767 then 2 samples of 1, -32768
+    const block = new Uint8Array([
+      0xfe, 0xff, 0x00, 0x01, 0xff, 0x7f, 0x01, 0x00, 0x00, 0x80,
+    ]);
+    core.takeSoundBytes.mockReturnValue(block);
+    const sound = (sample: number, start: number, length: number) => ({
+      group: 1,
+      sample,
+      sampleRate: 11025,
+      channels: 1,
+      bitsPerSample: 16,
+      pcmStart: start,
+      pcmLength: length,
+    });
+    core.loadCharacter.mockReturnValue(
+      JSON.stringify({
+        ok: true,
+        character: {
+          name: "K",
+          sounds: [{ index: 1, sounds: [sound(0, 0, 3), sound(1, 3, 2)] }],
+        },
+      }),
+    );
+
+    const result = await loadCharacter("chars/k/k.def", loadOptions);
+
+    if (!result.ok) throw new Error(result.error);
+    const [first, second] = result.character.sounds[0].sounds;
+    expect(Array.from(first.pcm)).toEqual([-2, 256, 32767]);
+    expect(Array.from(second.pcm)).toEqual([1, -32768]);
   });
 
   it("returns the core's reason when the character cannot be loaded", async () => {

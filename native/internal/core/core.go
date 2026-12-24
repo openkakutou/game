@@ -23,6 +23,9 @@ import (
 type Core struct {
 	files fstest.MapFS
 	flow  *flowSession // nil until StartFlow
+	// soundBytes are the samples of the last character loaded, until the page
+	// takes them (TakeSoundBytes).
+	soundBytes []byte
 }
 
 // session is the flow's match as the frame reads it: its draw list and the

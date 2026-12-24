@@ -1,6 +1,7 @@
 package core
 
 import (
+	"runtime"
 	"strconv"
 	"unicode/utf8"
 
@@ -98,6 +99,7 @@ func (s *flowSession) appendFrame(b []byte, pack *ui.Pack) []byte {
 		}
 		b = append(b, ']')
 	} else {
+		s.releaseMatch()
 		b = append(b, `null,"defs":null`...)
 	}
 	b = append(b, `,"lifebar":`...)
@@ -129,6 +131,19 @@ func (s *flowSession) appendFrame(b []byte, pack *ui.Pack) []byte {
 	}
 	s.saves = s.saves[:0]
 	return append(b, `]}`...)
+}
+
+// releaseMatch lets go of the match a frame no longer shows: its view (the
+// stage's sheet, the fighters' decoded sprites), its draw list and the sprites
+// the page never took. Then one collection frees them at once, so the next
+// match is loaded into the memory this one gave back (WebAssembly memory only
+// grows).
+func (s *flowSession) releaseMatch() {
+	if s.match.view == nil {
+		return
+	}
+	s.match = session{gen: s.match.gen}
+	runtime.GC()
 }
 
 // followMatch points the match view at the flow's match, composes its draw

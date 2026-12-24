@@ -85,7 +85,7 @@ func TestLoadCharacter_ReturnsTheFixtureNameAndSounds(t *testing.T) {
 	}
 }
 
-func TestLoadCharacter_CarriesDecodedSoundsAsNumberArrays(t *testing.T) {
+func TestLoadCharacter_CarriesDecodedSoundsAsOneBlockOfBytes(t *testing.T) {
 	c := New()
 	withKFM(t, c)
 	out := decode(t, c.LoadCharacter("chars/kfm/kfm.def"))
@@ -104,9 +104,41 @@ func TestLoadCharacter_CarriesDecodedSoundsAsNumberArrays(t *testing.T) {
 	if snd["group"] != 1.0 || snd["sample"] != 1.0 || snd["sampleRate"] != 11025.0 || snd["channels"] != 1.0 || snd["bitsPerSample"] != 8.0 {
 		t.Errorf("sound (1,1) = %v", snd)
 	}
-	pcm := snd["pcm"].([]any)
-	if len(pcm) != 2733 || pcm[1000] != -3072.0 || pcm[1001] != -4096.0 || pcm[1002] != -768.0 || pcm[1003] != -512.0 {
+	if _, has := snd["pcm"]; has {
+		t.Error("the reply carries the samples as numbers, want them in the block of bytes")
+	}
+	pcm := soundSamples(t, c, snd)
+	if len(pcm) != 2733 || pcm[1000] != -3072 || pcm[1001] != -4096 || pcm[1002] != -768 || pcm[1003] != -512 {
 		t.Errorf("pcm: %d samples, [1000:1004] = %v", len(pcm), pcm[1000:1004])
+	}
+}
+
+// soundSamples are the samples of the reply's sound snd, read from the block
+// of bytes the core hands over once after LoadCharacter (little-endian 16 bit,
+// the samples of every sound one after the other).
+func soundSamples(t *testing.T, c *Core, snd map[string]any) []int16 {
+	t.Helper()
+	block := c.TakeSoundBytes()
+	start, length := int(snd["pcmStart"].(float64)), int(snd["pcmLength"].(float64))
+	if start < 0 || start+length > len(block)/2 {
+		t.Fatalf("sound at %d, %d samples, in a block of %d bytes", start, length, len(block))
+	}
+	out := make([]int16, length)
+	for i := range out {
+		out[i] = int16(binary.LittleEndian.Uint16(block[(start+i)*2:]))
+	}
+	return out
+}
+
+func TestTakeSoundBytes_HandsTheBlockOverOnce(t *testing.T) {
+	c := New()
+	withKFM(t, c)
+	c.LoadCharacter("chars/kfm/kfm.def")
+
+	first, second := c.TakeSoundBytes(), c.TakeSoundBytes()
+
+	if len(first) == 0 || len(second) != 0 {
+		t.Errorf("block of %d bytes, then %d, want the bytes once", len(first), len(second))
 	}
 }
 
@@ -331,7 +363,7 @@ func TestLoadCharacter_RepliesEmptyListsNotNullForWhatTheLoaderLeavesNil(t *test
 	out := decode(t, reply)
 	char := objectAt(t, out, "character")
 	snd := objectAt(t, char["sounds"], 0, "sounds", 0)
-	if snd["group"] != 1.0 || len(snd["pcm"].([]any)) != 0 {
+	if snd["group"] != 1.0 || snd["pcmLength"] != 0.0 {
 		t.Errorf("undecodable sound = %v", snd)
 	}
 }

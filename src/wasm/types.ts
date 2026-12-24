@@ -8,12 +8,10 @@
  * `(group, sample)` the same way a `.cns` `PlaySnd` controller (and
  * the game core's sound cues, see `core-types.ts`) references
  * it. `pcm` is interleaved by `channels`, normalized to signed 16-bit
- * regardless of the source file's own bit depth — never a `Uint8Array`
- * (unlike every other binary payload this app's bridges expose, e.g.
- * `resolveSprites`' pixels): `character`'s WASM module marshals `Sound` as
- * part of the whole `Character` JSON via a generic `json.Marshal`, not a
- * dedicated binary-transfer path, so `PCM []int16` arrives as a plain JSON
- * number array.
+ * regardless of the source file's own bit depth. It is a view on the one
+ * block of bytes the core hands over with the character (`takeSoundBytes`),
+ * not a JSON number array: as numbers the samples took most of a heavy
+ * character's load.
  */
 export interface Sound {
   group: number;
@@ -21,7 +19,7 @@ export interface Sound {
   sampleRate: number;
   channels: number;
   bitsPerSample: number;
-  pcm: number[];
+  pcm: Int16Array;
 }
 
 /** A collection of `Sound`s sharing the same group index (`character.SoundGroup`). */

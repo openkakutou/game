@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- On the web, a match loads faster and holds less memory: a character's sounds travel from the game core as one block of bytes instead of JSON numbers (a heavy character's load fell from 2.5 s to 0.4 s in the core's own test, and its reply from 91 MB to 20 KB), and the memory of a match is freed when the match is left instead of when the next one starts.
+- On the web, a match being loaded shows a loading bar that fills as the stage's sprites are decoded, instead of the screen the match was started from.
 - On the web, a stage's sprite sheet and music are looked for as the native game looks for them: beside the stage's `.def` first, then from the content root, in a subfolder as written in the `.def` (a `bgmusic = sound/theme.mp3` is found). The game core names the files to fetch.
 - The lifebar of a match is composed by the lifebar library (version 0.14.0) instead of a copy in the game, so the game and the lifebar viewer draw the same list. The lifebar now shows the colour effects (tints), slanted bars, blends and shifted bars its fight.def asks for, in both builds.
 - The lifebar shows Ikemen GO's action messages ("First attack", "Counter hit", "Just defended", "Danger"...) in a match that is neither Tag nor Turns, with the fight following engine 2.101.0. Replays saved by the previous version are refused (their format version is now 14).

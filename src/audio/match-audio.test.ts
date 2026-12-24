@@ -9,7 +9,7 @@ function sound(overrides: Partial<Sound> = {}): Sound {
     sampleRate: 11025,
     channels: 1,
     bitsPerSample: 16,
-    pcm: [0, 16384, -16384],
+    pcm: new Int16Array([0, 16384, -16384]),
     ...overrides,
   };
 }
@@ -316,7 +316,7 @@ describe("createMatchAudio", () => {
         document: fakeDocument() as never,
       });
 
-      audio.playSound(sound({ pcm: [] }));
+      audio.playSound(sound({ pcm: new Int16Array(0) }));
 
       expect(createdBuffers).toHaveLength(0);
       expect(createdSources).toHaveLength(0);

@@ -17,7 +17,7 @@
  * the caller treats that as "nothing to play", not an error.
  */
 export function buildPlanarChannels(
-  pcm: readonly number[],
+  pcm: ArrayLike<number>,
   channels: number,
 ): Float32Array<ArrayBuffer>[] {
   const safeChannels = channels > 0 ? Math.floor(channels) : 1;

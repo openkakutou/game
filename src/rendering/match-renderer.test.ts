@@ -318,7 +318,7 @@ describe("starting a match", () => {
       sample: 0,
       sampleRate: 8000,
       channels: 1,
-      pcm: [0],
+      pcm: new Int16Array([0]),
     };
     const h = harness({
       loadCharacter: vi.fn(async () => ({
@@ -526,7 +526,7 @@ describe("drawing a frame", () => {
       sample: 0,
       sampleRate: 8000,
       channels: 1,
-      pcm: [0],
+      pcm: new Int16Array([0]),
     };
     const h = harness({
       loadCharacter: vi.fn(async (def: string) => ({
@@ -577,7 +577,7 @@ describe("drawing a frame", () => {
       sample: 0,
       sampleRate: 8000,
       channels: 1,
-      pcm: [0],
+      pcm: new Int16Array([0]),
     };
     const h = harness({
       loadCharacter: vi.fn(async () => ({
