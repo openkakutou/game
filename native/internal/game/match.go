@@ -1121,9 +1121,17 @@ func (m *Match) cameraTargets() CameraTargets {
 		}
 		ctx := &m.runtime(i).Context
 		scl := ctx.Scl()
+		// The camera follows the body, not the point: the Width edges in front
+		// of and behind the fighter count (char.go:12826-12835).
+		edgeLeft, edgeRight := -ctx.WidthEdge[1], ctx.WidthEdge[0]
+		if ctx.Facing == match.FacingLeft {
+			edgeLeft, edgeRight = -edgeRight, -edgeLeft
+		}
 		targets[i] = engine.CameraTarget{
 			Present:    true,
 			InterPos:   CommonPosition(ctx.InterPos, scl),
+			Left:       match.ToCommon(ctx.InterPos.X+edgeLeft, scl),
+			Right:      match.ToCommon(ctx.InterPos.X+edgeRight, scl),
 			MoveCamera: ctx.MoveCamera,
 			VelX:       match.ToCommon(m.cameraVelocity(i), scl),
 		}
@@ -1133,7 +1141,7 @@ func (m *Match) cameraTargets() CameraTargets {
 
 // targetsOf is what the fighters the camera follows give it: the leftmost
 // and rightmost of those a ScreenBound has not taken off it (Ikemen GO
-// CSF_movecamera_x, char.go:12826) and the highest and lowest of those whose
+// CSF_movecamera_x, char.go:12826) by the edges of their bodies (CameraTarget.Left and Right) and the highest and lowest of those whose
 // movecamera y is on (char.go:12863-12866), where the engine says each stands
 // for the camera: its interpolated position (char.go:13004-13016), the one of
 // the tick before for a fighter that was pushed. A fighter on the bench of a
@@ -1146,11 +1154,11 @@ func (m *Match) targetsOf(targets [match.MaxPlayers]engine.CameraTarget) CameraT
 		}
 		pos := target.InterPos
 		if target.MoveCamera[0] {
-			if !t.HasX || pos.X < t.Leftest {
-				t.Leftest, t.LeftVel = pos.X, target.VelX
+			if !t.HasX || target.Left < t.Leftest {
+				t.Leftest, t.LeftVel = target.Left, target.VelX
 			}
-			if !t.HasX || pos.X > t.Rightest {
-				t.Rightest, t.RightVel = pos.X, target.VelX
+			if !t.HasX || target.Right > t.Rightest {
+				t.Rightest, t.RightVel = target.Right, target.VelX
 			}
 			t.HasX = true
 		}
