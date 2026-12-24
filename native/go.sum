@@ -12,6 +12,8 @@ github.com/openkakutou/engine/v2 v2.103.0 h1:U/2Eb+/nLrUG2ZRWrJ1jILlulOsDQaHCglZ
 github.com/openkakutou/engine/v2 v2.103.0/go.mod h1:hOzF/tmUXrj/FL6wyzkT+VrqHUoJYme3cnKsCUfoi/M=
 github.com/openkakutou/engine/v2 v2.105.0 h1:+v6U4c+D+ZkMka1YAVdm4uDL9BCYy30pl0Cu64ofJuU=
 github.com/openkakutou/engine/v2 v2.105.0/go.mod h1:hOzF/tmUXrj/FL6wyzkT+VrqHUoJYme3cnKsCUfoi/M=
+github.com/openkakutou/engine/v2 v2.106.0 h1:Rg/CgcEt48ToxK72mIxftwjXVxKmw+66/0IW/C4BzRc=
+github.com/openkakutou/engine/v2 v2.106.0/go.mod h1:hOzF/tmUXrj/FL6wyzkT+VrqHUoJYme3cnKsCUfoi/M=
 github.com/openkakutou/fnt v0.4.1 h1:gLz4MfeB3Pdjslii8pThALTyZMkMmuxqcMO9tkeE5vc=
 github.com/openkakutou/fnt v0.4.1/go.mod h1:Bx8tpc6r3ToC12+bW/hzT4pyGaTX6dO6wlmkSic7LO0=
 github.com/openkakutou/lifebar v0.19.0 h1:hKYquAnr6A06UmB5Xsi/CZtEA3xA14tDSaDpCSeEGVE=
@@ -26,6 +28,8 @@ github.com/openkakutou/snd v0.7.2 h1:CZdAs+a6E6Zp2HSIe9xMXu23vjQk3t6855E6B77kVzU
 github.com/openkakutou/snd v0.7.2/go.mod h1:fAAbJE/dewexjPY3NyPhmxrYhr2sSPe5wprBVnJwHiw=
 github.com/openkakutou/stage v0.34.1 h1:bV3E2mtdecA2NuNhpnVbqiVW48AL0gKZIls3KgVwYms=
 github.com/openkakutou/stage v0.34.1/go.mod h1:tDO6DIODcoH8IUqyBR02mvxXQWGGfRF7xdlKXAg0nhk=
+github.com/openkakutou/stage v0.37.0 h1:7qz6oLGtUifVuLM5IwJtWH5pfI8aDn25FilNGGoE+qE=
+github.com/openkakutou/stage v0.37.0/go.mod h1:tDO6DIODcoH8IUqyBR02mvxXQWGGfRF7xdlKXAg0nhk=
 github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 h1:1EYB5IzjZawrrnELUi78f9fPu57HuXjmddZPjrls/28=
 github.com/santhosh-tekuri/jsonschema/v6 v6.0.3/go.mod h1:JXeL+ps8p7/KNMjDQk3TCwPpBy0wYklyWTfbkIzdIFU=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
