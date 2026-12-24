@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The "NICE COMBO" (and the other combo messages) of the lifebar shows after a KO that ends a combo, on the tick Ikemen GO shows it: the combo now ends when the knocked out fighter lies on the ground, instead of never.
+
 ## [0.64.0] - 2026-12-24
 
 ### Changed
