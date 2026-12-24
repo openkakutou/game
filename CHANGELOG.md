@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The start of a match is shorter, natively and on the web: a character's sounds are decoded when they are first played (and a few each tick in the first seconds of the match) instead of all at the start, and character files are read at their size. Measured natively on a heavy character, the start went from 0.5 to 1 s to 0.2 to 0.3 s, with a third of the memory allocated. A creator's broken sound is now found when it is first played, not at the match's start.
 - On the web, a stage's sprites are decoded in a worker, off the page's main thread, and their textures are uploaded as they arrive: while a match loads, the page no longer freezes for the 100 to 280 ms each big sprite took (the tasks over 100 ms in the loading of Otherworldly Forest went from 11 to 16 down to 2 or 3). Where the browser has no worker the sprites are decoded in the page, as before. The sounds of a character a match has just loaded are not decoded a second time.
 
+### Fixed
+
+- On the web, a match whose lifebar has no font or no calls shows the game's own names, timer and calls ("Round 1", "Fight!", "KO"), as the native game does: the calls were missing and the texts in the browser's font.
+
 ## [0.64.0] - 2026-12-24
 
 ### Changed
