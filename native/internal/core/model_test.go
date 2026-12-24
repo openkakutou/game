@@ -321,3 +321,58 @@ func TestMannequin_ThePlayerCanWalkJumpAndCrouchIt(t *testing.T) {
 		})
 	}
 }
+
+// spotX is the first fighter's place on the field.
+func spotX(c *Core) float64 {
+	spot, _, _ := c.flow.flow.Match.FighterSpot(0)
+	return spot.X
+}
+
+// mannequinOnTheArena plays the mannequin against itself on the arena, the
+// stage the fighters start 140 units apart on (the close stage keeps them
+// touching, where neither can walk), and returns the core at the first tick of
+// the fight.
+func mannequinOnTheArena(t *testing.T) *Core {
+	t.Helper()
+	c := loaded(t)
+	withMannequin(t, c)
+	req := `{"characters":[{"id":"mannequin","files":{"def":"chars/mannequin/mannequin.def"}}],
+"stages":[{"id":"s","files":{"def":"stages/arena.def"}}],"viewWidth":640,"viewHeight":480}`
+	if got := decode(t, c.StartFlow(req)); got["ok"] != true {
+		t.Fatalf("startFlow: %v", got)
+	}
+	enterEntry(t, c, "versus", "confirm", "confirm", "confirm", "confirm")
+	f := frame(t, c, `{"elapsedMs":16.7}`)
+	for i := 0; f.Screen != "match" && i < 600; i++ {
+		f = frame(t, c, `{"elapsedMs":16.7}`)
+	}
+	for range 400 { // the round's intro
+		frame(t, c, `{"elapsedMs":16.7,"p1":{},"p2":{}}`)
+	}
+	return c
+}
+
+// TestMannequin_WalksAcrossTheFieldNotOnTheSpot: a walk that enters the walk
+// state with a speed of nothing is a character that stands still, whatever its
+// pose says.
+func TestMannequin_WalksAcrossTheFieldNotOnTheSpot(t *testing.T) {
+	for name, tc := range map[string]struct {
+		input string
+		sign  float64
+	}{
+		"forward": {`{"right":true}`, 1},
+		"back":    {`{"left":true}`, -1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := mannequinOnTheArena(t)
+			start := spotX(c)
+			request := `{"elapsedMs":16.7,"p1":` + tc.input + `,"p2":{}}`
+			for range 40 {
+				frame(t, c, request)
+			}
+			if moved := (spotX(c) - start) * tc.sign; moved < 30 {
+				t.Errorf("after 40 ticks walking %s the mannequin moved %.1f units on the field, want at least 30", name, moved)
+			}
+		})
+	}
+}

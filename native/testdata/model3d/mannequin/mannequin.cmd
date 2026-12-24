@@ -33,6 +33,17 @@ name = "holddown"
 command = /$D
 time = 1
 
+; Added by this repository: the walk of common1.cns reads these.
+[Command]
+name = "holdfwd"
+command = /$F
+time = 1
+
+[Command]
+name = "holdback"
+command = /$B
+time = 1
+
 [Statedef -1]
 
 [State -1, Crouching punch]
