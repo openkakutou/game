@@ -16,6 +16,8 @@ github.com/openkakutou/engine/v2 v2.101.0 h1:R5aKC2vOMV0q6MW+rjUwo5401kVnh8S+SGD
 github.com/openkakutou/engine/v2 v2.101.0/go.mod h1:hOzF/tmUXrj/FL6wyzkT+VrqHUoJYme3cnKsCUfoi/M=
 github.com/openkakutou/engine/v2 v2.102.1 h1:F3i+kiUd9Qc6gUtQksZ9u9kVWOv9KvOEbJ/EU4HEB/4=
 github.com/openkakutou/engine/v2 v2.102.1/go.mod h1:hOzF/tmUXrj/FL6wyzkT+VrqHUoJYme3cnKsCUfoi/M=
+github.com/openkakutou/engine/v2 v2.103.0 h1:U/2Eb+/nLrUG2ZRWrJ1jILlulOsDQaHCglZf8u7AnBI=
+github.com/openkakutou/engine/v2 v2.103.0/go.mod h1:hOzF/tmUXrj/FL6wyzkT+VrqHUoJYme3cnKsCUfoi/M=
 github.com/openkakutou/fnt v0.3.1 h1:4MnLNyU//qExkQuCZhWYSED0sShs/0vHl9/ggtDxifE=
 github.com/openkakutou/fnt v0.3.1/go.mod h1:+ekZ3BeKmK8D6t2nUW0EYKtCO7PgnAeeEeMlPU6hpx0=
 github.com/openkakutou/fnt v0.4.1 h1:gLz4MfeB3Pdjslii8pThALTyZMkMmuxqcMO9tkeE5vc=

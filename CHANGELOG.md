@@ -15,9 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On the web, a match being loaded shows a loading bar that fills as the stage's sprites are decoded, instead of the screen the match was started from.
 - On the web, a stage's sprite sheet and music are looked for as the native game looks for them: beside the stage's `.def` first, then from the content root, in a subfolder as written in the `.def` (a `bgmusic = sound/theme.mp3` is found). The game core names the files to fetch.
 - The lifebar of a match is composed by the lifebar library (version 0.14.0) instead of a copy in the game, so the game and the lifebar viewer draw the same list. The lifebar now shows the colour effects (tints), slanted bars, blends and shifted bars its fight.def asks for, in both builds.
-- The lifebar shows Ikemen GO's action messages ("First attack", "Counter hit", "Just defended", "Danger"...) in a match that is neither Tag nor Turns, with the fight following engine 2.101.0. Replays saved by the previous version are refused (their format version is now 14).
-- The fight follows engine 2.102.1: in a match of several rounds each fighter starts the next round with the power it ended the last with, the tick after a KO counts on the round's clock, and the lifebar's `over.hittime` and `over.forcewintime` are the round's. Replays saved by the previous version are refused (their format version is now 14).
+- The lifebar shows Ikemen GO's action messages ("First attack", "Counter hit", "Just defended", "Danger"...) in a match that is neither Tag nor Turns.
+- The fight follows engine 2.103.0: in a match of several rounds each fighter starts the next round with the power it ended the last with, the tick after a KO counts on the round's clock, and the lifebar's `over.hittime` and `over.forcewintime` are the round's. Replays saved by the previous version are refused (their format version is now 15).
 - The lifebar's portrait of a fighter follows the fighter's last palette remap, as Ikemen GO draws the face again with it, in both builds.
+- The round's timer counts at the pace the lifebar asks for (`framespercount`), as Ikemen GO: with a lifebar that counts every 30 ticks, 99 falls twice as fast as before.
 
 ## [0.63.1] - 2026-12-23
 

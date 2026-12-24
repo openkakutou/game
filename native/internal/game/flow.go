@@ -1224,6 +1224,15 @@ func lifebarTimings(r sharedlifebar.Round) round.Timings {
 		CallTime: max(r.RoundTime, 0) + max(r.CallFightTime, 0)}
 }
 
+// useLifebar takes the lifebar's own values into the setup: the round's times,
+// the length of a timer count and the KO slow motion.
+func (s *Setup) useLifebar(hud *HUDLifebar) {
+	r := hud.Round
+	s.Timings = lifebarTimings(r)
+	s.FramesPerCount = hud.Time.FramesPerCount
+	s.Slow = SlowMotion{Time: r.SlowTime, FadeTime: r.SlowFadeTime, Speed: float64(r.SlowSpeed)}
+}
+
 // matchSetup is the setup of the match about to start: the replay's own when
 // one is played, else the choices of the flow and the host.
 func (f *Flow) matchSetup(teams [2]Team, team bool) Setup {
@@ -1233,9 +1242,7 @@ func (f *Flow) matchSetup(teams [2]Team, team bool) Setup {
 	setup := f.Setup()
 	setup.MaxPowerMode = f.MaxPowerMode
 	if f.Lifebar != nil {
-		r := f.Lifebar.Round
-		setup.Timings = lifebarTimings(r)
-		setup.Slow = SlowMotion{Time: r.SlowTime, FadeTime: r.SlowFadeTime, Speed: float64(r.SlowSpeed)}
+		setup.useLifebar(f.Lifebar)
 	}
 	if team {
 		setup.MateAILevel = f.AILevel()

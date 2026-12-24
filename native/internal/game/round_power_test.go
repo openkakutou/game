@@ -113,3 +113,27 @@ func TestComboCounter_ChangedCountsTheTicksSinceTheHitsChanged(t *testing.T) {
 		t.Errorf("hits 2 to 3: changed %d percent %v, want 1 and 6", c.Changed, c.Percent)
 	}
 }
+
+// The lifebar's [Time] framespercount is how many ticks a count of the timer
+// lasts (60 by default): the round lasts the time limit in counts, and the timer
+// shows the counts left (Z-S Green counts one every 30 ticks).
+func TestSetup_TheRoundTimerIsTheTimeLimitInCountsOfTheLifebarsFramesPerCount(t *testing.T) {
+	for _, c := range []struct{ perCount, want int }{{0, 5940}, {60, 5940}, {30, 2970}, {1, 99}} {
+		if got := (Setup{TimeLimitSeconds: 99, FramesPerCount: c.perCount}).RoundTimerTicks(); got != c.want {
+			t.Errorf("framespercount %d: %d ticks, want %d", c.perCount, got, c.want)
+		}
+	}
+	if got := (Setup{FramesPerCount: 30}).RoundTimerTicks(); got != UnlimitedTimer {
+		t.Errorf("no time limit: %d, want unlimited", got)
+	}
+}
+
+func TestLifebarSetup_CarriesTheFramesPerCount(t *testing.T) {
+	lb := &sharedlifebar.Lifebar{}
+	lb.Time.FramesPerCount = 30
+	var setup Setup
+	setup.useLifebar(&HUDLifebar{Lifebar: lb})
+	if setup.FramesPerCount != 30 {
+		t.Errorf("setup FramesPerCount = %d, want the lifebar's 30", setup.FramesPerCount)
+	}
+}
