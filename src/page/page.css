@@ -117,3 +117,13 @@ main {
   color: var(--wuik-color-text);
   overflow-wrap: anywhere;
 }
+
+/* The text of the HUD is for screen readers: the lifebar the game draws on the canvas is what a sighted player sees, and text lines above it pushed the game down as a match went on. */
+.app-hud {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
