@@ -5,7 +5,6 @@ import (
 	"image"
 
 	"github.com/openkakutou/engine/v2/match"
-	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/game/native/internal/model3d"
 )
 
@@ -45,12 +44,12 @@ func (c *Core) ModelMesh(sheet int) Mesh {
 	if fighter == nil || fighter.Model == nil {
 		return Mesh{Err: fmt.Sprintf("sheet %d has no model", sheet)}
 	}
-	return meshOf(fighter.Model)
+	return meshOf(fighter.Model, fighter.PalNo())
 }
 
-// meshOf is the mesh of model for the palette slot the game shows.
-func meshOf(model *model3d.Model) Mesh {
-	variants := model.VariantMaterials(game.ModelPaletteSlot)
+// meshOf is the mesh of model for a palette slot.
+func meshOf(model *model3d.Model, slot int) Mesh {
+	variants := model.VariantMaterials(slot)
 	out := Mesh{JointCount: model.JointCount(), Primitives: make([]MeshPrimitive, len(model.Primitives))}
 	pixels := make([]*image.NRGBA, len(model.Textures))
 	for i := range model.Primitives {

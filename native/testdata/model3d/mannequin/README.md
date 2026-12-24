@@ -9,7 +9,7 @@ standard action of section 6 of the spec, and two palettes. CC0 1.0, see
 |---|---|
 | `mannequin.def` | character definition, `model = mannequin.glb`, no sprite file |
 | `mannequin.air` | 68 actions of `Pose3D` frames with hand-written `Clsn1`/`Clsn2` boxes |
-| `mannequin.cns`, `mannequin.cmd` | constants, and the states and buttons of its own attacks (200 jab, 210 cross, 230 kick, 400 crouching punch); the rest comes from the engine's `common1.cns` (`stcommon`, not shipped) |
+| `mannequin.cns`, `mannequin.cmd` (this repository adds `holdfwd` and `holdback` to it: the walk of `common1.cns` reads them, and without them the fighter enters the walk and stands still) | constants, and the states and buttons of its own attacks (200 jab, 210 cross, 230 kick, 400 crouching punch); the rest comes from the engine's `common1.cns` (`stcommon`, not shipped) |
 | `mannequin.glb` | the model and 25 clips; declares `OPENKAKUTOU_character` (scale 93, root bone `root`) and `KHR_materials_variants` (`pal1` orange and purple, `pal2` blue and yellow) |
 | `mannequin.blend` | Blender source of the glb (compressed) |
 | `build_blend.py`, `author_actions.py` | build the `.blend` from the Quaternius pack |

@@ -58,6 +58,16 @@ describe("fetchStageManifest", () => {
     expect(result.error).toContain("index 0");
   });
 
+  it("accepts an entry with no portrait", async () => {
+    const entries = [{ id: "arena", files: { def: "stages/arena.def" } }];
+
+    const result = await fetchStageManifest({
+      fetchManifestSource: async () => JSON.stringify(entries),
+    });
+
+    expect(result).toEqual({ ok: true, entries });
+  });
+
   it("returns a typed error when the manifest is not a JSON array", async () => {
     const fetchManifestSource = async () => JSON.stringify({ not: "an array" });
 

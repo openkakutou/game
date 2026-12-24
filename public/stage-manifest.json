@@ -1,1 +1,8 @@
-[]
+[
+  {
+    "id": "dojo",
+    "files": {
+      "def": "stages/dojo.def"
+    }
+  }
+]
