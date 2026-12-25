@@ -19,6 +19,7 @@ import (
 	"github.com/openkakutou/engine/v2/input"
 
 	"github.com/openkakutou/game/native/internal/game"
+	"github.com/openkakutou/lifebar/view"
 )
 
 const (
@@ -560,7 +561,7 @@ func TestSnapshot_CarriesEachSidesRoundsWon(t *testing.T) {
 		t.Fatal(err)
 	}
 	match := newMatch(t, m)
-	match.Wins[1] = make([]game.Win, 2)
+	match.Wins[1] = make([]view.Win, 2)
 
 	f := snapshot(7, match)
 

@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The end of a round says how it was won, on the desktop and on the web: the lifebar's "PERFECT!!", "CLOSE ONE..." (a win with little life left), and its messages for a special, a hyper, a throw, a guarded blow, the time, a suicide or a partner's blow. The win icons under the bars know the last kinds too: a partner's blow and the close win.
+- The lifebar's own calls for a team's win (both names after a Simul or Tag win), for a player against the computer (`ai.win`, `ai.lose`), and for the final round after a draw. In Survival the round call goes on from fight to fight ("Round 3" in the third).
+
+### Changed
+
+- Lifebar v0.26.0, which paces the calls of a round as Ikemen GO does: the "WINNER!" banner comes in with the end of the K.O., 60 ticks sooner than it did with the default lifebar.
+
+### Fixed
+
+- The win call shows on the tick it does in Ikemen GO: it was one tick late after a KO and two after a time over, whose own call and win icon were one tick late.
+- The kind of a win is the blow that took the last life. It was read ten ticks later, when another hit could have replaced it, and a fighter that fell in its opponent's own states without being hit counted as a suicide.
+- After a skipped intro the round call waits for the end of the skip's shutter, as the fight does.
+
 ## [0.71.0] - 2026-12-25
 
 ### Changed

@@ -12,3 +12,6 @@ The library also draws the guard, stun and red life bars, which the game does no
 ## Acceptance Criteria
 - [ ] `lifebarview` is gone; the captures of the lifebar are unchanged in both builds
 - [ ] The guard, stun and red life bars show for a character that uses them, next to a capture of the real program
+
+## What is left (2026-12-25)
+The library paces the calls of a round too (lifebar v0.26.0, decision 203): the game keeps no rule of `fight.def` for them, only the match's clock, how the round was won and the names. `lifebarview` is gone; its captures before and after were not compared again here. The second criterion stays open: the red life bar is given (`RedLife`), the guard and stun bars are not, and none was compared with a capture of the real program.

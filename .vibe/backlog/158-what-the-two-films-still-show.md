@@ -25,8 +25,8 @@ The fighters, the camera, the timer, the combos and the wins of both films are t
 - **Dark Phoenix, ticks 512, 536, 538, 541:** the grass in front, sampled at another fraction of a pixel; just under the 95 % the measure asks.
 - The sparks and the dust are OpenKakutou's own pictures.
 
-Two films of a round that ends by KO (Kung Fu Man, KO at tick 260) show, besides:
-- **The WINNER! banner comes 60 ticks late and stays 60 too long:** Ikemen GO plays the `bg` and `top` layers of the win call from the moment it waits (`handleRoundOutro`, `fightscreen.go:3938-3943`), the lifebar library from the moment the text shows (`view/elements.go:313-319`): `view.Shown` needs the layers' own time.
-- **PERFECT!! is not drawn** (`p1.perfect.*` and the other win types of `[Round]`, `fightscreen.go:3526-3545`, 4262-4284): the lifebar library does not read them.
-- **K.O. does not fade in:** the `Interpolate Blend` and `Scale` of its action are drawn since lifebar v0.25.0 (item 171); the film was not compared again.
-- **The camera's height during the slow motion**, 0.75 off at most: `Match.HoldFrame` follows the last position where Ikemen GO follows the one between two ticks (`char.go:13004-13016`).
+Two films of a round that ends by KO (Kung Fu Man, KO at tick 260), lifebar v0.26.0 (2026-12-25), against the same pictures of the real program:
+- **WINNER!, the winner's name, PERFECT!!, the K.O. and its fade, the win icon and the side messages (FIRST ATTACK, PERFECT, DANGER) are the same pictures at the same ticks**: 492 of 511 ticks of one film and 138 of 156 of the other have 95 % or more of their pixels within 8 of 255, all the others in the slow motion.
+- **What is left: the camera's height during the slow motion** (ticks 268 to 311), 0.75 off at most: `Match.HoldFrame` follows the last position where Ikemen GO follows the one between two ticks (`char.go:13004-13016`).
+
+Two films of a time over: TIME UP!, DRAW GAME! and, in the next round, FINAL ROUND are the same pictures at the same ticks; the poses, and with them the start of the next round, are a tick late (the engine's clock, decision 203). In the one won with 9 % of life left, the side message "CLUTCH" is not drawn: the trigger `winClutch` is always false in the engine (`evaluator/triggers.go:133`), as are `winSpecial` and `winHyper`.

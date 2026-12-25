@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/openkakutou/engine/v2/round"
 	sharedlifebar "github.com/openkakutou/lifebar"
+	"github.com/openkakutou/lifebar/view"
 	"io/fs"
 	"math"
 	"math/rand/v2"
@@ -271,8 +272,10 @@ type Flow struct {
 	FS fs.FS
 	// Lifebar is the HUD's lifebar; nil keeps the built-in bars.
 	Lifebar *HUDLifebar
-	// Announcer paces the lifebar's round, fight and KO calls.
-	Announcer Announcer
+	// announcer paces the lifebar's calls of the round and callState is what it
+	// reads of the match (stepRoundCalls).
+	announcer view.Announcer
+	callState view.State
 	// Combos are each side's lifebar combo counter.
 	Combos [2]ComboCounter
 	// callSounds is the buffer of the lifebar calls' sounds.
@@ -1154,10 +1157,13 @@ func (f *Flow) start(chars [2]Entry, se Entry) {
 		}
 	}
 	m.LimitCommonAnims(FightFxNumbers(f.FS, f.Lifebar))
+	if f.Lifebar != nil {
+		m.ClutchThreshold = f.Lifebar.Round.ClutchThreshold
+	}
 	if f.FS != nil {
 		m.BlackShadow = Mugen11Stage(f.FS, se.DefPath, st)
 	}
-	f.Match, f.Screen, f.Announcer, f.Combos = m, ScreenMatch, Announcer{}, [2]ComboCounter{}
+	f.Match, f.Screen, f.announcer, f.Combos = m, ScreenMatch, view.Announcer{}, [2]ComboCounter{}
 	// The CPUs draw from the flow's random source, as Ikemen GO's AI draws
 	// from its one Rand.
 	var draw func(lo, hi int) int
@@ -1363,7 +1369,7 @@ func (f *Flow) Tick(in [2]input.TickInput) {
 	// The tick that ends a round is shown, and the next round starts on the
 	// tick after it (runNextRound at the top of the loop, system.go:4169).
 	if f.Match.RoundEnded() {
-		f.Announcer = Announcer{}
+		f.announcer = view.Announcer{}
 		if err := f.Match.NextRound(); err != nil {
 			f.fail(err.Error())
 			return
@@ -1373,11 +1379,9 @@ func (f *Flow) Tick(in [2]input.TickInput) {
 	if f.replay == nil {
 		slots = f.slotInputs(in)
 	}
-	if f.Lifebar != nil {
-		f.Announcer.Frame(f.Lifebar.Lifebar)
-		f.queueCallSounds()
-	}
-	if !f.Match.Advances() {
+	advances := f.Match.Advances()
+	f.stepRoundCalls(advances)
+	if !advances {
 		f.Match.HoldFrame() // the KO slow motion holds this frame
 		return
 	}
@@ -1388,10 +1392,6 @@ func (f *Flow) Tick(in [2]input.TickInput) {
 	if f.rec != nil {
 		f.rec.add(&slots)
 	}
-	// Ikemen GO steps the calls before the fighters and the intro count (stepRoundState,
-	// system.go:3335-3341): they see the clock and the result of the tick before.
-	introBefore, hasIntro := f.Match.Intro()
-	decidedBefore := f.Match.DecidedResult()
 	if err := f.Match.StepSlots(slots); err != nil {
 		f.fail(fmt.Sprintf("The match stopped: %v", err))
 		return
@@ -1402,10 +1402,6 @@ func (f *Flow) Tick(in [2]input.TickInput) {
 	if intro, ok := f.Match.Intro(); ok && f.Lifebar != nil && intro > f.Lifebar.Round.CtrlTime {
 		f.Combos = [2]ComboCounter{} // a new round's intro: the counters start over
 	}
-	if hasIntro && f.Lifebar != nil {
-		f.Announcer.Tick(f.Lifebar.Lifebar, f.Match.State.Round, f.Match.RoundIsSingle(), introBefore, decidedBefore)
-	}
-	f.queueCallSounds()
 	f.stepCombos()
 	if f.Match.Over {
 		f.saveReplay()
@@ -1492,14 +1488,6 @@ func (f *Flow) decideCPU(i int, cpu *CPU) {
 		return
 	}
 	cpu.Play(f.Match, i, &f.cpuIn[i])
-}
-
-// queueCallSounds hands the lifebar calls' due sounds to the match's cues.
-func (f *Flow) queueCallSounds() {
-	f.callSounds = f.Announcer.DrainSounds(f.callSounds[:0])
-	for _, ref := range f.callSounds {
-		f.Match.QueueLifebarSound(ref)
-	}
 }
 
 // stepCombos advances each side's combo counter with the combo its team

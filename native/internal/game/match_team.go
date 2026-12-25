@@ -89,22 +89,6 @@ func (m *Match) WinsNeeded(side int) int {
 	return m.Progress.RoundsToWin()
 }
 
-// RoundIsSingle reports the first round of a match each side wins with one
-// round: both sides are on their decisive round (Ikemen GO's roundIsSingle,
-// system.go:1986, 2536), which the lifebar's round.single call announces.
-func (m *Match) RoundIsSingle() bool {
-	if m.State.Round != 1 {
-		return false
-	}
-	for side := range m.Wins {
-		needed := m.WinsNeeded(side)
-		if needed < 1 || len(m.Wins[side]) < needed-1 {
-			return false
-		}
-	}
-	return true
-}
-
 // teamSetup is side's team for the engine: its members at their starts and,
 // for a Turns side, the members after the first in its queue. A Simul
 // member a person plays loses the round alone when knocked out (Ikemen GO's
@@ -220,19 +204,6 @@ func (m *Match) advanceTeam(in *[match.MaxPlayers]input.TickInput, cfg engine.Ti
 	m.noteKnockOuts()
 	m.settleRound(m.team.Decided, decidedBefore, m.team.Over)
 	return m.team.Last.Sounds, nil
-}
-
-// noteKnockOuts remembers, for each side, the member that fell last: Ikemen GO
-// sets the win type at each member's KO, so the last one's stays (lifeSet,
-// char.go:8968-8992).
-func (m *Match) noteKnockOuts() {
-	for slot := range match.MaxPlayers {
-		if !m.Present(slot) || m.knockedOut[slot] || m.FighterState(slot).Health > 0 {
-			continue
-		}
-		m.knockedOut[slot] = true
-		m.lastKO[SideOfSlot(slot)] = MemberOfSlot(slot)
-	}
 }
 
 // Present reports that slot holds a fighter on the field: slot 2k+side is

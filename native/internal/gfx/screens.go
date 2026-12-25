@@ -205,7 +205,7 @@ func (r *Renderer) drawHUD(f *game.Flow) {
 	default:
 		// The lifebar's layers were painted among the match's ops
 		// (prepareLifebar and the OpLifebar markers).
-		if game.HasCalls(f.Lifebar.Lifebar) {
+		if f.Lifebar.HasCalls() {
 			return // the lifebar draws its own calls
 		}
 	}

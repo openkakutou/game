@@ -39,6 +39,12 @@ func lifebarName(c *character.Character) string {
 	if c.LifebarName != "" {
 		return c.LifebarName
 	}
+	return displayName(c)
+}
+
+// displayName is a character's displayname, else its name (loadDef,
+// char.go:4247-4251).
+func displayName(c *character.Character) string {
 	if c.DisplayName != "" {
 		return c.DisplayName
 	}

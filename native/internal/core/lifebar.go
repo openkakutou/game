@@ -158,7 +158,7 @@ func (s *flowSession) appendLifebar(b []byte) []byte {
 	}
 	b = append(b, `{"sheet":`...)
 	b = appendString(b, s.shown.Sprites)
-	b = appendBool(b, "calls", game.HasCalls(s.shown.Lifebar))
+	b = appendBool(b, "calls", s.shown.HasCalls())
 	b = s.appendFaceKeys(b)
 	b = append(b, ',')
 	s.lbWire = s.lbList.AppendJSON(s.lbWire[:0])

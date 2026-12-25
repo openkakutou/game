@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -204,13 +205,15 @@ func TestLifebarFace_ReportsMissingOnes(t *testing.T) {
 // matchOnFullLifebar is a match whose lifebar is lifebars/full of the test
 // content, chosen as the appearance setting does (config/appearance.json), the
 // lifebar that carries every kind of element.
-func matchOnFullLifebar(t *testing.T) *Core {
+func matchOnFullLifebar(t *testing.T) *Core { return matchOnFullLifebarAt(t, "stages/arena.def") }
+
+func matchOnFullLifebarAt(t *testing.T, stageDef string) *Core {
 	t.Helper()
 	c := loaded(t)
 	if got := decode(t, c.Mount("config/appearance.json", []byte(`{"screenpack":"default","lifebar":"full"}`))); got["ok"] != true {
 		t.Fatalf("mount appearance: %v", got)
 	}
-	c, _ = matchOnMounted(t, c, "stages/arena.def")
+	c, _ = matchOnMounted(t, c, stageDef)
 	return c
 }
 
@@ -280,4 +283,74 @@ func TestFaceKey_ARemapToPaletteZeroIsNotNoRemap(t *testing.T) {
 	if none != 0 || zero == none || zero == other || other != 1+65536+2 {
 		t.Errorf("keys none %d, palette 0,0 %d, palette 1,2 %d; want 0, a different one, 65539", none, zero, other)
 	}
+}
+
+// textsUntil plays c, one tick a frame, with player 1's button a pressed every
+// other frame when it attacks, until a frame shows text; it returns that
+// frame's lifebar.
+func textsUntil(t *testing.T, c *Core, attacks bool, text string) []string {
+	t.Helper()
+	for i := range 3000 {
+		req := `{"elapsedMs":16.7}`
+		if attacks && i%2 == 0 {
+			req = `{"elapsedMs":16.7,"p1":{"buttons":{"a":true}}}`
+		}
+		var f struct {
+			Lifebar *lifebarReply `json:"lifebar"`
+		}
+		if err := json.Unmarshal([]byte(c.Frame(req)), &f); err != nil {
+			t.Fatal(err)
+		}
+		if f.Lifebar != nil && slices.Contains(f.Lifebar.Texts, text) {
+			return f.Lifebar.Texts
+		}
+	}
+	t.Fatalf("no frame shows %q", text)
+	return nil
+}
+
+// The page gets the call that ends a round and how it was won, as the lifebar
+// says it: a KO with no life lost, a time over with a lead, a draw.
+func TestFrame_CarriesTheCallsThatEndARound(t *testing.T) {
+	inFight := func(t *testing.T) *Core {
+		c := matchOnFullLifebarAt(t, "stages/close.def")
+		for range 300 {
+			if c.flow.flow.Match.RoundState() == 2 {
+				return c
+			}
+			frame(t, c, `{"elapsedMs":16.7}`)
+		}
+		t.Fatal("the fight does not start")
+		return nil
+	}
+	t.Run("a perfect KO", func(t *testing.T) {
+		c := inFight(t)
+		c.flow.flow.Match.State.Fighters[1].Health = 1
+		textsUntil(t, c, true, "K.O.")
+		got := textsUntil(t, c, false, "fighter wins")
+		if !slices.Contains(got, "normal") || !slices.Contains(got, "perfect") {
+			t.Errorf("texts %q, want the win's, normal and perfect", got)
+		}
+	})
+	t.Run("a time over with a lead", func(t *testing.T) {
+		c := inFight(t)
+		m := c.flow.flow.Match
+		m.State.RoundTimer = 5
+		m.State.Fighters[0].Health = 50
+		m.State.Fighters[1].Health = 20
+		textsUntil(t, c, false, "Time over")
+		got := textsUntil(t, c, false, "fighter wins")
+		if !slices.Contains(got, "time") || !slices.Contains(got, "clutch") {
+			t.Errorf("texts %q, want the win's, time and clutch", got)
+		}
+	})
+	t.Run("a draw", func(t *testing.T) {
+		c := inFight(t)
+		c.flow.flow.Match.State.RoundTimer = 5
+		textsUntil(t, c, false, "Time over")
+		got := textsUntil(t, c, false, "Draw game")
+		if slices.Contains(got, "time") || slices.Contains(got, "fighter wins") {
+			t.Errorf("texts %q, want no win", got)
+		}
+	})
 }
