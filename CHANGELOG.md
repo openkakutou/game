@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Lifebar v0.24.0 and character v0.42.0: a lifebar's animated sprite follows the `Interpolate Offset` lines of its action, so the default lifebar's FIGHT! flies in from the corners and out again as in Ikemen GO (`Interpolate Scale`, `Angle` and `Blend` are computed by the library but not drawn yet). A lifebar that names one of the fonts Ikemen GO keeps in its own folder (`default-3x5.def`, `default-3x5-bold.def`, `debug.def`) is no longer told its font is missing.
+
+### Fixed
+
+- The round and fight calls showed one tick before the real program's (Ikemen GO steps them before it counts the intro down, `system.go:3335-3341`; the game stepped them after): they, their sounds and the KO call now see the clock and the result of the tick before.
+
 ## [0.68.0] - 2026-12-25
 
 ### Fixed
