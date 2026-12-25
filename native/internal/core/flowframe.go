@@ -144,7 +144,7 @@ func (s *flowSession) bannerText() string {
 	if f.BarsHidden() {
 		return ""
 	}
-	if f.Lifebar != nil && game.HasCalls(f.Lifebar.Lifebar) {
+	if f.Lifebar != nil && f.Lifebar.HasCalls() {
 		return ""
 	}
 	return f.Match.BannerText()

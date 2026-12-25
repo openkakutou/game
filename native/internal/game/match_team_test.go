@@ -13,6 +13,7 @@ import (
 	"github.com/openkakutou/engine/v2/round"
 	"github.com/openkakutou/game/native/internal/mode"
 	sharedlifebar "github.com/openkakutou/lifebar"
+	"github.com/openkakutou/lifebar/view"
 	"github.com/openkakutou/stage"
 )
 
@@ -437,7 +438,7 @@ func TestTeamMatch_WinTypeIsTheLastKnockedOutMembers(t *testing.T) {
 	finishedBy(t, f, 3, "S, HA")
 	knockOut(f, 3)
 	tickUntil(t, f, 3000, f.Match.RoundEnded)
-	if got := f.Match.Wins[0]; len(got) != 1 || got[0].Type != WinHyper {
+	if got := f.Match.Wins[0]; len(got) != 1 || got[0].Type != view.WinHyper {
 		t.Errorf("wins = %+v, want one hyper win, the last KO's", got)
 	}
 }

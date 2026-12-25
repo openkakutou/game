@@ -4,56 +4,118 @@ import (
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/round"
+	"github.com/openkakutou/lifebar/view"
 )
 
-// WinType is how a round was won (Ikemen GO's WT_*).
-type WinType int
+// defaultClutchThreshold is clutch.threshold when no lifebar gives one
+// (fightscreen.go:3313).
+const defaultClutchThreshold = 10
 
-const (
-	WinNormal WinType = iota
-	WinSpecial
-	WinHyper
-	WinCheese
-	WinTime
-	WinThrow
-	WinSuicide
-)
-
-// Win is a round won, as the lifebar's win icons show it: its type, perfect
-// when the winner lost no life.
-// shortcut: the teammate and clutch types are not told apart.
-type Win struct {
-	Type    WinType
-	Perfect bool
-}
-
-// koWinType is the type of a KO win over loser, by the hit that knocked it
-// out (lifeSet, char.go:8968-8992): not in a hit state, a suicide; guarded,
-// a cheese KO; else by the HitDef's attr: hyper, special, throw or normal.
-func koWinType(loser *evaluator.Context) WinType {
-	switch {
-	case loser.MoveType != 'H':
-		return WinSuicide
-	case loser.GetHit.Guarded:
-		return WinCheese
-	case evaluator.IsHyper(loser.GetHit.Attr):
-		return WinHyper
-	case evaluator.IsSpecial(loser.GetHit.Attr):
-		return WinSpecial
-	case evaluator.IsThrow(loser.GetHit.Attr):
-		return WinThrow
+// noteKnockOuts sets, for each fighter that has just lost its last life, how
+// the other side wins the round: Ikemen GO sets it at each member's KO, so the
+// one of the member that fell last stays (lifeSet, char.go:8968-8992).
+func (m *Match) noteKnockOuts() {
+	for slot := range match.MaxPlayers {
+		if !m.Present(slot) || m.knockedOut[slot] || m.FighterState(slot).Health > 0 {
+			continue
+		}
+		m.knockedOut[slot] = true
+		winner := 1 - SideOfSlot(slot)
+		m.roundWin[winner] = view.Win{Type: koWinType(slot, m.FighterContext(slot), m.roundWin[winner].Type)}
 	}
-	return WinNormal
 }
 
-// fullLife reports that every fighter of side on the field has its full life.
-func (m *Match) fullLife(side int) bool {
+// koWinType is the type of the win over the fighter of slot, whose last life
+// just went: by its own hand or its team's, else by the hit that took it. before
+// is the type so far, which a fighter that falls out of a hit state in an
+// opponent's states leaves (char.go:8972-8977).
+func koWinType(slot int, loser *evaluator.Context, before view.WinType) view.WinType {
+	if loser.MoveType != 'H' {
+		owner := slot
+		if loser.InOpponentStates {
+			owner = loser.StateOwner
+		}
+		return ownSideWinType(slot, owner, before)
+	}
+	hit := &loser.GetHit
+	byHit := hitWinType(hit)
+	if !hit.Active {
+		return byHit
+	}
+	return ownSideWinType(slot, hit.StrikerSlot, byHit)
+}
+
+// ownSideWinType is the type of a win over the fighter of slot by the doing of
+// by: itself, a member of its team, else otherwise.
+func ownSideWinType(slot, by int, otherwise view.WinType) view.WinType {
+	if by == slot {
+		return view.WinSuicide
+	}
+	if SideOfSlot(by) == SideOfSlot(slot) {
+		return view.WinTeammate
+	}
+	return otherwise
+}
+
+// hitWinType is the type of a win by the hit h.
+func hitWinType(h *evaluator.GetHit) view.WinType {
+	switch {
+	case h.Guarded:
+		return view.WinCheese
+	case evaluator.IsHyper(h.Attr):
+		return view.WinHyper
+	case evaluator.IsSpecial(h.Attr):
+		return view.WinSpecial
+	case evaluator.IsThrow(h.Attr):
+		return view.WinThrow
+	}
+	return view.WinNormal
+}
+
+// noteWinKind says whether the win of the decided round is a perfect or a
+// clutch one. Ikemen GO asks at each tick until over.hittime has passed
+// (roundEndDecision, called by stepRoundState at system.go:3385, 3541-3643) and
+// keeps the first yes, but for a time over, which starts over each time.
+func (m *Match) noteWinKind(decided round.RoundResult) {
+	winner, won := winnerOf(decided)
+	if !won || m.clock() == nil || m.roundIntro() < -m.hitTime() {
+		return
+	}
+	win := &m.roundWin[winner]
+	if decided.Outcome == round.OutcomeTimeout {
+		*win = view.Win{Type: view.WinTime}
+	}
+	if win.Perfect || win.Clutch {
+		return
+	}
+	win.Perfect = m.everyLife(winner, func(life, most int) bool { return life >= most })
+	if win.Perfect {
+		return
+	}
+	ratio := float32(m.ClutchThreshold) / 100
+	win.Clutch = m.everyLife(winner, func(life, most int) bool { return float32(life) <= float32(most)*ratio })
+}
+
+// everyLife reports that ok holds for the life and the most life of every
+// member of side there is, but those a character made neutral.
+func (m *Match) everyLife(side int, ok func(life, most int) bool) bool {
 	for slot := side; slot < match.MaxPlayers; slot += 2 {
-		if m.Present(slot) && m.FighterState(slot).Health < m.LifeMaxOf(slot) {
+		if !m.Present(slot) || m.FighterState(slot).Side < 0 {
+			continue
+		}
+		if !ok(m.FighterState(slot).Health, m.LifeMaxOf(slot)) {
 			return false
 		}
 	}
 	return true
+}
+
+// hitTime is over.hittime, 10 when the lifebar gives none (fightscreen.go:3307).
+func (m *Match) hitTime() int {
+	if m.timings.OverHitTime <= 0 {
+		return 10
+	}
+	return m.timings.OverHitTime
 }
 
 // noteRoundWin adds the round's win to its winner's once over.hittime ticks have
@@ -63,25 +125,20 @@ func (m *Match) noteRoundWin(decided round.RoundResult, over bool) {
 	if m.winNoted || decided.Outcome == round.OutcomeNone {
 		return
 	}
-	hitTime := m.timings.OverHitTime
-	if hitTime <= 0 {
-		hitTime = defaultOverHitTime
-	}
-	if !over && m.clock().Intro() > -hitTime {
+	if !over && m.roundIntro() > -m.hitTime() {
 		return
 	}
 	m.winNoted = true
 	m.winsBefore = [2]int{len(m.Wins[0]), len(m.Wins[1])}
-	m.recordWin(decided)
+	winner, won := winnerOf(decided)
+	if won {
+		m.Wins[winner] = append(m.Wins[winner], m.roundWin[winner])
+	}
 }
-
-// defaultOverHitTime is over.hittime when the lifebar gives none
-// (fightscreen.go:3307).
-const defaultOverHitTime = 10
 
 // WinsShown are side's wins as the lifebar's icons show them: the running
 // round's comes with the win poses (system.go:3485-3494).
-func (m *Match) WinsShown(side int) []Win {
+func (m *Match) WinsShown(side int) []view.Win {
 	if m.winNoted && !m.roundOver && !m.posing() {
 		return m.Wins[side][:m.winsBefore[side]]
 	}
@@ -91,7 +148,7 @@ func (m *Match) WinsShown(side int) []Win {
 // posing reports the win poses reached: over.wintime ticks into RoundState 4,
 // which begins over.waittime ticks after the decision (system.go:3478-3485).
 func (m *Match) posing() bool {
-	return m.clock().Intro() <= -(m.timings.OverWaitTime + m.timings.OverWinTime)
+	return m.roundIntro() <= -(m.timings.OverWaitTime + m.timings.OverWinTime)
 }
 
 // forgetRoundWin takes back the win of a round that is played again.
@@ -101,21 +158,4 @@ func (m *Match) forgetRoundWin() {
 			m.Wins[side] = m.Wins[side][:n]
 		}
 	}
-}
-
-// recordWin adds the round won by r to its winner's wins.
-func (m *Match) recordWin(r round.RoundResult) {
-	if r.Outcome != round.OutcomeKO && r.Outcome != round.OutcomeTimeout {
-		return
-	}
-	w := int(r.Winner)
-	if w < 0 || w > 1 {
-		return
-	}
-	t := WinTime
-	if r.Outcome == round.OutcomeKO {
-		loser := 1 - w
-		t = koWinType(&m.runtime(SlotOf(loser, m.lastKO[loser])).Context)
-	}
-	m.Wins[w] = append(m.Wins[w], Win{Type: t, Perfect: m.fullLife(w)})
 }

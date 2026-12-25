@@ -361,7 +361,10 @@ type Match struct {
 	// LastRound is the outcome of the round that just ended (OutcomeNone while fighting).
 	LastRound round.RoundResult
 	// Wins are the rounds each side won, in order, for the win icons.
-	Wins [2][]Win
+	Wins [2][]view.Win
+	// ClutchThreshold is the lifebar's clutch.threshold: a round won with no
+	// member over that percentage of its life is a clutch win.
+	ClutchThreshold int
 	// LifeMax is each fighter's life, its character's [Data] life (Ikemen GO
 	// lifeMax): the life a round starts with and the bars' full length.
 	LifeMax [2]int
@@ -403,10 +406,10 @@ type Match struct {
 	teams      [2]Team
 	members    [2][]*Fighter // each side's fighters, leader first
 	winsNeeded [2]int        // the round wins that win the match, by side
-	// knockedOut are the slots seen out of life this round, lastKO the member
-	// of each side knocked out last: its KO decides the round's win type.
+	// knockedOut are the slots seen out of life this round, roundWin how each
+	// side wins it if it does.
 	knockedOut [match.MaxPlayers]bool
-	lastKO     [2]int
+	roundWin   [2]view.Win
 	// heldFrames are the frames of the last tick still to draw: the KO slow
 	// motion takes several frames for a tick (RoundRunner.Frames).
 	heldFrames int
@@ -464,7 +467,7 @@ func newMatch(st *stage.Stage, setup Setup) (*Match, error) {
 	// (Ikemen GO scales a stage's values by its localscl): the camera, the
 	// screen edges and the stage bounds are taken into it.
 	k := FighterScale(st)
-	m := &Match{Setup: setup, timings: setup.roundTimings(), stage: st, Bounds: scaleBounds(ResolveBounds(st), k), Progress: progress}
+	m := &Match{Setup: setup, timings: setup.roundTimings(), stage: st, Bounds: scaleBounds(ResolveBounds(st), k), Progress: progress, ClutchThreshold: defaultClutchThreshold}
 	m.winsNeeded = [2]int{progress.RoundsToWin(), progress.RoundsToWin()}
 	m.State.RandSeed = setup.Seed
 	m.cam = NewStageCamera(st, CameraTension(st), k, mugenLocalWidth)
@@ -650,7 +653,7 @@ func (m *Match) startRound() {
 	m.AfterImages = [match.MaxPlayers]AfterImage{}
 	m.Env, m.StagePalFX, m.AllPalFX = EnvColor{}, PalFX{}, false
 	m.LastRound = round.RoundResult{}
-	m.knockedOut, m.lastKO = [match.MaxPlayers]bool{}, [2]int{}
+	m.knockedOut, m.roundWin = [match.MaxPlayers]bool{}, [2]view.Win{}
 	m.syncAnim()
 }
 
@@ -885,6 +888,7 @@ func (m *Match) advance(in *[match.MaxPlayers]input.TickInput, cfg engine.TickCo
 	m.countFightTick(m.runner.Last.FightTime)
 	m.heldFrames = max(m.runner.Frames-1, 0)
 	m.State, m.runtimes = m.runner.State, m.runner.Runtimes
+	m.noteKnockOuts()
 	m.settleRound(m.runner.Decided, decidedBefore, m.runner.Over)
 	copy(sounds[:], m.runner.Last.Sounds[:])
 	return sounds, nil
@@ -924,6 +928,7 @@ func (m *Match) settleRound(decided round.RoundResult, decidedBefore, over bool)
 	if decided.Outcome != round.OutcomeNone && !decidedBefore {
 		m.LastRound = decided
 	}
+	m.noteWinKind(decided)
 	m.noteRoundWin(decided, over)
 	if over {
 		m.roundOver = true
@@ -1156,21 +1161,7 @@ func (m *Match) moveCamera(targets CameraTargets) {
 // cameraFrozen reports an AssertSpecial camerafreeze, a global flag any
 // fighter or helper raises (camera.go:346, compiler_functions.go:284).
 func (m *Match) cameraFrozen() bool {
-	for slot := range match.MaxPlayers {
-		if !m.Present(slot) {
-			continue
-		}
-		rt := m.runtime(slot)
-		if rt.Context.Asserted.Has("camerafreeze") {
-			return true
-		}
-		for i := range rt.Helpers {
-			if rt.Helpers[i].Context.Asserted.Has("camerafreeze") {
-				return true
-			}
-		}
-	}
-	return false
+	return m.globalAsserted("camerafreeze")
 }
 
 // cameraVelocity is the fighter's velocity along the screen (the engine's

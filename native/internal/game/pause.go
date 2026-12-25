@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/openkakutou/game/native/internal/mode"
+	"github.com/openkakutou/lifebar/view"
 )
 
 // PauseItem is one entry of the in-match pause menu.
@@ -123,6 +124,7 @@ func (f *Flow) choosePause(item PauseItem) {
 		if f.Match.RoundEnded() {
 			return
 		}
+		f.announcer = view.Announcer{}
 		err := f.Match.ResetPositions()
 		if err != nil {
 			f.fail(fmt.Sprintf("Could not reset the positions: %v", err))

@@ -7,13 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The end of a round says how it was won, on the desktop and on the web: the lifebar's "PERFECT!!", "CLOSE ONE..." (a win with little life left), and its messages for a special, a hyper, a throw, a guarded blow, the time, a suicide or a partner's blow. The win icons under the bars know the last kinds too: a partner's blow and the close win.
+- The lifebar's own calls for a team's win (both names after a Simul or Tag win), for a player against the computer (`ai.win`, `ai.lose`), and for the final round after a draw. In Survival the round call goes on from fight to fight ("Round 3" in the third).
+
 ### Changed
 
+- Lifebar v0.26.0, which paces the calls of a round as Ikemen GO does: the "WINNER!" banner comes in with the end of the K.O., 60 ticks sooner than it did with the default lifebar.
 - Lifebar v0.25.0: a lifebar's animated sprite is scaled, turned and blended between two frames as its action's `Interpolate Scale`, `Angle` and `Blend` lines say, on the desktop and on the web, as in Ikemen GO: the "1" of VHD's round call turns in, the FIGHT! of Citrix and Infinite Dream grows and fades. Infinite Dream no longer shows a second "Round 1" in the built-in font.
 - Character v0.43.0: a character's `.def` is read once, as Ikemen GO reads it. The names, authors and default palettes of the 717 `.def` files of our collection are unchanged; elsewhere, an author written `"A; B"` ends at the `;`, and a `[Palette Keymap]` number that is no palette gives palette 1. A command time followed by other text (`time = 12f`) is the number written, 12, instead of the default 15 ticks.
 
 ### Fixed
 
+- The win call shows on the tick it does in Ikemen GO: it was one tick late after a KO and two after a time over, whose own call and win icon were one tick late.
+- The kind of a win is the blow that took the last life. It was read ten ticks later, when another hit could have replaced it, and a fighter that fell in its opponent's own states without being hit counted as a suicide.
+- After a skipped intro the round call waits for the end of the skip's shutter, as the fight does.
 - On the web, blows are heard: the page never loaded the game's common sounds (`common/common.snd`), where a hit's `hitsound` and `guardsound` are unless the character gives its own, and played none of them. The round announcer's voice (the lifebar's sounds) and a sound that cuts another on its channel (`channel`, `lowpriority`, `StopSnd`) are heard too, as on the desktop.
 - The title's menu follows the `order` and `hidden` lists of the screenpack, on the desktop and on the web: a screenpack can put modes first and hide others, Replays, Options or Quit. It showed every entry in its own order. Only the team menu read them. Screenpack v0.18.0.
 

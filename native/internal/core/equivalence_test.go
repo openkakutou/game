@@ -225,12 +225,14 @@ func requireNodeOnAmd64(t *testing.T) string {
 }
 
 // TestEquivalence_WasmRepliesAsNative replays one scripted session (title to
-// the results of a versus match) through the core in this process and through
-// core.wasm under Node, and requires every frame reply to be identical.
+// the results of a versus match under the full test lifebar) through the core in
+// this process and through core.wasm under Node, and requires every frame reply,
+// the win call's included, to be identical.
 func TestEquivalence_WasmRepliesAsNative(t *testing.T) {
 	node := requireNodeOnAmd64(t)
-	mounts := sessionMounts(t)
+	mounts := append(sessionMounts(t), fullLifebarMount(t))
 	requests, native := playNatively(t, mounts)
+	requireWinCall(t, native, "Kung Fu Man wins")
 	replayThroughWasm(t, node, mounts, kfmFlowReq, requests, native)
 }
 
@@ -320,11 +322,38 @@ func teamSessionMounts(t *testing.T) [][2]string {
 	for _, name := range []string{"system.zss", "tag.zss", "common.cmd", "common.const"} {
 		mounts = append(mounts, [2]string{"common/" + name, abs(commonDir, name)})
 	}
+	return append(mounts, fullLifebarMount(t))
+}
+
+// fullLifebarMount chooses the full test lifebar, as the appearance setting does.
+func fullLifebarMount(t *testing.T) [2]string {
+	t.Helper()
 	appearance := filepath.Join(t.TempDir(), "appearance.json")
 	if err := os.WriteFile(appearance, []byte(`{"screenpack":"default","lifebar":"full"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return append(mounts, [2]string{"config/appearance.json", appearance})
+	return [2]string{"config/appearance.json", appearance}
+}
+
+// requireWinCall fails unless a reply holds call, the win call of the full lifebar,
+// and what it says of the way the round was won.
+func requireWinCall(t *testing.T, replies []string, call string) {
+	t.Helper()
+	for _, reply := range replies {
+		var f struct{ Lifebar *struct{ Texts []string } }
+		if err := json.Unmarshal([]byte(reply), &f); err != nil {
+			t.Fatal(err)
+		}
+		if f.Lifebar != nil && slices.Contains(f.Lifebar.Texts, call) && slices.ContainsFunc(f.Lifebar.Texts, isWinKind) {
+			return
+		}
+	}
+	t.Errorf("no frame of the session shows %q and the kind of the win", call)
+}
+
+// isWinKind reports a text of the full lifebar for the way a round was won.
+func isWinKind(text string) bool {
+	return slices.Contains([]string{"normal", "special", "hyper", "throw", "cheese", "time", "suicide", "teammate"}, text)
 }
 
 // teamOpening is the title, Team Versus (menuDowns), then player 1's team menu (Simul, of the
@@ -396,6 +425,7 @@ func TestEquivalence_TeamSessionWasmRepliesAsNative(t *testing.T) {
 	node := requireNodeOnAmd64(t)
 	mounts := teamSessionMounts(t)
 	requests, native := playTeamNatively(t, mounts)
+	requireWinCall(t, native, "Kung Fu Man and Kung Fu Man win")
 	replayThroughWasm(t, node, mounts, teamFlowReq, requests, native)
 }
 

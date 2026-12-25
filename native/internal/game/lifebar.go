@@ -2,18 +2,22 @@ package game
 
 import (
 	"fmt"
-	sharedlifebar "github.com/openkakutou/lifebar"
 	"io/fs"
 	"path"
 	"strings"
 
 	"github.com/openkakutou/game/native/internal/lifebar"
+	sharedlifebar "github.com/openkakutou/lifebar"
+	"github.com/openkakutou/lifebar/view"
 )
 
 // HUDLifebar is the lifebar the match HUD draws, read from the content
 // file system's lifebars/ folder.
 type HUDLifebar struct {
 	*sharedlifebar.Lifebar
+	// rules is its view for the pacing of its calls, made at the first use
+	// (callRules).
+	rules *view.View
 	// Def is the name of the fight.def it was read from.
 	Def string
 	// Sprites is its sprite file, found as Ikemen GO looks it up (beside the
