@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 ---
 # An opponent worth fighting: the mannequin's own AI and more moves
 
@@ -56,3 +56,6 @@ Settled since:
 - **Looked at in Chromium:** the move list, the sweep, the jump kick and the throw at their contact. No hit spark was drawn on the web for any character (the page did not load `common/fightfx.*`), and once loaded they stood on a black patch (the addition over a lifebar layer): both corrected. The dojo's camera now follows a jump.
 
 Open: a player who only walks in and throws beats every level up to 4 (20 of 20) and half of the time level 8; the sweep is a low kick from standing, the model having no crouching one; the web does not play the common hit sounds; in Training the pause menu's last entries are drawn below its panel (the screenpack library's `pause.json`, sized for six).
+
+## Result (2026-12-25)
+v0.70.0, with engine v2.108.0. At level 4 the mannequin wins 20 rounds of 20 against a player who stands still and 12 of 20 against one who chains. The web shows the common hit sparks; matches are seeded from the clock; a win no longer waits 15 seconds.
