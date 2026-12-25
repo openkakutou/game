@@ -20,6 +20,18 @@ func mul(a, b *[16]float32) [16]float32 {
 	return out
 }
 
+// mulTo writes a*b to out, which is neither of them: mul's result, written out
+// because a stage multiplies thousands of matrices a tick.
+func mulTo(out, a, b *[16]float32) {
+	for col := 0; col < 16; col += 4 {
+		x, y, z, w := b[col], b[col+1], b[col+2], b[col+3]
+		out[col] = a[0]*x + a[4]*y + a[8]*z + a[12]*w
+		out[col+1] = a[1]*x + a[5]*y + a[9]*z + a[13]*w
+		out[col+2] = a[2]*x + a[6]*y + a[10]*z + a[14]*w
+		out[col+3] = a[3]*x + a[7]*y + a[11]*z + a[15]*w
+	}
+}
+
 // fromTRS builds translation * rotation * scale; q is a unit quaternion (x, y, z, w).
 func fromTRS(t [3]float32, q [4]float32, s [3]float32) [16]float32 {
 	x, y, z, w := q[0], q[1], q[2], q[3]
