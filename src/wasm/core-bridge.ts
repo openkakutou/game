@@ -110,18 +110,8 @@ interface OpenKakutouCoreGlobal {
     error: string | null;
   };
   loadCharacter(def: string): string;
-  soundData(
-    def: string,
-    group: number,
-    sample: number,
-  ):
-    | { error: string }
-    | {
-        sampleRate: number;
-        channels: number;
-        bitsPerSample: number;
-        pcm: Uint8Array;
-      };
+  soundData(def: string, group: number, sample: number): RawSoundData;
+  sharedSound(lifebar: boolean, group: number, sample: number): RawSoundData;
   characterName(def: string): string;
   missingFiles(def: string): string;
   loadStage(def: string): string;
@@ -614,22 +604,21 @@ function parseOp(raw: unknown, index: number): DrawOp | string {
   };
 }
 
-/** The number of fields of each lifebar op, by code, as least and most (a slanted sprite or glyph has two more: see `LifebarOp`). */
-const LIFEBAR_OP_LENGTHS: Readonly<Record<number, readonly [number, number]>> =
-  {
-    [LIFEBAR_OP.SPRITE]: [8, 10],
-    [LIFEBAR_OP.FACE]: [7, 7],
-    [LIFEBAR_OP.GLYPH]: [8, 10],
-    [LIFEBAR_OP.TEXT]: [4, 4],
-    [LIFEBAR_OP.CLIP]: [5, 5],
-    [LIFEBAR_OP.NO_CLIP]: [1, 1],
-    [LIFEBAR_OP.TINT]: [10, 10],
-    [LIFEBAR_OP.NO_TINT]: [1, 1],
-    [LIFEBAR_OP.BLEND]: [4, 4],
-    [LIFEBAR_OP.NO_BLEND]: [1, 1],
-    [LIFEBAR_OP.SHIFT]: [8, 10],
-    [LIFEBAR_OP.FILL]: [9, 9],
-  };
+/** The numbers of fields a lifebar op may have, by code: a slanted sprite or glyph has two more, a turned sprite six more after them (see `LifebarOp`). */
+const LIFEBAR_OP_LENGTHS: Readonly<Record<number, readonly number[]>> = {
+  [LIFEBAR_OP.SPRITE]: [8, 10, 16],
+  [LIFEBAR_OP.FACE]: [7],
+  [LIFEBAR_OP.GLYPH]: [8, 10],
+  [LIFEBAR_OP.TEXT]: [4],
+  [LIFEBAR_OP.CLIP]: [5],
+  [LIFEBAR_OP.NO_CLIP]: [1],
+  [LIFEBAR_OP.TINT]: [10],
+  [LIFEBAR_OP.NO_TINT]: [1],
+  [LIFEBAR_OP.BLEND]: [4],
+  [LIFEBAR_OP.NO_BLEND]: [1],
+  [LIFEBAR_OP.SHIFT]: [8, 10, 16],
+  [LIFEBAR_OP.FILL]: [9],
+};
 
 /** What is wrong with one lifebar op, or null when it is well formed. */
 function lifebarOpFault(
@@ -640,11 +629,8 @@ function lifebarOpFault(
   if (!Array.isArray(raw)) return `lifebar op ${index} is not a list`;
   const lengths = LIFEBAR_OP_LENGTHS[raw[0]];
   if (lengths === undefined) return `lifebar op ${index} has an unknown code`;
-  const [least, most] = lengths;
-  const slanted = raw.length === least + 2;
-  const fits = raw.length === least || (most > least && slanted);
-  if (!fits) {
-    return `lifebar op ${index} does not have ${least === most ? least : `${least} or ${most}`} fields`;
+  if (!lengths.includes(raw.length)) {
+    return `lifebar op ${index} does not have ${lengths.join(" or ")} fields`;
   }
   if (!numbersAt(raw, 0, raw.length - 1)) {
     return `lifebar op ${index} has a non-numeric field`;
@@ -1553,11 +1539,24 @@ export async function loadCharacter(
       name: character.name,
       sounds: character.sounds.map((group) => ({
         index: group.index,
-        sounds: group.sounds.map((sound) => lazySound(def, sound)),
+        sounds: group.sounds.map((sound) =>
+          lazySound(sound, () =>
+            getCore().soundData(def, sound.group, sound.sample),
+          ),
+        ),
       })),
     },
   };
 }
+
+type RawSoundData =
+  | { error: string }
+  | {
+      sampleRate: number;
+      channels: number;
+      bitsPerSample: number;
+      pcm: Uint8Array;
+    };
 
 interface RawCharacter {
   name: string;
@@ -1572,18 +1571,33 @@ const SILENT_SOUND = {
 };
 
 /**
- * A sound the core only listed: its format and samples are asked of the core
- * the first time either is read (the first time it is played), once. A sound
- * the core cannot decode is silent.
+ * A sound of a file no character owns: the common sounds (`common/common.snd`,
+ * where a hit's sound is) or the lifebar's (its round, fight and KO calls).
+ * Decoded when it is first played; silent when the file lacks it.
+ */
+export function sharedSound(
+  file: "common" | "lifebar",
+  group: number,
+  sample: number,
+): Sound {
+  return lazySound({ group, sample }, () =>
+    getCore().sharedSound(file === "lifebar", group, sample),
+  );
+}
+
+/**
+ * A sound known by its numbers only: `read` asks the core for its format and
+ * samples the first time either is read (the first time it is played), once. A
+ * sound the core cannot decode is silent.
  */
 function lazySound(
-  def: string,
   listed: { group: number; sample: number },
+  read: () => RawSoundData,
 ): Sound {
   let data: Omit<Sound, "group" | "sample"> | null = null;
   const decoded = (): Omit<Sound, "group" | "sample"> => {
     if (data !== null) return data;
-    const reply = getCore().soundData(def, listed.group, listed.sample);
+    const reply = read();
     if ("error" in reply) {
       data = SILENT_SOUND;
       return data;

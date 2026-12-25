@@ -12,12 +12,14 @@ import {
   matchSprites as defaultMatchSprites,
   modelMesh as defaultModelMesh,
   sceneSkin as defaultSceneSkin,
+  sharedSound as defaultSharedSound,
 } from "../wasm/core-bridge.ts";
 import type {
   AudioVolumes,
   FlowMatch,
   MatchDefs,
   SceneBody,
+  SoundCue,
 } from "../wasm/core-types.ts";
 import { SCENE_OP } from "../wasm/core-types.ts";
 import type { StageModel } from "../wasm/stage-model-types.ts";
@@ -78,6 +80,8 @@ export interface MatchRendererOptions {
   /** Told once of each 3D body that cannot be drawn (it is left out); the match goes on. Defaults to a console warning. */
   onProblem?: (message: string) => void;
   createAudio?: () => MatchAudio;
+  /** A sound of the common file or of the lifebar's. */
+  sharedSound?: typeof defaultSharedSound;
   createHud?: typeof createHud;
 }
 
@@ -117,6 +121,8 @@ const MAX_TEXTURE_SIZE = 0x0d33;
 interface PreparedMatch {
   /** The sounds of each character of the match by sheet (`2 * member + side`, see `FighterSnapshot.sheet`); undefined where the match has none. */
   sounds: readonly (Map<string, Sound> | undefined)[];
+  /** The common and the lifebar's sounds the match has played, by file, group and sample. */
+  sharedSounds: Map<string, Sound>;
   stage: StageSummary;
   audio: MatchAudio;
   hud: Hud;
@@ -162,6 +168,7 @@ export function createMatchRenderer(
     onProblem,
     context: () => matchGl.context(),
   });
+  const sharedSound = options.sharedSound ?? defaultSharedSound;
   const createAudio = options.createAudio ?? (() => createMatchAudio());
   const makeHud = options.createHud ?? createHud;
   const loadStageModel = options.loadStageModel ?? defaultLoadStageModel;
@@ -255,6 +262,7 @@ export function createMatchRenderer(
       reported: new Set(),
       stageModel: await loadModel(loadedStage.stage),
       sounds,
+      sharedSounds: new Map(),
       stage: loadedStage.stage,
       audio: createAudio(),
       hud: makeHud({
@@ -393,15 +401,47 @@ export function createMatchRenderer(
 
   function playCues(prepared: PreparedMatch, match: FlowMatch): void {
     for (const cue of match.cues) {
-      // shortcut: stops, common sounds and the announcer's are not played yet (backlog item 077); playing their group and sample from the fighter's own sounds would be the wrong sound.
-      if (cue.stop || cue.common || cue.lifebar) continue;
-      const fighter = match.fighters.find((f) => f.slot === cue.slot);
-      if (fighter === undefined) continue;
-      const lookup = prepared.sounds[fighter.sheet];
-      if (lookup === undefined) continue;
-      const sound = findSound(lookup, cue);
-      if (sound) prepared.audio.playSound(sound);
+      if (cue.stop) {
+        prepared.audio.stopSound(cue.slot, cue.channel);
+        continue;
+      }
+      const sound = soundOf(prepared, match, cue);
+      if (sound === undefined) continue;
+      prepared.audio.playSound(sound, {
+        fighter: cue.slot,
+        channel: cue.channel,
+        lowPriority: cue.lowPriority,
+      });
     }
+  }
+
+  /** The sound a cue plays, from the file it names (as the native `FindCueSound`): the lifebar's, the common one, else its fighter's; undefined when the fighter has none. */
+  function soundOf(
+    prepared: PreparedMatch,
+    match: FlowMatch,
+    cue: SoundCue,
+  ): Sound | undefined {
+    if (cue.lifebar) return shared(prepared, "lifebar", cue);
+    if (cue.common) return shared(prepared, "common", cue);
+    const fighter = match.fighters.find((f) => f.slot === cue.slot);
+    if (fighter === undefined) return undefined;
+    const lookup = prepared.sounds[fighter.sheet];
+    if (lookup === undefined) return undefined;
+    return findSound(lookup, cue);
+  }
+
+  /** A sound no fighter owns, the same object at each cue: the audio keeps a buffer for each. */
+  function shared(
+    prepared: PreparedMatch,
+    file: "common" | "lifebar",
+    { group, sample }: SoundCue,
+  ): Sound {
+    const key = `${file} ${group},${sample}`;
+    const known = prepared.sharedSounds.get(key);
+    if (known !== undefined) return known;
+    const sound = sharedSound(file, group, sample);
+    prepared.sharedSounds.set(key, sound);
+    return sound;
   }
 
   function reportOnce(

@@ -147,8 +147,7 @@ type Flow struct {
 	// played.
 	Modes []mode.Mode
 	Mode  mode.Mode
-	// MenuCursor is the highlighted main menu item: a mode's index in Modes,
-	// then len(Modes) for Options and len(Modes)+1 for Quit.
+	// MenuCursor is the highlighted entry of MainMenuItems.
 	MenuCursor int
 	// BonusCursor is the highlighted BonusItems entry; bonusMenu are the
 	// roster indexes of the bonus mode's characters and bonusLabels their
@@ -156,7 +155,13 @@ type Flow struct {
 	BonusCursor int
 	bonusMenu   []int
 	bonusLabels []string
-	menuLabels  []string // mode names, then "Replays", "Options" and "Quit" (see MainMenuItems)
+	// The main menu (mainmenu.go): every entry in the game's order, the ids the
+	// screenpack lists first and hides, then what it shows and its labels, built
+	// again at each call.
+	menuEntries           []menuEntry
+	menuOrder, menuHidden []string
+	menuShown             []menuEntry
+	menuLabels            []string
 	// Replays are the saved replays; the host replaces them with the files
 	// of the game folder. Now is the clock their names are made with.
 	Replays *Replays
@@ -351,10 +356,7 @@ func NewFlow(fsys fs.FS, chars, stages []Entry, l Loader, modes []mode.Mode) *Fl
 		return m.Rules.Bonus && len(allowedIndexes(chars, m.Rules.Roster.Characters.Opponents)) == 0
 	})
 	f := &Flow{FS: fsys, Chars: chars, Stages: stages, Loader: l, Modes: modes, Settings: NewSettings(), Records: NewRecords(), Replays: NewReplays(), Now: time.Now, CommonSounds: NewCommonSounds(fsys)}
-	for _, m := range modes {
-		f.menuLabels = append(f.menuLabels, m.Name)
-	}
-	f.menuLabels = append(f.menuLabels, "Replays", "Options", "Quit")
+	f.menuEntries = mainMenuEntries(modes)
 	switch {
 	case len(chars) == 0:
 		f.fail("No characters found. Put character folders in the characters folder.")
@@ -372,15 +374,6 @@ func NewFlow(fsys fs.FS, chars, stages []Entry, l Loader, modes []mode.Mode) *Fl
 func (f *Flow) SeedRandom(seed uint64) {
 	f.Rand = rand.New(rand.NewPCG(seed, 0)).IntN
 	f.randSeed = int32(seed)
-}
-
-// MainMenuItems are the main menu's labels: each mode's name, then Replays, Options
-// and, unless OmitQuit, Quit.
-func (f *Flow) MainMenuItems() []string {
-	if f.OmitQuit {
-		return f.menuLabels[:len(f.menuLabels)-1]
-	}
-	return f.menuLabels
 }
 
 // enterMode starts the mode Modes[i] afresh, at its first step.
@@ -407,7 +400,8 @@ func (f *Flow) enterMode(i int) {
 // showing why.
 func (f *Flow) setMode(i int) bool {
 	m := f.Modes[i]
-	f.Mode, f.MenuCursor = m, i
+	f.Mode = m
+	f.menuCursorOn(f.menuEntries[i])
 	rounds, timeLimit := m.Rules.Rounds, m.Rules.TimeLimitSeconds
 	if hasMatchSetup(m) {
 		rounds, timeLimit = f.Settings.Gameplay.Rounds, f.Settings.Gameplay.TimeLimitSeconds
@@ -499,29 +493,6 @@ func (f *Flow) navTitle(n Nav) {
 		f.toMainMenu()
 	case NavCancel:
 		f.Quit = true
-	}
-}
-
-func (f *Flow) navMainMenu(n Nav) {
-	switch n {
-	case NavUp:
-		f.MenuCursor = wrap(f.MenuCursor, -1, len(f.MainMenuItems()))
-	case NavDown:
-		f.MenuCursor = wrap(f.MenuCursor, 1, len(f.MainMenuItems()))
-	case NavConfirm:
-		switch f.MenuCursor {
-		case len(f.Modes):
-			f.ReplayCursor = 0
-			f.openReplays()
-		case len(f.Modes) + 1:
-			f.openOptions(false)
-		case len(f.Modes) + 2:
-			f.Quit = true
-		default:
-			f.enterMode(f.MenuCursor)
-		}
-	case NavCancel:
-		f.Screen = ScreenTitle
 	}
 }
 

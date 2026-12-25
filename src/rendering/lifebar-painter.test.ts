@@ -530,6 +530,74 @@ describe("the lifebar painter's effects", () => {
     expect(calls[at + 1]?.slice(2)).toEqual([0, 0]);
   });
 
+  it("moves a turned sprite with the transform its op ends with, then draws it upright inside it", async () => {
+    const { deps } = makeDeps();
+    const { ctx, calls } = fakeContext();
+
+    await createLifebarPainter(view, deps).paint(
+      ctx,
+      lifebar({ ops: [[...sprite, 0, 0, 0, 1, -1, 0, 30, 40], sprite] }),
+      "m1",
+    );
+
+    const at = calls.findIndex(([name]) => name === "transform");
+    expect(calls.slice(at - 1, at + 3)).toEqual([
+      ["save"],
+      ["transform", 0, 1, -1, 0, 30, 40],
+      ["drawImage", expect.anything(), 8, 9, 132, 12],
+      ["restore"],
+    ]);
+    // The next sprite is not turned.
+    expect(calls.filter(([name]) => name === "transform")).toHaveLength(1);
+  });
+
+  it("turns every pass of a blend, and a shift sprite as well", async () => {
+    const { deps } = makeDeps();
+    const { ctx, calls } = fakeContext();
+    const turn = [0, 1, -1, 0, 30, 40];
+
+    await createLifebarPainter(view, deps).paint(
+      ctx,
+      lifebar({
+        ops: [
+          [8, 1, 128, 128],
+          [10, ...sprite.slice(1), 0, 0, ...turn],
+        ],
+      }),
+      "m1",
+    );
+
+    // The backdrop darkened, then the sprite added: both in the same place.
+    expect(calls.filter(([name]) => name === "transform")).toEqual([
+      ["transform", ...turn],
+      ["transform", ...turn],
+    ]);
+    expect(drawn(calls)).toHaveLength(2);
+  });
+
+  it("subtracts a turned sprite inside the bounds of its four moved corners", async () => {
+    const { deps } = makeDeps();
+    const { ctx, calls } = fakeContext();
+
+    // A quarter turn: x,y goes to 200-y, x+40. The box 8..140 by 9..21 lands
+    // on 179..191 by 48..180, three canvas pixels to a view pixel.
+    await createLifebarPainter(view, deps).paint(
+      ctx,
+      lifebar({
+        ops: [
+          [8, 2, 255, 255],
+          [...sprite, 0, 0, 0, 1, -1, 0, 200, 40],
+        ],
+      }),
+      "m1",
+    );
+
+    expect(calls.filter(([name]) => name === "fillRect")).toEqual([
+      ["fillRect", 537, 144, 36, 397],
+      ["fillRect", 537, 144, 36, 397],
+    ]);
+  });
+
   it("draws the sprites after a tint in a recoloured copy, until the tint is lifted", async () => {
     const tint = vi.fn(
       (image: CanvasImageSource, width: number, height: number) =>

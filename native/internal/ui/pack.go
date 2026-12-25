@@ -166,6 +166,16 @@ func newPack(name string, own, def *screenpack.Screenpack, ownFS, defFS fs.FS) (
 	return &Pack{Pack: inner, name: name}, nil
 }
 
+// MainMenu are the ids of the entries the title's menu lists first, in order,
+// and of those it hides.
+func (p *Pack) MainMenu() (order, hidden []string) {
+	menu := p.Resolved().Screens.Title.Menu
+	if menu == nil {
+		return nil, nil
+	}
+	return menu.Order, menu.Hidden
+}
+
 // HiddenTeamModes are the team modes each side's team menu hides.
 func (p *Pack) HiddenTeamModes() [2][]mode.TeamMode {
 	return p.teamMenuModes(func(m *screenpack.TeamMenu) []string { return m.Hidden })

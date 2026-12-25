@@ -28,5 +28,5 @@ The fighters, the camera, the timer, the combos and the wins of both films are t
 Two films of a round that ends by KO (Kung Fu Man, KO at tick 260) show, besides:
 - **The WINNER! banner comes 60 ticks late and stays 60 too long:** Ikemen GO plays the `bg` and `top` layers of the win call from the moment it waits (`handleRoundOutro`, `fightscreen.go:3938-3943`), the lifebar library from the moment the text shows (`view/elements.go:313-319`): `view.Shown` needs the layers' own time.
 - **PERFECT!! is not drawn** (`p1.perfect.*` and the other win types of `[Round]`, `fightscreen.go:3526-3545`, 4262-4284): the lifebar library does not read them.
-- **K.O. does not fade in:** the `Interpolate Blend` and `Scale` of its action are computed by the library and not drawn.
+- **K.O. does not fade in:** the `Interpolate Blend` and `Scale` of its action are drawn since lifebar v0.25.0 (item 171); the film was not compared again.
 - **The camera's height during the slow motion**, 0.75 off at most: `Match.HoldFrame` follows the last position where Ikemen GO follows the one between two ticks (`char.go:13004-13016`).

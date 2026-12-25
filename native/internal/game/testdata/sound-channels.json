@@ -1,0 +1,124 @@
+[
+  {
+    "name": "a sound with no channel takes the first free slot",
+    "slots": [
+      { "fighter": 0, "channel": -1, "playing": true, "started": 0 },
+      { "fighter": 0, "channel": -1, "playing": false, "started": 0 },
+      { "fighter": 0, "channel": -1, "playing": false, "started": 0 },
+      { "fighter": 0, "channel": -1, "playing": false, "started": 0 }
+    ],
+    "fighter": 0,
+    "channel": -1,
+    "lowPriority": false,
+    "want": 1
+  },
+  {
+    "name": "the fighter's own slot on the channel is reused, its sound cut",
+    "slots": [
+      { "fighter": 0, "channel": -1, "playing": false, "started": 0 },
+      { "fighter": 0, "channel": -1, "playing": false, "started": 0 },
+      { "fighter": 0, "channel": 0, "playing": true, "started": 0 },
+      { "fighter": 0, "channel": -1, "playing": false, "started": 0 }
+    ],
+    "fighter": 0,
+    "channel": 0,
+    "lowPriority": false,
+    "want": 2
+  },
+  {
+    "name": "a channel belongs to one fighter: another's is not touched",
+    "slots": [
+      { "fighter": 1, "channel": 0, "playing": true, "started": 0 },
+      { "fighter": 0, "channel": -1, "playing": false, "started": 0 },
+      { "fighter": 0, "channel": -1, "playing": false, "started": 0 },
+      { "fighter": 0, "channel": -1, "playing": false, "started": 0 }
+    ],
+    "fighter": 0,
+    "channel": 0,
+    "lowPriority": false,
+    "want": 1
+  },
+  {
+    "name": "a low priority sound is dropped while its channel plays",
+    "slots": [
+      { "fighter": 0, "channel": -1, "playing": false, "started": 0 },
+      { "fighter": 0, "channel": 3, "playing": true, "started": 0 },
+      { "fighter": 0, "channel": -1, "playing": false, "started": 0 },
+      { "fighter": 0, "channel": -1, "playing": false, "started": 0 }
+    ],
+    "fighter": 0,
+    "channel": 3,
+    "lowPriority": true,
+    "want": -1
+  },
+  {
+    "name": "a low priority sound plays once its channel is silent",
+    "slots": [
+      { "fighter": 0, "channel": -1, "playing": false, "started": 0 },
+      { "fighter": 0, "channel": 3, "playing": false, "started": 0 },
+      { "fighter": 0, "channel": -1, "playing": false, "started": 0 },
+      { "fighter": 0, "channel": -1, "playing": false, "started": 0 }
+    ],
+    "fighter": 0,
+    "channel": 3,
+    "lowPriority": true,
+    "want": 1
+  },
+  {
+    "name": "a channel out of range is no channel",
+    "slots": [
+      { "fighter": 0, "channel": 32, "playing": true, "started": 1 },
+      { "fighter": 0, "channel": -1, "playing": true, "started": 2 },
+      { "fighter": 0, "channel": -1, "playing": true, "started": 3 },
+      { "fighter": 0, "channel": -1, "playing": false, "started": 0 }
+    ],
+    "fighter": 0,
+    "channel": 32,
+    "lowPriority": false,
+    "want": 3
+  },
+  {
+    "name": "all busy: the oldest sound with no channel is cut first",
+    "slots": [
+      { "fighter": 0, "channel": 5, "playing": true, "started": 1 },
+      { "fighter": 0, "channel": -1, "playing": true, "started": 2 },
+      { "fighter": 0, "channel": -1, "playing": true, "started": 3 }
+    ],
+    "fighter": 1,
+    "channel": -1,
+    "lowPriority": false,
+    "want": 1
+  },
+  {
+    "name": "all busy on a channel: the oldest is cut",
+    "slots": [
+      { "fighter": 0, "channel": 4, "playing": true, "started": 1 },
+      { "fighter": 0, "channel": 5, "playing": true, "started": 2 },
+      { "fighter": 0, "channel": 6, "playing": true, "started": 0 }
+    ],
+    "fighter": 1,
+    "channel": -1,
+    "lowPriority": false,
+    "want": 2
+  },
+  {
+    "name": "all busy: a low priority sound is dropped",
+    "slots": [
+      { "fighter": 0, "channel": -1, "playing": true, "started": 1 },
+      { "fighter": 0, "channel": -1, "playing": true, "started": 2 },
+      { "fighter": 0, "channel": -1, "playing": true, "started": 3 }
+    ],
+    "fighter": 1,
+    "channel": -1,
+    "lowPriority": true,
+    "want": -1
+  },
+  {
+    "name": "no slot at all: dropped",
+    "slots": [],
+    "fighter": 0,
+    "channel": -1,
+    "lowPriority": false,
+    "want": -1
+  }
+]

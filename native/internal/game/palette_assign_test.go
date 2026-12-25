@@ -4,6 +4,8 @@ import (
 	"os"
 	"slices"
 	"testing"
+
+	"github.com/openkakutou/character"
 )
 
 // A fighter takes the first of its default palettes no other fighter of its
@@ -208,16 +210,32 @@ func TestLoadFighter_ReadsThePaletteKeymapOfTheDef(t *testing.T) {
 	}
 }
 
-func TestReadDefInfo_TheLifebarNameIsLifebarnameThenDisplaynameThenName(t *testing.T) {
-	for _, c := range []struct{ name, info, want string }{
-		{"lifebarname first", "name = \"Phoenix\"\ndisplayname = \"Dark Phoenix\"\nlifebarname = \"DP\"", "DP"},
-		{"displayname when there is no lifebarname", "name = \"Phoenix\"\ndisplayname = \"Dark Phoenix\"", "Dark Phoenix"},
-		{"name when there is neither", "name = \"Phoenix\"", "Phoenix"},
-		{"nothing when the .def names nothing", "author = \"x\"", ""},
+func TestLifebarName_IsLifebarnameThenDisplaynameThenName(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		char character.Character
+		want string
+	}{
+		{"lifebarname first", character.Character{Name: "Phoenix", DisplayName: "Dark Phoenix", LifebarName: "DP"}, "DP"},
+		{"displayname when there is no lifebarname", character.Character{Name: "Phoenix", DisplayName: "Dark Phoenix"}, "Dark Phoenix"},
+		{"name when there is neither", character.Character{Name: "Phoenix"}, "Phoenix"},
+		{"nothing when the .def names nothing", character.Character{Author: "x"}, ""},
 	} {
-		if got := readDefInfo([]byte("[Info]\n" + c.info + "\n")).lifebarName(); got != c.want {
+		if got := lifebarName(&c.char); got != c.want {
 			t.Errorf("%s: lifebarName() = %q, want %q", c.name, got, c.want)
 		}
+	}
+}
+
+// A palette number a [Palette Keymap] writes that no character has plays as
+// palette 1 (char.go:4302-4306); a key left out keeps the button's own number.
+func TestButtonPalettes_AWrittenNumberThatIsNoPaletteIsPalette1(t *testing.T) {
+	got := buttonPalettes(map[string]int{"a": 0, "b": 13, "x": 5, "z2": -1})
+	if want := [PaletteMax]int{0: 1, 1: 1, 3: 5, 11: 1}; got != want {
+		t.Errorf("palettes = %v, want %v", got, want)
+	}
+	if pal := keymapped(3, got); pal != 3 {
+		t.Errorf("button c, left out = palette %d, want its own number 3", pal)
 	}
 }
 

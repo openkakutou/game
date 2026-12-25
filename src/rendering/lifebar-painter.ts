@@ -107,7 +107,10 @@ interface Baked {
   height: number;
 }
 
-/** Where a sprite or glyph lands: its box in view pixels, its mirror and the shifts of its top and bottom edges. */
+/** The transform that turns a sprite, in the order of a canvas's `transform`: a point x, y goes to a*x + c*y + e, b*x + d*y + f. */
+type Turn = readonly [number, number, number, number, number, number];
+
+/** Where a sprite or glyph lands: its box in view pixels, its mirror, the shifts of its top and bottom edges, and the transform that turns it. */
 interface Quad {
   x: number;
   y: number;
@@ -116,9 +119,19 @@ interface Quad {
   flip: number;
   top: number;
   bottom: number;
+  /** Moves the upright, slanted box where it is drawn; null when it is not turned. */
+  turn: Turn | null;
   /** The size of the image, in its own pixels. */
   iw: number;
   ih: number;
+}
+
+/** An upright rectangle of the view. */
+interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 interface Blend {
@@ -156,8 +169,50 @@ function tintKey(t: Tint): string {
   return `${t.invert ? 1 : 0},${nums.join(",")}`;
 }
 
-/** Puts an image in its quad: plain, mirrored or slanted. */
+/** The turn a sprite op ends with, after its slant; null for a sprite that is not turned. */
+function turnOf(op: LifebarOp): Turn | null {
+  if (op.length < 16) return null;
+  return [op[10], op[11], op[12], op[13], op[14], op[15]];
+}
+
+/** The upright box that holds `box` once turned. */
+function turnedBox(box: Box, [a, b, c, d, e, f]: Turn): Box {
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (const x of [box.x, box.x + box.w]) {
+    for (const y of [box.y, box.y + box.h]) {
+      xs.push(a * x + c * y + e);
+      ys.push(b * x + d * y + f);
+    }
+  }
+  const left = Math.min(...xs);
+  const top = Math.min(...ys);
+  return {
+    x: left,
+    y: top,
+    w: Math.max(...xs) - left,
+    h: Math.max(...ys) - top,
+  };
+}
+
+/** Puts an image in its quad: plain, mirrored, slanted or turned. */
 function placeImage(
+  ctx: CanvasRenderingContext2D,
+  image: CanvasImageSource,
+  q: Quad,
+): void {
+  if (q.turn === null) {
+    placeUpright(ctx, image, q);
+    return;
+  }
+  ctx.save();
+  ctx.transform(...q.turn);
+  placeUpright(ctx, image, q);
+  ctx.restore();
+}
+
+/** Puts an image in its quad before any turn. */
+function placeUpright(
   ctx: CanvasRenderingContext2D,
   image: CanvasImageSource,
   q: Quad,
@@ -362,20 +417,29 @@ export function createLifebarPainter(
     ctx.globalAlpha = 1;
   }
 
-  /** Inverts the colours of the canvas under a quad's box, inside the clip in force. */
+  /** Inverts the colours of the canvas under a quad's box, or the bounds of its corners once turned, inside the clip in force. */
   function invertBox(ctx: CanvasRenderingContext2D, q: Quad): void {
     const scale = view.width / NATIVE_VIEW_WIDTH;
-    const left = Math.floor((q.x + Math.min(q.top, q.bottom, 0)) * scale);
-    const right = Math.ceil((q.x + q.w + Math.max(q.top, q.bottom, 0)) * scale);
+    const slantLeft = Math.min(q.top, q.bottom, 0);
+    const slantRight = Math.max(q.top, q.bottom, 0);
+    let box: Box = {
+      x: q.x + slantLeft,
+      y: q.y,
+      w: q.w + slantRight - slantLeft,
+      h: q.h,
+    };
+    if (q.turn !== null) box = turnedBox(box, q.turn);
+    const left = Math.floor(box.x * scale);
+    const right = Math.ceil((box.x + box.w) * scale);
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = "difference";
     ctx.fillStyle = "#fff";
     ctx.fillRect(
       left,
-      Math.floor(q.y * scale),
+      Math.floor(box.y * scale),
       right - left,
-      Math.ceil(q.h * scale) + 1,
+      Math.ceil(box.h * scale) + 1,
     );
     ctx.restore();
   }
@@ -465,6 +529,7 @@ export function createLifebarPainter(
       flip: number,
       top: number,
       bottom: number,
+      turn: Turn | null,
     ): void {
       if (baked === null || baked === undefined) return;
       const q: Quad = {
@@ -475,6 +540,7 @@ export function createLifebarPainter(
         flip,
         top,
         bottom,
+        turn,
         iw: baked.width,
         ih: baked.height,
       };
@@ -496,6 +562,7 @@ export function createLifebarPainter(
             op[7],
             op[8] ?? 0,
             op[9] ?? 0,
+            turnOf(op),
           );
           break;
         case FILL:
@@ -517,6 +584,7 @@ export function createLifebarPainter(
             op[7],
             op[8] ?? 0,
             op[9] ?? 0,
+            turnOf(op),
           );
           break;
         case FACE: {
@@ -530,6 +598,7 @@ export function createLifebarPainter(
             flip: op[6],
             top: 0,
             bottom: 0,
+            turn: null,
             iw: face.width,
             ih: face.height,
           });
@@ -544,6 +613,7 @@ export function createLifebarPainter(
             0,
             op[8] ?? 0,
             op[9] ?? 0,
+            null,
           );
           break;
         case TEXT:

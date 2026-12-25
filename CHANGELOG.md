@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Lifebar v0.25.0: a lifebar's animated sprite is scaled, turned and blended between two frames as its action's `Interpolate Scale`, `Angle` and `Blend` lines say, on the desktop and on the web, as in Ikemen GO: the "1" of VHD's round call turns in, the FIGHT! of Citrix and Infinite Dream grows and fades. Infinite Dream no longer shows a second "Round 1" in the built-in font.
+- Character v0.43.0: a character's `.def` is read once, as Ikemen GO reads it. The names, authors and default palettes of the 717 `.def` files of our collection are unchanged; elsewhere, an author written `"A; B"` ends at the `;`, and a `[Palette Keymap]` number that is no palette gives palette 1. A command time followed by other text (`time = 12f`) is the number written, 12, instead of the default 15 ticks.
+
+### Fixed
+
+- On the web, blows are heard: the page never loaded the game's common sounds (`common/common.snd`), where a hit's `hitsound` and `guardsound` are unless the character gives its own, and played none of them. The round announcer's voice (the lifebar's sounds) and a sound that cuts another on its channel (`channel`, `lowpriority`, `StopSnd`) are heard too, as on the desktop.
+- The title's menu follows the `order` and `hidden` lists of the screenpack, on the desktop and on the web: a screenpack can put modes first and hide others, Replays, Options or Quit. It showed every entry in its own order. Only the team menu read them. Screenpack v0.18.0.
+
 ## [0.70.0] - 2026-12-25
 
 ### Added

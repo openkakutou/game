@@ -377,7 +377,9 @@ export interface MenuCue {
  * (see `native/internal/core/lifebar.go`): `[0,group,image,x,y,w,h,flip]` a
  * sprite of the sheet, `[1,portrait,x,y,w,h,flip]` a portrait (`lifebarFace(portrait)`: a sheet's face, or 8 more for a Turns teammate's face),
  * `[2,font,bank,codepoint,x,y,w,h]` a glyph, `[3,textIndex,x,y]` a text in
- * the built-in font, `[4,x,y,w,h]` a clip, `[5]` the clip lifted. A flip is 0 or 1. A sprite or a glyph ends with `top,bottom` when it is slanted, the shifts along x of its top and bottom corners; the codes 6 to 10 are the library's effects (`view.List.AppendJSON` documents them).
+ * the built-in font, `[4,x,y,w,h]` a clip, `[5]` the clip lifted. A flip is 0 or 1. A sprite or a glyph ends with `top,bottom` when it is slanted, the shifts along x of its top and bottom corners.
+ * A sprite that is turned has six more numbers after them, `a,b,c,d,e,f`, a canvas's `transform`: each point x,y of its
+ * slanted box goes to a*x+c*y+e, b*x+d*y+f. The codes 6 to 10 are the library's effects (`view.List.AppendJSON` documents them).
  */
 export type LifebarOp = readonly number[];
 
@@ -395,7 +397,7 @@ export const LIFEBAR_OP = {
   /** `[8,type,src,dst]`: a blend (1 add, 2 subtract, 3 subtract the grey then add; alphas 0 to 255) for the sprites and glyphs that follow. */
   BLEND: 8,
   NO_BLEND: 9,
-  /** `[10,group,image,x,y,w,h,flip(,top,bottom)]`: a bar's shift sprite, drawn only under a blend. */
+  /** `[10,group,image,x,y,w,h,flip(,top,bottom(,a,b,c,d,e,f))]`: a bar's shift sprite, drawn only under a blend. */
   SHIFT: 10,
   /** `[11,x,y,w,h,r,g,b,alpha]`: a colour over a box (the round's fade in and fade out), alpha 0 to 255. */
   FILL: 11,

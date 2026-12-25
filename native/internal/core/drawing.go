@@ -72,7 +72,7 @@ func (c *Core) LoadCharacter(def string) string {
 	return reply("character", drawnCharacter{ch.Name, groups})
 }
 
-// SoundData is a sound of a character the page asked for: its format, and its
+// SoundData is a sound the page asked for: its format, and its
 // samples as little-endian 16 bit numbers. Err is non-empty when the sound is
 // unknown or does not decode (the creator's broken sound shows here, when it
 // is first played, not at the match's start).
@@ -93,6 +93,25 @@ func (c *Core) SoundData(def string, group, sample int) SoundData {
 	if !found {
 		return SoundData{Err: "no such sound"}
 	}
+	return soundData(snd)
+}
+
+// SharedSound decodes, once, the sound (group, sample) of a cue that does not
+// come from a character: from the lifebar's sound file when lifebar is set, else
+// from the common one (common/common.snd), where a hit's sound is.
+func (c *Core) SharedSound(lifebar bool, group, sample int) SoundData {
+	if c.flow == nil {
+		return SoundData{Err: "no flow started"}
+	}
+	snd, err := c.flow.flow.FindCueSound(game.Cue{Group: group, Sample: sample, Common: !lifebar, Lifebar: lifebar})
+	if err != nil {
+		return SoundData{Err: err.Error()}
+	}
+	return soundData(snd)
+}
+
+// soundData is a decoded sound as the page plays it.
+func soundData(snd character.Sound) SoundData {
 	if snd.Error != "" {
 		return SoundData{Err: snd.Error}
 	}

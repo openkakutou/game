@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Sound } from "../wasm/types.ts";
 import { createMatchAudio } from "./match-audio.ts";
+import type { Voice } from "./sound-channels.ts";
 
 function sound(overrides: Partial<Sound> = {}): Sound {
   return {
@@ -14,6 +15,11 @@ function sound(overrides: Partial<Sound> = {}): Sound {
   };
 }
 
+/** The first fighter's sound with no channel. */
+function voice(overrides: Partial<Voice> = {}): Voice {
+  return { fighter: 0, channel: -1, lowPriority: false, ...overrides };
+}
+
 /** A minimal fake `AudioContext`/`AudioBuffer`/`AudioBufferSourceNode` structurally compatible with what `match-audio.ts` actually calls -- there is no real `AudioContext` under jsdom. */
 function fakeAudioContext() {
   let state: "running" | "suspended" | "closed" = "running";
@@ -23,6 +29,7 @@ function fakeAudioContext() {
     connect: ReturnType<typeof vi.fn>;
     start: ReturnType<typeof vi.fn>;
     stop: ReturnType<typeof vi.fn>;
+    onended?: () => void;
   }[] = [];
   const createdBuffers: {
     channels: number;
@@ -279,7 +286,7 @@ describe("createMatchAudio", () => {
         document: fakeDocument() as never,
       });
 
-      audio.playSound(sound());
+      audio.playSound(sound(), voice());
 
       expect(createdBuffers).toHaveLength(1);
       expect(createdBuffers[0].channels).toBe(1);
@@ -301,8 +308,8 @@ describe("createMatchAudio", () => {
       });
       const theSound = sound();
 
-      audio.playSound(theSound);
-      audio.playSound(theSound);
+      audio.playSound(theSound, voice());
+      audio.playSound(theSound, voice());
 
       expect(createdBuffers).toHaveLength(1);
       expect(createdSources).toHaveLength(2);
@@ -316,13 +323,13 @@ describe("createMatchAudio", () => {
         document: fakeDocument() as never,
       });
 
-      audio.playSound(sound({ pcm: new Int16Array(0) }));
+      audio.playSound(sound({ pcm: new Int16Array(0) }), voice());
 
       expect(createdBuffers).toHaveLength(0);
       expect(createdSources).toHaveLength(0);
     });
 
-    it("drops a trigger past the concurrent-voice cap instead of growing the audio graph unbounded", () => {
+    it("plays at most 32 sounds at once, as the native mixer: the oldest is cut for a new one", () => {
       const { ctx, createdSources } = fakeAudioContext();
       const audio = createMatchAudio({
         createAudioContext: () => ctx as never,
@@ -330,10 +337,57 @@ describe("createMatchAudio", () => {
       });
       const theSound = sound();
 
-      for (let i = 0; i < 20; i++) audio.playSound(theSound);
+      for (let i = 0; i < 33; i++) audio.playSound(theSound, voice());
 
-      expect(createdSources.length).toBeLessThan(20);
-      expect(createdSources.length).toBeGreaterThan(0);
+      expect(createdSources).toHaveLength(33);
+      const cut = createdSources.filter((s) => s.stop.mock.calls.length > 0);
+      expect(cut).toEqual([createdSources[0]]);
+    });
+
+    it("cuts the fighter's sound on the same channel, and drops a low priority one while it plays", () => {
+      const { ctx, createdSources } = fakeAudioContext();
+      const audio = createMatchAudio({
+        createAudioContext: () => ctx as never,
+        document: fakeDocument() as never,
+      });
+
+      audio.playSound(sound(), voice({ channel: 2 }));
+      audio.playSound(sound(), voice({ channel: 2, fighter: 1 }));
+      expect(createdSources[0].stop).not.toHaveBeenCalled();
+      audio.playSound(sound(), voice({ channel: 2 }));
+      expect(createdSources[0].stop).toHaveBeenCalledTimes(1);
+
+      audio.playSound(sound(), voice({ channel: 2, lowPriority: true }));
+      expect(createdSources).toHaveLength(3);
+      // The end of the sound that was cut says nothing of the one that took its place.
+      createdSources[0].onended?.();
+      audio.playSound(sound(), voice({ channel: 2, lowPriority: true }));
+      expect(createdSources).toHaveLength(3);
+      createdSources[2].onended?.();
+      audio.playSound(sound(), voice({ channel: 2, lowPriority: true }));
+      expect(createdSources).toHaveLength(4);
+    });
+  });
+
+  describe("stopSound", () => {
+    it("stops the fighter's sound on a channel, or every sound for channel -1", () => {
+      const { ctx, createdSources } = fakeAudioContext();
+      const audio = createMatchAudio({
+        createAudioContext: () => ctx as never,
+        document: fakeDocument() as never,
+      });
+      audio.playSound(sound(), voice({ channel: 1 }));
+      audio.playSound(sound(), voice({ channel: 1, fighter: 1 }));
+      audio.playSound(sound(), voice());
+      const stops = () =>
+        createdSources.map((source) => source.stop.mock.calls.length);
+
+      audio.stopSound(0, 5);
+      expect(stops()).toEqual([0, 0, 0]);
+      audio.stopSound(0, 1);
+      expect(stops()).toEqual([1, 0, 0]);
+      audio.stopSound(0, -1);
+      expect(stops()).toEqual([1, 1, 1]);
     });
   });
 
@@ -349,7 +403,7 @@ describe("createMatchAudio", () => {
       await expect(
         audio.playMusic(new Uint8Array([1])),
       ).resolves.toBeUndefined();
-      expect(() => audio.playSound(sound())).not.toThrow();
+      expect(() => audio.playSound(sound(), voice())).not.toThrow();
       expect(() => audio.stop()).not.toThrow();
     });
   });
@@ -393,7 +447,7 @@ describe("createMatchAudio", () => {
         document: fakeDocument() as never,
       });
       await audio.playMusic(new Uint8Array([1]));
-      audio.playSound(sound());
+      audio.playSound(sound(), voice());
 
       audio.stop();
 
