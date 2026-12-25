@@ -672,36 +672,25 @@ Pose3D: Get_Up, 30, 10
 Pose3D: Get_Up, 40, 10
 Pose3D: Get_Up, 50, 10
 
-; lying, hit
+; lying, knocked out
 [Begin Action 5140]
 Clsn2Default: 1
  Clsn2[0] = -90, 0, 80, -30
-Pose3D: Death01, 142, 8
-Pose3D: Death01, 138, 8
+Pose3D: Death01, 142, -1
 
-; getting up, quick
+; bouncing off the ground
 [Begin Action 5160]
 Clsn2Default: 1
- Clsn2[0] = -20, 0, 20, -100
-Pose3D: Get_Up, 30, 10
-Pose3D: Get_Up, 40, 10
-Pose3D: Get_Up, 50, 10
+ Clsn2[0] = -90, 0, 80, -30
+Pose3D: Death01, 125, 5
+Pose3D: Death01, 130, -1
 
-; knocked out
+; hitting the ground after the bounce: it ends, the common state 5110 waits for it to go on lying
 [Begin Action 5170]
 Clsn2Default: 1
  Clsn2[0] = -90, 0, 80, -30
-Pose3D: Death01, 0, 15
-Pose3D: Death01, 15, 15
-Pose3D: Death01, 30, 15
-Pose3D: Death01, 45, 15
-Pose3D: Death01, 60, 15
-Pose3D: Death01, 75, 15
-Pose3D: Death01, 90, 15
-Pose3D: Death01, 105, 15
-Pose3D: Death01, 120, 15
-Pose3D: Death01, 135, 15
-Pose3D: Death01, 142, -1
+Pose3D: Death01, 135, 4
+Pose3D: Death01, 142, 4
 
 ; reaction, chest
 [Begin Action 5200]

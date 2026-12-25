@@ -231,6 +231,40 @@ func TestOpponent_Level8GuardsWhatAJabbingPlayerThrows(t *testing.T) {
 	}
 }
 
+// A knocked out mannequin ends its fall lying in state 5150, which the end of
+// the round waits for, 900 ticks at most (over.forcewintime): with the default
+// timings the round is over some 400 ticks after the blow, whichever side lost.
+func TestOpponent_TheRoundEndsSoonAfterTheKnockout(t *testing.T) {
+	fighters := opponentFighters(t)
+	for loser := range 2 {
+		var setup Setup
+		setup.Rounds, setup.Seed = 1, 1
+		setup.AILevel[1-loser] = 8
+		m, err := NewMatch(fighters[0], fighters[1], dojoStage(), setup)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cpu := NewCPU(8, SeededDraw(1))
+		var in [2]input.TickInput
+		afterKO := 0
+		for tick := 0; tick < 6000 && !m.RoundEnded(); tick++ {
+			cpu.Play(m, 1-loser, &in[1-loser])
+			if err := m.Step(in); err != nil {
+				t.Fatal(err)
+			}
+			if m.FighterState(loser).Health <= 0 {
+				afterKO++
+			}
+		}
+		if state := m.FighterState(loser).StateNo; state != 5150 {
+			t.Errorf("side %d, knocked out, ends the round in state %d, want 5150", loser, state)
+		}
+		if !m.RoundEnded() || afterKO > 600 {
+			t.Errorf("side %d knocked out: round over %v, %d ticks after, want at most 600", loser, m.RoundEnded(), afterKO)
+		}
+	}
+}
+
 // OPPONENT_TABLE=1 prints the measures of backlog 167.
 func TestOpponent_PrintTable(t *testing.T) {
 	if os.Getenv("OPPONENT_TABLE") == "" {
