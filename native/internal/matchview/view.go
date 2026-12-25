@@ -265,8 +265,7 @@ func (v *View) zoomed(m *game.Match) {
 // under; the sprites on top are drawn over it anyway (system.go:3708-3849).
 func (v *View) drawEnvColor(f *game.Flow) {
 	c := f.Match.Env.Color
-	// The whole view, whatever the screen shake does.
-	v.list.Ops = append(v.list.Ops, Op{Kind: OpRect, Quad: box(0, 0, ViewWidth, ViewHeight), Colour: [4]float32{float32(c[0]) / 255, float32(c[1]) / 255, float32(c[2]) / 255, 1}})
+	v.cover([4]float32{float32(c[0]) / 255, float32(c[1]) / 255, float32(c[2]) / 255, 1})
 	if f.Match.Env.Under {
 		v.zoomed(f.Match)
 		v.drawPass(f, game.PassMain)
@@ -286,7 +285,7 @@ func (v *View) drawField(f *game.Flow) {
 	v.proj.zoom = 0
 	v.drawLayers(f, v.layers.Behind()[len(v.layers.Below()):])
 	if a := superDarkness(m.State); a > 0 {
-		v.fill(0, 0, ViewWidth, ViewHeight, [4]float32{0, 0, 0, a})
+		v.cover([4]float32{0, 0, 0, a})
 	}
 	// What Ikemen GO draws before the shadows is drawn under them
 	// (system.go:3751).

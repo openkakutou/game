@@ -301,6 +301,37 @@ func TestMatch_TheShakeMovesEveryQuadAndClipDownTogether(t *testing.T) {
 	}
 }
 
+// A screen-space explod stays where it is on the screen while the match shakes
+// (anim.go:1573-1579): Kira's meter, 9 pixels off in a film of her throw.
+func TestMatch_TheShakeLeavesAScreenExplodInPlace(t *testing.T) {
+	v, f, _ := kfmFlow(t, 60)
+	explods := f.Match.Explods(0)
+	if len(explods) == 0 {
+		t.Fatal("the intro's explods are gone at tick 60")
+	}
+	for i := range explods {
+		explods[i].Space = "screen"
+	}
+	own := func() (quads [][4][2]float32) {
+		var l List
+		v.Match(&l, f)
+		for _, op := range sprites(&l, 0) {
+			if op.Sprite.Group == 191 {
+				quads = append(quads, op.Quad)
+			}
+		}
+		return quads
+	}
+	still := own()
+	f.Match.Shake.Start(evaluator.ControllerEvent{Type: "EnvShake", Params: []evaluator.EventParam{
+		{Name: "time", Values: []float64{10}}, {Name: "ampl", Values: []float64{12}}, {Name: "phase", Values: []float64{90}},
+	}})
+	f.Match.Shake.Step()
+	if shaken := own(); len(still) == 0 || !slices.Equal(shaken, still) {
+		t.Errorf("the screen explods move from %v to %v", still, shaken)
+	}
+}
+
 // The collision boxes view outlines each Clsn2 box in blue and each Clsn1 box
 // in red, four edges a box, only while it is asked for.
 func TestMatch_TheClsnViewOutlinesEveryBoxWhenAskedFor(t *testing.T) {

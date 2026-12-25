@@ -176,13 +176,14 @@ func (v *View) drawExplod(m *game.Match, d game.Drawn, e engine.Explod) {
 	slot := d.Slot
 	camera := m.EngineCamera()
 	camX := float32(v.camX)
-	// A screen-space explod is placed on the screen, out of the zoom and
-	// unmoved by the camera, in its order among the others.
+	// A screen-space explod is placed on the screen, out of the zoom and the
+	// screen shake and unmoved by the camera (anim.go:1573-1579), in its order
+	// among the others.
 	groundRow, cameraX, zoomed := game.ExplodFrame(e.Space, v.screenGround, float64(camX), v.camY)
 	groundY, explodX := float32(groundRow), float32(cameraX)
 	kept := v.proj
 	if !zoomed {
-		v.proj.zoom = 0
+		v.proj = projection{}
 	}
 	// A stage explod is placed with the camera after this tick's step, as
 	// Ikemen GO places it; a screen one stays at its Position.
