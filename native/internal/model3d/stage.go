@@ -999,8 +999,9 @@ func (s *stageReader) addSkin(skin int) (int, error) {
 	return base, nil
 }
 
-// transformUVs applies the base colour texture's KHR_texture_transform the way
-// Ikemen GO does (see ikemenTextureTransform).
+// transformUVs applies the base colour texture's KHR_texture_transform, except
+// one that only swaps the axes (see onlySwapsAxes), whose coordinates stay as
+// the file has them (decision 204).
 func (s *stageReader) transformUVs(spec gltfPrimitive, vertices []float32, textured bool) error {
 	material := s.doc.Materials[*spec.Material]
 	if !textured || material.PBR == nil || material.PBR.BaseColorTexture == nil {
@@ -1024,19 +1025,32 @@ func (s *stageReader) transformUVs(spec gltfPrimitive, vertices []float32, textu
 		}
 		scale = transform.Scale
 	}
+	if onlySwapsAxes(offset, transform.Rotation, scale) {
+		return nil
+	}
 	for i := 0; i < len(vertices); i += StageVertexStride {
 		uv := vertices[i+StageVertexUV : i+StageVertexUV+2]
-		uv[0], uv[1] = ikemenTextureTransform(uv[0], uv[1], offset, transform.Rotation, scale)
+		uv[0], uv[1] = textureTransform(uv[0], uv[1], offset, transform.Rotation, scale)
 	}
 	return nil
 }
 
-// ikemenTextureTransform is Ikemen GO's reading of KHR_texture_transform at
-// 54d4148a, as the scoping of item 135 measured it: the rotation turns the
-// other way than the glTF text says, which smears the four cvs2 stages that
-// use it. It is the only place that knows; the author's look would be the same
-// matrix with the sign of the sine flipped.
-func ikemenTextureTransform(u, v float32, offset []float32, rotation float32, scale []float32) (float32, float32) {
+// onlySwapsAxes says whether a texture transform is a quarter turn with the T
+// axis mirrored and no offset: (u, v) becomes (-v, -u), all of the image is out
+// of 0..1. The four cvs2 stages have it on every material, and the pictures
+// their author delivers show them drawn without it. Ikemen GO applies it, which
+// smears them: a deliberate exception to it (decision 204).
+func onlySwapsAxes(offset []float32, rotation float32, scale []float32) bool {
+	near := func(a, b float32) bool { return math.Abs(float64(a-b)) < 1e-4 }
+	return near(rotation, math.Pi/2) && near(scale[0], 1) && near(scale[1], -1) && near(offset[0], 0) && near(offset[1], 0)
+}
+
+// textureTransform is a point under a KHR_texture_transform: scaled, turned
+// counter-clockwise as the image is seen (v goes down), then moved. It is what
+// the examples of the extension's text give and what Ikemen GO does
+// (src/model.go:1518-1530 @ 54d4148a); the GLSL listing of the same text turns
+// the other way, a known mistake (KhronosGroup/glTF issue 1563).
+func textureTransform(u, v float32, offset []float32, rotation float32, scale []float32) (float32, float32) {
 	c := float32(math.Cos(float64(rotation)))
 	sn := float32(math.Sin(float64(rotation)))
 	return c*scale[0]*u + sn*scale[1]*v + offset[0], -sn*scale[0]*u + c*scale[1]*v + offset[1]
