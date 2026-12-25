@@ -52,9 +52,6 @@ func TestLoadFighter_ReadsTheModelTheDefNames(t *testing.T) {
 	if _, ok := f.Model.Clip("Fight_Idle_Loop"); !ok {
 		t.Error("the model lacks the clip the .air names")
 	}
-	if ModelPaletteSlot != 1 {
-		t.Errorf("ModelPaletteSlot = %d, want the first palette", ModelPaletteSlot)
-	}
 }
 
 func TestLoadFighter_ASpriteCharacterHasNoModelAndNoError(t *testing.T) {

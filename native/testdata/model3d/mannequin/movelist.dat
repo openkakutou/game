@@ -1,0 +1,11 @@
+Mannequin
+
+Jab		^X
+Cross		^Y
+Kick		^A
+Throw (close, nothing guards it)		^B
+Crouching punch		_D_+^X
+Sweep (low, trips)		_D_+^A
+Jump kick (in the air)		^A
+Dive (knocks down)		_D, _D_+_F, _F, ^X
+Chain: jab, cross, kick (each must hit)		^X, ^Y, ^A

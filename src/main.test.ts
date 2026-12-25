@@ -1401,6 +1401,27 @@ describe("the frame loop", () => {
   });
 });
 
+describe("the common hit sparks", () => {
+  it("are mounted into the core before the flow starts", async () => {
+    const f = fakes();
+    const startFlow = vi.fn(async (_request: FlowRequest) => {
+      const mounted = f.mountFiles.mock.calls.flatMap((call) =>
+        call[0].map((file) => file.name),
+      );
+      expect(mounted).toContain("common/fightfx.air");
+      expect(mounted).toContain("common/fightfx.sff");
+      return { ok: true as const, data: {} as Record<string, never> };
+    });
+
+    await renderApp(document.createElement("div"), "0.1.0", {
+      ...f.options,
+      startFlow,
+    });
+
+    expect(startFlow).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("the modes a site adds", () => {
   it("are mounted into the core before the flow starts", async () => {
     const f = fakes();

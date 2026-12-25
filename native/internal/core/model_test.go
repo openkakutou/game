@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/game/native/internal/model3d"
 )
 
@@ -85,7 +84,7 @@ func TestModelMesh_GivesTheModelOfASheetAsBinaryData(t *testing.T) {
 	if got.JointCount != want.JointCount() || len(got.Primitives) != len(want.Primitives) {
 		t.Fatalf("mesh has %d joints and %d primitives, want %d and %d", got.JointCount, len(got.Primitives), want.JointCount(), len(want.Primitives))
 	}
-	variants := want.VariantMaterials(game.ModelPaletteSlot)
+	variants := want.VariantMaterials(1)
 	for i, p := range got.Primitives {
 		src := want.Primitives[i]
 		vertices := len(src.Positions) / 3
@@ -190,7 +189,7 @@ func TestMeshOf_CarriesThePixelsOfTheTextureOfAPrimitivesMaterial(t *testing.T) 
 		Materials:  []model3d.Material{{BaseColor: [4]float32{1, 1, 1, 1}, Texture: -1}, {BaseColor: [4]float32{1, 1, 1, 1}, Texture: 0}},
 		Textures:   []image.Image{img},
 	}
-	mesh := meshOf(m, game.ModelPaletteSlot)
+	mesh := meshOf(m, 1)
 	if mesh.Primitives[0].Texture != nil || mesh.Primitives[0].TexWidth != 0 {
 		t.Errorf("untextured primitive carries a texture: %v", mesh.Primitives[0])
 	}

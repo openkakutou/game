@@ -14,3 +14,4 @@ st = mannequin.cns
 stcommon = common1.cns   ; the engine's own common states, not shipped here
 anim = mannequin.air
 model = mannequin.glb    ; glTF binary, never opened by character; pal1 and pal2 are its material variants
+movelist = movelist.dat  ; the move list of the pause menu

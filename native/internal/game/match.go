@@ -158,11 +158,6 @@ func loadFighterWith(load programLoader, fsys fs.FS, defName string, searchDirs 
 	return f, nil
 }
 
-// ModelPaletteSlot is the palette slot a 3D body shows its material variant
-// of: the first, as the sprites show the character's first palette.
-// shortcut: always the first slot, until backlog items 073 and 109 pick others.
-const ModelPaletteSlot = 1
-
 // loadModel reads the model the .def names, a path relative to the .def
 // folder. A model that cannot be read leaves Model nil and ModelErr set: the
 // match goes on with a placeholder body.
@@ -233,8 +228,8 @@ type Setup struct {
 	// Slow is the KO slow motion, the lifebar's slow.time, slow.fadetime
 	// and slow.speed; zero ones are Ikemen GO's defaults.
 	Slow SlowMotion
-	// Seed is the match's random seed, Ikemen GO's sys.randseed; 0 keeps the
-	// generator at its start value.
+	// Seed is the match's random seed, Ikemen GO's sys.randseed; the flow
+	// gives each match its own (Flow.SeedRandom), a replay holds it.
 	Seed int32
 }
 

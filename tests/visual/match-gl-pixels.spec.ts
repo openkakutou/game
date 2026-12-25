@@ -126,6 +126,29 @@ const cases: Case[] = [
     tolerance: 1,
   },
   {
+    name: "after a lifebar layer, an adding pass adds its light to what is under the lifebar's layer, and its black adds nothing",
+    build: `${prelude} return { ops: [
+      { kind: m.SCENE_OP.LIFEBAR, layer: 0 },
+      sprite({ quad: quadAt(10, 10, 4, 4), shade: m.SHADE.ADD_PASS, blend: m.BLEND.ADD, colour: [100 / 255, 100 / 255, 100 / 255, 1] }),
+      sprite({ quad: quadAt(20, 10, 4, 4), blend: m.BLEND.ADD, colour: [0, 0, 0, 1] }),
+    ], bodies: [] };`,
+    pixels: [
+      [11, 11, [118, 120, 132]],
+      [21, 11, BACKDROP],
+    ],
+    tolerance: 1,
+  },
+  {
+    name: "after a lifebar layer, a darkening pass keeps (1 - its alpha) of what is under the lifebar's layer",
+    build: `${prelude} return { ops: [
+      { kind: m.SCENE_OP.LIFEBAR, layer: 0 },
+      sprite({ shade: m.SHADE.ADD_PASS, blend: m.BLEND.DARKEN, colour: [0, 0, 0, 0.5] }),
+    ], bodies: [] };`,
+    // Half of (18, 20, 32).
+    pixels: [[11, 11, [9, 10, 16]]],
+    tolerance: 1,
+  },
+  {
     name: "a PalFX sprite is inverted, then grey is mixed in, then added to and multiplied",
     build: `${prelude} return { ops: [
       sprite({ quad: quadAt(10, 10, 4, 4), shade: m.SHADE.PAL_FX, tint: { mul: [1, 1, 1], add: [0, 0, 0], gray: 0, hue: 0, invert: true } }),
@@ -231,6 +254,7 @@ for (const c of cases) {
             paint: (
               scene: unknown,
               body: () => unknown,
+              lifebar: (layer: number, canvas: HTMLCanvasElement) => boolean,
             ) => HTMLCanvasElement | null;
           };
           SCENE_OP: unknown;
@@ -270,7 +294,7 @@ for (const c of cases) {
         const scene = new Function("m", `${build}`)(m);
         // A green square at (70, 70), and next to it a half-covered pixel of
         // premultiplied colour and one out of the picture's rectangle.
-        const canvas = gl.paint(scene, () => {
+        const body = () => {
           const context = gl.context() as WebGL2RenderingContext;
           const texels = new Uint8Array(4 * 320 * 240);
           const put = (x: number, y: number, rgba: number[]) =>
@@ -294,14 +318,19 @@ for (const c of cases) {
             texels,
           );
           return { texture, rect: [70, 160, 11, 10] };
-        });
-        if (canvas === null) return { problems, values: [] as number[][] };
+        };
         const read = document.createElement("canvas");
         read.width = 320;
         read.height = 240;
         const ctx = read.getContext("2d", {
           willReadFrequently: true,
         }) as CanvasRenderingContext2D;
+        // As the page does: the picture so far is copied at the marker of a lifebar layer, the rest over it.
+        const canvas = gl.paint(scene, body, (_layer, drawnSoFar) => {
+          ctx.drawImage(drawnSoFar, 0, 0);
+          return true;
+        });
+        if (canvas === null) return { problems, values: [] as number[][] };
         ctx.drawImage(canvas, 0, 0);
         const values = pixels.map(([x, y]: [number, number, number[]]) =>
           Array.from(ctx.getImageData(x, y, 1, 1).data),

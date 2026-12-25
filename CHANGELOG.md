@@ -7,10 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The mannequin has an AI of its own (states gated on `AILevel` in its `.cmd`, a walk-up state of its own in its `.cns`): it comes closer, attacks in reach, guards or steps back when attacked, waits now and then, chains after a hit, and plays harder with the level. Against a player who stands still, level 4 wins 20 rounds of 20 within a minute; a player who chains jab, cross and kick beats it in about 4 rounds of 10, and seldom at level 8.
+- The mannequin has a sweep (down and a), a jump kick (a in the air), a throw (b, close, nothing guards it), a dive (quarter circle forward then x) and a chain (jab, cross, kick, each landing), with the game's own hit sparks and sounds (the web does not play those sounds yet), a move list for the pause menu (`movelist.dat`) and the moves with their keys in the page's controls, in English and French.
+
 ### Changed
 
 - A 3D stage costs a fraction of the time a frame, in the native and the web games: only the parts that move are computed and sent to the graphics card, instead of the whole model at every tick. On the web, cvs2aomori's model takes 1.0 ms a tick instead of 7.7, Permafrost's 0.4 instead of 2.7, Face the Surging Waves' 0.4 instead of 1.9 (processor time in Node). The pictures are the same.
 - On the web, a match between 3D characters is drawn 1.7 to 3 times as fast in a browser without a graphics card: their bodies are drawn with the rest of the match instead of on a picture of their own copied at each frame, and only where they are.
+- The mannequin's damage is higher (jab 40, cross 60, kick 80, crouching punch 40) so that a round lasts 20 to 40 seconds.
+- The desktop game draws the second palette of a 3D character in a mirror match, as the web does.
 - On the web, a match on a stage made of a 3D model starts without a frozen page: the model is read in short steps between which the page lives, and its loading bar moves. Measured in Chromium on a real GPU, the longest freeze after the match is asked goes from 0.5 to 1.5 s down to 0.12 to 0.27 s on three stages; the heaviest, cvs2aomori, shows its first picture 0.5 to 1.2 s later. Ten stages compared before and after: no pixel differs by more than 8 out of 255.
 - On the web, a new match waits behind the loading bar until its files are read, instead of playing its first ticks behind a blank picture.
 - A 3D stage's geometry is read two to three times faster, natively too (Prison Tower - Hall: 0.70 to 0.21 s).
@@ -18,6 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The computer no longer plays the same match every time: the random draws of a match start from the clock, taken once when the game starts, and run on from one match to the next, as in Ikemen GO. They always started from the same value. A replay keeps its own, and those already saved still play.
+- The mannequin's knocked out body lies down at once. It rose and fell again, and the round then waited 15 seconds on the KO before the win pose, on the web and the desktop.
+- On the web, blows show their hit sparks: the page never loaded the game's common ones (`common/fightfx.air`, `common/fightfx.sff`), whatever the character.
+- On the web, a sprite that adds its light, or a frame that darkens what is behind it, is right when a layer of the lifebar is under it: it was drawn on a black patch, or did not darken.
+- The mannequin's move list shows the dive with the direction icons instead of the letters QCF, and the camera of the dojo follows a jump: the fighter's head left the screen.
 - The round and fight calls showed one tick before the real program's (Ikemen GO steps them before it counts the intro down, `system.go:3335-3341`; the game stepped them after): they, their sounds and the KO call now see the clock and the result of the tick before.
 
 ## [0.69.0] - 2026-12-25

@@ -8,8 +8,9 @@ standard action of section 6 of the spec, and two palettes. CC0 1.0, see
 | File | Role |
 |---|---|
 | `mannequin.def` | character definition, `model = mannequin.glb`, no sprite file |
-| `mannequin.air` | 68 actions of `Pose3D` frames with hand-written `Clsn1`/`Clsn2` boxes |
-| `mannequin.cns`, `mannequin.cmd` (this repository adds `holdfwd` and `holdback` to it: the walk of `common1.cns` reads them, and without them the fighter enters the walk and stands still) | constants, and the states and buttons of its own attacks (200 jab, 210 cross, 230 kick, 400 crouching punch); the rest comes from the engine's `common1.cns` (`stcommon`, not shipped) |
+| `mannequin.air` | 74 actions of `Pose3D` frames with hand-written `Clsn1`/`Clsn2` boxes |
+| `mannequin.cns`, `mannequin.cmd` (this repository adds `holdfwd` and `holdback` to it: the walk of `common1.cns` reads them, and without them the fighter enters the walk and stands still) | constants, and the states and buttons of its own moves (200 jab, 210 cross, 230 kick, 400 crouching punch, 440 sweep, 600 jump kick, 800 throw, 1000 dive) and its AI (700, 701 and the `AILevel` states of `[Statedef -1]`); the rest comes from the engine's `common1.cns` (`stcommon`, not shipped) |
+| `movelist.dat` | the move list the pause menu shows (`movelist` in the `.def`) |
 | `mannequin.glb` | the model and 25 clips; declares `OPENKAKUTOU_character` (scale 93, root bone `root`) and `KHR_materials_variants` (`pal1` orange and purple, `pal2` blue and yellow) |
 | `mannequin.blend` | Blender source of the glb (compressed) |
 | `build_blend.py`, `author_actions.py` | build the `.blend` from the Quaternius pack |
@@ -19,9 +20,40 @@ standard action of section 6 of the spec, and two palettes. CC0 1.0, see
 The facing is the spec's: the model looks toward +X, in-place clips (the `_RM`
 root motion clips are not used), the root bone does not move, feet at Y = 0.
 The attack actions play `Punch_Jab`, `Punch_Cross`, `Kick_Mid` and
-`Crouch_Punch`. Walking back (action 21) plays `Walk_Loop` backward, and
+`Crouch_Punch`. The model has no clip made for a sweep, a jump kick, a throw or
+a dive, so the added moves reuse clips: the sweep and the jump kick play
+`Kick_Mid` (the foot measured 36 to 60 high on the sweep's frames, 59 to 83 on
+the jump kick's), the throw plays `Punch_Enter` (hands 90 to 145 high) then
+`Punch_Cross`, and the dive plays `Trip` forward (head and arms 110 forward and
+47 to 128 high at the end). The hit boxes are measured on the skinned poses.
+
+| Move | Command | State | Damage |
+|---|---|---|---|
+| Jab, cross, kick | x, y, a | 200, 210, 230 | 40, 60, 80 |
+| Chain | x, then y, then a, each must hit | | |
+| Crouching punch | down + x | 400 | 40 |
+| Sweep (low, trips) | down + a | 440 | 66 |
+| Jump kick | a in the air | 600 | 72 |
+| Throw (nothing guards it) | b, close | 800, 810 | 60 |
+| Dive (knocks down) | quarter circle forward, x | 1000 | 145 | Walking back (action 21) plays `Walk_Loop` backward, and
 standing up from a crouch (12) plays `Crouch_Down` backward, by listing
 descending ticks in the `.air`.
+
+## The computer's play
+
+The computer plays the mannequin with states of its own, as MUGEN and Ikemen
+GO authors write an AI: the `[State -1, AI ...]` controllers at the end of
+`mannequin.cmd`, gated on `AILevel` (1 to 8; 0 for a person), and the states
+700 (come closer: the common walk needs a held command, which a computer that
+does not press keys has not) and 701 (step back) of `mannequin.cns`. It asserts
+`NoAIButtonJam`, so the random presses the engine's CPU would jam do not
+disturb it. It comes closer until `P2BodyDist X` is under reach, attacks by
+distance (throw and a first jab at point blank, jab, cross, kick, sweep from
+level 2, dive from level 4), chains after a hit, guards an attack it saw start
+(`AutoGuard`, crouching against a low attack from level 3) or steps back, and
+waits now and then. The chances per tick rise with the level: a level 1 fighter
+is slow and guards one attack of ten, a level 8 one attacks every few ticks and
+guards eight of ten.
 
 ## Regenerate
 

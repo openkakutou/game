@@ -33,6 +33,15 @@ describe("the content the deployed game ships with", () => {
     }
   });
 
+  it("ships the move list the mannequin's .def names, for the pause menu", () => {
+    const def = read("chars/mannequin/mannequin.def");
+    const named = /^movelist\s*=\s*(\S+)/m.exec(def);
+    expect(named?.[1]).toBe("movelist.dat");
+    expect(existsSync(path.join(target, "chars/mannequin/movelist.dat"))).toBe(
+      true,
+    );
+  });
+
   it("ships the credits of what it copies", () => {
     expect(existsSync(path.join(target, "chars/mannequin/CREDITS"))).toBe(true);
   });

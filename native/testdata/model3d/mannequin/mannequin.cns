@@ -1,6 +1,9 @@
-; Mannequin: constants and the states of its own attacks. Everything else
-; (walk, jump, get hit, ...) comes from the engine's common1.cns, which selects
-; the actions of mannequin.air by number.
+; Mannequin: constants and the states of its own moves, and the two states of its
+; own AI (700 and 701; the AI itself is in mannequin.cmd). Everything
+; else (walk, jump, get hit, ...) comes from the engine's common1.cns, which
+; selects the actions of mannequin.air by number.
+; Sparks and sounds are the game's own: sparkno N is its fightfx.air, F5 and F6
+; its common.snd (hit and guard sounds), F0 its swing sounds.
 
 [Data]
 life = 1000
@@ -69,7 +72,11 @@ sprpriority = 2
 type = HitDef
 trigger1 = Time = 0
 attr = S, NA
-damage = 23, 3
+sparkno = 0
+sparkxy = -10, -125
+hitsound = F5, 0
+guardsound = F6, 0
+damage = 40, 3
 animtype = Light
 guardflag = MA
 hitflag = MAF
@@ -102,7 +109,11 @@ sprpriority = 2
 type = HitDef
 trigger1 = Time = 0
 attr = S, NA
-damage = 30, 4
+sparkno = 1
+sparkxy = -10, -125
+hitsound = F5, 1
+guardsound = F6, 0
+damage = 60, 4
 animtype = Light
 guardflag = MA
 hitflag = MAF
@@ -135,7 +146,11 @@ sprpriority = 2
 type = HitDef
 trigger1 = Time = 0
 attr = S, NA
-damage = 40, 5
+sparkno = 2
+sparkxy = -10, -90
+hitsound = F5, 2
+guardsound = F6, 0
+damage = 80, 5
 animtype = Medium
 guardflag = MA
 hitflag = MAF
@@ -168,7 +183,11 @@ sprpriority = 2
 type = HitDef
 trigger1 = Time = 0
 attr = C, NA
-damage = 20, 2
+sparkno = 0
+sparkxy = -10, -70
+hitsound = F5, 0
+guardsound = F6, 0
+damage = 40, 2
 animtype = Light
 guardflag = L
 hitflag = MAF
@@ -184,3 +203,264 @@ type = ChangeState
 trigger1 = AnimTime = 0
 value = 11
 ctrl = 1
+
+;---------------------------------------------------------------------------
+; Sweep: a low kick from the crouch, guarded only crouching, it trips
+[Statedef 440]
+type = C
+movetype = A
+physics = C
+juggle = 1
+poweradd = 15
+ctrl = 0
+anim = 440
+sprpriority = 2
+
+[State 440, Swing]
+type = PlaySnd
+trigger1 = Time = 4
+value = F0, 3
+
+[State 440, HitDef]
+type = HitDef
+trigger1 = Time = 0
+attr = C, NA
+sparkno = 1
+sparkxy = -10, -40
+hitsound = F5, 3
+guardsound = F6, 0
+damage = 66, 5
+animtype = Back
+guardflag = L
+hitflag = MAF
+pausetime = 10, 12
+ground.type = Trip
+ground.slidetime = 12
+ground.hittime = 14
+ground.velocity = -3
+air.velocity = -2, -3
+
+[State 440, End]
+type = ChangeState
+trigger1 = AnimTime = 0
+value = 11
+ctrl = 1
+
+;---------------------------------------------------------------------------
+; Jump kick: the kick of the standing one, in the air, until the landing
+[Statedef 600]
+type = A
+movetype = A
+physics = A
+juggle = 2
+poweradd = 15
+ctrl = 0
+anim = 600
+sprpriority = 2
+
+[State 600, Swing]
+type = PlaySnd
+trigger1 = Time = 3
+value = F0, 2
+
+[State 600, HitDef]
+type = HitDef
+trigger1 = Time = 0
+attr = A, NA
+sparkno = 2
+sparkxy = -10, -70
+hitsound = F5, 2
+guardsound = F6, 0
+damage = 72, 5
+animtype = Medium
+guardflag = MA
+hitflag = MAF
+pausetime = 8, 10
+ground.type = High
+ground.slidetime = 10
+ground.hittime = 14
+ground.velocity = -4
+air.velocity = -2.5, -4
+
+[State 600, Land]
+type = ChangeState
+trigger1 = Vel Y > 0
+trigger1 = Pos Y >= 0
+value = 52
+ctrl = 0
+
+;---------------------------------------------------------------------------
+; Throw: a grab that no guard stops, at arm's length
+[Statedef 800]
+type = S
+movetype = A
+physics = S
+juggle = 1
+poweradd = 20
+ctrl = 0
+anim = 800
+sprpriority = 2
+
+[State 800, HitDef]
+type = HitDef
+trigger1 = Time = 0
+attr = S, NT
+sparkno = -1
+hitsound = F5, 4
+damage = 0, 0
+animtype = Back
+hitflag = M
+pausetime = 0, 0
+p1stateno = 810
+p2stateno = 820
+p2facing = 1
+
+[State 800, End]
+type = ChangeState
+trigger1 = AnimTime = 0
+value = 0
+ctrl = 1
+
+; The thrower swings the held fighter over
+[Statedef 810]
+type = S
+movetype = A
+physics = S
+ctrl = 0
+anim = 810
+sprpriority = 3
+
+[State 810, Hold]
+type = TargetBind
+trigger1 = Time < 14
+pos = 30, 0
+
+[State 810, Damage]
+type = TargetLifeAdd
+trigger1 = Time = 14
+value = -60
+kill = 1
+absolute = 1
+
+[State 810, Throw away]
+type = TargetState
+trigger1 = Time = 14
+value = 5030
+ctrl = 0
+
+[State 810, Throw away speed]
+type = TargetVelSet
+trigger1 = Time = 14
+x = -5
+y = -5
+
+[State 810, End]
+type = ChangeState
+trigger1 = AnimTime = 0
+value = 0
+ctrl = 1
+
+; The held fighter, in the thrower's state files, until it is let go
+[Statedef 820]
+type = A
+movetype = H
+physics = N
+ctrl = 0
+anim = 820
+velset = 0, 0
+
+;---------------------------------------------------------------------------
+; Dive (quarter circle forward, x): a flying tackle that knocks down
+[Statedef 1000]
+type = S
+movetype = A
+physics = N
+juggle = 3
+poweradd = 30
+ctrl = 0
+anim = 1000
+sprpriority = 2
+
+[State 1000, Swing]
+type = PlaySnd
+trigger1 = Time = 9
+value = F0, 4
+
+[State 1000, Launch]
+type = VelSet
+trigger1 = Time = 9
+x = 4.5
+
+[State 1000, Stop]
+type = VelSet
+trigger1 = Time = 28
+x = 0
+
+[State 1000, HitDef]
+type = HitDef
+trigger1 = Time = 0
+attr = S, SA
+sparkno = 2
+sparkxy = -10, -85
+hitsound = F5, 4
+guardsound = F6, 0
+damage = 145, 10
+animtype = Heavy
+guardflag = MA
+hitflag = MAF
+pausetime = 12, 14
+ground.type = High
+ground.slidetime = 14
+ground.hittime = 18
+ground.velocity = -6, -4
+fall = 1
+air.velocity = -3, -5
+
+[State 1000, End]
+type = ChangeState
+trigger1 = AnimTime = 0
+value = 0
+ctrl = 1
+
+;---------------------------------------------------------------------------
+; The computer walks up to the opponent. The common walk (state 20) needs a
+; held command, which a computer that does not press keys has not, so it
+; walks in a state of its own, with the walk animation. mannequin.cmd chooses
+; when to start it.
+[Statedef 700]
+type = S
+movetype = I
+physics = S
+ctrl = 1
+anim = 20
+sprpriority = 1
+
+[State 700, Walk]
+type = VelSet
+trigger1 = 1
+x = const(velocity.walk.fwd.x)
+
+[State 700, Arrived]
+type = ChangeState
+trigger1 = P2BodyDist X < 40
+trigger1 = Time > 3
+value = 0
+
+; The computer steps back from an attack
+[Statedef 701]
+type = S
+movetype = I
+physics = S
+ctrl = 1
+anim = 21
+sprpriority = 1
+
+[State 701, Walk back]
+type = VelSet
+trigger1 = 1
+x = const(velocity.walk.back.x)
+
+[State 701, Enough]
+type = ChangeState
+trigger1 = Time >= 14
+value = 0

@@ -6,6 +6,7 @@ import (
 	sharedlifebar "github.com/openkakutou/lifebar"
 	"io/fs"
 	"math"
+	"math/rand/v2"
 	"path"
 	"slices"
 	"time"
@@ -185,8 +186,12 @@ type Flow struct {
 	// Step is the index in Mode.Flow of the step being shown.
 	Step int
 	// Rand returns a random number in [0, n) for n > 0: the ladder's draw,
-	// each fight's stage and the CPUs' jams. The host seeds it from the clock.
+	// each fight's stage and the CPUs' jams. The host seeds it from the clock
+	// (SeedRandom).
 	Rand func(n int) int
+	// randSeed is the seed of the next match's fighters (Setup.Seed), Ikemen
+	// GO's sys.randseed: it runs on with every match played.
+	randSeed int32
 	// ladder is the roster indexes of the fights of the ladder being played,
 	// ladderPos the one in progress; ladder is nil until the player's pick has
 	// been made (see ensureLadder).
@@ -365,6 +370,14 @@ func NewFlow(fsys fs.FS, chars, stages []Entry, l Loader, modes []mode.Mode) *Fl
 		f.Screen = ScreenTitle
 	}
 	return f
+}
+
+// SeedRandom seeds the flow's random draws (Rand) and those of the fighters of
+// its matches. A host gives it the clock once, when the game starts, as Ikemen
+// GO does (system.go:189), or a fixed value for matches that must repeat.
+func (f *Flow) SeedRandom(seed uint64) {
+	f.Rand = rand.New(rand.NewPCG(seed, 0)).IntN
+	f.randSeed = int32(seed)
 }
 
 // MainMenuItems are the main menu's labels: each mode's name, then Replays, Options
@@ -1249,6 +1262,7 @@ func (f *Flow) matchSetup(teams [2]Team, team bool) Setup {
 		return setup
 	}
 	setup := f.Setup()
+	setup.Seed = f.randSeed
 	setup.MaxPowerMode = f.MaxPowerMode
 	if f.Lifebar != nil {
 		setup.useLifebar(f.Lifebar)
@@ -1411,6 +1425,9 @@ func (f *Flow) Tick(in [2]input.TickInput) {
 		f.fail(fmt.Sprintf("The match stopped: %v", err))
 		return
 	}
+	if f.replay == nil {
+		f.randSeed = f.Match.State.RandSeed
+	}
 	if intro, ok := f.Match.Intro(); ok && f.Lifebar != nil && intro > f.Lifebar.Round.CtrlTime {
 		f.Combos = [2]ComboCounter{} // a new round's intro: the counters start over
 	}
@@ -1475,11 +1492,20 @@ func (f *Flow) coopInputs(slots *[match.MaxPlayers]input.TickInput) {
 
 // decideCPU writes the input of the CPU-driven slot i into f.cpuIn[i]: the
 // CPU's, except for a training dummy, which follows its pause menu setting
-// unless that is CPU.
+// unless that is CPU, and gives the slot's state machine its AI level, which a
+// dummy that follows its menu setting does not have.
 func (f *Flow) decideCPU(i int, cpu *CPU) {
 	self, _, _ := f.Match.FighterSpot(i)
 	opponent, _, _ := f.Match.FighterSpot(f.Match.opponentSlot(i))
-	if i == 1 && f.Match.Setup.Training && f.Dummy != DummyCPU {
+	level := f.Match.aiLevel(i)
+	dummyFollowsMenu := i == 1 && f.Match.Setup.Training && f.Dummy != DummyCPU
+	if dummyFollowsMenu {
+		level = 0
+	}
+	// A dummy that follows its menu setting does not play its character's own
+	// AI either (states gated on AILevel).
+	f.Match.runtime(i).Context.AILevel = level
+	if dummyFollowsMenu {
 		f.Dummy.Decide(self, opponent, &f.cpuIn[i])
 		return
 	}

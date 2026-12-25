@@ -12,6 +12,7 @@
     "noCanvas": "Impossible de démarrer le jeu : ce navigateur ne sait pas dessiner sur un canvas.",
     "gameStopped": "Le jeu s'est arrêté : {{error}}",
     "lifebarLoadError": "Les barres de vie n'ont pas pu être chargées : {{error}}",
+    "effectsLoadError": "Les étincelles des coups n'ont pas pu être chargées : {{error}}",
     "savesNotRead": "Les meilleurs temps enregistrés n'ont pas pu être lus : {{error}}",
     "saveError": "Le meilleur temps n'a pas pu être enregistré : {{error}}"
   },
@@ -36,7 +37,25 @@
     "menus": "Menus : touches fléchées ou W A S D, Entrée ou Espace pour valider, Échap ou Retour arrière pour revenir. Appuyez sur Entrée sur l'écran titre, puis sur Entrée sur Quick match : choisissez votre combattant et celui de l'ordinateur, puis le décor, et battez-vous une minute.",
     "pause": "En combat, Échap ouvre le menu pause, avec la liste des coups de votre personnage.",
     "gamepad": "Une manette est utilisée dès qu'elle est branchée, la première pour le joueur 1 et la deuxième pour le joueur 2 : la croix directionnelle déplace, A et B valident et reviennent, Start met en pause.",
-    "mannequin": "Le mannequin livré avec la page : x direct, y croisé, a coup de pied, bas et x coup de poing accroupi (R, T, F et S puis R pour le joueur 1). Sautez avec haut."
+    "mannequin": "Le mannequin livré avec la page a les coups du tableau ci-dessus : sautez avec haut. La projection demande d'être au contact et aucune garde ne l'arrête, le balayage ne se garde qu'accroupi, l'enchaînement est un direct, un croisé et un coup de pied qui touchent chacun.",
+    "upArrow": "Flèche haut",
+    "downArrow": "Flèche bas",
+    "rightArrow": "Flèche droite",
+    "moves": {
+      "title": "Coups du mannequin",
+      "close": "au contact",
+      "inAir": "en l'air",
+      "then": "puis",
+      "jab": "Direct",
+      "cross": "Croisé",
+      "kick": "Coup de pied",
+      "throw": "Projection",
+      "crouchingPunch": "Coup de poing accroupi",
+      "sweep": "Balayage",
+      "jumpKick": "Coup de pied sauté",
+      "dive": "Plongeon",
+      "chain": "Enchaînement"
+    }
   },
   "folder": {
     "title": "Vos propres personnages",

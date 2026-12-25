@@ -9,7 +9,6 @@ import (
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/game/native/internal/lifebarhud"
 	"github.com/openkakutou/game/native/internal/matchview"
-	"github.com/openkakutou/game/native/internal/model3d"
 	"github.com/openkakutou/game/native/internal/ui"
 	"github.com/openkakutou/lifebar/view"
 )
@@ -41,7 +40,7 @@ type Renderer struct {
 	sprites map[matchview.Key]*Texture
 	// bodies are the fighters' 3D models, uploaded once per match; bodyOf is
 	// each sheet's.
-	bodies map[*model3d.Model]*bodyModel
+	bodies map[bodyKey]*bodyModel
 	bodyOf [match.MaxPlayers]*bodyModel
 	// stage is the match's 3D stage model, nil for a 2D stage or one whose
 	// model could not be read.
@@ -91,7 +90,7 @@ type Renderer struct {
 func NewRenderer(win *Window, pack *ui.Pack, load func(name string) *ui.Pack) *Renderer {
 	portraits := newPortraitCache()
 	r := &Renderer{
-		win: win, sprites: map[matchview.Key]*Texture{}, bodies: map[*model3d.Model]*bodyModel{}, matchView: matchview.New(),
+		win: win, sprites: map[matchview.Key]*Texture{}, bodies: map[bodyKey]*bodyModel{}, matchView: matchview.New(),
 		portraits: portraits, start: time.Now(), views: map[string]*packView{}, active: pack.Name(), load: load,
 	}
 	r.views[r.active] = newPackView(win, pack, portraits)

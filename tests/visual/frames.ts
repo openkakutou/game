@@ -8,20 +8,38 @@ declare global {
   interface Window {
     /** How many animation frames the page has asked for. */
     framesAsked: number;
+    /** The game core's functions, set by core.wasm when it starts. */
+    OpenKakutouCore: { startFlow(requestJSON: string): string };
   }
 }
 
-/** Installs Playwright's fake clock and counts the frames the page asks for. Call it before the page loads. */
+/** The seed of the game's random draws: the game takes it from the clock, which runs until the page has loaded. */
+const RAND_SEED = 1;
+
+/** Installs Playwright's fake clock, fixes the game's random seed and counts the frames the page asks for. Call it before the page loads. */
 export async function installClock(page: Page) {
   await page.clock.install({ time: 0 });
-  await page.addInitScript(() => {
+  await page.addInitScript((randSeed) => {
     const ask = window.requestAnimationFrame.bind(window);
     window.framesAsked = 0;
     window.requestAnimationFrame = (callback) => {
       window.framesAsked++;
       return ask(callback);
     };
-  });
+    let core: Window["OpenKakutouCore"];
+    Object.defineProperty(window, "OpenKakutouCore", {
+      get: () => core,
+      set: (started: Window["OpenKakutouCore"]) => {
+        core = {
+          ...started,
+          startFlow: (requestJSON) =>
+            started.startFlow(
+              JSON.stringify({ ...JSON.parse(requestJSON), randSeed }),
+            ),
+        };
+      },
+    });
+  }, RAND_SEED);
 }
 
 /** Pauses the clock, at a time no load reaches: an installed clock follows real time until then. */

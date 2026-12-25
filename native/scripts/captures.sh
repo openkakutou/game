@@ -45,6 +45,8 @@ shot mannequin-p1-240 "$reference" 240 mannequin kfm -s stage0 -rounds 1
 shot mannequin-p1-clsn-240 "$reference" 240 mannequin kfm -s stage0 -rounds 1 -clsn
 shot mannequin-p2-clsn-240 "$reference" 240 kfm mannequin -s stage0 -rounds 1 -clsn
 shot fixture-clsn-240 "$fixture" 240 fighter rival -s arena -rounds 1 -clsn
+# A mirror match of a 3D character: the second fighter wears the second palette.
+shot mannequin-mirror-240 "$reference" 240 mannequin mannequin -s stage0 -rounds 1
 # A 3D stage (a small model of flat colours, testdata/stage3d, no art): the floor, the wall, a
 # textured and a masked quad, a mirrored and a back-facing single-sided quad, a skinned quad, then a
 # blended and an additive one over them. The fighters stand in front of it.
@@ -68,18 +70,22 @@ colour hall3d-240 790 60 255 194 90
 # The 3D body must be drawn: probe pixels of the captures (960x720) are the
 # mannequin's orange where its body is and the stage's blue where it is not,
 # on the right (first capture) and facing left (second, away from the Clsn outlines).
-probe() { # capture x y orange|blue
+probe() { # capture x y orange|blue|notorange
   local rgb r g b
   rgb="$(convert "$out/$1.png" -format "%[fx:int(255*p{$2,$3}.r)] %[fx:int(255*p{$2,$3}.g)] %[fx:int(255*p{$2,$3}.b)]" info:)"
   read -r r g b <<<"$rgb"
   case "$4" in
     orange) [ "$r" -ge 150 ] && [ "$g" -ge 60 ] && [ "$g" -le 130 ] && [ "$b" -le 50 ] ;;
     blue) [ "$b" -ge 70 ] && [ "$r" -le 40 ] ;;
+    notorange) [ "$r" -le 60 ] ;;
   esac || { echo "$1: pixel ($2,$3) is $r,$g,$b, want $4" >&2; exit 1; }
 }
 for at in 262,290 270,200 250,420; do probe mannequin-p1-240 "${at%,*}" "${at#*,}" orange; done
 for at in 600,150 450,300 100,600; do probe mannequin-p1-240 "${at%,*}" "${at#*,}" blue; done
 for at in 700,200 690,300 760,480; do probe mannequin-p2-clsn-240 "${at%,*}" "${at#*,}" orange; done
 for at in 850,300 500,150 100,600; do probe mannequin-p2-clsn-240 "${at%,*}" "${at#*,}" blue; done
+# The mirror: the first fighter is orange, the second is not (blue and yellow).
+for at in 262,290 270,200; do probe mannequin-mirror-240 "${at%,*}" "${at#*,}" orange; done
+for at in 700,200 690,300; do probe mannequin-mirror-240 "${at%,*}" "${at#*,}" notorange; done
 rm -rf "$fixture" "$reference"
 ls "$out"/*.png
