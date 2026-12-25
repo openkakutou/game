@@ -1037,9 +1037,9 @@ func (s *stageReader) transformUVs(spec gltfPrimitive, vertices []float32, textu
 
 // onlySwapsAxes says whether a texture transform is a quarter turn with the T
 // axis mirrored and no offset: (u, v) becomes (-v, -u), all of the image is out
-// of 0..1. The four cvs2 stages have it on every material, and the pictures
-// their author delivers show them drawn without it. Ikemen GO applies it, which
-// smears them: a deliberate exception to it (decision 204).
+// of 0..1. The four cvs2 stages have it on every material: Ikemen GO did not read
+// it until 931a6f47 (2025-01-12) and drew them clean, and smears them since. It is
+// left out, an exception to the reference version (decision 204).
 func onlySwapsAxes(offset []float32, rotation float32, scale []float32) bool {
 	near := func(a, b float32) bool { return math.Abs(float64(a-b)) < 1e-4 }
 	return near(rotation, math.Pi/2) && near(scale[0], 1) && near(scale[1], -1) && near(offset[0], 0) && near(offset[1], 0)

@@ -404,7 +404,7 @@ func TestParseStageAppliesTheTextureTransform(t *testing.T) {
 		{"the T axis inverted", map[string]any{"offset": []any{0, 1}, "scale": []any{1, -1}}, []float32{0, 1, 1, 1, 0, 0, 1, 0}},
 		{"a tiling", map[string]any{"scale": []any{4, 2}}, []float32{0, 0, 4, 0, 0, 2, 4, 2}},
 		{"a quarter turn alone", map[string]any{"rotation": quarter}, []float32{0, 0, 0, -1, 1, 0, 1, -1}},
-		// The numbers of the cvs2 stages, whose author's pictures show the coordinates as the file has them.
+		// The numbers of the cvs2 stages, clean only with the coordinates as the file has them (decision 204).
 		{"the axes swapped", map[string]any{"offset": []any{-6.552203224430286e-12, 7.549789955682512e-08}, "rotation": 1.5707999467849731, "scale": []any{1, -1}}, untouched},
 		{"the axes swapped and moved", map[string]any{"offset": []any{1, 1}, "rotation": quarter, "scale": []any{1, -1}}, []float32{1, 1, 1, 0, 0, 1, 0, 0}},
 	}

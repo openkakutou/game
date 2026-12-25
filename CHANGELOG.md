@@ -7,9 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.74.0] - 2026-12-25
+
 ### Fixed
 
-- The Capcom vs SNK 2 stages (Aomori and the three London ones) look as in their author's own pictures, on the desktop and on the web: the signs read, the lanterns have their faces, the flags their crosses. Their textures were smeared, as they are in Ikemen GO; this is a deliberate exception to it. No other stage changes.
+- The Capcom vs SNK 2 stages (Aomori and the three London ones) are clean, on the desktop and on the web: the signs read, the lanterns have their faces, the flags their crosses. Their textures were smeared, as in Ikemen GO since January 2025, which applies a texture transform of these models that it ignored before; it is left out here. No other stage changes.
 
 ## [0.73.0] - 2026-12-25
 
@@ -884,7 +886,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.73.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.74.0...HEAD
+[0.74.0]: https://github.com/openkakutou/game/compare/v0.73.0...v0.74.0
 [0.73.0]: https://github.com/openkakutou/game/compare/v0.72.0...v0.73.0
 [0.72.0]: https://github.com/openkakutou/game/compare/v0.71.0...v0.72.0
 [0.71.0]: https://github.com/openkakutou/game/compare/v0.70.0...v0.71.0

@@ -171,7 +171,7 @@ of Ikemen GO and the game, frame by frame: see `docs/fidelity-videos.md`.
   team runner takes a start per member.
 - The 3D bodies of the fighters (`model` frames) are not zoomed.
 - The textures of the four Capcom vs SNK 2 stages are not smeared as in Ikemen GO,
-  on purpose: they look as in their author's pictures (`.vibe/decisions/204`).
+  on purpose: they look as in Ikemen GO before January 2025 (`.vibe/decisions/204`).
 - An explod's space (`Explod.Space`, the engine's, from its `space` parameter or
   its postype, `char.go:1996-2003`) decides how it is drawn: a screen-space one
   is placed on the view, unmoved by the camera and not zoomed
