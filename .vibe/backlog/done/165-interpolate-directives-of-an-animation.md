@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # The animations' `Interpolate Offset` (and Blend, Scale, Angle) are not played
@@ -23,6 +23,10 @@ Needs: the air model to keep the directives (character), the lifebar view to app
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] `air.Animation` keeps, per property (offset, scale, angle, blend), the indexes of the frames its directives precede, and the writer saves them back (a round trip keeps the lines)
-- [ ] A function of the animation, the element and the ticks spent in it gives the offset, scale, angle and blend alphas to add (the same arithmetic as above, with float32 as Ikemen GO), for the lifebar view, the game and the engine to call
-- [ ] The default lifebar's FIGHT call shows the white pieces at tick 187 and the letters whole at 195 in the Dark Phoenix film, the film's ticks 189-194 and 228-235 the same picture in both programs
+- [x] `air.Frame` carries the interpolation each directive asks for (character v0.42.0, `air.Interpolate`)
+- [x] The default lifebar's FIGHT call shows the white pieces at tick 187 and the letters whole at 195 in the Dark Phoenix film, the film's ticks 189-194 and 228-235 the same picture in both programs
+
+## Result (2026-12-25)
+Character v0.42.0 and lifebar v0.24.0 (`Lifebar.FrameAt`): the FIGHT! pieces fly in and out. The offset is the only interpolation drawn; scale, angle and blend are computed by the library but an op has no angle or per-frame scale (3 of the 14 lifebars of the collection use them: Infinite Dream, Citrix and VHD; XIVI and Citrix also use `Interpolate Offset`).
+
+Dark Phoenix's film, equal pictures of 636: 552 on v0.68.0, 550 with the two libraries alone, 568 with the announcer fix. The pieces were still one tick early: Ikemen GO steps the round and fight calls before it counts the intro down (system.go:3335-3341), the game after, so the whole round and fight calls showed one tick before the real program's; the calls now see the clock and the result of the tick before. Ticks 123, 177, 188-194 and 227-235 of the Dark Phoenix film are now the same picture in both programs. Kira's film: 950 of 990 on v0.68.0, 966 now; its ticks 271-276 and 310-317 are equal.

@@ -2,6 +2,7 @@ package game
 
 import (
 	"github.com/openkakutou/engine/v2/evaluator"
+	"github.com/openkakutou/engine/v2/input"
 	"slices"
 	"testing"
 
@@ -365,5 +366,44 @@ func TestMatch_RoundIsSingleInTheFirstRoundOfAOneRoundMatch(t *testing.T) {
 		if got := m.RoundIsSingle(); got != c.want {
 			t.Errorf("%s: RoundIsSingle = %v, want %v", c.name, got, c.want)
 		}
+	}
+}
+
+// Ikemen GO steps the round calls before it counts the intro down
+// (stepRoundState, system.go:3335-3341: round.act() first, then sys.intro--),
+// so the round call (round.time 0) first shows on the tick that starts with the
+// intro at ctrl.time, and the fight call follows it by callfight.time ticks.
+func TestFlow_TheRoundCallStepsBeforeTheIntroCountsDown(t *testing.T) {
+	f := newTestFlow(t)
+	f.Player2CPU = true
+	lb := &sharedlifebar.Lifebar{}
+	lb.Round.CtrlTime = 40
+	lb.Round.CallFightTime = 20
+	lb.Round.RoundDefault = sharedlifebar.Announcement{DisplayTime: 10}
+	lb.Round.Fight = sharedlifebar.Announcement{DisplayTime: 10}
+	f.Lifebar = &HUDLifebar{Lifebar: lb}
+	for range 5 {
+		f.Navigate(NavConfirm)
+	}
+	if f.Match == nil {
+		t.Fatalf("screen = %v, want a match", f.Screen)
+	}
+	roundTick, fightTick, introBefore := -1, -1, 0
+	for tick := 1; tick <= 400 && fightTick < 0; tick++ {
+		before, _ := f.Match.Intro()
+		f.Tick([2]input.TickInput{})
+		shown := f.Announcer.Showing(lb)
+		if roundTick < 0 && shown[0].Call == CallRound {
+			roundTick, introBefore = tick, before
+		}
+		if fightTick < 0 && shown[1].Call == CallFight {
+			fightTick = tick
+		}
+	}
+	if introBefore != lb.Round.CtrlTime {
+		t.Errorf("the round call first showed on a tick that started with the intro at %d, want ctrl.time %d", introBefore, lb.Round.CtrlTime)
+	}
+	if got := fightTick - roundTick; got != lb.Round.CallFightTime {
+		t.Errorf("the fight call first showed %d ticks after the round call, want callfight.time %d", got, lb.Round.CallFightTime)
 	}
 }
