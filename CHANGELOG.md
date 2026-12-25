@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- On the web, a match on a stage made of a 3D model starts without a frozen page: the model is read in short steps between which the page lives, and its loading bar moves. Measured in Chromium on a real GPU, the longest freeze after the match is asked goes from 0.5 to 1.5 s down to 0.12 to 0.27 s on three stages; the heaviest, cvs2aomori, shows its first picture 0.5 to 1.2 s later. Ten stages compared before and after: no pixel differs by more than 8 out of 255.
+- On the web, a new match waits behind the loading bar until its files are read, instead of playing its first ticks behind a blank picture.
+- A 3D stage's geometry is read two to three times faster, natively too (Prison Tower - Hall: 0.70 to 0.21 s).
+
 ## [0.69.0] - 2026-12-25
 
 ### Fixed
