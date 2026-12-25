@@ -15,3 +15,5 @@ Ikemen GO fades the fight screen in from black over the first ticks of a match (
 
 ## Result (2026-12-24)
 v0.66.0, with lifebar v0.23.0: the first drawn tick is dark and the picture is whole at tick 31, the curve measured on the real program's Dark Phoenix. The film was not measured again with these versions. Left: the fade out, which waits for the engine to say when the end of the round begins.
+
+2026-12-25: the fade out is drawn too (engine v2.108.0, `Timings.FadeOut`).

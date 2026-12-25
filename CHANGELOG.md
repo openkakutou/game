@@ -7,8 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The picture fades to black before a round ends, over the `fadeout.time` of the lifebar, as in Ikemen GO, on the desktop and on the web. A button pressed in the win poses goes straight to it.
+- The side at home: characters that ask for it (`IsHomeTeam`) get Ikemen GO's answer in each mode, player 2 where a person fights the computer (Arcade, Free Battle, Survival, Time Attack, the co-op runs, the demo), player 1 in the others. Some turn their own computer play on by it, such as CvS Haohmaru. The rule is in `docs/modes.md`; a replay keeps the side it was played with.
+
 ### Changed
 
+- Engine v2.108.0. After a KO the win poses last as long as in Ikemen GO; characters that draw a body over another show the right one (GohanZ2 is dressed); a throw lets go of the right fighter; `docs/slow-motion.md` of the engine has the round's end.
+- The next round, or the results, comes as soon as the round is over: the finished round used to stay two more seconds on the screen.
+- Replays saved by an earlier version are no longer listed (format 18): this engine would play another match from them.
 - On the web, a match on a stage made of a 3D model starts without a frozen page: the model is read in short steps between which the page lives, and its loading bar moves. Measured in Chromium on a real GPU, the longest freeze after the match is asked goes from 0.5 to 1.5 s down to 0.12 to 0.27 s on three stages; the heaviest, cvs2aomori, shows its first picture 0.5 to 1.2 s later. Ten stages compared before and after: no pixel differs by more than 8 out of 255.
 - On the web, a new match waits behind the loading bar until its files are read, instead of playing its first ticks behind a blank picture.
 - A 3D stage's geometry is read two to three times faster, natively too (Prison Tower - Hall: 0.70 to 0.21 s).
@@ -16,6 +24,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A hit that burns or freezes its victim colours it, and its reflection on the floor takes the same colours (grey, hue and inversion were left out of it, and helpers' reflections were never coloured): the victim of Sanji's kick turns yellow. Nine pictures beside Ikemen GO: 93 % of the pixels equal before, 98 % after.
+- A flash that fills the screen (`EnvColor`) hides the life bars and the shadows and leaves what is drawn on top of it, as in Ikemen GO.
+- An effect placed on the screen, such as Kira's meter, no longer moves when the screen shakes.
+- A fighter pushed by another is drawn where it stood on the tick after, with its shadow, as in Ikemen GO: the picture ran a step ahead.
+- The edge of the picture that a screen shake uncovers is black, not dark blue.
+- The mark of a round won comes with the winner's pose; it came when the round was over.
 - The round and fight calls showed one tick before the real program's (Ikemen GO steps them before it counts the intro down, `system.go:3335-3341`; the game stepped them after): they, their sounds and the KO call now see the clock and the result of the tick before.
 
 ## [0.69.0] - 2026-12-25
