@@ -17,7 +17,7 @@ The Product Owner decided on 2026-12-25 that these stages are drawn as their aut
 | without the rotation | (u, -v) | 0.17 | 0.11 |
 | **the transform left out** | (u, v) | **0.90** | **0.82** |
 
-Only the last one has the sign "SINCE 1914", the plate "JK 716", the flags, the road lines and the lanterns' faces, readable and not mirrored; the rest of the difference is the moving parts (the bus, the lanterns) and the camera. `cvs2london.png` shows the model of `cvs2london2.glb`; `cvs2london.glb` has no picture of its own, but the same transform and the same signs, readable by the same reading.
+Only the last one has the sign "SINCE 1914", the plate "JK 716", the flags, the road lines and the lanterns' faces, readable and not mirrored; what is left is at least the moving parts (the bus, the lanterns) and a camera that is only near the author's. `cvs2london.png` shows the model of `cvs2london2.glb`; `cvs2london.glb` has no picture of its own, but the same transform and the same signs, readable by the same reading.
 
 **Decision:**
 - A `KHR_texture_transform` that is a quarter turn with the T axis mirrored and no offset (each number within 1e-4) is left out: the texture coordinates stay as the file has them (`onlySwapsAxes`, `native/internal/model3d/stage.go`). The rule reads the file's numbers, never its name, and is the same for every model.
