@@ -182,6 +182,26 @@ func TestLoadStage_MusicFileIsEmptyWithoutAMusicSection(t *testing.T) {
 	}
 }
 
+// The page asks about a .def of the visitor's folder before it mounts anything.
+func TestReadStageFile(t *testing.T) {
+	c := loaded(t)
+	read := func(text string) string {
+		return fmt.Sprint(objectAt(t, decode(t, c.ReadStageFile("stages/x.def", []byte(text))), "file"))
+	}
+	if got := read("[BGDef]; x\nspr = art\\x.sff\n"); got != "map[isStage:true spriteFile:art\\x.sff spriteFiles:[stages/art/x.sff art/x.sff]]" {
+		t.Errorf("a stage: %s", got)
+	}
+	if got := read("[BGDef]\nspr = ../../x.sff\n"); got != "map[isStage:true spriteFile:../../x.sff spriteFiles:[]]" {
+		t.Errorf("a stage with a sheet out of the game's folder: %s", got)
+	}
+	if got := read("; [BGDef]\n[Files]\nsprite = x.sff\n"); got != "map[isStage:false spriteFile: spriteFiles:[]]" {
+		t.Errorf("a character: %s", got)
+	}
+	if reply := decode(t, c.ReadStageFile("../x.def", nil)); reply["ok"] != false {
+		t.Errorf("a name out of the game's folder: %v, want a refusal", reply)
+	}
+}
+
 // The web has no folder to look in: it fetches the files the core names, in
 // the order the game looks for them (beside the .def, then from the content
 // root, game.StageFileCandidates).

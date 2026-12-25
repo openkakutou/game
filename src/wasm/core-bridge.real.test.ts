@@ -21,6 +21,7 @@ import {
   packFile,
   packSound,
   portrait,
+  readStageFile,
   resetCoreBridgeForTests,
   resolveSprites,
   sceneSkin,
@@ -518,6 +519,29 @@ describe("the real game core's drawing data through the bridge", () => {
       localCoordWidth: 320,
       localCoordHeight: 240,
       zOffset: 220,
+    });
+  });
+
+  it("reads a stage's definition without mounting it", async () => {
+    const def = new TextEncoder().encode(
+      "\ufeff[Info]\nname = x\n[BGDef] ; the background\nspr = stages\\x.sff\n",
+    );
+    expect(await readStageFile("stages/x.def", def, realCore)).toEqual({
+      ok: true,
+      data: {
+        isStage: true,
+        spriteFile: "stages\\x.sff",
+        spriteFiles: ["stages/stages/x.sff", "stages/x.sff"],
+      },
+    });
+    expect((await loadStage("stages/x.def", realCore)).ok).toBe(false);
+  });
+
+  it("tells a definition that only mentions a stage's section in a comment", async () => {
+    const def = new TextEncoder().encode("; [BGDef]\n[Info]\nname = x\n");
+    expect(await readStageFile("stages/x.def", def, realCore)).toEqual({
+      ok: true,
+      data: { isStage: false, spriteFile: "", spriteFiles: [] },
     });
   });
 
