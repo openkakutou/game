@@ -32,7 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The computer no longer plays the same match every time: the random draws of a match start from the clock, taken once when the game starts, and run on from one match to the next, as in Ikemen GO. They always started from the same value. A replay keeps its own, and those already saved still play.
+- The computer no longer plays the same match every time: the random draws of a match start from the clock, taken once when the game starts, and run on from one match to the next, as in Ikemen GO. They always started from the same value. A replay keeps its own.
 - The mannequin's knocked out body lies down at once. It rose and fell again, and the round then waited 15 seconds on the KO before the win pose, on the web and the desktop.
 - On the web, blows show their hit sparks: the page never loaded the game's common ones (`common/fightfx.air`, `common/fightfx.sff`), whatever the character.
 - On the web, a sprite that adds its light, or a frame that darkens what is behind it, is right when a layer of the lifebar is under it: it was drawn on a black patch, or did not darken.
