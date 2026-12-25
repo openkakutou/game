@@ -276,6 +276,13 @@ func (v *View) drawEnvColor(f *game.Flow) {
 // fighters.
 func (v *View) drawField(f *game.Flow) {
 	m := f.Match
+	if len(f.Stage.Elements) > 0 || v.model != nil {
+		// What the stage leaves bare, the edge a shake uncovers among it
+		// (system.go:3708-3727).
+		// shortcut: black, [BG def] bgclearcolor's default, which the stage
+		// library does not read.
+		v.cover([4]float32{0, 0, 0, 1})
+	}
 	v.stageModel(m, false)
 	v.drawLayers(f, v.layers.Below())
 	// The sprites of layer -1 are over the stage's elements of a layer

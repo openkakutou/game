@@ -332,6 +332,17 @@ func TestMatch_TheShakeLeavesAScreenExplodInPlace(t *testing.T) {
 	}
 }
 
+// What the stage leaves bare is black, not the program's own background: the
+// edge the shake uncovers.
+func TestMatch_WhatTheStageLeavesBareIsBlack(t *testing.T) {
+	v, f, _ := kfmFlow(t, 60)
+	var l List
+	v.Match(&l, f)
+	if op := l.Ops[0]; op.Kind != OpRect || op.Colour != [4]float32{0, 0, 0, 1} || op.Quad != box(0, 0, ViewWidth, ViewHeight) {
+		t.Errorf("first op %+v, want the whole view in black", op)
+	}
+}
+
 // The collision boxes view outlines each Clsn2 box in blue and each Clsn1 box
 // in red, four edges a box, only while it is asked for.
 func TestMatch_TheClsnViewOutlinesEveryBoxWhenAskedFor(t *testing.T) {
