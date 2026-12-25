@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The picture fades to black before a round ends, over the `fadeout.time` of the lifebar, as in Ikemen GO, on the desktop and on the web. A button pressed in the win poses goes straight to it.
 - The side at home: characters that ask for it (`IsHomeTeam`) get Ikemen GO's answer in each mode, player 2 where a person fights the computer (Arcade, Free Battle, Survival, Time Attack, the co-op runs, the demo), player 1 in the others. Some turn their own computer play on by it, such as CvS Haohmaru. The rule is in `docs/modes.md`; a replay keeps the side it was played with.
 - The mannequin has an AI of its own (states gated on `AILevel` in its `.cmd`, a walk-up state of its own in its `.cns`): it comes closer, attacks in reach, guards or steps back when attacked, waits now and then, chains after a hit, and plays harder with the level. Against a player who stands still, level 4 wins 20 rounds of 20 within a minute; a player who chains jab, cross and kick beats it in about 4 rounds of 10, and seldom at level 8.
-- The mannequin has a sweep (down and a), a jump kick (a in the air), a throw (b, close, nothing guards it), a dive (quarter circle forward then x) and a chain (jab, cross, kick, each landing), with the game's own hit sparks and sounds (the web does not play those sounds yet), a move list for the pause menu (`movelist.dat`) and the moves with their keys in the page's controls, in English and French.
+- The mannequin has a sweep (down and a), a jump kick (a in the air), a throw (b, close, nothing guards it), a dive (quarter circle forward then x) and a chain (jab, cross, kick, each landing), with the game's own hit sparks and sounds, a move list for the pause menu (`movelist.dat`) and the moves with their keys in the page's controls, in English and French.
 
 ### Changed
 
@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- On the web, blows are heard: the page never loaded the game's common sounds (`common/common.snd`), where a hit's `hitsound` and `guardsound` are unless the character gives its own, and played none of them. The round announcer's voice (the lifebar's sounds) and a sound that cuts another on its channel (`channel`, `lowpriority`, `StopSnd`) are heard too, as on the desktop.
 - The computer no longer plays the same match every time: the random draws of a match start from the clock, taken once when the game starts, and run on from one match to the next, as in Ikemen GO. They always started from the same value. A replay keeps its own, and those already saved still play.
 - The mannequin's knocked out body lies down at once. It rose and fell again, and the round then waited 15 seconds on the KO before the win pose, on the web and the desktop.
 - On the web, blows show their hit sparks: the page never loaded the game's common ones (`common/fightfx.air`, `common/fightfx.sff`), whatever the character.

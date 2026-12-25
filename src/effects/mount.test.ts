@@ -7,44 +7,60 @@ const okMount = async (_files: readonly CoreFile[]) => ({
   data: {},
 });
 
+const echo = async (path: string) => new TextEncoder().encode(path);
+
+function failing(ending: string) {
+  return async (path: string) => {
+    if (path.endsWith(ending)) throw new Error("404 Not Found");
+    return new Uint8Array();
+  };
+}
+
 describe("mountCommonEffects", () => {
-  it("mounts the actions and the sprites of the common hit sparks under common/", async () => {
+  it("mounts the common hit sparks and the common sounds under common/", async () => {
     const mountFiles = vi.fn(okMount);
-    const notice = await mountCommonEffects({
-      fetchBytes: async (path) => new TextEncoder().encode(path),
-      mountFiles,
-    });
-    expect(notice).toBe("");
-    expect(mountFiles).toHaveBeenCalledWith([
-      {
-        name: "common/fightfx.air",
-        bytes: new TextEncoder().encode("./common/fightfx.air"),
-      },
-      {
-        name: "common/fightfx.sff",
-        bytes: new TextEncoder().encode("./common/fightfx.sff"),
-      },
-    ]);
+    const errors = await mountCommonEffects({ fetchBytes: echo, mountFiles });
+    expect(errors).toEqual({ sparks: "", sounds: "" });
+    const mounted = mountFiles.mock.calls.flatMap(([files]) => files);
+    expect(mounted).toEqual(
+      ["common/fightfx.air", "common/fightfx.sff", "common/common.snd"].map(
+        (name) => ({ name, bytes: new TextEncoder().encode(`./${name}`) }),
+      ),
+    );
   });
 
-  it("mounts nothing and says so when a file cannot be had: an action with no sprite would draw nothing", async () => {
+  it("mounts no spark when one of their files cannot be had, for an action with no sprite would draw nothing, and mounts the sounds", async () => {
     const mountFiles = vi.fn(okMount);
-    const notice = await mountCommonEffects({
-      fetchBytes: async (path) => {
-        if (path.endsWith(".sff")) throw new Error("404 Not Found");
-        return new Uint8Array();
-      },
+    const errors = await mountCommonEffects({
+      fetchBytes: failing(".sff"),
       mountFiles,
     });
-    expect(notice).toBe("common/fightfx.sff: 404 Not Found");
-    expect(mountFiles).not.toHaveBeenCalled();
+    expect(errors).toEqual({
+      sparks: "common/fightfx.sff: 404 Not Found",
+      sounds: "",
+    });
+    const mounted = mountFiles.mock.calls.flatMap(([files]) => files);
+    expect(mounted.map((file) => file.name)).toEqual(["common/common.snd"]);
+  });
+
+  it("mounts the sparks when the sounds cannot be had", async () => {
+    const mountFiles = vi.fn(okMount);
+    const errors = await mountCommonEffects({
+      fetchBytes: failing(".snd"),
+      mountFiles,
+    });
+    expect(errors).toEqual({
+      sparks: "",
+      sounds: "common/common.snd: 404 Not Found",
+    });
+    expect(mountFiles).toHaveBeenCalledTimes(1);
   });
 
   it("returns the core's reason when it refuses the files", async () => {
-    const notice = await mountCommonEffects({
+    const errors = await mountCommonEffects({
       fetchBytes: async () => new Uint8Array(),
       mountFiles: async () => ({ ok: false, error: "no core" }),
     });
-    expect(notice).toBe("no core");
+    expect(errors).toEqual({ sparks: "no core", sounds: "no core" });
   });
 });

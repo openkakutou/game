@@ -1,109 +1,48 @@
 package game
 
 import (
+	"encoding/json"
+	"os"
 	"testing"
 
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
 )
 
-// playing returns n slots, all busy with side 1's unnumbered sounds started
-// at times 1..n.
-func playing(n int) []SoundSlot {
-	s := make([]SoundSlot, n)
-	for i := range s {
-		s[i] = SoundSlot{Fighter: 0, ChannelNo: -1, Playing: true, Started: int64(i + 1)}
+// The web keeps its own slots (src/audio/sound-channels.ts), because only the
+// page knows which sounds still play: its test reads the same cases.
+func TestRequestSlot(t *testing.T) {
+	raw, err := os.ReadFile("testdata/sound-channels.json")
+	if err != nil {
+		t.Fatal(err)
 	}
-	return s
-}
-
-// freeSlots returns n silent slots, as the mixer starts.
-func freeSlots(n int) []SoundSlot {
-	s := make([]SoundSlot, n)
-	for i := range s {
-		s[i].ChannelNo = -1
+	var cases []struct {
+		Name  string
+		Slots []struct {
+			Fighter, Channel int
+			Playing          bool
+			Started          int64
+		}
+		Fighter, Channel int
+		LowPriority      bool
+		Want             int
 	}
-	return s
-}
-
-func TestRequestSlot_FreeSlotWhenNoChannelGiven(t *testing.T) {
-	slots := freeSlots(4)
-	slots[0] = SoundSlot{Fighter: 0, ChannelNo: -1, Playing: true}
-	got := RequestSlot(slots, 0, -1, false)
-	if got != 1 {
-		t.Fatalf("slot = %d, want the first free slot 1", got)
+	if err := json.Unmarshal(raw, &cases); err != nil {
+		t.Fatal(err)
 	}
-}
-
-func TestRequestSlot_SameChannelOfSameFighterIsReplaced(t *testing.T) {
-	slots := freeSlots(4)
-	slots[2] = SoundSlot{Fighter: 0, ChannelNo: 0, Playing: true}
-	if got := RequestSlot(slots, 0, 0, false); got != 2 {
-		t.Fatalf("slot = %d, want 2: the fighter's voice on channel 0 is cut by the new one", got)
+	if len(cases) == 0 {
+		t.Fatal("no cases")
 	}
-}
-
-func TestRequestSlot_SameChannelOfOtherFighterIsNotTouched(t *testing.T) {
-	slots := freeSlots(4)
-	slots[0] = SoundSlot{Fighter: 1, ChannelNo: 0, Playing: true}
-	if got := RequestSlot(slots, 0, 0, false); got != 1 {
-		t.Fatalf("slot = %d, want free slot 1: channels belong to one fighter", got)
-	}
-}
-
-func TestRequestSlot_LowPriorityIsDroppedWhileItsChannelPlays(t *testing.T) {
-	slots := freeSlots(4)
-	slots[1] = SoundSlot{Fighter: 0, ChannelNo: 3, Playing: true}
-	if got := RequestSlot(slots, 0, 3, true); got != -1 {
-		t.Fatalf("slot = %d, want -1: lowpriority never cuts a busy channel", got)
-	}
-}
-
-func TestRequestSlot_LowPriorityPlaysOnceItsChannelIsSilent(t *testing.T) {
-	slots := freeSlots(4)
-	slots[1] = SoundSlot{Fighter: 0, ChannelNo: 3}
-	if got := RequestSlot(slots, 0, 3, true); got != 1 {
-		t.Fatalf("slot = %d, want 1", got)
-	}
-}
-
-func TestRequestSlot_ChannelOutOfRangeActsAsNoChannel(t *testing.T) {
-	slots := playing(3)
-	slots = append(slots, freeSlots(1)...)
-	slots[0].ChannelNo = WavChannels
-	if got := RequestSlot(slots, 0, WavChannels, false); got != 3 {
-		t.Fatalf("slot = %d, want free slot 3: channel %d is out of range, like -1", got, WavChannels)
-	}
-}
-
-func TestRequestSlot_AllBusyEvictsOldestUnnumberedFirst(t *testing.T) {
-	slots := playing(3)
-	slots[0].ChannelNo = 5 // oldest, but numbered
-	if got := RequestSlot(slots, 1, -1, false); got != 1 {
-		t.Fatalf("slot = %d, want 1: the oldest unnumbered sound goes first", got)
-	}
-}
-
-func TestRequestSlot_AllBusyAndNumberedEvictsOldest(t *testing.T) {
-	slots := playing(3)
-	for i := range slots {
-		slots[i].ChannelNo = i + 4
-	}
-	slots[2].Started = 0
-	if got := RequestSlot(slots, 1, -1, false); got != 2 {
-		t.Fatalf("slot = %d, want the oldest slot 2", got)
-	}
-}
-
-func TestRequestSlot_AllBusyLowPriorityIsDropped(t *testing.T) {
-	if got := RequestSlot(playing(3), 1, -1, true); got != -1 {
-		t.Fatalf("slot = %d, want -1", got)
-	}
-}
-
-func TestRequestSlot_NoSlotsIsDropped(t *testing.T) {
-	if got := RequestSlot(nil, 0, -1, false); got != -1 {
-		t.Fatalf("slot = %d, want -1", got)
+	for _, c := range cases {
+		t.Run(c.Name, func(t *testing.T) {
+			var slots []SoundSlot
+			for _, s := range c.Slots {
+				slots = append(slots, SoundSlot{Fighter: s.Fighter, ChannelNo: s.Channel, Playing: s.Playing, Started: s.Started})
+			}
+			if got := RequestSlot(slots, c.Fighter, c.Channel, c.LowPriority); got != c.Want {
+				t.Errorf("slot = %d, want %d", got, c.Want)
+			}
+		})
 	}
 }
 

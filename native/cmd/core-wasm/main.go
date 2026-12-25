@@ -181,7 +181,20 @@ func soundData(_ js.Value, args []js.Value) any {
 	if len(args) != 3 || args[0].Type() != js.TypeString {
 		return map[string]any{"error": "soundData(def, group, sample) takes a string and two numbers"}
 	}
-	d := c.SoundData(args[0].String(), args[1].Int(), args[2].Int())
+	return soundReply(c.SoundData(args[0].String(), args[1].Int(), args[2].Int()))
+}
+
+// sharedSound(lifebar, group, sample) is what soundData is, for a sound of the
+// lifebar's file (true) or of the common one (false).
+func sharedSound(_ js.Value, args []js.Value) any {
+	if len(args) != 3 || args[0].Type() != js.TypeBoolean {
+		return map[string]any{"error": "sharedSound(lifebar, group, sample) takes a boolean and two numbers"}
+	}
+	return soundReply(c.SharedSound(args[0].Bool(), args[1].Int(), args[2].Int()))
+}
+
+// soundReply is a decoded sound, or {error}, as the page reads it.
+func soundReply(d core.SoundData) any {
 	if d.Err != "" {
 		return map[string]any{"error": d.Err}
 	}
@@ -544,6 +557,7 @@ func main() {
 		"mount":            js.FuncOf(mount),
 		"loadCharacter":    js.FuncOf(stringCall("loadCharacter", c.LoadCharacter)),
 		"soundData":        js.FuncOf(soundData),
+		"sharedSound":      js.FuncOf(sharedSound),
 		"takeStageJobs":    js.FuncOf(takeStageJobs),
 		"pixelFont":        js.FuncOf(func(js.Value, []js.Value) any { return c.PixelFont() }),
 		"loadStageModel":   js.FuncOf(loadStageModel),

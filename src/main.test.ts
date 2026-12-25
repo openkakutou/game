@@ -1401,7 +1401,7 @@ describe("the frame loop", () => {
   });
 });
 
-describe("the common hit sparks", () => {
+describe("the common hit sparks and sounds", () => {
   it("are mounted into the core before the flow starts", async () => {
     const f = fakes();
     const startFlow = vi.fn(async (_request: FlowRequest) => {
@@ -1410,6 +1410,7 @@ describe("the common hit sparks", () => {
       );
       expect(mounted).toContain("common/fightfx.air");
       expect(mounted).toContain("common/fightfx.sff");
+      expect(mounted).toContain("common/common.snd");
       return { ok: true as const, data: {} as Record<string, never> };
     });
 

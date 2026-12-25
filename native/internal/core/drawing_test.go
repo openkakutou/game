@@ -497,3 +497,32 @@ func TestPixelFont_GivesTheBuiltInGlyphsTheNativeBuildDrawsWith(t *testing.T) {
 		t.Errorf("font = width %v height %v, A %v; want 6, 7 and %v", font["width"], font["height"], glyphs["A"], want)
 	}
 }
+
+// A hit's sound with no prefix is in the common file (common/common.snd), which
+// the page asks for apart from the characters': the mannequin's jab is 5,0.
+func TestSharedSound_DecodesACommonSound(t *testing.T) {
+	c := mannequinOnTheArena(t)
+	if data := c.SharedSound(false, 5, 0); data.Err == "" {
+		t.Error("a common sound with no common.snd mounted: no error")
+	}
+
+	c = loaded(t)
+	withMannequin(t, c)
+	withTheWebsCommon(t, c)
+	if data := c.SharedSound(false, 5, 0); data.Err == "" {
+		t.Error("a common sound before a flow is started: no error")
+	}
+	if got := decode(t, c.StartFlow(flowReq)); got["ok"] != true {
+		t.Fatalf("startFlow: %v", got)
+	}
+	data := c.SharedSound(false, 5, 0)
+	if data.Err != "" || len(data.PCM) == 0 || data.SampleRate == 0 {
+		t.Errorf("sound 5,0: %q, %d bytes at %d Hz", data.Err, len(data.PCM), data.SampleRate)
+	}
+	if missing := c.SharedSound(false, 5, 999); missing.Err == "" {
+		t.Error("a sample the file lacks: no error")
+	}
+	if lifebar := c.SharedSound(true, 5, 999); lifebar.Err == "" {
+		t.Error("a sample the lifebar's file lacks: no error")
+	}
+}

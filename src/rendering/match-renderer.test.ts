@@ -138,6 +138,7 @@ function fakeAudio() {
   return {
     playMusic: vi.fn(async () => {}),
     playSound: vi.fn(),
+    stopSound: vi.fn(),
     setPaused: vi.fn(),
     setVolumes: vi.fn(),
     stop: vi.fn(),
@@ -533,7 +534,11 @@ describe("starting a match", () => {
 
     expect(h.fetchBytes).not.toHaveBeenCalledWith("stages/s/sound/theme.mp3");
     expect(h.audios[0].playMusic).not.toHaveBeenCalled();
-    expect(h.audios[0].playSound).toHaveBeenCalledWith(punch);
+    expect(h.audios[0].playSound).toHaveBeenCalledWith(punch, {
+      fighter: 0,
+      channel: -1,
+      lowPriority: false,
+    });
   });
 
   it("falls back to the content root for a music file that is not beside the .def", async () => {
@@ -791,7 +796,11 @@ describe("drawing a frame", () => {
     );
 
     expect(h.audios[0].playSound).toHaveBeenCalledTimes(1);
-    expect(h.audios[0].playSound).toHaveBeenCalledWith(punch);
+    expect(h.audios[0].playSound).toHaveBeenCalledWith(punch, {
+      fighter: 1,
+      channel: -1,
+      lowPriority: false,
+    });
   });
 
   it("hides the web's own bars where the core says the match shows none, with no lifebar of its own to draw", async () => {
@@ -812,36 +821,59 @@ describe("drawing a frame", () => {
     expect(h.audios[0].setVolumes).toHaveBeenCalledWith(audio);
   });
 
-  it("plays only a fighter's own sound: a stop, a common sound and an announcer sound are not played yet", async () => {
-    const punch = {
-      group: 5,
-      sample: 0,
+  it("plays each cue from its own file: the fighter's, the common one, the lifebar's", async () => {
+    const soundOf = (name: string, group: number, sample: number) => ({
+      name,
+      group,
+      sample,
       sampleRate: 8000,
       channels: 1,
+      bitsPerSample: 16,
       pcm: new Int16Array([0]),
-    };
+    });
+    const punch = soundOf("own", 5, 0);
+    const sharedSound = vi.fn(soundOf);
     const h = harness({
+      sharedSound,
       loadCharacter: vi.fn(async () => ({
         ok: true as const,
-        character: character([{ index: 0, sounds: [punch] }] as never),
+        character: character([{ index: 5, sounds: [punch] }] as never),
       })),
     });
     const cue = { slot: 0 as const, group: 5, sample: 0, ...plainCue };
+    const cues = [
+      { ...cue, common: true, channel: 2, lowPriority: true },
+      { ...cue, lifebar: true },
+      cue,
+      { ...cue, common: true },
+    ];
+    await drawn(h, viewOf({ match: match({ cues }) }));
+
+    const { calls } = h.audios[0].playSound.mock;
+    expect(calls.map(([sound]) => sound.name)).toEqual([
+      "common",
+      "lifebar",
+      "own",
+      "common",
+    ]);
+    expect(calls[0][1]).toEqual({ fighter: 0, channel: 2, lowPriority: true });
+    // The same sound again: the audio keeps one buffer for each.
+    expect(calls[3][0]).toBe(calls[0][0]);
+    expect(sharedSound).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops the fighter's sound a stop names, and plays nothing for it", async () => {
+    const h = harness();
+    const stop = { slot: 1 as const, group: 0, sample: 0, ...plainCue };
     await drawn(
       h,
       viewOf({
-        match: match({
-          cues: [
-            { ...cue, stop: true },
-            { ...cue, common: true },
-            { ...cue, lifebar: true },
-            cue,
-          ],
-        }),
+        match: match({ cues: [{ ...stop, stop: true, channel: 3 }] }),
       }),
     );
 
-    expect(h.audios[0].playSound).toHaveBeenCalledTimes(1);
+    expect(h.audios[0].stopSound).toHaveBeenCalledWith(1, 3);
+    expect(h.audios[0].playSound).not.toHaveBeenCalled();
   });
 
   it("holds the audio where the flow is paused, whichever screen is shown", async () => {

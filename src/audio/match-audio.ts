@@ -13,15 +13,17 @@
 import type { AudioVolumes } from "../wasm/core-types.ts";
 import type { Sound } from "../wasm/types.ts";
 import { buildPlanarChannels } from "./pcm-conversion.ts";
+import {
+  SOUND_SLOTS,
+  type SoundSlot,
+  type Voice,
+  requestSlot,
+} from "./sound-channels.ts";
 
-/**
- * Caps how many one-shot sound effects can be playing at once. A worst-case
- * catch-up burst (several simulation ticks in one rendered frame, each
- * fighter triggering more than one `PlaySnd`) could otherwise spawn an
- * unbounded number of `AudioBufferSourceNode`s in a single frame; past this
- * cap, the newest trigger is dropped silently rather than piling up voices.
- */
-const MAX_CONCURRENT_VOICES = 16;
+/** A slot of the match's sounds, with the source that plays on it. */
+interface PlayingSlot extends SoundSlot {
+  source: AudioBufferSourceNode | null;
+}
 
 export interface MatchAudioOptions {
   /** Constructs the underlying `AudioContext`. Defaults to the real global `AudioContext` (falling back to `webkitAudioContext`). Overridable for testing, and for an environment where audio is unsupported -- a thrown error here degrades this whole controller to a silent no-op, it never propagates to the caller. */
@@ -47,13 +49,17 @@ export interface MatchAudio {
    */
   playMusic(musicBytes: Uint8Array | null | undefined): Promise<void>;
   /**
-   * Plays one already-decoded sound effect immediately, fire-and-forget.
+   * Plays one already-decoded sound effect immediately, on the slot the
+   * fighter's channels give it (`requestSlot`): it may cut another sound, or be
+   * dropped.
    * The underlying `AudioBuffer` is built once per distinct `Sound` and
    * reused for every later play of that same sound (keyed by object
    * identity, matching how a character's own `sounds` array is stable for
    * the life of a match) -- never throws.
    */
-  playSound(sound: Sound): void;
+  playSound(sound: Sound, voice: Voice): void;
+  /** Stops a fighter's sound on a channel, every sound for a channel of -1. Never throws. */
+  stopSound(fighter: number, channel: number): void;
   /**
    * Holds every sound (music and one-shots) where it is while the pause menu
    * is open, and lets them carry on from there once it closes (backlog
@@ -144,7 +150,14 @@ export function createMatchAudio(options: MatchAudioOptions = {}): MatchAudio {
   let paused = false;
   let musicSource: AudioBufferSourceNode | null = null;
   const bufferCache = new WeakMap<Sound, AudioBuffer>();
-  const activeVoices = new Set<AudioBufferSourceNode>();
+  const slots: PlayingSlot[] = Array.from({ length: SOUND_SLOTS }, () => ({
+    fighter: 0,
+    channel: -1,
+    playing: false,
+    started: 0,
+    source: null,
+  }));
+  let startedSounds = 0;
 
   function handleVisibilityChange(): void {
     if (!ctx || stopped || paused) return;
@@ -186,9 +199,20 @@ export function createMatchAudio(options: MatchAudioOptions = {}): MatchAudio {
     }
   }
 
-  function playSound(sound: Sound): void {
+  function silence(slot: PlayingSlot): void {
+    const { source } = slot;
+    slot.source = null;
+    slot.playing = false;
+    if (source === null) return;
+    try {
+      source.stop();
+    } catch {
+      // Already stopped/ended -- nothing left to do.
+    }
+  }
+
+  function playSound(sound: Sound, voice: Voice): void {
     if (!ctx || stopped) return;
-    if (activeVoices.size >= MAX_CONCURRENT_VOICES) return; // Drop the newest trigger silently rather than pile up voices.
 
     let buffer = bufferCache.get(sound);
     if (!buffer) {
@@ -198,15 +222,33 @@ export function createMatchAudio(options: MatchAudioOptions = {}): MatchAudio {
       bufferCache.set(sound, buffer);
     }
 
+    const slot = slots[requestSlot(slots, voice)];
+    if (slot === undefined) return;
+    silence(slot);
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     if (effectsGain) source.connect(effectsGain);
-    activeVoices.add(source);
-    source.onended = () => activeVoices.delete(source);
+    // A sound that was cut ends after another took its slot.
+    source.onended = () => {
+      if (slot.source === source) slot.playing = false;
+    };
+    startedSounds++;
+    slot.fighter = voice.fighter;
+    slot.channel = voice.channel;
+    slot.started = startedSounds;
+    slot.source = source;
+    slot.playing = true;
     try {
       source.start(0);
     } catch {
-      activeVoices.delete(source);
+      slot.playing = false;
+    }
+  }
+
+  function stopSound(fighter: number, channel: number): void {
+    for (const slot of slots) {
+      const own = slot.fighter === fighter && slot.channel === channel;
+      if (channel < 0 || own) silence(slot);
     }
   }
 
@@ -242,18 +284,11 @@ export function createMatchAudio(options: MatchAudioOptions = {}): MatchAudio {
     if (ctx)
       doc.removeEventListener("visibilitychange", handleVisibilityChange);
     stopMusic();
-    for (const source of activeVoices) {
-      try {
-        source.stop();
-      } catch {
-        // Already stopped/ended -- nothing left to do.
-      }
-    }
-    activeVoices.clear();
+    for (const slot of slots) silence(slot);
     if (ctx) {
       ctx.close().catch(() => {});
     }
   }
 
-  return { playMusic, playSound, setPaused, setVolumes, stop };
+  return { playMusic, playSound, stopSound, setPaused, setVolumes, stop };
 }

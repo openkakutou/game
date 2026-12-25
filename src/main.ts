@@ -446,14 +446,22 @@ async function startGame(
     mountFiles,
   });
 
-  // The hit sparks: without them the blows show none, the game plays.
-  const effectsError = await mountCommonEffects({ fetchBytes, mountFiles });
+  // The hit sparks and sounds: without them the blows show or play none, the game plays.
+  const effects = await mountCommonEffects({ fetchBytes, mountFiles });
   let effectsNotice = "";
-  if (effectsError !== "") {
+  if (effects.sparks !== "") {
     effectsNotice = t(
       "status.effectsLoadError",
       "Could not load the hit sparks: {{error}}",
-      { error: effectsError },
+      { error: effects.sparks },
+    );
+  }
+  let soundsNotice = "";
+  if (effects.sounds !== "") {
+    soundsNotice = t(
+      "status.soundsLoadError",
+      "Could not load the hit sounds: {{error}}",
+      { error: effects.sounds },
     );
   }
 
@@ -518,7 +526,13 @@ async function startGame(
     return null;
   }
   const context: CanvasRenderingContext2D = ctx;
-  status.textContent = [lifebarNotice, modesNotice, effectsNotice, savesNotice]
+  status.textContent = [
+    lifebarNotice,
+    modesNotice,
+    effectsNotice,
+    soundsNotice,
+    savesNotice,
+  ]
     .filter((notice) => notice !== "")
     .join(" ");
   canvas.hidden = false;

@@ -30,7 +30,7 @@ In the web game:
 - A character plays with every state file its definition names, as in the desktop game: extra state files, ZSS scripts, files in subfolders and the common states the web game ships. The roster lists only a character's main files; the rest is found on its own.
 - If the game fails to load, the page says so instead of staying blank.
 - Play at once with the character, stage and lifebar the page ships with, or open a folder of your own characters, stages and lifebars (read in the browser, sent nowhere). Settings are kept from one visit to the next.
-- Not there yet on the web: there is no Quit entry and no Controls or Video page. The screens are in English, as in the desktop game. Some sounds do not play yet: the common hit sounds, the round announcer, and sounds that stop other sounds. Effects such as hit sparks, projectiles and explosions are drawn only in the desktop game.
+- Not there yet on the web: there is no Quit entry and no Controls or Video page. The screens are in English, as in the desktop game.
 
 In the desktop game:
 

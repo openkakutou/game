@@ -21,6 +21,7 @@ import {
   resetCoreBridgeForTests,
   resolveSprites,
   sceneSkin,
+  sharedSound,
   stageFrame,
   startFlow,
   storyboardGlyph,
@@ -65,6 +66,7 @@ interface FakeCore {
   lifebarGlyph: ReturnType<typeof vi.fn>;
   loadCharacter: ReturnType<typeof vi.fn>;
   soundData: ReturnType<typeof vi.fn>;
+  sharedSound: ReturnType<typeof vi.fn>;
   characterName: ReturnType<typeof vi.fn>;
   missingFiles: ReturnType<typeof vi.fn>;
   loadStage: ReturnType<typeof vi.fn>;
@@ -97,6 +99,7 @@ function installFakeCore(): FakeCore {
     lifebarGlyph: vi.fn(),
     loadCharacter: vi.fn(),
     soundData: vi.fn(),
+    sharedSound: vi.fn(),
     characterName: vi.fn(),
     missingFiles: vi.fn(),
     loadStage: vi.fn(),
@@ -1965,6 +1968,39 @@ describe("loading the core", () => {
     await startFlow(flowRequest, { ...loadOptions, fetchWasmBytes });
 
     expect(fetchWasmBytes).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("sharedSound", () => {
+  it.each([
+    ["common", false],
+    ["lifebar", true],
+  ] as const)(
+    "decodes a sound of the %s file in the core when it is first read, once",
+    async (file, lifebar) => {
+      await startFlow(flowRequest, loadOptions);
+      core.sharedSound.mockReturnValue({
+        sampleRate: 22050,
+        channels: 2,
+        bitsPerSample: 16,
+        pcm: new Uint8Array([1, 0, 2, 0]),
+      });
+
+      const sound = sharedSound(file, 5, 3);
+
+      expect(core.sharedSound).not.toHaveBeenCalled();
+      expect([sound.group, sound.sample]).toEqual([5, 3]);
+      expect(Array.from(sound.pcm)).toEqual([1, 2]);
+      expect(sound.sampleRate).toBe(22050);
+      expect(core.sharedSound.mock.calls).toEqual([[lifebar, 5, 3]]);
+    },
+  );
+
+  it("is silent when the file lacks it", async () => {
+    await startFlow(flowRequest, loadOptions);
+    core.sharedSound.mockReturnValue({ error: "no such sample" });
+
+    expect(sharedSound("common", 5, 99).pcm).toHaveLength(0);
   });
 });
 
