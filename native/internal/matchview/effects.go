@@ -15,7 +15,9 @@ func (v *View) drawCasts(f *game.Flow) {
 	m := f.Match
 	camX := float32(v.camX)
 	v.casts = m.Casts(v.casts)
+	defer func() { v.proj.depth = standing{} }()
 	for _, c := range v.casts {
+		v.proj.depth = standing{}
 		k := Key{m.SheetOf(c.Owner), c.Group, c.Image}
 		if _, found := v.size(k); !found {
 			continue
@@ -23,6 +25,9 @@ func (v *View) drawCasts(f *game.Flow) {
 		var corners [4][2]float32
 		for i, p := range c.Corners {
 			corners[i] = [2]float32{ViewWidth/2 + float32(p[0]) - camX, v.groundY + float32(p[1])}
+		}
+		if c.TakesDepth {
+			v.stand(m, c.Owner, ViewWidth/2+float32(c.Anchor[0])-camX, v.groundY+float32(c.Anchor[1]))
 		}
 		colour := [3]float32{float32(c.Colour[0]), float32(c.Colour[1]), float32(c.Colour[2])}
 		weight := float32(c.Weight)

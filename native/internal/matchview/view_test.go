@@ -1,10 +1,12 @@
 package matchview
 
 import (
+	"cmp"
 	"image/color"
 	"math"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -421,6 +423,68 @@ func TestMatch_NoBGAndNoFGHideTheStage(t *testing.T) {
 	assertFlag(f, "nobg")
 	if b, _ := layers(); b != 0 {
 		t.Errorf("nobg leaves %d layers behind the fighters, want none", b)
+	}
+}
+
+// depthFlow is kfmFlow on the reference stage with the lines of extra put in
+// front of it, which its own sections of the same name then lose to.
+func depthFlow(t *testing.T, extra string) (*View, *game.Flow) {
+	t.Helper()
+	def, err := os.ReadFile(reference + "/stages/stage0.def")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := stage.Parse(strings.NewReader(extra + string(def)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, f, _ := kfmFlowOn(t, 60, &st)
+	return v, f
+}
+
+// spriteSpan is the box of player 1's sprite.
+func spriteSpan(t *testing.T, v *View, f *game.Flow) (x0, y0, x1, y1 float32) {
+	t.Helper()
+	var l List
+	v.Match(&l, f)
+	drawn := sprites(&l, f.Match.SheetOf(0))
+	if len(drawn) == 0 {
+		t.Fatal("player 1 is not drawn")
+	}
+	// Its intro shows small sprites too: the body is the tallest.
+	q := slices.MaxFunc(drawn, func(a, b Op) int { return cmp.Compare(a.Quad[2][1]-a.Quad[0][1], b.Quad[2][1]-b.Quad[0][1]) }).Quad
+	return q[0][0], q[0][1], q[2][0], q[2][1]
+}
+
+const noDepth = "[Info]\nname = x\nmugenversion = 1.1\n"
+
+// An old stage's topscale draws the fighters smaller, each about its feet, and
+// its shadow with it (char.go:13506-13521, system.go:2114-2131).
+func TestMatch_TheStagesScalingSizesAFighterAboutItsFeet(t *testing.T) {
+	v, f := depthFlow(t, noDepth)
+	x0, y0, x1, y1 := spriteSpan(t, v, f)
+	v, f = depthFlow(t, "[Info]\nname = x\n[Scaling]\ntopz = 0\nbotz = 50\ntopscale = .5\nbotscale = .5\n")
+	hx0, hy0, hx1, hy1 := spriteSpan(t, v, f)
+	sx, sy := fighterAt(f.Match, 0, v.groundY, float32(v.camX))
+	about := func(p, pivot float32) float32 { return pivot + (p-pivot)/2 }
+	if !near(hx0, about(x0, sx)) || !near(hx1, about(x1, sx)) || !near(hy0, about(y0, sy)) || !near(hy1, about(y1, sy)) {
+		t.Errorf("sprite at %v,%v %v,%v, want half of %v,%v %v,%v about %v,%v", hx0, hy0, hx1, hy1, x0, y0, x1, y1, sx, sy)
+	}
+}
+
+// Between open bounds the depth also moves a fighter: down by the depth, and
+// towards the camera's middle by its size.
+func TestMatch_AnOpenStageDrawsAFighterAtItsDepth(t *testing.T) {
+	v, f := depthFlow(t, noDepth)
+	x0, y0, _, _ := spriteSpan(t, v, f)
+	v, f = depthFlow(t, "[Info]\nname = x\n[PlayerInfo]\np1startx = -70\np2startx = 70\np1facing = 1\np2facing = -1\nleftbound = -1000\nrightbound = 1000\ntopbound = -40\nbotbound = 40\np1startz = -20\np2startz = -20\n[Scaling]\ntopz = 0\nbotz = 40\ntopscale = 1\nbotscale = 1.5\n")
+	dx0, dy0, _, _ := spriteSpan(t, v, f)
+	const size = .75
+	if want := ViewWidth/2 + (x0-ViewWidth/2)*size; !near(dx0, want) {
+		t.Errorf("left edge at %v, want %v", dx0, want)
+	}
+	if want := v.groundY + (y0-v.groundY)*size - 20; !near(dy0, want) {
+		t.Errorf("top edge at %v, want %v", dy0, want)
 	}
 }
 

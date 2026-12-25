@@ -37,6 +37,11 @@ type Cast struct {
 	// bottom left corners land: x in the common space from the stage's origin,
 	// y down from the fighters' ground line.
 	Corners [4][2]float64
+	// Anchor is where the body's own anchor goes in it, in the Corners' space.
+	Anchor [2]float64
+	// TakesDepth is unset for an explod on a stage with closed depth bounds,
+	// which keeps its size (char.go:2430-2433).
+	TakesDepth bool
 	// Colour is the shadow's tint, or the reflection's multiplier (0 to 1).
 	Colour [3]float64
 	// Weight (0 to 1) is how far a shadow darkens towards Colour where the
@@ -216,6 +221,7 @@ type caster struct {
 	// wrote (shadowColour) and casts a shadow or a reflection only when it
 	// asks (shadow, reflection).
 	own                bool
+	explod             bool
 	shadowColour       [3]int
 	shadow, reflection bool
 }
@@ -335,7 +341,7 @@ func (m *Match) explodCaster(slot int, e engine.Explod, priority int) caster {
 	if alpha, fromFrame := e.ShadowAlpha(); !fromFrame {
 		c.transAlpha = alpha
 	}
-	c.own, c.shadowColour = true, e.Shadow
+	c.own, c.explod, c.shadowColour = true, true, e.Shadow
 	c.shadow, c.reflection = e.HasShadow(), e.HasReflection()
 	return c
 }
@@ -386,7 +392,7 @@ func (m *Match) castOf(dst []Cast, c caster) []Cast {
 	body := SpriteCorners(fr, sp.Width, sp.Height, sp.AxisX, sp.AxisY, c.facing, c.scale, c.angle, bx, by, c.offsetFix)
 	unit := StageScale(m.stage, FighterSpace)
 	above := c.pos.Y // the height over the ground: the draw offset is not part of it
-	base := Cast{Owner: c.slot, Group: fr.Group, Image: fr.Image, Helper: c.helper, priority: c.priority}
+	base := Cast{Owner: c.slot, Group: fr.Group, Image: fr.Image, Helper: c.helper, TakesDepth: !c.explod || m.DepthOf(c.slot).Open, priority: c.priority}
 
 	if img := m.stage.Reflection; img.Intensity > 0 && c.reflection {
 		intensity := img.Intensity
@@ -398,7 +404,7 @@ func (m *Match) castOf(dst []Cast, c caster) []Cast {
 			spot := m.imageSpot(img.FighterImage, c, reflectMod, bx, by, unit)
 			r := base
 			r.Kind = CastReflection
-			r.Corners = spot.laid(body, bx, by)
+			r.Corners, r.Anchor = spot.laid(body, bx, by), [2]float64{spot.ax, spot.ay}
 			r.Weight = float64(intensity) / 255 * (1 - fade)
 			r.Colour = [3]float64{float64(img.Color.R) / 255, float64(img.Color.G) / 255, float64(img.Color.B) / 255}
 			if reflectMod.HasColor {
@@ -425,7 +431,7 @@ func (m *Match) castOf(dst []Cast, c caster) []Cast {
 				spot := m.imageSpot(img, c, shadowMod, bx, by, unit)
 				s := base
 				s.Kind = CastShadow
-				s.Corners = spot.laid(body, bx, by)
+				s.Corners, s.Anchor = spot.laid(body, bx, by), [2]float64{spot.ax, spot.ay}
 				s.Weight, s.Colour, s.Subtracts = weight, colour, subtracts
 				dst = append(dst, s)
 			}

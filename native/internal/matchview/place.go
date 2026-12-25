@@ -24,12 +24,28 @@ func rgb(r, g, b uint8) [4]float32 {
 }
 
 // projection is what a corner goes through between the match's space and the
-// view: the camera's zoom about a point, then the screen shake down. Applied
-// here once, so no painter keeps a zoom or a shift of its own.
+// view: the stage's depth, the camera's zoom about a point, then the screen
+// shake down. Applied here once, so no painter keeps a zoom or a shift of its
+// own.
 type projection struct {
+	depth standing
 	// zoom is the scale about zoomX, zoomY; 0 for none.
 	zoom, zoomX, zoomY float32
 	shiftY             float32
+}
+
+// standing is how the stage's depth draws one thing (game.StageDepth): scaled
+// about x, y, then moved down by drop. The zero value changes nothing.
+type standing struct {
+	on                bool
+	scale, x, y, drop float32
+}
+
+func (s standing) corner(x, y float32) (float32, float32) {
+	if !s.on {
+		return x, y
+	}
+	return s.x + (x-s.x)*s.scale, s.y + (y-s.y)*s.scale + s.drop
 }
 
 // zoomAbout scales what follows by scale about x, y; a scale of 1 is no zoom.
@@ -44,7 +60,7 @@ func (p *projection) zoomAbout(scale, x, y float32) {
 // quad is the corners of c as the view shows them.
 func (p projection) quad(c [4][2]float32) [4][2]float32 {
 	for i, corner := range c {
-		x, y := corner[0], corner[1]
+		x, y := p.depth.corner(corner[0], corner[1])
 		if p.zoom != 0 {
 			x = p.zoomX + (x-p.zoomX)*p.zoom
 			y = p.zoomY + (y-p.zoomY)*p.zoom
@@ -52,6 +68,23 @@ func (p projection) quad(c [4][2]float32) [4][2]float32 {
 		c[i] = [2]float32{x, y + p.shiftY}
 	}
 	return c
+}
+
+// stand puts what is drawn next at the depth of the fighter of slot, feetX and
+// feetY being where the thing's own anchor is on the view. The caller clears
+// v.proj.depth once it is drawn.
+// shortcut: a 3D body and the collision boxes view are left out of the depth.
+func (v *View) stand(m *game.Match, slot int, feetX, feetY float32) {
+	depth := m.DepthOf(slot)
+	if depth.Plain() {
+		return
+	}
+	at := standing{on: true, scale: float32(depth.Scale), x: feetX, y: feetY}
+	if depth.Open {
+		// Everything at this depth shrinks towards the camera's middle and the ground (system.go:2152-2158).
+		at.x, at.y, at.drop = ViewWidth/2, v.groundY, float32(depth.Drop)
+	}
+	v.proj.depth = at
 }
 
 // box is the corners of the axis-aligned rectangle x0, y0 to x1, y1: top
