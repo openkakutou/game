@@ -104,3 +104,44 @@ func TestFlow_AButtonInTheWinPosesSkipsToTheFadeOut(t *testing.T) {
 	}
 	tickUntil(t, f, 40, func() bool { return m.State.Round == 2 })
 }
+
+// system.go:3393 and 3485-3494: a round's win counts over.hittime (10) ticks after
+// the decision, and its icon comes with the win poses.
+func TestMatch_TheRoundsWinCountsAtTheHitTimeAndItsIconComesWithThePoses(t *testing.T) {
+	f := fadeFlow(t, 3)
+	m := f.Match
+	intro := func() int { n, _ := m.Intro(); return n }
+	counted, shown := 0, 0
+	for n := 0; n < 2000 && !m.RoundEnded(); n++ {
+		f.Tick([2]input.TickInput{})
+		if counted == 0 && len(m.Wins[0]) == 1 {
+			counted = intro()
+		}
+		if shown == 0 && len(m.WinsShown(0)) == 1 {
+			shown = intro()
+		}
+	}
+	if counted != -10 {
+		t.Errorf("the win counts at intro %d, want -10", counted)
+	}
+	if shown != -90 {
+		t.Errorf("the icon shows at intro %d, want -90 (over.waittime 45, over.wintime 45)", shown)
+	}
+	f.Tick([2]input.TickInput{})
+	if len(m.WinsShown(0)) != 1 {
+		t.Errorf("%d wins shown in the next round, want 1", len(m.WinsShown(0)))
+	}
+}
+
+// A round played again from the pause menu gives back the win it had counted.
+func TestMatch_ResetPositionsTakesBackTheWinOfTheRoundNotOver(t *testing.T) {
+	f := fadeFlow(t, 3)
+	m := f.Match
+	tickUntil(t, f, 200, func() bool { return len(m.Wins[0]) == 1 })
+	if err := m.ResetPositions(); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Wins[0]) != 0 || len(m.WinsShown(0)) != 0 {
+		t.Errorf("wins %v after the round starts over, want none", m.Wins[0])
+	}
+}

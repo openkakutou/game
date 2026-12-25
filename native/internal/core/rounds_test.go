@@ -20,7 +20,10 @@ func shortMatch(t *testing.T) *Core {
 	return c
 }
 
-const fiveTicks = `"elapsedMs":83.4` // 5 ticks, the most a frame runs
+const (
+	fiveTicks = `"elapsedMs":83.4` // 5 ticks, the most a frame runs
+	oneTick   = `"elapsedMs":16.7` // the tick that ends a round is on one frame only
+)
 
 // playUntil sends frames with req until done reports true, at most max frames.
 func playUntil(t *testing.T, c *Core, req string, max int, done func(frameOf) bool) frameOf {
@@ -40,7 +43,7 @@ func roundEnded(f frameOf) bool { return f.Match["roundEnded"] == true }
 
 func TestRounds_ATimeoutWithNoDamageIsADrawAndTheNextRoundRestartsTheLayers(t *testing.T) {
 	c := shortMatch(t)
-	f := playUntil(t, c, `{`+fiveTicks+`}`, 2000, roundEnded)
+	f := playUntil(t, c, `{`+oneTick+`}`, 4000, roundEnded)
 	// Pinned: 1 s of fight on the 60 Hz clock, nobody hurt.
 	if f.Match["outcome"] != "draw" || f.Match["timer"] != 0.0 || f.Match["roundWinner"] != -1.0 ||
 		f.Match["over"] != false || f.Match["winner"] != -1.0 {
@@ -70,7 +73,7 @@ func TestRounds_ATimeoutWithNoDamageIsADrawAndTheNextRoundRestartsTheLayers(t *t
 func TestRounds_ATimeoutWithAHealthLeadIsWonByTheLeader(t *testing.T) {
 	c := shortMatch(t)
 	c.flow.flow.Match.State.Fighters[1].Health = 500
-	f := playUntil(t, c, `{`+fiveTicks+`}`, 2000, roundEnded)
+	f := playUntil(t, c, `{`+oneTick+`}`, 4000, roundEnded)
 	if f.Match["outcome"] != "timeout" || f.Match["roundWinner"] != 0.0 || f.Match["over"] != false {
 		t.Fatalf("round end = %v, want a timeout won by player 1", f.Match)
 	}

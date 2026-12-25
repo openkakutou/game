@@ -418,6 +418,12 @@ type Match struct {
 	// motion takes several frames for a tick (RoundRunner.Frames).
 	heldFrames int
 	roundOver  bool
+	// winNoted says that the round's win is in Wins, which held winsBefore
+	// ones before it.
+	winNoted bool
+	// timings are the setup's round timings, the unset ones filled in.
+	timings    round.Timings
+	winsBefore [2]int
 	// fightTicks is the fight time of the match's rounds so far.
 	fightTicks int
 	// roundFightTicks is the fight time of the current round alone.
@@ -465,7 +471,7 @@ func newMatch(st *stage.Stage, setup Setup) (*Match, error) {
 	// (Ikemen GO scales a stage's values by its localscl): the camera, the
 	// screen edges and the stage bounds are taken into it.
 	k := FighterScale(st)
-	m := &Match{Setup: setup, stage: st, Bounds: scaleBounds(ResolveBounds(st), k), Progress: progress}
+	m := &Match{Setup: setup, timings: setup.roundTimings(), stage: st, Bounds: scaleBounds(ResolveBounds(st), k), Progress: progress}
 	m.winsNeeded = [2]int{progress.RoundsToWin(), progress.RoundsToWin()}
 	m.State.RandSeed = setup.Seed
 	m.cam = NewStageCamera(st, CameraTension(st), k, mugenLocalWidth)
@@ -527,6 +533,7 @@ func (m *Match) ResetPositions() error {
 	if m.team != nil {
 		return fmt.Errorf("a team match has no positions to reset")
 	}
+	m.forgetRoundWin()
 	err := m.reset(m.State.Round)
 	if err != nil {
 		return err
@@ -635,7 +642,7 @@ func (m *Match) startPalRemaps() {
 // startRound clears what the last round left on show and puts the camera at
 // the start.
 func (m *Match) startRound() {
-	m.roundOver = false
+	m.roundOver, m.winNoted = false, false
 	m.receivedHits, m.comboCount = [match.MaxPlayers]int{}, [2]int{}
 	m.heldFrames = 0
 	m.tick = 0
@@ -924,10 +931,10 @@ func (m *Match) settleRound(decided round.RoundResult, decidedBefore, over bool)
 	if decided.Outcome != round.OutcomeNone && !decidedBefore {
 		m.LastRound = decided
 	}
+	m.noteRoundWin(decided, over)
 	if over {
 		m.roundOver = true
 		m.Progress = m.Progress.RecordRoundResult(decided)
-		m.recordWin(decided)
 		m.Over, m.Winner = m.outcomeOf(m.Progress)
 	}
 }

@@ -26,7 +26,7 @@ func Fill(st *view.State, f *game.Flow, faces *view.Faces) {
 	st.Round = m.State.Round
 	for side := range st.Wins {
 		st.Wins[side] = st.Wins[side][:0]
-		for _, w := range m.Wins[side] {
+		for _, w := range m.WinsShown(side) {
 			st.Wins[side] = append(st.Wins[side], view.Win{Type: view.WinType(w.Type), Perfect: w.Perfect})
 		}
 		st.WinsNeeded[side] = m.WinsNeeded(side)
