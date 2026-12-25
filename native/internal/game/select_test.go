@@ -41,6 +41,26 @@ func TestDiscoverCharacters_DisplayNameIsDisplaynameThenNameThenTheFolder(t *tes
 	}
 }
 
+// The .def is read once, by the character library, as Ikemen GO reads it: a ";"
+// ends a value even between quotes, only the first [Info] counts, and a key ends
+// at its first space.
+func TestDiscoverCharacters_ReadsInfoAsIkemenGODoes(t *testing.T) {
+	fsys := charFS(map[string]string{
+		"chars/a/a.def": "[Info]\nname = \"A\"\nauthor = \"Mouser; and friends\"\n[Info]\ndisplayname = \"Second\"\n",
+		"chars/b/b.def": "[Info]\nname shown = \"B\"\nauthor = Warner\n",
+	})
+	got, err := DiscoverCharacters(fsys, "chars")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[0].Display != "A" || got[0].Author != "\"Mouser" {
+		t.Errorf("a is %q by %q, want A by \"Mouser", got[0].Display, got[0].Author)
+	}
+	if got[1].Display != "B" || got[1].Author != "Warner" {
+		t.Errorf("b is %q by %q, want B by Warner", got[1].Display, got[1].Author)
+	}
+}
+
 func TestDiscoverStages_DisplayNameIsDisplaynameThenNameThenTheFileName(t *testing.T) {
 	fsys := charFS(map[string]string{
 		"stages/a.def":     "[Info]\nname = \"Alpha\"\ndisplayname = \"Alpha Arena\"\n[BGdef]\n",

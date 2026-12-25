@@ -65,7 +65,8 @@ type Fighter struct {
 	PalDefaults []int
 	// PalKeymap is the .def's [Palette Keymap]: the palette each select button
 	// gives, by button number minus one (a, b, c, x, y, z, then start with
-	// them); 0 where the .def writes none, the button's own number.
+	// them); 0 where the .def writes none, the button's own number (see
+	// buttonPalettes).
 	PalKeymap [PaletteMax]int
 	// Model is the character's 3D model (.def "model"), nil for a sprite
 	// character and when the model could not be loaded, which ModelErr tells.
@@ -143,12 +144,9 @@ func loadFighterWith(load programLoader, fsys fs.FS, defName string, searchDirs 
 	f := &Fighter{Char: c, Cmd: commands, SffPath: joinResolved(fsys, []string{dir}, c.SpriteFile), Program: program, Missing: missing}
 	f.Acts = readActPalettes(fsys, dir, c.Palettes)
 	f.SheetV1 = spriteFileIsV1(fsys, f.SffPath)
-	if raw, err := fs.ReadFile(fsys, defName); err == nil {
-		info := readDefInfo(raw)
-		f.LifebarName = info.lifebarName()
-		f.PalDefaults = info.palDefaults
-		f.PalKeymap = info.palKeymap
-	}
+	f.LifebarName = lifebarName(c)
+	f.PalDefaults = c.PalDefaults
+	f.PalKeymap = buttonPalettes(c.PalKeymap)
 	if c.Model != "" {
 		f.loadModel(fsys, dir, c.Model)
 		if f.ModelErr != nil {

@@ -7,37 +7,27 @@ import (
 	"io/fs"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 
+	"github.com/openkakutou/character"
+	chardef "github.com/openkakutou/character/def"
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/sff"
 )
 
-// defInfo is what the select screens read of a .def: its [Info] names and
-// author, and its [Files] sprite file.
-type defInfo struct {
-	name, displayName, lifebarname, author, sprite string
-	// palDefaults are [Info] pal.defaults, in the order written.
-	palDefaults []int
-	// palKeymap is [Palette Keymap]: the palette each button gives, by button
-	// number minus one (a, b, c, x, y, z, then start with them); 0 where the
-	// .def writes none.
-	palKeymap [PaletteMax]int
-}
-
-// display is the name to show: displayname when the .def sets one, else its
-// name, else fallback (the folder or file name). MUGEN's .def has displayname
-// for the select screens and name for the character's identity; real
-// characters such as Kung Fu Man set both (testdata/reference/chars/kfm), and
-// roadmap decision 034 takes the screens' name from [Info] name/displayname.
-// The folder fallback is OpenKakutou's, for a .def that names nothing.
-func (i defInfo) display(fallback string) string {
-	if i.displayName != "" {
-		return i.displayName
+// selectName is the name the select screens show: displayname when the .def
+// sets one, else its name, else fallback (the folder or file name). MUGEN's
+// .def has displayname for the select screens and name for the character's
+// identity; real characters such as Kung Fu Man set both
+// (testdata/reference/chars/kfm), and roadmap decision 034 takes the screens'
+// name from [Info] name/displayname. The folder fallback is OpenKakutou's, for
+// a .def that names nothing.
+func selectName(info chardef.CharacterInfo, fallback string) string {
+	if info.DisplayName != "" {
+		return info.DisplayName
 	}
-	if i.name != "" {
-		return i.name
+	if info.Name != "" {
+		return info.Name
 	}
 	return fallback
 }
@@ -45,105 +35,32 @@ func (i defInfo) display(fallback string) string {
 // lifebarName is the name the fight's lifebar shows, as Ikemen GO's
 // loadDef reads it (char.go:4247-4255): lifebarname, else displayname, else
 // name; empty when the .def names nothing.
-func (i defInfo) lifebarName() string {
-	if i.lifebarname != "" {
-		return i.lifebarname
+func lifebarName(c *character.Character) string {
+	if c.LifebarName != "" {
+		return c.LifebarName
 	}
-	if i.displayName != "" {
-		return i.displayName
+	if c.DisplayName != "" {
+		return c.DisplayName
 	}
-	return i.name
+	return c.Name
 }
 
-// readDefInfo reads the [Info] and [Files] sections of a .def: section and
-// key names are case-insensitive, a value is quoted or ends at a ";" comment,
-// and the first occurrence of a key wins.
-func readDefInfo(src []byte) defInfo {
-	var info defInfo
-	section := ""
-	for _, raw := range strings.Split(strings.ReplaceAll(string(src), "\r\n", "\n"), "\n") {
-		line := strings.TrimSpace(strings.TrimPrefix(raw, "\uFEFF"))
-		if strings.HasPrefix(line, "[") {
-			end := strings.Index(line, "]")
-			if end > 0 {
-				section = strings.ToLower(strings.TrimSpace(line[1:end]))
-			}
+// buttonPalettes is a .def's [Palette Keymap] by button number minus one (a, b,
+// c, x, y, z, then start with them): 0 where it writes none, and palette 1 for a
+// number that is no palette (char.go:4302-4306 @ 54d4148a).
+func buttonPalettes(keymap map[string]int) [PaletteMax]int {
+	var palettes [PaletteMax]int
+	for i, key := range chardef.PaletteKeys {
+		pal, written := keymap[key]
+		if !written {
 			continue
 		}
-		key, value, ok := strings.Cut(line, "=")
-		if !ok {
-			continue
+		if pal < 1 || pal > PaletteMax {
+			pal = 1
 		}
-		value = defValue(value)
-		switch section + "." + strings.ToLower(strings.TrimSpace(key)) {
-		case "info.name":
-			setFirst(&info.name, value)
-		case "info.displayname":
-			setFirst(&info.displayName, value)
-		case "info.lifebarname":
-			setFirst(&info.lifebarname, value)
-		case "info.author":
-			setFirst(&info.author, value)
-		case "files.sprite":
-			setFirst(&info.sprite, value)
-		case "info.pal.defaults":
-			if info.palDefaults == nil {
-				info.palDefaults = defNumbers(value)
-			}
-		default:
-			if section == "palette keymap" {
-				info.setKeymap(strings.ToLower(strings.TrimSpace(key)), value)
-			}
-		}
+		palettes[i] = pal
 	}
-	return info
-}
-
-// keymapButtons are the keys of [Palette Keymap], in the order of the buttons
-// numbered 1 to 12 (system.go:5628-5640 @ 54d4148a).
-var keymapButtons = [PaletteMax]string{"a", "b", "c", "x", "y", "z", "a2", "b2", "c2", "x2", "y2", "z2"}
-
-// setKeymap records the palette a [Palette Keymap] key gives, the first one
-// written for a key; a value that is no number is left out.
-func (i *defInfo) setKeymap(key, value string) {
-	n := slices.Index(keymapButtons[:], key)
-	if n < 0 || i.palKeymap[n] != 0 {
-		return
-	}
-	if pal, err := strconv.Atoi(value); err == nil && pal > 0 {
-		i.palKeymap[n] = pal
-	}
-}
-
-// defNumbers are the integers of a comma-separated value, the ones that are
-// not numbers left out.
-func defNumbers(value string) []int {
-	var out []int
-	for _, field := range strings.Split(value, ",") {
-		if n, err := strconv.Atoi(strings.TrimSpace(field)); err == nil {
-			out = append(out, n)
-		}
-	}
-	return out
-}
-
-func setFirst(dst *string, value string) {
-	if *dst == "" {
-		*dst = value
-	}
-}
-
-// defValue is the value of a .def line: what is inside the first pair of
-// double quotes, else the text up to a ";" comment.
-func defValue(raw string) string {
-	raw = strings.TrimSpace(raw)
-	if strings.HasPrefix(raw, `"`) {
-		if end := strings.Index(raw[1:], `"`); end >= 0 {
-			return raw[1 : 1+end]
-		}
-	}
-	text, _, _ := strings.Cut(raw, ";")
-	return strings.TrimSpace(text)
+	return palettes
 }
 
 // SortEntries orders a roster by the screenpack's sort rule: by "folder"

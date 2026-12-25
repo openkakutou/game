@@ -23,7 +23,7 @@ type Entry struct {
 	// DefPath is the name of its .def in the content file system.
 	DefPath string
 	// Display is the name shown on the select screens: the .def [Info]
-	// displayname, else its name, else Name (see readDefInfo).
+	// displayname, else its name, else Name (see selectName).
 	Display string
 	// Author is the .def [Info] author, "" when it has none.
 	Author string
@@ -98,10 +98,14 @@ func DiscoverStages(fsys fs.FS, root string) ([]Entry, error) {
 	return out, nil
 }
 
-// stageEntry builds the entry of the stage name, whose .def is defPath, data.
+// stageEntry builds the entry of the stage name, whose .def is defPath, data:
+// a stage's [Info] is read as a character's.
 func stageEntry(name, defPath string, data []byte) Entry {
-	info := readDefInfo(data)
-	return Entry{Name: name, DefPath: defPath, Display: info.display(name), Author: info.author}
+	info, err := chardef.Parse(bytes.NewReader(data))
+	if err != nil {
+		return Entry{Name: name, DefPath: defPath, Display: name}
+	}
+	return Entry{Name: name, DefPath: defPath, Display: selectName(info, name), Author: info.Author}
 }
 
 // StageEntryOf builds the entry of the stage name whose .def is defPath, for
@@ -138,13 +142,13 @@ func characterEntry(fsys fs.FS, name, def string) Entry {
 	if err != nil {
 		return e
 	}
-	info := readDefInfo(data)
-	e.Display, e.Author = info.display(name), info.author
-	if character, err := chardef.Parse(bytes.NewReader(data)); err == nil {
-		e.LocalcoordWidth = character.LocalCoordWidth
+	info, err := chardef.Parse(bytes.NewReader(data))
+	if err != nil {
+		return e
 	}
-	if info.sprite != "" {
-		e.Sprite = joinResolved(fsys, []string{path.Dir(def)}, info.sprite)
+	e.Display, e.Author, e.LocalcoordWidth = selectName(info, name), info.Author, info.LocalCoordWidth
+	if info.SpriteFile != "" {
+		e.Sprite = joinResolved(fsys, []string{path.Dir(def)}, info.SpriteFile)
 	}
 	return e
 }
