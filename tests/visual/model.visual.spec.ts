@@ -57,7 +57,7 @@ async function serveMannequin(page: Page) {
   });
 }
 
-test("two 3D characters stand on the floor facing each other", async ({
+test("a 3D character plays the computer on the floor, which has downed the first by the capture", async ({
   page,
 }) => {
   test.setTimeout(480_000);
