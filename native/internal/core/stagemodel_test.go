@@ -134,12 +134,18 @@ func TestStageModel_IsReadOnceTheFileIsMountedAndFedFrameByFrame(t *testing.T) {
 	if f1 == nil || f1.Worlds == nil || len(f1.Worlds) == 0 {
 		t.Fatalf("the first frame gives no matrices: %+v", f1)
 	}
+	if len(f1.Rows) != 1 || f1.Rows[0] != (model3d.RowRun{First: 0, Count: 1}) {
+		t.Errorf("the first frame gives rows %v, want the only one", f1.Rows)
+	}
 	if f1.ViewProj == ([16]float32{}) {
 		t.Error("no camera matrix")
 	}
 	frame(t, c, `{"elapsedMs":16.7}`)
 	if f2 := c.StageFrame(); f2.Worlds != nil {
 		t.Error("matrices sent again though nothing moved")
+	}
+	if allocs := testing.AllocsPerRun(20, func() { c.StageFrame() }); allocs != 0 {
+		t.Errorf("StageFrame allocates %v times a frame, want 0", allocs)
 	}
 	f := frame(t, c, `{"elapsedMs":16.7}`)
 	ops := f.Match["scene"].(map[string]any)["ops"].([]any)

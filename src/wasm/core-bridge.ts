@@ -1865,23 +1865,18 @@ export function stageFrame(): StageModelFrame | null {
     return null;
   }
   if (raw === null) return null;
-  const { viewProj, worlds, morphs, mul, add } = raw;
+  const { viewProj, worlds, rows, morphs, mul, add } = raw;
   if (
     !(viewProj instanceof Float32Array) ||
     !(worlds === null || worlds instanceof Float32Array) ||
+    !Array.isArray(rows) ||
     !Array.isArray(morphs) ||
     !(mul instanceof Float32Array) ||
     !(add instanceof Float32Array)
   ) {
     return null;
   }
-  return {
-    viewProj,
-    worlds,
-    morphs: morphs as StageModelFrame["morphs"],
-    mul,
-    add,
-  };
+  return raw as unknown as StageModelFrame;
 }
 
 /** The built-in bitmap font of the game's own texts, as the core has it; null when the core cannot give it. */

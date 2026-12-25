@@ -28,12 +28,14 @@ export interface StageModel {
   fragmentShader: string;
 }
 
-/** What a frame of the model changes. */
+/** What a frame of the model changes. The core gives the same object and arrays at each frame, written over: read it before the next one. */
 export interface StageModelFrame {
   /** The camera's matrix, column-major. */
   viewProj: Float32Array;
-  /** The node and joint matrices when they moved; null when they did not. */
+  /** All the node and joint matrices when some moved; null when none did. */
   worlds: Float32Array | null;
+  /** The rows of the matrix texture that changed: the first row and the number of rows of each run, one after the other. */
+  rows: number[];
   /** Runs of vertices whose morphed values changed. */
   morphs: { first: number; count: number; data: Float32Array }[];
   /** The stage's PalFX: multiplied, then added. */

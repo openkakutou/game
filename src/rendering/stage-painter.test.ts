@@ -87,6 +87,7 @@ const bitmap = () => ({ close() {} }) as unknown as ImageBitmap;
 const frame = (worlds: Float32Array | null = null): StageModelFrame => ({
   viewProj: new Float32Array(16),
   worlds,
+  rows: worlds === null ? [] : [0, 2],
   morphs: [],
   mul: new Float32Array([1, 1, 1]),
   add: new Float32Array([0, 0, 0]),
@@ -119,11 +120,11 @@ describe("createStagePainter", () => {
       ["ONE", "ONE"],
       ["ONE", "ONE_MINUS_SRC_ALPHA"],
     ]);
-    // The third group has no texture: the shader is told so.
+    // The third group has no texture: the shader is told so, once.
     const textured = named(calls, "uniform1i")
       .filter((c) => c[1] === "textured")
       .map((c) => c[2]);
-    expect(textured).toEqual([1, 1, 0]);
+    expect(textured).toEqual([1, 0]);
     expect(named(calls, "enable").some((c) => c[1] === "DEPTH_TEST")).toBe(
       true,
     );
@@ -171,12 +172,55 @@ describe("createStagePainter", () => {
     painter.beginFrame(frame(null));
     expect(named(calls, "texSubImage2D")).toHaveLength(1);
 
+    // Only the rows that changed, each run from its place in the matrices.
+    const worlds = new Float32Array(16 * 256 * 4);
+    calls.length = 0;
+    painter.beginFrame({ ...frame(worlds), rows: [0, 1, 2, 2] });
+    const uploads = named(calls, "texSubImage2D").map((c) => [
+      c[4],
+      c[6],
+      c[9],
+      c[10],
+    ]);
+    expect(uploads).toEqual([
+      [0, 1, worlds, 0],
+      [2, 2, worlds, 2 * 256 * 16],
+    ]);
+
     const data = new Float32Array(18).fill(7);
     painter.beginFrame({ ...frame(), morphs: [{ first: 2, count: 1, data }] });
     const sub = named(calls, "bufferSubData");
     expect(sub).toHaveLength(1);
     expect(sub[0][2]).toBe(2 * 18 * 4);
     expect(sub[0][3]).toBe(data);
+  });
+
+  it("sets a uniform of the groups only when it changes", () => {
+    const { gl, calls } = recordingGl();
+    const alike = model({
+      groups: new Float32Array([
+        ...group(0, 3, 0),
+        ...group(3, 3, 0),
+        ...group(6, 3, 1),
+        ...group(9, 3, 1, { double: 1, mode: 2 }),
+      ]),
+      backCount: 4,
+    });
+    const painter = createStagePainter(gl, alike, [bitmap(), bitmap()]);
+    while (painter.pending() > 0) painter.uploadNext();
+    painter.beginFrame(frame());
+    calls.length = 0;
+
+    painter.draw(false);
+
+    const set = (uniform: string) =>
+      calls.filter((c) => /^uniform/.test(c[0]) && c[1] === uniform).length;
+    expect(
+      ["factor", "cutoff", "textured", "mode", "doubleSided"].map(set),
+    ).toEqual([1, 1, 1, 2, 2]);
+    calls.length = 0;
+    painter.draw(false); // the program keeps them, but another match may not
+    expect(set("factor")).toBe(1);
   });
 
   it("uploads one texture a call, and has none before", () => {

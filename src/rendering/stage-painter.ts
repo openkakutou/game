@@ -64,6 +64,19 @@ function compile(
   return shader;
 }
 
+/** Whether the `count` numbers of `a` at `i` are the ones at `j`. */
+function sameNumbers(
+  a: Float32Array,
+  i: number,
+  j: number,
+  count: number,
+): boolean {
+  for (let k = 0; k < count; k++) {
+    if (a[i + k] !== a[j + k]) return false;
+  }
+  return true;
+}
+
 /**
  * Builds the painter of `model` with its decoded textures (`images`, one per
  * `model.textures`, `null` where one could not be decoded: its draws go
@@ -192,17 +205,21 @@ export function createStagePainter(
       frame = changes;
       if (changes.worlds !== null) {
         gl.bindTexture(gl.TEXTURE_2D, matrices);
-        gl.texSubImage2D(
-          gl.TEXTURE_2D,
-          0,
-          0,
-          0,
-          4 * MATRICES_PER_ROW,
-          model.matrixRows,
-          gl.RGBA,
-          gl.FLOAT,
-          changes.worlds,
-        );
+        const { rows } = changes;
+        for (let i = 0; i < rows.length; i += 2) {
+          gl.texSubImage2D(
+            gl.TEXTURE_2D,
+            0,
+            0,
+            rows[i],
+            4 * MATRICES_PER_ROW,
+            rows[i + 1],
+            gl.RGBA,
+            gl.FLOAT,
+            changes.worlds,
+            rows[i] * 16 * MATRICES_PER_ROW,
+          );
+        }
       }
       if (changes.morphs.length > 0) {
         gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
@@ -248,9 +265,12 @@ export function createStagePainter(
       gl.bindVertexArray(vao);
       let additive = false;
       let bound: WebGLTexture | null | undefined;
+      let wasTextured: boolean | undefined;
       const g = model.groups;
       for (let i = from; i < to; i++) {
         const o = i * GROUP_FIELDS;
+        // The group before, whose uniforms the program still has.
+        const before = i === from ? -1 : o - GROUP_FIELDS;
         const add = g[o + 10] !== 0;
         if (add !== additive) {
           additive = add;
@@ -270,11 +290,23 @@ export function createStagePainter(
           bound = texture;
           gl.bindTexture(gl.TEXTURE_2D, texture);
         }
-        gl.uniform4f(uniforms.factor, g[o + 3], g[o + 4], g[o + 5], g[o + 6]);
-        gl.uniform4f(uniforms.cutoff, g[o + 8], 0, 0, 0);
-        gl.uniform1i(uniforms.mode, g[o + 7]);
-        gl.uniform1i(uniforms.textured, texture === null ? 0 : 1);
-        gl.uniform1i(uniforms.doubleSided, g[o + 9] !== 0 ? 1 : 0);
+        if (before < 0 || !sameNumbers(g, before + 3, o + 3, 4)) {
+          gl.uniform4f(uniforms.factor, g[o + 3], g[o + 4], g[o + 5], g[o + 6]);
+        }
+        if (before < 0 || g[before + 8] !== g[o + 8]) {
+          gl.uniform4f(uniforms.cutoff, g[o + 8], 0, 0, 0);
+        }
+        if (before < 0 || g[before + 7] !== g[o + 7]) {
+          gl.uniform1i(uniforms.mode, g[o + 7]);
+        }
+        const textured = texture !== null;
+        if (textured !== wasTextured) {
+          wasTextured = textured;
+          gl.uniform1i(uniforms.textured, textured ? 1 : 0);
+        }
+        if (before < 0 || g[before + 9] !== g[o + 9]) {
+          gl.uniform1i(uniforms.doubleSided, g[o + 9] !== 0 ? 1 : 0);
+        }
         gl.drawElements(gl.TRIANGLES, g[o + 1], gl.UNSIGNED_INT, g[o] * 4);
       }
       gl.disable(gl.DEPTH_TEST);
