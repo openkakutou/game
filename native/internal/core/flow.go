@@ -6,7 +6,6 @@ import (
 	"github.com/openkakutou/character"
 	"io"
 	"io/fs"
-	"math/rand/v2"
 	"strings"
 	"testing/fstest"
 	"time"
@@ -98,10 +97,12 @@ type flowRequest struct {
 	Stages     []flowEntry `json:"stages"`
 	ViewWidth  int         `json:"viewWidth"`
 	ViewHeight int         `json:"viewHeight"`
-	// RandSeed seeds the flow's random draws (the CPUs'); 0, which the web
-	// sends, seeds them from the clock. A replay sets it to play again as before.
+	// RandSeed seeds the flow's random draws (the CPUs') and its matches; 0,
+	// which the web sends, seeds them from the clock. A test sets it to play
+	// again as before.
 	RandSeed uint64 `json:"randSeed"`
-	// NowMs is the time, in Unix milliseconds, a replay is named with; 0,
+	// NowMs is the time, in Unix milliseconds, a replay is named with and a
+	// RandSeed of 0 is taken from; 0,
 	// which the web sends, reads the clock. A test fixes it to compare two
 	// builds frame for frame.
 	NowMs int64 `json:"nowMs"`
@@ -180,13 +181,13 @@ func (c *Core) newFlowSession(chars, stages []game.Entry, view ui.View, randSeed
 	flow.Settings = settings
 	flow.Packs, _ = ui.DiscoverPacks(c.files)
 	flow.Lifebars, flow.Lifebar = lifebars, hud
-	if randSeed == 0 {
-		randSeed = uint64(time.Now().UnixNano())
-	}
-	flow.Rand = rand.New(rand.NewPCG(randSeed, 0)).IntN
 	if nowMs != 0 {
 		flow.Now = func() time.Time { return time.UnixMilli(nowMs).UTC() }
 	}
+	if randSeed == 0 {
+		randSeed = uint64(flow.Now().UnixNano())
+	}
+	flow.SeedRandom(randSeed)
 	flow.OmitQuit, flow.OmitControls, flow.OmitVideo = true, true, true
 	settings.NoteScreenpack(packNotices)
 	settings.NoteLifebar(lifebarNotices)

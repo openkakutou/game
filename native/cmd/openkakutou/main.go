@@ -9,7 +9,6 @@ package main
 import (
 	"errors"
 	"fmt"
-	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -168,13 +167,13 @@ func run() error {
 	flow.Replays = game.LoadReplays(fsys, host.ConfigWriter(root), host.ConfigRemover(root), warn)
 	flow.MaxPowerMode, flow.HideLifebars, flow.RunAILevel = run.MaxPowerMode, run.HideLifebars, run.AILevel
 	_, flow.ClsnDisplay = cl.Flags["-clsn"]
-	// The arcade ladder, the stages and the CPUs; a fixed seed under -frames,
+	// The arcade ladder, the stages, the CPUs and the matches; a fixed seed under -frames,
 	// so that a capture is the same on every run.
 	seed := uint64(time.Now().UnixNano())
 	if frames > 0 {
 		seed = 1
 	}
-	flow.Rand = rand.New(rand.NewPCG(seed, 0)).IntN
+	flow.SeedRandom(seed)
 	defer flow.SaveOpenConcern() // a closed window keeps the changes of the open screen
 	settings.NoteScreenpack(packNotices)
 	settings.NoteLifebar(lifebarNotices)

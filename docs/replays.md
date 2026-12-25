@@ -43,5 +43,5 @@ The inputs are the ones the match received, CPU's and players' alike, one entry 
 
 ## Known limits
 
-- The seed is the setup's `Seed`, which the game leaves at 0 for every match today (the engine's generator then starts from a fixed state), so it does not vary yet; a replay carries it so that one that does will replay.
+- The seed is the setup's `Seed`: the game takes Ikemen GO's `sys.randseed` from the clock once, when it starts (`Flow.SeedRandom`), and each match goes on from where the last one left it. A replay is played from its own seed and does not move the next match's. A replay saved before matches were seeded holds the seed 0 it was played with and still plays.
 - A replay depends on the installed content being the same files: a changed character plays differently.

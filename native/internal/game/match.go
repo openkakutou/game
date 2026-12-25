@@ -228,8 +228,8 @@ type Setup struct {
 	// Slow is the KO slow motion, the lifebar's slow.time, slow.fadetime
 	// and slow.speed; zero ones are Ikemen GO's defaults.
 	Slow SlowMotion
-	// Seed is the match's random seed, Ikemen GO's sys.randseed; 0 keeps the
-	// generator at its start value.
+	// Seed is the match's random seed, Ikemen GO's sys.randseed; the flow
+	// gives each match its own (Flow.SeedRandom), a replay holds it.
 	Seed int32
 }
 
