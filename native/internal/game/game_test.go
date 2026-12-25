@@ -94,6 +94,32 @@ func TestDiscoverStages_KeepsOnlyDefsWithBGdef(t *testing.T) {
 	}
 }
 
+func TestDiscoverStages_AHeaderInACommentIsNotAStage(t *testing.T) {
+	got, err := DiscoverStages(charFS(map[string]string{
+		"stages/notes.def": "; the [BGDef] section goes here\n[Info]\nname = x\n",
+		"stages/real.def":  "[BGDef] ; the background\nspr = a.sff\n",
+	}), "stages")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := names(got); len(n) != 1 || n[0] != "real" {
+		t.Fatalf("got %v, want [real]", n)
+	}
+}
+
+// Real stages start with a byte order mark, which hid the first section.
+func TestDiscoverStages_AByteOrderMarkDoesNotHideTheName(t *testing.T) {
+	got, err := DiscoverStages(charFS(map[string]string{
+		"stages/marked.def": "\ufeff[Info]\nname = \"Marked\"\nauthor = \"Someone\"\n[BGDef]\n",
+	}), "stages")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[0].Display != "Marked" || got[0].Author != "Someone" {
+		t.Errorf("shown as %q by %q, want Marked by Someone", got[0].Display, got[0].Author)
+	}
+}
+
 func TestSetupValidate(t *testing.T) {
 	for _, tc := range []struct {
 		s  Setup

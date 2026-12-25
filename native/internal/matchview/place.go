@@ -24,12 +24,31 @@ func rgb(r, g, b uint8) [4]float32 {
 }
 
 // projection is what a corner goes through between the match's space and the
-// view: the camera's zoom about a point, then the screen shake down. Applied
-// here once, so no painter keeps a zoom or a shift of its own.
+// view: the stage's depth, the camera's zoom about a point, then the screen
+// shake down. Applied here once, so no painter keeps a zoom or a shift of its
+// own.
 type projection struct {
+	depth standing
 	// zoom is the scale about zoomX, zoomY; 0 for none.
 	zoom, zoomX, zoomY float32
 	shiftY             float32
+}
+
+// standing is a thing drawn at its depth of the stage: where its feet and the
+// fighters' ground are on the view. The zero value changes nothing.
+type standing struct {
+	on     bool
+	depth  game.StageDepth
+	feet   [2]float64
+	ground float64
+}
+
+func (s standing) corner(x, y float32) (float32, float32) {
+	if !s.on {
+		return x, y
+	}
+	px, py := s.depth.Place(float64(x), float64(y), s.feet, s.ground)
+	return float32(px), float32(py)
 }
 
 // zoomAbout scales what follows by scale about x, y; a scale of 1 is no zoom.
@@ -44,7 +63,7 @@ func (p *projection) zoomAbout(scale, x, y float32) {
 // quad is the corners of c as the view shows them.
 func (p projection) quad(c [4][2]float32) [4][2]float32 {
 	for i, corner := range c {
-		x, y := corner[0], corner[1]
+		x, y := p.depth.corner(corner[0], corner[1])
 		if p.zoom != 0 {
 			x = p.zoomX + (x-p.zoomX)*p.zoom
 			y = p.zoomY + (y-p.zoomY)*p.zoom
@@ -52,6 +71,16 @@ func (p projection) quad(c [4][2]float32) [4][2]float32 {
 		c[i] = [2]float32{x, y + p.shiftY}
 	}
 	return c
+}
+
+// stand puts what is drawn next at depth, feetX and feetY being where the
+// thing's own anchor is on the view. The caller clears v.proj.depth once it is
+// drawn.
+func (v *View) stand(depth game.StageDepth, feetX, feetY float32) {
+	if depth.Plain() {
+		return
+	}
+	v.proj.depth = standing{on: true, depth: depth, feet: [2]float64{float64(feetX), float64(feetY)}, ground: float64(v.groundY)}
 }
 
 // box is the corners of the axis-aligned rectangle x0, y0 to x1, y1: top

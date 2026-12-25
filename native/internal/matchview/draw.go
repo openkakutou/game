@@ -56,6 +56,7 @@ func (v *View) drawPass(f *game.Flow, pass game.DrawPass) {
 		if d.Pass != pass {
 			continue
 		}
+		v.standDrawn(m, d)
 		switch d.Kind {
 		case game.DrawFighter:
 			v.drawFighter(f, d)
@@ -68,10 +69,9 @@ func (v *View) drawPass(f *game.Flow, pass game.DrawPass) {
 			at.remaps = m.HelperRemaps(d.Slot, d.Index)
 			at.offsetFix = d.OffsetFix
 			at.trans, at.alpha = d.Trans, d.TransAlpha
-			if d.Hidden {
-				continue
+			if !d.Hidden {
+				v.drawOwnAnim(m, d.Slot, game.Anim{No: d.Anim, Time: d.AnimTime, Owner: d.AnimOwner}, at, v.groundY, camX)
 			}
-			v.drawOwnAnim(m, d.Slot, game.Anim{No: d.Anim, Time: d.AnimTime, Owner: d.AnimOwner}, at, v.groundY, camX)
 		case game.DrawProjectile:
 			at := unscaled(d.Pos, d.Facing, d.Scale)
 			at.tint = m.ProjectileTint(d.Slot)
@@ -82,7 +82,32 @@ func (v *View) drawPass(f *game.Flow, pass game.DrawPass) {
 		case game.DrawSpark:
 			v.drawSpark(m, m.Sparks.Live[d.Index])
 		}
+		v.proj.depth = standing{}
 	}
+}
+
+// standDrawn puts what d stands for at its fighter's depth. An explod placed on
+// the screen has none (anim.go:1573-1579).
+func (v *View) standDrawn(m *game.Match, d game.Drawn) {
+	camX := float32(v.camX)
+	depth := m.DepthOf(d.Slot)
+	at := d.Pos
+	switch d.Kind {
+	case game.DrawFighter:
+		x, y := fighterAt(m, d.Slot, v.groundY, camX)
+		v.stand(depth, x, y)
+		return
+	case game.DrawGhost:
+		at = m.GhostOf(d).Position
+	case game.DrawExplod:
+		if m.Explods(d.Slot)[d.Index].Space == "screen" {
+			return
+		}
+		depth = depth.OfEffect()
+	case game.DrawSpark:
+		depth = depth.OfEffect()
+	}
+	v.stand(depth, ViewWidth/2+float32(at.X)-camX, fighterScreenY(v.groundY, float32(at.Y)))
 }
 
 // drawOwnAnim adds the animation anim (its frames are the animations of

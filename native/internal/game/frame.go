@@ -91,7 +91,8 @@ func (m *Match) BodyOf(slot int) Body {
 // are, turned about the vertical axis when it faces left. Models are not
 // scaled by [Size] nor by the ratio of a localcoord, as sprites are not by [Size]. The camera's zoom scales it as it
 // scales a sprite: its place about the view's middle and the ground line
-// pivotY the camera's height does not move, and its size.
+// pivotY the camera's height does not move, and its size. The stage's depth
+// sizes and moves it before the camera does.
 func (m *Match) BodyPlacement(slot int, body Body, groundY, camX, pivotY float64) [16]float32 {
 	pos, off, _ := m.FighterSpot(slot)
 	facing := 1
@@ -100,6 +101,8 @@ func (m *Match) BodyPlacement(slot int, body Body, groundY, camX, pivotY float64
 	}
 	x := ViewW/2 + pos.X + off[0] - camX
 	y := groundY - pos.Y + off[1]
+	depth := m.DepthOf(slot)
+	x, y = depth.Place(x, y, [2]float64{x, y}, groundY)
 	zoom := m.CameraZoom()
-	return body.Model.PlacementZoomed(facing, ZoomPoint(x, ViewW/2, zoom), ZoomPoint(y, pivotY, zoom), zoom)
+	return body.Model.PlacementZoomed(facing, ZoomPoint(x, ViewW/2, zoom), ZoomPoint(y, pivotY, zoom), zoom*depth.Scale*depth.Field)
 }

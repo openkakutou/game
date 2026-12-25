@@ -11,16 +11,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The end of a round says how it was won, on the desktop and on the web: the lifebar's "PERFECT!!", "CLOSE ONE..." (a win with little life left), and its messages for a special, a hyper, a throw, a guarded blow, the time, a suicide or a partner's blow. The win icons under the bars know the last kinds too: a partner's blow and the close win.
 - The lifebar's own calls for a team's win (both names after a Simul or Tag win), for a player against the computer (`ai.win`, `ai.lose`), and for the final round after a draw. In Survival the round call goes on from fight to fight ("Round 3" in the third).
+- What a stage leaves bare, the edge a screen shake uncovers among it, has the stage's own colour: its `bgclearcolor`, or magenta when it writes `debugbg = 1`, as in Ikemen GO. 116 of the 676 real stages we read write it; where their art does not fill the screen (Satan Stadium, Dr. Gero's lab) a strip that was black is now magenta, as there.
+- A fighter that hides the stage during a move (`NoBG`, `NoFG`) does so: the view behind it is black. The stage stayed.
+- Old stages that draw their fighters at another size do so, and the screen's edges follow (`[Scaling]` `topscale`: smaller on the bonus stages of Street Fighter II, much larger on Strange Beach). A stage with open depth bounds draws them at the depth they start at, players 3 to 8 at that of player 1 or 2: the fighters of SMStage stood below the screen. MUGEN 1.0 and 1.1 stages ignore `[Scaling]`, as in Ikemen GO.
 
 ### Changed
 
 - Lifebar v0.26.0, which paces the calls of a round as Ikemen GO does: the "WINNER!" banner comes in with the end of the K.O., 60 ticks sooner than it did with the default lifebar.
+- Stage v0.41.0: a stage's `.def` is read once, as Ikemen GO reads it. The names and authors of the 676 stages are unchanged.
 
 ### Fixed
 
 - The win call shows on the tick it does in Ikemen GO: it was one tick late after a KO and two after a time over, whose own call and win icon were one tick late.
 - The kind of a win is the blow that took the last life. It was read ten ticks later, when another hit could have replaced it, and a fighter that fell in its opponent's own states without being hit counted as a suicide.
 - After a skipped intro the round call waits for the end of the skip's shutter, as the fight does.
+- Stage layers that follow another one (`positionlink`) stand where Ikemen GO puts them: the boatman of Adon's river is on his boat, he was above the screen. A layer with a `maskwindow` is cut to it, and an animation number written twice plays its first block (XXNEZUMIXX).
+- On the web, a stage of your own folder whose sprites are named from the game's folder (`spr = stages/x.sff`) is loaded instead of refused, and a file that only mentions a stage's section in a comment is not taken for a stage, on the desktop neither.
 
 ## [0.71.0] - 2026-12-25
 

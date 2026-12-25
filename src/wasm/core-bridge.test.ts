@@ -18,6 +18,7 @@ import {
   packFile,
   packSound,
   portrait,
+  readStageFile,
   resetCoreBridgeForTests,
   resolveSprites,
   sceneSkin,
@@ -70,6 +71,7 @@ interface FakeCore {
   characterName: ReturnType<typeof vi.fn>;
   missingFiles: ReturnType<typeof vi.fn>;
   loadStage: ReturnType<typeof vi.fn>;
+  readStageFile: ReturnType<typeof vi.fn>;
   resolveSprites: ReturnType<typeof vi.fn>;
   storyboardSprite: ReturnType<typeof vi.fn>;
   storyboardGlyph: ReturnType<typeof vi.fn>;
@@ -103,6 +105,7 @@ function installFakeCore(): FakeCore {
     characterName: vi.fn(),
     missingFiles: vi.fn(),
     loadStage: vi.fn(),
+    readStageFile: vi.fn(),
     resolveSprites: vi.fn(),
     storyboardSprite: vi.fn(),
     storyboardGlyph: vi.fn(),
@@ -2226,6 +2229,43 @@ describe("loadStage", () => {
     core.loadStage.mockReturnValue('{"ok":true}');
 
     const result = await loadStage("s", loadOptions);
+
+    expect(result.ok).toBe(false);
+  });
+});
+
+describe("readStageFile", () => {
+  const bytes = new Uint8Array([91]);
+
+  it("hands the core the definition's name and bytes and returns what it says", async () => {
+    const file = {
+      isStage: true,
+      spriteFile: "x.sff",
+      spriteFiles: ["stages/x.sff", "x.sff"],
+    };
+    core.readStageFile.mockReturnValue(JSON.stringify({ ok: true, file }));
+
+    expect(await readStageFile("stages/x.def", bytes, loadOptions)).toEqual({
+      ok: true,
+      data: file,
+    });
+    expect(core.readStageFile).toHaveBeenCalledWith("stages/x.def", bytes);
+  });
+
+  it.each([
+    ["no file", "{}"],
+    [
+      "no answer to whether it is a stage",
+      '{"spriteFile":"","spriteFiles":[]}',
+    ],
+    [
+      "sprite files that are not names",
+      '{"isStage":true,"spriteFile":"","spriteFiles":[1]}',
+    ],
+  ])("returns an error for a reply with %s", async (_what, file) => {
+    core.readStageFile.mockReturnValue(`{"ok":true,"file":${file}}`);
+
+    const result = await readStageFile("stages/x.def", bytes, loadOptions);
 
     expect(result.ok).toBe(false);
   });

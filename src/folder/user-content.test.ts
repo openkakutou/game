@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   type PickedFile,
+  type StageFileReader,
   gatherUserContent,
   readFileBytes,
 } from "./user-content.ts";
@@ -30,8 +31,22 @@ function picked(path: string, text = ""): PickedFile {
 const readText = async (file: File) =>
   new TextDecoder().decode(await readFileBytes(file));
 
-async function gather(files: PickedFile[]) {
-  return gatherUserContent(files, readText);
+/** Stands for the game core, which reads a stage's definition. */
+const readStage: StageFileReader = async (_name, bytes) => {
+  const text = new TextDecoder().decode(bytes);
+  const spriteFile = /^spr = (.*)$/m.exec(text)?.[1] ?? "";
+  return {
+    ok: true,
+    data: {
+      isStage: /^\[BGdef\]/m.test(text),
+      spriteFile,
+      spriteFiles: spriteFile ? [`stages/${spriteFile}`, spriteFile] : [],
+    },
+  };
+};
+
+async function gather(files: PickedFile[], stageReader = readStage) {
+  return gatherUserContent(files, readText, stageReader);
 }
 
 describe("a folder with the layout of a game folder", () => {
@@ -275,6 +290,44 @@ describe("what cannot be loaded is named, with its reason", () => {
         reason: "the folder has no dojo.sff, which it names as its sprites",
       },
     ]);
+  });
+
+  it("takes a stage whose definition names its sprites from the game's own folder", async () => {
+    const content = await gather([
+      picked(
+        "g/stages/dojo.def",
+        STAGE_DEF.replace("dojo.sff", "stages/dojo.sff"),
+      ),
+      picked("g/stages/dojo.sff"),
+    ]);
+    expect(content.problems).toEqual([]);
+    expect(content.stages.map((entry) => entry.id)).toEqual(["dojo"]);
+  });
+
+  it("says a definition among the stages that is not one is not a stage", async () => {
+    const content = await gather([picked("g/stages/notes.def", "[Info]\n")]);
+    expect(content.stages).toEqual([]);
+    expect(content.problems).toEqual([
+      {
+        name: "stages/notes.def",
+        reason: "it is not a stage: its definition has no [BGdef] section",
+      },
+    ]);
+  });
+
+  it("gives the game core's reason for a stage it could not read, and keeps the rest", async () => {
+    const content = await gather(
+      [
+        picked("g/stages/dojo.def", STAGE_DEF),
+        picked("g/lifebars/fancy/fight.def", "[Lifebar]"),
+      ],
+      async () => ({ ok: false, error: "the game core did not load" }),
+    );
+    expect(content.stages).toEqual([]);
+    expect(content.problems).toEqual([
+      { name: "stages/dojo.def", reason: "the game core did not load" },
+    ]);
+    expect(content.lifebars.map((entry) => entry.id)).toEqual(["fancy"]);
   });
 
   it("says a lifebar folder with no fight.def has none", async () => {

@@ -1,10 +1,12 @@
 package matchview
 
 import (
+	"cmp"
 	"image/color"
 	"math"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -20,6 +22,16 @@ const reference = "../../testdata/reference"
 // 0, a few ticks into the round, its sprites loaded into view.
 func kfmFlow(t testing.TB, ticks int) (*View, *game.Flow, map[Key][2]int) {
 	t.Helper()
+	st, err := game.LoadStage(os.DirFS(reference), "stages/stage0.def")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return kfmFlowOn(t, ticks, st)
+}
+
+// kfmFlowOn is kfmFlow on st, a stage that uses the reference stage's sheet.
+func kfmFlowOn(t testing.TB, ticks int, st *stage.Stage) (*View, *game.Flow, map[Key][2]int) {
+	t.Helper()
 	fsys := os.DirFS(reference)
 	load := func() *game.Fighter {
 		fighter, err := game.LoadFighter(fsys, "chars/kfm/kfm.def", "common")
@@ -27,10 +39,6 @@ func kfmFlow(t testing.TB, ticks int) (*View, *game.Flow, map[Key][2]int) {
 			t.Fatal(err)
 		}
 		return fighter
-	}
-	st, err := game.LoadStage(fsys, "stages/stage0.def")
-	if err != nil {
-		t.Fatal(err)
 	}
 	m, err := game.NewMatch(load(), load(), st, game.Setup{Rounds: 1})
 	if err != nil {
@@ -340,6 +348,148 @@ func TestMatch_WhatTheStageLeavesBareIsBlack(t *testing.T) {
 	v.Match(&l, f)
 	if op := l.Ops[0]; op.Kind != OpRect || op.Colour != [4]float32{0, 0, 0, 1} || op.Quad != box(0, 0, ViewWidth, ViewHeight) {
 		t.Errorf("first op %+v, want the whole view in black", op)
+	}
+}
+
+// A stage's own colour is there in the place of black, magenta when it asks for
+// its debug one, black again while a fighter asserts nobg (system.go:3708-3727).
+func TestMatch_TheStageSaysTheColourOfWhatItLeavesBare(t *testing.T) {
+	v, f, _ := kfmFlow(t, 60)
+	backdrop := func() [4]float32 {
+		var l List
+		v.Match(&l, f)
+		if op := l.Ops[0]; op.Kind != OpRect || op.Quad != box(0, 0, ViewWidth, ViewHeight) {
+			t.Fatalf("first op %+v, want the whole view filled", op)
+		}
+		return l.Ops[0].Colour
+	}
+	// Each channel is the low byte of its number.
+	f.Stage.BGdef.ClearColor = stage.RGB{R: 255, G: 51, B: 256}
+	if got := backdrop(); got != [4]float32{1, .2, 0, 1} {
+		t.Errorf("bgclearcolor 255,51,256 fills with %v, want 1, 0.2, 0", got)
+	}
+	f.Stage.BGdef.DebugBG = true
+	if got := backdrop(); got != [4]float32{1, 0, 1, 1} {
+		t.Errorf("debugbg fills with %v, want magenta", got)
+	}
+	assertFlag(f, "nobg")
+	if got := backdrop(); got != [4]float32{0, 0, 0, 1} {
+		t.Errorf("nobg fills with %v, want black", got)
+	}
+}
+
+func assertFlag(f *game.Flow, flag string) {
+	_ = f.Match.FighterContext(0).Asserted.Set(flag, true)
+}
+
+// nobg hides the stage behind the fighters, nofg what is in front of them
+// (system.go:3729, 3746, 3825).
+func TestMatch_NoBGAndNoFGHideTheStage(t *testing.T) {
+	st, err := game.LoadStage(os.DirFS(reference), "stages/stage0.def")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inFront := st.Elements[0]
+	inFront.LayerNo = 1
+	st.Elements = append(st.Elements, inFront)
+	v, f, _ := kfmFlowOn(t, 60, st)
+	layers := func() (behind, front int) {
+		var l List
+		v.Match(&l, f)
+		fighterSeen := false
+		for _, op := range l.Ops {
+			if op.Kind == OpSprite && op.Sprite.Sheet >= 0 {
+				fighterSeen = true
+			}
+			if op.Kind != OpLayerTiles {
+				continue
+			}
+			if fighterSeen {
+				front++
+			} else {
+				behind++
+			}
+		}
+		return behind, front
+	}
+	behind, front := layers()
+	if behind == 0 || front == 0 {
+		t.Fatalf("%d layers behind the fighters and %d in front, want both", behind, front)
+	}
+	assertFlag(f, "nofg")
+	if b, front := layers(); b != behind || front != 0 {
+		t.Errorf("nofg leaves %d layers behind and %d in front, want %d and 0", b, front, behind)
+	}
+	assertFlag(f, "nobg")
+	if b, _ := layers(); b != 0 {
+		t.Errorf("nobg leaves %d layers behind the fighters, want none", b)
+	}
+}
+
+// depthFlow is kfmFlow on the reference stage with the lines of extra put in
+// front of it, which its own sections of the same name then lose to.
+func depthFlow(t *testing.T, extra string) (*View, *game.Flow) {
+	t.Helper()
+	def, err := os.ReadFile(reference + "/stages/stage0.def")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := stage.Parse(strings.NewReader(extra + string(def)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, f, _ := kfmFlowOn(t, 60, &st)
+	return v, f
+}
+
+// spriteSpan is the box of player 1's sprite.
+func spriteSpan(t *testing.T, v *View, f *game.Flow) (x0, y0, x1, y1 float32) {
+	t.Helper()
+	var l List
+	v.Match(&l, f)
+	drawn := sprites(&l, f.Match.SheetOf(0))
+	if len(drawn) == 0 {
+		t.Fatal("player 1 is not drawn")
+	}
+	// Its intro shows small sprites too: the body is the tallest.
+	q := slices.MaxFunc(drawn, func(a, b Op) int { return cmp.Compare(a.Quad[2][1]-a.Quad[0][1], b.Quad[2][1]-b.Quad[0][1]) }).Quad
+	return q[0][0], q[0][1], q[2][0], q[2][1]
+}
+
+const noDepth = "[Info]\nname = x\nmugenversion = 1.1\n"
+
+// An old stage's topscale draws the fighters smaller about their feet, then the
+// whole field smaller about the camera's middle: Ikemen GO multiplies it in
+// twice (char.go:13506-13521, camera.go:279), as pictures of the bonus stages of
+// Street Fighter II in the real program show.
+func TestMatch_TheStagesScalingSizesAFighterAboutItsFeet(t *testing.T) {
+	v, f := depthFlow(t, noDepth)
+	x0, y0, x1, y1 := spriteSpan(t, v, f)
+	v, f = depthFlow(t, "[Info]\nname = x\n[Scaling]\ntopz = 0\nbotz = 50\ntopscale = .5\nbotscale = .5\n")
+	hx0, hy0, hx1, hy1 := spriteSpan(t, v, f)
+	sx, sy := fighterAt(f.Match, 0, v.groundY, float32(v.camX))
+	half := func(p, pivot float32) float32 { return pivot + (p-pivot)/2 }
+	want := [4]float32{half(half(x0, sx), ViewWidth/2), half(half(y0, sy), v.groundY), half(half(x1, sx), ViewWidth/2), half(half(y1, sy), v.groundY)}
+	for i, got := range [4]float32{hx0, hy0, hx1, hy1} {
+		if !near(got, want[i]) {
+			t.Fatalf("sprite at %v,%v %v,%v, want %v", hx0, hy0, hx1, hy1, want)
+		}
+	}
+}
+
+// Between open bounds the depth also moves a fighter: down by the depth, and
+// towards the camera's middle by its size.
+func TestMatch_AnOpenStageDrawsAFighterAtItsDepth(t *testing.T) {
+	v, f := depthFlow(t, noDepth)
+	x0, y0, _, _ := spriteSpan(t, v, f)
+	v, f = depthFlow(t, "[Info]\nname = x\n[PlayerInfo]\np1startx = -70\np2startx = 70\np1facing = 1\np2facing = -1\nleftbound = -1000\nrightbound = 1000\ntopbound = -40\nbotbound = 40\np1startz = -20\np2startz = -20\n[Scaling]\ntopz = 0\nbotz = 40\ntopscale = 1\nbotscale = 1.5\n")
+	dx0, dy0, _, _ := spriteSpan(t, v, f)
+	const size = .75
+	if want := ViewWidth/2 + (x0-ViewWidth/2)*size; !near(dx0, want) {
+		t.Errorf("left edge at %v, want %v", dx0, want)
+	}
+	if want := v.groundY + (y0-v.groundY)*size - 20; !near(dy0, want) {
+		t.Errorf("top edge at %v, want %v", dy0, want)
 	}
 }
 

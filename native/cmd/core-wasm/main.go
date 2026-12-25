@@ -18,6 +18,7 @@
 //	characterName(def)    {name} only, for the roster
 //	missingFiles(def)     {files} the character loader looked for under their exact path and did not find
 //	loadStage(def)        {name, musicFile, bgDef} of a mounted stage .def
+//	readStageFile(name, bytes)  {file: {isStage, spriteFile, spriteFiles}} of a stage .def (Uint8Array) that is not mounted
 //	startFlow(json)       {characters:[{id,files:{def}}], stages:[...], viewWidth, viewHeight}: the game's screen flow
 //	frame(json)           {menu:{up,down,left,right,confirm,back,pause}, p1, p2, elapsedMs}: the held
 //	                      match inputs are {up,down,left,right,buttons:{a:true,...}}; replies with
@@ -73,6 +74,15 @@ func mount(_ js.Value, args []js.Value) any {
 	data := make([]byte, args[1].Get("length").Int())
 	js.CopyBytesToGo(data, args[1])
 	return c.Mount(args[0].String(), data)
+}
+
+func readStageFile(_ js.Value, args []js.Value) any {
+	if len(args) != 2 || args[0].Type() != js.TypeString || !args[1].InstanceOf(js.Global().Get("Uint8Array")) {
+		return core.Failure("readStageFile(name, bytes) takes a string and a Uint8Array")
+	}
+	def := make([]byte, args[1].Get("length").Int())
+	js.CopyBytesToGo(def, args[1])
+	return c.ReadStageFile(args[0].String(), def)
 }
 
 func startFlow(_ js.Value, args []js.Value) any {
@@ -567,6 +577,7 @@ func main() {
 		"stageFrame":       js.FuncOf(stageFrame),
 		"requeueStageJobs": js.FuncOf(requeueStageJobs),
 		"characterName":    js.FuncOf(stringCall("characterName", c.CharacterName)),
+		"readStageFile":    js.FuncOf(readStageFile),
 		"missingFiles":     js.FuncOf(stringCall("missingFiles", c.MissingFiles)),
 		"loadStage":        js.FuncOf(stringCall("loadStage", c.LoadStage)),
 		"resolveSprites":   js.FuncOf(resolveSprites),

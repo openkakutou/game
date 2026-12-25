@@ -140,7 +140,7 @@ func content() fstest.MapFS {
 	return fstest.MapFS{
 		"chars/kfm/kfm.def":     {Data: []byte("[Info]\nname = \"Kung Fu Man\"\nauthor = \"Elecbyte\"         ;Character author name\n")},
 		"chars/luffy/luffy.def": {Data: []byte("[Info]\nname = \"Luffy\"\n")},
-		"stages/stage0.def":     {Data: []byte("[Info]\nauthor = \"Elecbyte\"\n")},
+		"stages/stage0.def":     {Data: []byte("[Notes]\nauthor = Someone Else\n[Info]\nauthor = \"Elecbyte\"\n")},
 	}
 }
 

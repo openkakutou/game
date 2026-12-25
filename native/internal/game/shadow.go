@@ -4,8 +4,6 @@ import (
 	"io/fs"
 	"math"
 	"slices"
-	"strconv"
-	"strings"
 
 	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/engine/v2"
@@ -39,6 +37,10 @@ type Cast struct {
 	// bottom left corners land: x in the common space from the stage's origin,
 	// y down from the fighters' ground line.
 	Corners [4][2]float64
+	// Anchor is where the body's own anchor goes in it, in the Corners' space.
+	Anchor [2]float64
+	// Effect says an explod casts it (see StageDepth.OfEffect).
+	Effect bool
 	// Colour is the shadow's tint, or the reflection's multiplier (0 to 1).
 	Colour [3]float64
 	// Weight (0 to 1) is how far a shadow darkens towards Colour where the
@@ -218,6 +220,7 @@ type caster struct {
 	// wrote (shadowColour) and casts a shadow or a reflection only when it
 	// asks (shadow, reflection).
 	own                bool
+	explod             bool
 	shadowColour       [3]int
 	shadow, reflection bool
 }
@@ -238,7 +241,7 @@ type caster struct {
 // window and shader; upgrade as the engine gives them.
 func (m *Match) Casts(dst []Cast) []Cast {
 	dst = dst[:0]
-	if m.stage == nil || m.globalNoShadow() {
+	if m.stage == nil || m.AssertedByAny("globalnoshadow") {
 		return dst
 	}
 	for slot := range match.MaxPlayers {
@@ -337,24 +340,25 @@ func (m *Match) explodCaster(slot int, e engine.Explod, priority int) caster {
 	if alpha, fromFrame := e.ShadowAlpha(); !fromFrame {
 		c.transAlpha = alpha
 	}
-	c.own, c.shadowColour = true, e.Shadow
+	c.own, c.explod, c.shadowColour = true, true, e.Shadow
 	c.shadow, c.reflection = e.HasShadow(), e.HasReflection()
 	return c
 }
 
-// globalNoShadow reports a fighter or helper asserting globalnoshadow, which
-// turns every shadow and reflection off (GSF_globalnoshadow, system.go:3735).
-func (m *Match) globalNoShadow() bool {
+// AssertedByAny reports a fighter or helper asserting flag, one of the flags
+// that hold for the whole match, as globalnoshadow, which turns every shadow
+// and reflection off (GSF_globalnoshadow, system.go:3735).
+func (m *Match) AssertedByAny(flag string) bool {
 	for slot := range match.MaxPlayers {
 		if !m.Present(slot) {
 			continue
 		}
 		rt := m.runtime(slot)
-		if rt.Context.Asserted.Has("globalnoshadow") {
+		if rt.Context.Asserted.Has(flag) {
 			return true
 		}
 		for i := range rt.Helpers {
-			if rt.Helpers[i].Context.Asserted.Has("globalnoshadow") {
+			if rt.Helpers[i].Context.Asserted.Has(flag) {
 				return true
 			}
 		}
@@ -387,7 +391,7 @@ func (m *Match) castOf(dst []Cast, c caster) []Cast {
 	body := SpriteCorners(fr, sp.Width, sp.Height, sp.AxisX, sp.AxisY, c.facing, c.scale, c.angle, bx, by, c.offsetFix)
 	unit := StageScale(m.stage, FighterSpace)
 	above := c.pos.Y // the height over the ground: the draw offset is not part of it
-	base := Cast{Owner: c.slot, Group: fr.Group, Image: fr.Image, Helper: c.helper, priority: c.priority}
+	base := Cast{Owner: c.slot, Group: fr.Group, Image: fr.Image, Helper: c.helper, Effect: c.explod, priority: c.priority}
 
 	if img := m.stage.Reflection; img.Intensity > 0 && c.reflection {
 		intensity := img.Intensity
@@ -399,7 +403,7 @@ func (m *Match) castOf(dst []Cast, c caster) []Cast {
 			spot := m.imageSpot(img.FighterImage, c, reflectMod, bx, by, unit)
 			r := base
 			r.Kind = CastReflection
-			r.Corners = spot.laid(body, bx, by)
+			r.Corners, r.Anchor = spot.laid(body, bx, by), [2]float64{spot.ax, spot.ay}
 			r.Weight = float64(intensity) / 255 * (1 - fade)
 			r.Colour = [3]float64{float64(img.Color.R) / 255, float64(img.Color.G) / 255, float64(img.Color.B) / 255}
 			if reflectMod.HasColor {
@@ -426,7 +430,7 @@ func (m *Match) castOf(dst []Cast, c caster) []Cast {
 				spot := m.imageSpot(img, c, shadowMod, bx, by, unit)
 				s := base
 				s.Kind = CastShadow
-				s.Corners = spot.laid(body, bx, by)
+				s.Corners, s.Anchor = spot.laid(body, bx, by), [2]float64{spot.ax, spot.ay}
 				s.Weight, s.Colour, s.Subtracts = weight, colour, subtracts
 				dst = append(dst, s)
 			}
@@ -541,65 +545,11 @@ func Mugen11Stage(fsys fs.FS, defPath string, st *stage.Stage) bool {
 	if st.BGdef.ModelFile != "" {
 		return false
 	}
-	mugen, ikemen := stageVersions(fsys, defPath)
+	mugen, ikemen := st.Versions()
 	if path := StageSpritePath(fsys, defPath, st); path != "" {
 		if sheet, err := fs.ReadFile(fsys, path); err == nil && len(sheet) >= 16 && sheet[12] == 0 && sheet[13] == 1 && sheet[14] == 0 && sheet[15] == 2 {
 			mugen = [2]int{1, 1}
 		}
 	}
-	return mugen == [2]int{1, 1} && ikemen == [2]int{}
-}
-
-// stageVersions are the stage's [Info] mugenversion (1.0 and 1.1 as they are,
-// anything else 0.5) and the major and minor of its ikemenversion.
-// shortcut: the .def is read here for two keys; the stage library does not
-// give them.
-func stageVersions(fsys fs.FS, defPath string) (mugen, ikemen [2]int) {
-	raw, err := fs.ReadFile(fsys, defPath)
-	if err != nil {
-		return [2]int{0, 5}, [2]int{}
-	}
-	mugenText, ikemenText := "", ""
-	inInfo := false
-	for _, line := range strings.Split(string(raw), "\n") {
-		line = strings.TrimSpace(strings.TrimSuffix(line, "\r"))
-		if i := strings.IndexByte(line, ';'); i >= 0 {
-			line = strings.TrimSpace(line[:i])
-		}
-		if strings.HasPrefix(line, "[") {
-			inInfo = strings.EqualFold(strings.TrimSpace(strings.Trim(line, "[]")), "info")
-			continue
-		}
-		key, value, ok := strings.Cut(line, "=")
-		if !inInfo || !ok {
-			continue
-		}
-		switch strings.ToLower(strings.TrimSpace(key)) {
-		case "mugenversion":
-			mugenText = strings.TrimSpace(value)
-		case "ikemenversion":
-			ikemenText = strings.TrimSpace(value)
-		}
-	}
-	mugen = [2]int{0, 5}
-	parts := strings.Split(mugenText, ".")
-	if len(parts) >= 2 && strings.TrimSpace(parts[0]) == "1" && (strings.TrimSpace(parts[1]) == "0" || strings.TrimSpace(parts[1]) == "1") {
-		mugen = [2]int{1, atoiPart(parts[1])}
-	}
-	for i, p := range strings.Split(ikemenText, ".") {
-		if i >= 2 {
-			break
-		}
-		n, err := strconv.Atoi(strings.TrimSpace(p))
-		if err != nil {
-			break
-		}
-		ikemen[i] = n
-	}
-	return mugen, ikemen
-}
-
-func atoiPart(s string) int {
-	n, _ := strconv.Atoi(strings.TrimSpace(s))
-	return n
+	return mugen == [2]int{1, 1} && ikemen[0] == 0 && ikemen[1] == 0
 }

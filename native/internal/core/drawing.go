@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"image/color"
+	"io/fs"
 	"slices"
 
 	"github.com/openkakutou/character"
@@ -170,6 +171,10 @@ func (c *Core) CharacterName(def string) string {
 // animations}} for a stage .def mounted earlier, parsed as a match does.
 // File names (bgDef.spriteFile, musicFile) are as the .def writes them.
 func (c *Core) LoadStage(def string) string {
+	// The library reads any text; one without the section is no stage.
+	if text, err := fs.ReadFile(c.files, def); err == nil && !stage.HasBGDef(text) {
+		return fail("cannot load stage %q: it has no [BGdef] section", def)
+	}
 	st, err := game.LoadStage(c.files, def)
 	if err != nil {
 		return fail("cannot load stage %q: %v", def, err)
@@ -178,6 +183,30 @@ func (c *Core) LoadStage(def string) string {
 		Name: st.Name, MusicFile: st.MusicFile, BGdef: st.BGdef,
 		SpriteFiles: stageFiles(def, st.BGdef.SpriteFile), MusicFiles: stageFiles(def, st.MusicFile), ModelFiles: stageFiles(def, st.BGdef.ModelFile),
 	})
+}
+
+// stageFile is what ReadStageFile replies.
+type stageFile struct {
+	IsStage     bool     `json:"isStage"`
+	SpriteFile  string   `json:"spriteFile"`
+	SpriteFiles []string `json:"spriteFiles"`
+}
+
+// ReadStageFile replies {"ok":true,"file":{isStage, spriteFile, spriteFiles}}
+// for def, the text of a stage's .def that is not mounted, name being where it
+// would be under the game root. A text that is no stage's names no sprites.
+func (c *Core) ReadStageFile(name string, def []byte) string {
+	if !validName(name) {
+		return fail("invalid file name %q: want a slash-separated path under the game root", name)
+	}
+	if !stage.HasBGDef(def) {
+		return reply("file", stageFile{SpriteFiles: []string{}})
+	}
+	st, err := stage.Parse(bytes.NewReader(def))
+	if err != nil {
+		return fail("cannot read stage %q: %v", name, err)
+	}
+	return reply("file", stageFile{IsStage: true, SpriteFile: st.BGdef.SpriteFile, SpriteFiles: stageFiles(name, st.BGdef.SpriteFile)})
 }
 
 // stageFiles are the names to try for a stage's file rel, none when the stage

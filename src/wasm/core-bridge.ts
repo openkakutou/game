@@ -115,6 +115,7 @@ interface OpenKakutouCoreGlobal {
   characterName(def: string): string;
   missingFiles(def: string): string;
   loadStage(def: string): string;
+  readStageFile(name: string, bytes: Uint8Array): string;
   resolveSprites(
     sheet: string,
     refs: [number, number][],
@@ -1691,6 +1692,44 @@ export async function loadStage(
       musicFile: stage.musicFile ?? "",
     },
   };
+}
+
+/** What a stage's definition says before the stage is loaded. */
+export interface StageFile {
+  /** Whether it is a stage's definition at all. */
+  isStage: boolean;
+  /** The sprite sheet, as the definition writes it; empty when it names none. */
+  spriteFile: string;
+  /** The names to look for it under, in order, as `StageSummary.spriteFiles`. */
+  spriteFiles: string[];
+}
+
+/** Reads a stage's `.def` without mounting it; `name` is its path from the game root. */
+export async function readStageFile(
+  name: string,
+  bytes: Uint8Array,
+  options: CoreWasmBridgeOptions = {},
+): Promise<CoreResult<StageFile>> {
+  const ready = await ensureGoRuntimeReadyOrError(options);
+  if (!ready.ok) return ready;
+  const called = callCore("readStageFile", (core) =>
+    core.readStageFile(name, bytes),
+  );
+  const read = replyObject(called, "readStageFile", "file");
+  if (!read.ok) return read;
+  const { isStage, spriteFile, spriteFiles } = read.data;
+  if (
+    typeof isStage !== "boolean" ||
+    typeof spriteFile !== "string" ||
+    !Array.isArray(spriteFiles) ||
+    !spriteFiles.every((file) => typeof file === "string")
+  ) {
+    return {
+      ok: false,
+      error: "game core readStageFile returned a malformed stage file",
+    };
+  }
+  return { ok: true, data: { isStage, spriteFile, spriteFiles } };
 }
 
 function everyRequestFails(count: number, error: string): SpritePixelResult[] {

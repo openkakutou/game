@@ -13,7 +13,7 @@ import {
 import { mountCommonEffects } from "./effects/mount.ts";
 import { type FolderPanel, renderFolderPanel } from "./folder/folder-panel.ts";
 import type { LoadReport } from "./folder/folder-panel.ts";
-import type { UserContent } from "./folder/user-content.ts";
+import { type UserContent, gatherUserContent } from "./folder/user-content.ts";
 import { getI18n, initAppI18n, onLocaleChange, t } from "./i18n/i18n.ts";
 import {
   type MenuInputSource,
@@ -84,6 +84,7 @@ import {
   missingFiles as missingFilesDefault,
   mountFiles as mountFilesDefault,
   pixelFont as pixelFontDefault,
+  readStageFile,
   startFlow as startFlowDefault,
 } from "./wasm/core-bridge.ts";
 import type {
@@ -247,6 +248,10 @@ export async function renderApp(
   canvas.style.height = "auto";
   canvas.style.background = "#000";
   const folderPanel = renderFolderPanel({
+    gather: (files) =>
+      gatherUserContent(files, undefined, (name, bytes) =>
+        readStageFile(name, bytes, options.coreBridgeOptions),
+      ),
     onContent: (userContent) => {
       void renderApp(root, version, { ...options, userContent });
     },

@@ -7,6 +7,7 @@
 import type { LifebarManifestEntry } from "../lifebar/manifest.ts";
 import type { RosterManifestEntry } from "../roster/manifest.ts";
 import type { StageManifestEntry } from "../stage/manifest.ts";
+import { readStageFile } from "../wasm/core-bridge.ts";
 
 /** A file the visitor chose, with its path from the folder they picked (the folder's own name first). */
 export interface PickedFile {
@@ -28,6 +29,12 @@ export interface UserContent {
   /** The bytes of a file by its path in the game folder, whatever its letter case or separators; null when the folder has none. */
   read(path: string): Promise<Uint8Array | null>;
 }
+
+/** Same contract as `wasm/core-bridge.ts`'s `readStageFile`. */
+export type StageFileReader = (
+  name: string,
+  bytes: Uint8Array,
+) => ReturnType<typeof readStageFile>;
 
 interface Entry {
   /** Path in the game folder layout, spelled as in the picked folder (but for its first segment). */
@@ -92,6 +99,7 @@ function fileNameOf(name: string): string {
 async function layOut(
   picked: readonly PickedFile[],
   readText: (file: File) => Promise<string>,
+  readStage: StageFileReader,
 ): Promise<Entry[] | null> {
   const rooted = picked.map(({ path, file }) => ({
     segments: segmentsOf(path),
@@ -133,8 +141,12 @@ async function layOut(
       (segments[0] ?? "").toLowerCase().endsWith(".def"),
   );
   if (definition) {
+    const stage = await readStage(
+      `stages/${definition.segments[0]}`,
+      await readFileBytes(definition.file),
+    );
+    if (stage.ok && stage.data.isStage) return place("stages", rest, false);
     const sections = parseSections(await readText(definition.file));
-    if (sections.has("bgdef")) return place("stages", rest, false);
     if (sections.has("lifebar")) return place(`lifebars/${root}`, rest, false);
     return place(`chars/${root}`, rest, false);
   }
@@ -154,13 +166,14 @@ function joinFolder(folder: string, value: string): string {
 export async function gatherUserContent(
   picked: readonly PickedFile[],
   readText: (file: File) => Promise<string> = defaultReadText,
+  readStage: StageFileReader = readStageFile,
 ): Promise<UserContent> {
   const characters: RosterManifestEntry[] = [];
   const stages: StageManifestEntry[] = [];
   const lifebars: LifebarManifestEntry[] = [];
   const problems: ContentProblem[] = [];
 
-  const entries = await layOut(picked, readText);
+  const entries = await layOut(picked, readText, readStage);
   const index = new Map<string, Entry>();
   for (const entry of entries ?? []) index.set(entry.name.toLowerCase(), entry);
 
@@ -296,20 +309,26 @@ export async function gatherUserContent(
 
   async function addStage(definition: Entry): Promise<void> {
     const defName = fileNameOf(definition.name);
-    const sections = parseSections(await readText(definition.file));
-    const background = sections.get("bgdef");
-    if (!background) {
+    const stage = await readStage(
+      definition.name,
+      await readFileBytes(definition.file),
+    );
+    if (!stage.ok) {
+      problems.push({ name: definition.name, reason: stage.error });
+      return;
+    }
+    const { isStage, spriteFile, spriteFiles } = stage.data;
+    if (!isStage) {
       problems.push({
         name: definition.name,
         reason: "it is not a stage: its definition has no [BGdef] section",
       });
       return;
     }
-    const sheet = background.get("spr") ?? "";
-    if (sheet !== "" && !find(index, joinFolder("stages", sheet))) {
+    if (spriteFile !== "" && !spriteFiles.some((name) => find(index, name))) {
       problems.push({
         name: definition.name,
-        reason: `the folder has no ${sheet}, which it names as its sprites`,
+        reason: `the folder has no ${spriteFile}, which it names as its sprites`,
       });
       return;
     }

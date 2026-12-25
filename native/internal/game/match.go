@@ -342,6 +342,8 @@ type Match struct {
 	Setup Setup
 	// stage is the match's stage: where its fighters start a round.
 	stage *stage.Stage
+	// depths is the depth of the stage each slot fights at.
+	depths [match.MaxPlayers]StageDepth
 	// BlackShadow is set for a stage Ikemen GO takes for a MUGEN 1.1 one
 	// (Mugen11Stage): its shadows are black whatever colour it writes.
 	BlackShadow bool
@@ -468,6 +470,7 @@ func newMatch(st *stage.Stage, setup Setup) (*Match, error) {
 	// screen edges and the stage bounds are taken into it.
 	k := FighterScale(st)
 	m := &Match{Setup: setup, timings: setup.roundTimings(), stage: st, Bounds: scaleBounds(ResolveBounds(st), k), Progress: progress, ClutchThreshold: defaultClutchThreshold}
+	m.depths = StageDepths(st)
 	m.winsNeeded = [2]int{progress.RoundsToWin(), progress.RoundsToWin()}
 	m.State.RandSeed = setup.Seed
 	m.cam = NewStageCamera(st, CameraTension(st), k, mugenLocalWidth)
@@ -1087,6 +1090,10 @@ func (m *Match) FighterSpot(slot int) (pos match.Position, off [2]float64, scale
 	return pos, off, DrawScale(ctx)
 }
 
+// DepthOf is the depth of the stage the fighter of slot stands at, with its
+// helpers and its projectiles.
+func (m *Match) DepthOf(slot int) StageDepth { return m.depths[slot] }
+
 // FighterContext is slot's state machine context, for drawing (read only).
 func (m *Match) FighterContext(slot int) *evaluator.Context {
 	return &m.runtime(slot).Context
@@ -1123,7 +1130,7 @@ func (m *Match) EngineCamera() evaluator.Camera {
 	}
 	return evaluator.Camera{
 		Pos:         [2]float64{m.camState.X, m.camState.Y},
-		Zoom:        m.camState.Scale,
+		Zoom:        m.camState.Scale * m.cam.field,
 		GroundLevel: ground,
 		YCorrection: -m.cam.shift,
 	}

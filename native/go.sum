@@ -22,8 +22,8 @@ github.com/openkakutou/sff v0.12.1 h1:skAeFVmVO6v6GArgA28Iewa7CjhbeYQFtgpMfgaKWC
 github.com/openkakutou/sff v0.12.1/go.mod h1:82EBFkUd/eXXNgfvrHvk2ITwul+X3IEao9jwYGQL44U=
 github.com/openkakutou/snd v0.8.0 h1:tZWSWYTnMz7Qn3X5CTYMkbeXlNhEt3HKEy0YTYL0zyM=
 github.com/openkakutou/snd v0.8.0/go.mod h1:fAAbJE/dewexjPY3NyPhmxrYhr2sSPe5wprBVnJwHiw=
-github.com/openkakutou/stage v0.37.0 h1:7qz6oLGtUifVuLM5IwJtWH5pfI8aDn25FilNGGoE+qE=
-github.com/openkakutou/stage v0.37.0/go.mod h1:tDO6DIODcoH8IUqyBR02mvxXQWGGfRF7xdlKXAg0nhk=
+github.com/openkakutou/stage v0.41.0 h1:uK6m4xSQ7OgdjWeyOuBbdB66OEkSqAAdZefLsSo3kFE=
+github.com/openkakutou/stage v0.41.0/go.mod h1:tDO6DIODcoH8IUqyBR02mvxXQWGGfRF7xdlKXAg0nhk=
 github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 h1:1EYB5IzjZawrrnELUi78f9fPu57HuXjmddZPjrls/28=
 github.com/santhosh-tekuri/jsonschema/v6 v6.0.3/go.mod h1:JXeL+ps8p7/KNMjDQk3TCwPpBy0wYklyWTfbkIzdIFU=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=

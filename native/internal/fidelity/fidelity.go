@@ -5,6 +5,7 @@ package fidelity
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
 	"fmt"
 	"image/png"
@@ -16,6 +17,7 @@ import (
 	"strings"
 
 	enginediff "github.com/openkakutou/engine/v2/differential"
+	"github.com/openkakutou/stage"
 )
 
 // shotPrefix starts the line a capturing run prints for each image it asks
@@ -126,7 +128,17 @@ func Overlay(identical, total int) (same, diverged string, err error) {
 
 var authorLine = regexp.MustCompile(`(?im)^[ \t]*author[ \t]*=[ \t]*"?([^";\r\n]*)`)
 
-// authorOf is the author a .def file names, "" when it names none.
+// stageAuthor is the author a stage's .def names, "" when it names none.
+func stageAuthor(def []byte) string {
+	st, err := stage.Parse(bytes.NewReader(def))
+	if err != nil {
+		return ""
+	}
+	return st.Author
+}
+
+// authorOf is the author a character's or a lifebar's .def names, "" when it
+// names none.
 func authorOf(def []byte) string {
 	m := authorLine.FindSubmatch(def)
 	if m == nil {
@@ -170,7 +182,7 @@ const ikemenLifebar = "data/fight.def"
 func Captions(provenance string, content, ikemen fs.FS, m enginediff.Match) (string, error) {
 	table := rows(provenance)
 	var sb strings.Builder
-	section := func(title string, defs ...string) error {
+	section := func(title string, author func(def []byte) string, defs ...string) error {
 		sb.WriteString(title + "\n")
 		listed := map[string]bool{}
 		for _, def := range defs {
@@ -186,14 +198,14 @@ func Captions(provenance string, content, ikemen fs.FS, m enginediff.Match) (str
 			if err != nil {
 				return err
 			}
-			fmt.Fprintf(&sb, "- %s: %s; %s; %s\n", def, authorText(authorOf(src)), r.source, r.licence)
+			fmt.Fprintf(&sb, "- %s: %s; %s; %s\n", def, authorText(author(src)), r.source, r.licence)
 		}
 		return nil
 	}
-	if err := section("Characters", m.P1, m.P2); err != nil {
+	if err := section("Characters", authorOf, m.P1, m.P2); err != nil {
 		return "", err
 	}
-	if err := section("Stage", m.Stage); err != nil {
+	if err := section("Stage", stageAuthor, m.Stage); err != nil {
 		return "", err
 	}
 	licence, ok := table[ikemenLicenceRow]
