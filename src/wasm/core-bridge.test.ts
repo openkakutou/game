@@ -2720,6 +2720,7 @@ describe("the 3D stage's model", () => {
     const frame = {
       viewProj: new Float32Array(16),
       worlds: null,
+      rows: [],
       morphs: [],
       mul: new Float32Array([1, 1, 1]),
       add: new Float32Array(3),
@@ -2728,6 +2729,8 @@ describe("the 3D stage's model", () => {
     expect(stageFrame()).toEqual(frame);
 
     core.stageFrame.mockReturnValue({ ...frame, viewProj: [1] });
+    expect(stageFrame()).toBeNull();
+    core.stageFrame.mockReturnValue({ ...frame, rows: undefined });
     expect(stageFrame()).toBeNull();
   });
 });

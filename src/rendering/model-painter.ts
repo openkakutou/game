@@ -1,11 +1,14 @@
-// The skinned 3D bodies of the match: one off-screen WebGL2 canvas, the size
-// of the match canvas and created once, on which each model is drawn when its
-// turn comes in the fighters' order; the caller then `drawImage`s it onto the
-// match canvas. The poses are the core's (Go samples them for both builds):
-// this only skins what the core sends, with the colour and lighting rule of
-// the native renderer. The meshes are uploaded once per model.
 import type { ModelMesh } from "../wasm/core-types.ts";
 import { MESH_STRIDE, POSE_PLACEMENT_FLOATS } from "../wasm/core-types.ts";
+// The skinned 3D bodies of the match, drawn on the match's own WebGL2 context:
+// each body goes to a texture the size of the view, smoothed by multisampling,
+// before the match's picture starts; the match's painter then lays it at its
+// turn in the fighters' order. A canvas of its own would be copied to the
+// match's context at each body, which a browser without a GPU does through the
+// main memory. The poses are the core's (Go samples them for both builds):
+// this only skins what the core sends, with the colour and lighting rule of
+// the native renderer. The meshes are uploaded once per model.
+import { type BodyBounds, bodyBoundsOf, bodyRect } from "./body-rect.ts";
 
 /** The most joints a model may have (the asset budget): the shader holds 3 rows of 4 floats of each. */
 export const MAX_JOINTS = 64;
@@ -71,31 +74,39 @@ void main() {
 }
 `;
 
-/** A WebGL2 context and the canvas it draws on. */
-export interface ModelSurface {
-  canvas: CanvasImageSource;
-  gl: WebGL2RenderingContext;
+/** A body drawn on a texture of the view's size, its colour premultiplied by its alpha, first row at the bottom. */
+export interface BodyPicture {
+  texture: WebGLTexture;
+  /** The part of the texture that holds the body, in its pixels from the bottom left: x, y, width, height. Outside it the texture has no meaning. */
+  rect: readonly [number, number, number, number];
 }
 
 export interface ModelPainterOptions {
-  /** The size of the match canvas, which the off-screen canvas has too. */
+  /** The size of the match canvas, which the bodies' textures have too. */
   view: { width: number; height: number };
   /** Told when the painter cannot draw (no WebGL2, a shader that does not build): then no model is accepted. */
   onProblem: (message: string) => void;
-  /** Creates the off-screen canvas and its WebGL2 context, or null without WebGL2. */
-  createSurface?: (width: number, height: number) => ModelSurface | null;
+  /** The match's context; null without WebGL2 or while it is lost. */
+  context: () => WebGL2RenderingContext | null;
 }
 
 export interface ModelPainter {
   /** Uploads the mesh of the model of `sheet` to the GPU. False when it cannot be (the reason is reported). */
   addModel(sheet: number, mesh: ModelMesh): boolean;
   hasModel(sheet: number): boolean;
-  /** Draws the model of `sheet` posed by the skin matrices and placed by the placement matrix, as the core sends them, on a cleared canvas and returns it; null when nothing could be drawn. */
+  /**
+   * Draws the model of `sheet` posed by the skin matrices and placed by the
+   * placement matrix, as the core sends them, on the texture `slot` (one a
+   * body of the frame, from 0), and returns it; null when nothing could be
+   * drawn or the body is out of the view. It changes the context's state: it
+   * is called before the match's picture starts.
+   */
   draw(
+    slot: number,
     sheet: number,
     placement: Float32Array,
     skin: Float32Array,
-  ): CanvasImageSource | null;
+  ): BodyPicture | null;
   /** Frees every model: the match is over. */
   clear(): void;
 }
@@ -110,12 +121,24 @@ interface GpuPrimitive {
 }
 
 interface GpuModel {
+  /** What it was uploaded from, to do it again after a lost context. */
+  mesh: ModelMesh;
+  bounds: BodyBounds | null;
   jointCount: number;
   primitives: GpuPrimitive[];
 }
 
+/** The multisampled buffers every body is drawn on, and the texture each one of the frame ends on. */
+interface Targets {
+  drawn: WebGLFramebuffer;
+  colour: WebGLRenderbuffer;
+  depth: WebGLRenderbuffer;
+  /** By slot. */
+  resolved: { framebuffer: WebGLFramebuffer; texture: WebGLTexture }[];
+}
+
 interface Gpu {
-  surface: ModelSurface;
+  gl: WebGL2RenderingContext;
   program: WebGLProgram;
   uniforms: {
     skin: WebGLUniformLocation | null;
@@ -124,22 +147,13 @@ interface Gpu {
     baseColor: WebGLUniformLocation | null;
   };
   whiteTexture: WebGLTexture;
+  targets: Targets | null;
 }
 
-function defaultCreateSurface(
-  width: number,
-  height: number,
-): ModelSurface | null {
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const gl = canvas.getContext("webgl2", { alpha: true, antialias: true });
-  if (gl === null) return null;
-  return { canvas, gl };
-}
+/** The samples a pixel of a body has, as the browser gives an antialiased canvas; fewer where the GPU has fewer. */
+const SAMPLES = 4;
 
 export function createModelPainter(options: ModelPainterOptions): ModelPainter {
-  const createSurface = options.createSurface ?? defaultCreateSurface;
   const models = new Map<number, GpuModel>();
   const clip = new Float32Array(16);
   const reported = new Set<string>();
@@ -155,16 +169,15 @@ export function createModelPainter(options: ModelPainterOptions): ModelPainter {
   }
 
   function startGpu(): Gpu | null {
-    const surface = createSurface(options.view.width, options.view.height);
-    if (surface === null) return fail("WebGL2 is not available for 3D models");
-    const { gl } = surface;
+    const gl = options.context();
+    if (gl === null) return fail("WebGL2 is not available for 3D models");
     const program = buildProgram(gl);
     if (typeof program === "string") return fail(program);
     const white = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, white);
     uploadPixels(gl, new Uint8Array([255, 255, 255, 255]), 1, 1);
     return {
-      surface,
+      gl,
       program,
       uniforms: {
         skin: gl.getUniformLocation(program, "uSkin"),
@@ -173,11 +186,83 @@ export function createModelPainter(options: ModelPainterOptions): ModelPainter {
         baseColor: gl.getUniformLocation(program, "uBaseColor"),
       },
       whiteTexture: white,
+      targets: null,
     };
   }
 
+  /** The context was lost and is back: everything on it is made again. */
+  function restore(): void {
+    if (gpu === undefined || gpu === null) return;
+    gpu = startGpu();
+    const meshes = [...models].map(([sheet, model]) => [sheet, model.mesh]);
+    models.clear();
+    for (const [sheet, mesh] of meshes as [number, ModelMesh][]) {
+      addModel(sheet, mesh);
+    }
+  }
+
+  function startTargets(gl: WebGL2RenderingContext): Targets {
+    const { width, height } = options.view;
+    const samples = Math.min(SAMPLES, gl.getParameter(gl.MAX_SAMPLES));
+    const drawn = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, drawn);
+    const buffer = (format: number, attachment: number) => {
+      const made = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, made);
+      gl.renderbufferStorageMultisample(
+        gl.RENDERBUFFER,
+        samples,
+        format,
+        width,
+        height,
+      );
+      gl.framebufferRenderbuffer(
+        gl.FRAMEBUFFER,
+        attachment,
+        gl.RENDERBUFFER,
+        made,
+      );
+      return made;
+    };
+    const colour = buffer(gl.RGBA8, gl.COLOR_ATTACHMENT0);
+    const depth = buffer(gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT);
+    return { drawn, colour, depth, resolved: [] };
+  }
+
+  /** The texture bodies of `slot` end on, made the first time. */
+  function resolvedOf(
+    gl: WebGL2RenderingContext,
+    targets: Targets,
+    slot: number,
+  ): Targets["resolved"][number] {
+    const known = targets.resolved[slot];
+    if (known !== undefined) return known;
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    const { width, height } = options.view;
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, width, height);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const framebuffer = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    gl.framebufferTexture2D(
+      gl.FRAMEBUFFER,
+      gl.COLOR_ATTACHMENT0,
+      gl.TEXTURE_2D,
+      texture,
+      0,
+    );
+    const made = { framebuffer, texture };
+    targets.resolved[slot] = made;
+    return made;
+  }
+
   function ensureGpu(): Gpu | null {
-    if (gpu === undefined) gpu = startGpu();
+    if (gpu !== undefined) return gpu;
+    gpu = startGpu();
+    gpu?.gl.canvas.addEventListener("webglcontextrestored", restore);
     return gpu;
   }
 
@@ -188,8 +273,10 @@ export function createModelPainter(options: ModelPainterOptions): ModelPainter {
       fail(`a 3D model has ${mesh.jointCount} joints, over ${MAX_JOINTS}`);
       return false;
     }
-    releaseModel(started.surface.gl, models.get(sheet));
+    releaseModel(started.gl, models.get(sheet));
     models.set(sheet, {
+      mesh,
+      bounds: bodyBoundsOf(mesh),
       jointCount: mesh.jointCount,
       primitives: mesh.primitives.map((p) => uploadPrimitive(started, p)),
     });
@@ -197,10 +284,11 @@ export function createModelPainter(options: ModelPainterOptions): ModelPainter {
   }
 
   function draw(
+    slot: number,
     sheet: number,
     placement: Float32Array,
     skin: Float32Array,
-  ): CanvasImageSource | null {
+  ): BodyPicture | null {
     const model = models.get(sheet);
     if (gpu === undefined || gpu === null || model === undefined) return null;
     const need = 12 * model.jointCount;
@@ -209,11 +297,23 @@ export function createModelPainter(options: ModelPainterOptions): ModelPainter {
         `a 3D pose has ${skin.length} skin floats, its model needs ${need}`,
       );
     }
+    const { width, height } = options.view;
+    const rect = bodyRect(model.bounds, placement, skin, options.view);
+    if (rect === null) return null;
     projectPlacement(placement, clip);
-    const { gl } = gpu.surface;
+    const { gl } = gpu;
+    gpu.targets ??= startTargets(gl);
+    const { targets } = gpu;
+    const resolved = resolvedOf(gl, targets, slot);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, targets.drawn);
     gl.useProgram(gpu.program);
-    gl.viewport(0, 0, options.view.width, options.view.height);
+    gl.viewport(0, 0, width, height);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(...rect);
+    gl.disable(gl.BLEND);
     gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LESS);
+    gl.depthMask(true);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.uniform4fv(gpu.uniforms.skin, skin);
@@ -227,20 +327,50 @@ export function createModelPainter(options: ModelPainterOptions): ModelPainter {
       gl.drawElements(gl.TRIANGLES, primitive.indexCount, gl.UNSIGNED_INT, 0);
     }
     gl.bindVertexArray(null);
-    return gpu.surface.canvas;
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, targets.drawn);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, resolved.framebuffer);
+    gl.blitFramebuffer(
+      0,
+      0,
+      width,
+      height,
+      0,
+      0,
+      width,
+      height,
+      gl.COLOR_BUFFER_BIT,
+      gl.NEAREST,
+    );
+    gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [
+      gl.COLOR_ATTACHMENT0,
+      gl.DEPTH_ATTACHMENT,
+    ]);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return { texture: resolved.texture, rect };
   }
 
   function clearModels(): void {
     if (gpu === undefined || gpu === null) return;
-    for (const model of models.values()) releaseModel(gpu.surface.gl, model);
+    const { gl, targets } = gpu;
+    for (const model of models.values()) releaseModel(gl, model);
     models.clear();
+    if (targets === null) return;
+    for (const { framebuffer, texture } of targets.resolved) {
+      gl.deleteFramebuffer(framebuffer);
+      gl.deleteTexture(texture);
+    }
+    gl.deleteFramebuffer(targets.drawn);
+    gl.deleteRenderbuffer(targets.colour);
+    gl.deleteRenderbuffer(targets.depth);
+    gpu.targets = null;
   }
 
   function uploadPrimitive(
     started: Gpu,
     p: ModelMesh["primitives"][number],
   ): GpuPrimitive {
-    const { gl } = started.surface;
+    const { gl } = started;
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
     const vertexBuffer = gl.createBuffer();

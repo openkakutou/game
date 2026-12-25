@@ -267,25 +267,99 @@ func boolNumber(b bool) int {
 	return 0
 }
 
+// stageFrameReply is what stageFrame gives the page, the same object and the
+// same arrays from frame to frame: a frame only copies numbers into them.
+type stageFrameReply struct {
+	object                     js.Value
+	viewProj, worlds, mul, add floatArray
+	noMorphs                   js.Value
+	morphed                    bool // the object's morphs are not noMorphs
+	rows                       js.Value
+	rowCount                   int
+}
+
+// floatArray is a Float32Array kept by the page and the bytes under it.
+type floatArray struct{ array, bytes js.Value }
+
+func newFloatArray(count int) floatArray {
+	array := js.Global().Get("Float32Array").New(count)
+	return floatArray{array: array, bytes: js.Global().Get("Uint8Array").New(array.Get("buffer"))}
+}
+
+// set copies data over the start of the array.
+func (a floatArray) set(data []float32) {
+	js.CopyBytesToJS(a.bytes, unsafe.Slice((*byte)(unsafe.Pointer(&data[0])), len(data)*4))
+}
+
+var stageReply stageFrameReply
+
+func newStageFrameReply() stageFrameReply {
+	r := stageFrameReply{
+		object: js.Global().Get("Object").New(), viewProj: newFloatArray(16), mul: newFloatArray(3), add: newFloatArray(3),
+		noMorphs: js.Global().Get("Array").New(), rows: js.Global().Get("Array").New(),
+	}
+	r.object.Set("viewProj", r.viewProj.array)
+	r.object.Set("mul", r.mul.array)
+	r.object.Set("add", r.add.array)
+	r.object.Set("rows", r.rows)
+	r.object.Set("morphs", r.noMorphs)
+	r.object.Set("worlds", js.Null())
+	return r
+}
+
 // stageFrame() is what the model's frame changes: {viewProj Float32Array(16),
-// worlds Float32Array or null, morphs [{first, count, data Float32Array}],
-// mul [3], add [3]}, or null without a model. Once a frame.
+// worlds Float32Array or null (all the matrices, when some moved), rows (the
+// first row and the number of rows of each run of the matrix texture that
+// changed, in one array), morphs [{first, count, data Float32Array}], mul [3],
+// add [3]}, or null without a model. Once a frame. The next call writes over it.
 func stageFrame(_ js.Value, _ []js.Value) any {
 	d := c.StageFrame()
 	if d == nil {
+		stageReply = stageFrameReply{}
 		return nil
 	}
-	var worlds any
-	if d.Worlds != nil {
-		worlds = floatsToJS(d.Worlds)
+	r := &stageReply
+	if r.object.IsUndefined() {
+		*r = newStageFrameReply()
 	}
-	morphs := make([]any, len(d.Morphs))
+	r.viewProj.set(d.ViewProj[:])
+	r.mul.set(d.Mul[:])
+	r.add.set(d.Add[:])
+	r.setRows(d.Rows)
+	if d.Worlds == nil {
+		r.object.Set("worlds", js.Null())
+	} else {
+		if r.worlds.array.IsUndefined() || r.worlds.array.Length() != len(d.Worlds) {
+			r.worlds = newFloatArray(len(d.Worlds))
+		}
+		r.worlds.set(d.Worlds)
+		r.object.Set("worlds", r.worlds.array)
+	}
+	if len(d.Morphs) == 0 {
+		if r.morphed {
+			r.object.Set("morphs", r.noMorphs)
+			r.morphed = false
+		}
+		return r.object
+	}
+	morphs := js.Global().Get("Array").New(len(d.Morphs))
 	for i, m := range d.Morphs {
-		morphs[i] = map[string]any{"first": m.First, "count": m.Count, "data": floatsToJS(m.Data)}
+		morphs.SetIndex(i, map[string]any{"first": m.First, "count": m.Count, "data": floatsToJS(m.Data)})
 	}
-	return map[string]any{
-		"viewProj": floatsToJS(d.ViewProj[:]), "worlds": worlds, "morphs": morphs,
-		"mul": floatsToJS(d.Mul[:]), "add": floatsToJS(d.Add[:]),
+	r.object.Set("morphs", morphs)
+	r.morphed = true
+	return r.object
+}
+
+// setRows writes the runs in the reply's array of numbers.
+func (r *stageFrameReply) setRows(runs []model3d.RowRun) {
+	if r.rowCount != 2*len(runs) {
+		r.rowCount = 2 * len(runs)
+		r.rows.Set("length", r.rowCount)
+	}
+	for i, run := range runs {
+		r.rows.SetIndex(2*i, run.First)
+		r.rows.SetIndex(2*i+1, run.Count)
 	}
 }
 

@@ -37,6 +37,7 @@ type stageSession struct {
 	view   model3d.StageView
 	worlds []float32
 	rows   int
+	frame  StageFrameData // what StageFrame returns, kept from frame to frame
 }
 
 // LoadStageModel reads the 3D model of the match's stage from the mounted
@@ -120,9 +121,11 @@ func (c *Core) StageModelData() *StageModelData {
 // StageFrameData is what a frame of a 3D stage changes.
 type StageFrameData struct {
 	ViewProj [16]float32
-	// Worlds are the node and joint matrices when they moved since the last
-	// frame, nil when they did not.
+	// Worlds are all the node and joint matrices when some moved since the
+	// last frame, nil when none did; Rows are the rows of the matrix texture
+	// that have the ones that moved.
 	Worlds   []float32
+	Rows     []model3d.RowRun
 	Morphs   []StageMorph
 	Mul, Add [3]float32
 }
@@ -134,17 +137,22 @@ type StageMorph struct {
 }
 
 // StageFrame advances the model to the last frame's stage clock and returns
-// what changed, once a frame; nil without a model.
+// what changed, once a frame; nil without a model. The next call writes over
+// what it returns.
 func (c *Core) StageFrame() *StageFrameData {
 	if c.flow == nil || c.flow.stage == nil {
 		return nil
 	}
 	st := c.flow.stage
 	draw := c.flow.match.list.Stage
-	out := &StageFrameData{ViewProj: st.view.Matrix(draw.Camera), Mul: draw.Mul, Add: draw.Add}
+	out := &st.frame
+	out.ViewProj = st.view.Matrix(draw.Camera)
+	out.Mul, out.Add = draw.Mul, draw.Add
+	out.Worlds, out.Rows = nil, nil
 	if st.model.Update(draw.Ticks, st.worlds) {
-		out.Worlds = st.worlds
+		out.Worlds, out.Rows = st.worlds, st.model.Rows()
 	}
+	out.Morphs = out.Morphs[:0]
 	for _, r := range st.model.Morphed() {
 		at := r.First * model3d.StageVertexStride
 		n := r.Count * model3d.StageVertexStride

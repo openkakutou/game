@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 )
 
 // The animations of a 3D stage, played as Ikemen GO plays them (model.go:1310-1420
@@ -72,15 +73,6 @@ type StageAnimation struct {
 	LoopCount int
 }
 
-// animClock is where an animation is: its time, how many times it looped, and
-// whether it plays and has stepped since the last reset.
-type animClock struct {
-	time    float32
-	loops   int
-	enabled bool
-	stepped bool
-}
-
 // VertexRange is a run of vertices of Stage.Vertices.
 type VertexRange struct{ First, Count int }
 
@@ -111,7 +103,7 @@ func (s *Stage) Play(ticks int) bool {
 		return false
 	}
 	for range steps {
-		s.advance()
+		s.play.advance()
 	}
 	s.played = ticks
 	moved := s.sample()
@@ -119,17 +111,25 @@ func (s *Stage) Play(ticks int) bool {
 	return moved
 }
 
-// Update plays the model to the given step and writes the frame's matrices to
-// dst (see Worlds) when they are not what dst holds: the first time, and when
-// a step moved a node. It reports whether it wrote. dst must always be the
-// same array. Morphed lists the vertices rewritten, as after Play.
+// Update plays the model to the given step and writes the frame's matrices
+// that are not what dst holds: all of them the first time, then the ones a
+// step moved (Rows says where). It reports whether it wrote. dst must always
+// be the same array. A node nothing is drawn with, nor with a descendant of,
+// is not played: its matrix stays the first one. Morphed lists the vertices
+// rewritten, as after Play.
 func (s *Stage) Update(ticks int, dst []float32) bool {
 	moved := s.Play(ticks)
-	if !moved && s.written {
+	p := &s.play
+	p.rows = p.rows[:0]
+	if !p.written {
+		p.written = true
+		s.writeAll(dst)
+		return true
+	}
+	if !moved {
 		return false
 	}
-	s.Worlds(dst)
-	s.written = true
+	s.writeMoved(dst)
 	return true
 }
 
@@ -138,94 +138,76 @@ func (s *Stage) Morphed() []VertexRange { return s.morphed }
 
 func (s *Stage) rewind() {
 	s.played = 0
-	for i := range s.clocks {
-		s.clocks[i] = animClock{enabled: s.Animations[i].Enabled}
-	}
+	s.play.rewind()
 }
 
-// advance steps every enabled animation's clock (model.step).
-func (s *Stage) advance() {
-	for i := range s.Animations {
-		a := &s.Animations[i]
-		c := &s.clocks[i]
-		if !c.enabled {
-			continue
-		}
-		c.time += stepSeconds
-		for c.time >= a.Duration && a.Duration > 0 && (a.LoopCount < 0 || c.loops < a.LoopCount) {
-			c.time -= a.Duration
-			c.loops++
-		}
-		ticks := 60 * float64(c.time)
-		if math.Abs(ticks-math.Floor(ticks)) < 0.001 {
-			c.time = float32(math.Floor(ticks) / 60)
-		} else if math.Abs(ticks-math.Ceil(ticks)) < 0.001 {
-			c.time = float32(math.Ceil(ticks) / 60)
-		}
-		if c.time >= a.Duration && a.Duration > 0 {
-			c.time = a.Duration
-		}
-		c.stepped = true
+// step is one step of model.step.
+func (c *animClock) step() {
+	c.time += stepSeconds
+	for c.time >= c.duration && c.duration > 0 && (c.loopCount < 0 || c.loops < c.loopCount) {
+		c.time -= c.duration
+		c.loops++
 	}
-}
-
-// sample writes every stepped animation's channels into the nodes, and
-// reports whether a translation, rotation or scale changed.
-func (s *Stage) sample() bool {
-	moved := false
-	for i := range s.Animations {
-		c := &s.clocks[i]
-		if !c.stepped {
-			continue
-		}
-		for j := range s.Animations[i].Channels {
-			ch := &s.Animations[i].Channels[j]
-			if s.sampleChannel(ch, c.time) {
-				moved = true
-			}
-		}
+	ticks := 60 * float64(c.time)
+	if math.Abs(ticks-math.Floor(ticks)) < 0.001 {
+		c.time = float32(math.Floor(ticks) / 60)
+	} else if math.Abs(ticks-math.Ceil(ticks)) < 0.001 {
+		c.time = float32(math.Ceil(ticks) / 60)
 	}
-	return moved
+	if c.time >= c.duration && c.duration > 0 {
+		c.time = c.duration
+	}
 }
 
 // previousKey is the key a sample starts from: the one before the first key
 // the time is at or before (-1 before the first key), and 0 when the time is
 // past the last one, which extrapolates the first two keys (model.go:2712-2719).
 func previousKey(times []float32, t float32) int {
-	for i, key := range times {
-		if t > 0 && t <= key {
-			return i - 1
-		}
+	if t <= 0 {
+		return 0
 	}
-	return 0
+	next, _ := slices.BinarySearch(times, t)
+	if next == len(times) {
+		return 0
+	}
+	return next - 1
 }
 
-// sampleChannel writes the channel at time t to its node and reports whether
-// the node's transform changed.
-func (s *Stage) sampleChannel(ch *StageChannel, t float32) bool {
+// sampleChannel writes the channel to its node at its timeline's time and
+// reports whether the node's transform changed. A flat channel is written with
+// its key's own value: between two equal keys the interpolation gives it back
+// but for its rounding, which would count as a move.
+func (s *Stage) sampleChannel(ch *playedChannel) bool {
 	node := &s.Nodes[ch.Node]
-	prev := previousKey(ch.Times, t)
+	line := &s.play.timelines[ch.timeline]
+	t, prev := line.time, line.key
+	if ch.flat && prev >= 0 {
+		t = ch.Times[prev]
+	}
+	changed := false
 	switch ch.Path {
 	case PathRotation:
-		q := sampleRotation(ch, t, prev)
-		changed := q != node.Rotation
+		q := sampleRotation(ch.StageChannel, t, prev)
+		changed = q != node.Rotation
 		node.Rotation = q
-		return changed
 	case PathTranslation:
 		var v [3]float32
-		sampleVector(ch, t, prev, v[:])
-		changed := v != node.Translation
+		sampleVector(ch.StageChannel, t, prev, v[:])
+		changed = v != node.Translation
 		node.Translation = v
-		return changed
 	case PathScale:
 		var v [3]float32
-		sampleVector(ch, t, prev, v[:])
-		changed := v != node.Scale
+		sampleVector(ch.StageChannel, t, prev, v[:])
+		changed = v != node.Scale
 		node.Scale = v
-		return changed
+	case PathWeights:
+		sampleVector(ch.StageChannel, t, prev, node.Weights)
+		return false
 	}
-	sampleVector(ch, t, prev, node.Weights)
-	return false
+	if changed {
+		s.play.dirty[ch.Node] = true
+	}
+	return changed
 }
 
 // sampleVector is calculateAnimInterpolation: out holds the channel's Size
@@ -475,15 +457,14 @@ func (s *stageReader) readAnimation(n int) error {
 	return nil
 }
 
-// endAnimations notes the channels left out, sets every clock at its start
+// endAnimations notes the channels left out, readies the playing
 // and records the morphs at rest.
 func (s *stageReader) endAnimations() {
 	st := s.stage
 	if s.withoutNode > 0 {
 		st.Notes = append(st.Notes, fmt.Sprintf("%d animation channel(s) without a node (KHR_animation_pointer) are not played", s.withoutNode))
 	}
-	st.clocks = make([]animClock, len(st.Animations))
-	st.rewind()
+	st.readyPlay()
 	st.morphed = make([]VertexRange, 0, len(st.morphs))
 	st.refreshMorphs(false)
 }

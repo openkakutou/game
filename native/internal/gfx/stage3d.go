@@ -239,7 +239,7 @@ func (w *Window) StageModel(m *stageModel, cam model3d.StageCamera, mul, add [3]
 		return
 	}
 	w.Flush()
-	moved := m.src.Update(ticks, m.worlds)
+	m.src.Update(ticks, m.worlds)
 	viewProj := m.view.Matrix(cam)
 	gl.UseProgram(w.stage.program)
 	gl.UniformMatrix4fv(w.stage.viewProj, 1, false, &viewProj[0])
@@ -247,8 +247,9 @@ func (w *Window) StageModel(m *stageModel, cam model3d.StageCamera, mul, add [3]
 	gl.Uniform4f(w.stage.tintAdd, add[0], add[1], add[2], 0)
 	gl.ActiveTexture(gl.TEXTURE1)
 	gl.BindTexture(gl.TEXTURE_2D, m.matrixTex)
-	if moved {
-		gl.TexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 4*model3d.StageMatricesPerRow, m.matrixRows, gl.RGBA, gl.FLOAT, unsafe.Pointer(&m.worlds[0]))
+	for _, run := range m.src.Rows() {
+		first := unsafe.Pointer(&m.worlds[16*model3d.StageMatricesPerRow*run.First])
+		gl.TexSubImage2D(gl.TEXTURE_2D, 0, 0, int32(run.First), 4*model3d.StageMatricesPerRow, int32(run.Count), gl.RGBA, gl.FLOAT, first)
 	}
 	gl.BindBuffer(gl.ARRAY_BUFFER, m.vbo)
 	for _, r := range m.src.Morphed() {

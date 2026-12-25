@@ -144,12 +144,10 @@ type Stage struct {
 	// Animations are the glTF animations, played by Play.
 	Animations []StageAnimation
 
-	clocks  []animClock
+	play    stagePlay
 	played  int
 	morphs  []stageMorph
 	morphed []VertexRange
-	// written is set once Update has written the matrices to its one destination.
-	written bool
 
 	order  []int  // node indexes, every parent before its children
 	layers [4]int // Groups[layers[i]:layers[i+1]] are layer i-1's
@@ -189,12 +187,12 @@ func (s *Stage) Worlds(dst []float32) {
 			continue
 		}
 		parent := (*[16]float32)(dst[16*node.Parent : 16*node.Parent+16])
-		*world = mul(parent, &local)
+		mulTo(world, parent, &local)
 	}
 	for j := range s.Joints {
 		at := 16 * (len(s.Nodes) + j)
 		world := (*[16]float32)(dst[16*s.Joints[j].Node : 16*s.Joints[j].Node+16])
-		*(*[16]float32)(dst[at : at+16]) = mul(world, &s.Joints[j].Inverse)
+		mulTo((*[16]float32)(dst[at:at+16]), world, &s.Joints[j].Inverse)
 	}
 }
 
