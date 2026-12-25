@@ -236,7 +236,7 @@ type caster struct {
 // window and shader; upgrade as the engine gives them.
 func (m *Match) Casts(dst []Cast) []Cast {
 	dst = dst[:0]
-	if m.stage == nil || m.globalNoShadow() {
+	if m.stage == nil || m.AssertedByAny("globalnoshadow") {
 		return dst
 	}
 	for slot := range match.MaxPlayers {
@@ -340,19 +340,20 @@ func (m *Match) explodCaster(slot int, e engine.Explod, priority int) caster {
 	return c
 }
 
-// globalNoShadow reports a fighter or helper asserting globalnoshadow, which
-// turns every shadow and reflection off (GSF_globalnoshadow, system.go:3735).
-func (m *Match) globalNoShadow() bool {
+// AssertedByAny reports a fighter or helper asserting flag, one of the flags
+// that hold for the whole match, as globalnoshadow, which turns every shadow
+// and reflection off (GSF_globalnoshadow, system.go:3735).
+func (m *Match) AssertedByAny(flag string) bool {
 	for slot := range match.MaxPlayers {
 		if !m.Present(slot) {
 			continue
 		}
 		rt := m.runtime(slot)
-		if rt.Context.Asserted.Has("globalnoshadow") {
+		if rt.Context.Asserted.Has(flag) {
 			return true
 		}
 		for i := range rt.Helpers {
-			if rt.Helpers[i].Context.Asserted.Has("globalnoshadow") {
+			if rt.Helpers[i].Context.Asserted.Has(flag) {
 				return true
 			}
 		}

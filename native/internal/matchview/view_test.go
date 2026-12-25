@@ -20,6 +20,16 @@ const reference = "../../testdata/reference"
 // 0, a few ticks into the round, its sprites loaded into view.
 func kfmFlow(t testing.TB, ticks int) (*View, *game.Flow, map[Key][2]int) {
 	t.Helper()
+	st, err := game.LoadStage(os.DirFS(reference), "stages/stage0.def")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return kfmFlowOn(t, ticks, st)
+}
+
+// kfmFlowOn is kfmFlow on st, a stage that uses the reference stage's sheet.
+func kfmFlowOn(t testing.TB, ticks int, st *stage.Stage) (*View, *game.Flow, map[Key][2]int) {
+	t.Helper()
 	fsys := os.DirFS(reference)
 	load := func() *game.Fighter {
 		fighter, err := game.LoadFighter(fsys, "chars/kfm/kfm.def", "common")
@@ -27,10 +37,6 @@ func kfmFlow(t testing.TB, ticks int) (*View, *game.Flow, map[Key][2]int) {
 			t.Fatal(err)
 		}
 		return fighter
-	}
-	st, err := game.LoadStage(fsys, "stages/stage0.def")
-	if err != nil {
-		t.Fatal(err)
 	}
 	m, err := game.NewMatch(load(), load(), st, game.Setup{Rounds: 1})
 	if err != nil {
@@ -340,6 +346,81 @@ func TestMatch_WhatTheStageLeavesBareIsBlack(t *testing.T) {
 	v.Match(&l, f)
 	if op := l.Ops[0]; op.Kind != OpRect || op.Colour != [4]float32{0, 0, 0, 1} || op.Quad != box(0, 0, ViewWidth, ViewHeight) {
 		t.Errorf("first op %+v, want the whole view in black", op)
+	}
+}
+
+// A stage's own colour is there in the place of black, magenta when it asks for
+// its debug one, black again while a fighter asserts nobg (system.go:3708-3727).
+func TestMatch_TheStageSaysTheColourOfWhatItLeavesBare(t *testing.T) {
+	v, f, _ := kfmFlow(t, 60)
+	backdrop := func() [4]float32 {
+		var l List
+		v.Match(&l, f)
+		if op := l.Ops[0]; op.Kind != OpRect || op.Quad != box(0, 0, ViewWidth, ViewHeight) {
+			t.Fatalf("first op %+v, want the whole view filled", op)
+		}
+		return l.Ops[0].Colour
+	}
+	// Each channel is the low byte of its number.
+	f.Stage.BGdef.ClearColor = stage.RGB{R: 255, G: 51, B: 256}
+	if got := backdrop(); got != [4]float32{1, .2, 0, 1} {
+		t.Errorf("bgclearcolor 255,51,256 fills with %v, want 1, 0.2, 0", got)
+	}
+	f.Stage.BGdef.DebugBG = true
+	if got := backdrop(); got != [4]float32{1, 0, 1, 1} {
+		t.Errorf("debugbg fills with %v, want magenta", got)
+	}
+	assertFlag(f, "nobg")
+	if got := backdrop(); got != [4]float32{0, 0, 0, 1} {
+		t.Errorf("nobg fills with %v, want black", got)
+	}
+}
+
+func assertFlag(f *game.Flow, flag string) {
+	_ = f.Match.FighterContext(0).Asserted.Set(flag, true)
+}
+
+// nobg hides the stage behind the fighters, nofg what is in front of them
+// (system.go:3729, 3746, 3825).
+func TestMatch_NoBGAndNoFGHideTheStage(t *testing.T) {
+	st, err := game.LoadStage(os.DirFS(reference), "stages/stage0.def")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inFront := st.Elements[0]
+	inFront.LayerNo = 1
+	st.Elements = append(st.Elements, inFront)
+	v, f, _ := kfmFlowOn(t, 60, st)
+	layers := func() (behind, front int) {
+		var l List
+		v.Match(&l, f)
+		fighterSeen := false
+		for _, op := range l.Ops {
+			if op.Kind == OpSprite && op.Sprite.Sheet >= 0 {
+				fighterSeen = true
+			}
+			if op.Kind != OpLayerTiles {
+				continue
+			}
+			if fighterSeen {
+				front++
+			} else {
+				behind++
+			}
+		}
+		return behind, front
+	}
+	behind, front := layers()
+	if behind == 0 || front == 0 {
+		t.Fatalf("%d layers behind the fighters and %d in front, want both", behind, front)
+	}
+	assertFlag(f, "nofg")
+	if b, front := layers(); b != behind || front != 0 {
+		t.Errorf("nofg leaves %d layers behind and %d in front, want %d and 0", b, front, behind)
+	}
+	assertFlag(f, "nobg")
+	if b, _ := layers(); b != 0 {
+		t.Errorf("nobg leaves %d layers behind the fighters, want none", b)
 	}
 }
 

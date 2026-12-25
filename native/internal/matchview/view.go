@@ -19,6 +19,7 @@ import (
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/game/native/internal/model3d"
+	"github.com/openkakutou/stage"
 )
 
 // The view the match lands in.
@@ -276,21 +277,23 @@ func (v *View) drawEnvColor(f *game.Flow) {
 // fighters.
 func (v *View) drawField(f *game.Flow) {
 	m := f.Match
+	noBG := m.AssertedByAny("nobg")
 	if len(f.Stage.Elements) > 0 || v.model != nil {
-		// What the stage leaves bare, the edge a shake uncovers among it
-		// (system.go:3708-3727).
-		// shortcut: black, [BG def] bgclearcolor's default, which the stage
-		// library does not read.
-		v.cover([4]float32{0, 0, 0, 1})
+		// What the stage leaves bare, the edge a shake uncovers among it.
+		v.cover(bareColour(f.Stage.BGdef, noBG))
 	}
-	v.stageModel(m, false)
-	v.drawLayers(f, v.layers.Below())
+	if !noBG {
+		v.stageModel(m, false)
+		v.drawLayers(f, v.layers.Below())
+	}
 	// The sprites of layer -1 are over the stage's elements of a layer
 	// under 0 and under the others (system.go:3731-3744).
 	v.zoomed(m)
 	v.drawPass(f, game.PassBack)
 	v.proj.zoom = 0
-	v.drawLayers(f, v.layers.Behind()[len(v.layers.Below()):])
+	if !noBG {
+		v.drawLayers(f, v.layers.Behind()[len(v.layers.Below()):])
+	}
 	if a := superDarkness(m.State); a > 0 {
 		v.cover([4]float32{0, 0, 0, a})
 	}
@@ -305,8 +308,24 @@ func (v *View) drawField(f *game.Flow) {
 	v.lifebarAt(f, 0)
 	v.drawPass(f, game.PassMain)
 	v.proj.zoom = 0
-	v.stageModel(m, true)
-	v.drawLayers(f, v.layers.Front())
+	if !m.AssertedByAny("nofg") {
+		v.stageModel(m, true)
+		v.drawLayers(f, v.layers.Front())
+	}
+}
+
+// bareColour is what the view is filled with before the stage is drawn
+// (system.go:3708-3727): the stage's bgclearcolor, magenta when it says
+// debugbg, black while a fighter hides the stage.
+func bareColour(def stage.BGdef, hidden bool) [4]float32 {
+	if hidden {
+		return rgb(0, 0, 0)
+	}
+	if def.DebugBG {
+		return rgb(255, 0, 255)
+	}
+	c := def.ClearColor
+	return rgb(uint8(c.R), uint8(c.G), uint8(c.B))
 }
 
 // lifebarAt marks where the lifebar's runs of each of layers are drawn, when
