@@ -239,37 +239,58 @@ func (v *View) Match(l *List, f *game.Flow) {
 	}
 	// The screen shake moves the whole match view up by its offset (stage.go:693-696), not the lifebar.
 	v.proj.shiftY = float32(-m.Shake.Offset() * ViewWidth / game.FighterSpace)
-	// An EnvColor fills the screen instead of the stage, the fighters over it
-	// only when under (system.go:3817-3830).
-	env := m.Env.Active()
-	if env {
-		c := m.Env.Color
-		v.fill(0, 0, ViewWidth, ViewHeight, [4]float32{float32(c[0]) / 255, float32(c[1]) / 255, float32(c[2]) / 255, 1})
-	} else {
-		v.stageModel(m, false)
-		v.drawLayers(f, v.layers.Below())
-	}
-	if env && !m.Env.Under {
-		v.lifebarAt(f, -1, 0, 1, 2)
-		return
-	}
 	v.order = m.DrawOrder(v.order)
-	// What stands on the stage is scaled by the camera's zoom, about the
-	// view's middle and the ground line the camera's height does not move.
-	v.proj.zoomAbout(float32(zoom), ViewWidth/2, float32(v.screenGround))
-	if !env {
-		// The sprites of layer -1 are over the stage's elements of a layer
-		// under 0 and under the others (system.go:3731-3744).
-		v.drawPass(f, game.PassBack)
-		v.proj.zoom = 0
-		v.drawLayers(f, v.layers.Behind()[len(v.layers.Below()):])
-		if a := superDarkness(m.State); a > 0 {
-			v.fill(0, 0, ViewWidth, ViewHeight, [4]float32{0, 0, 0, a})
-		}
-		v.proj.zoomAbout(float32(zoom), ViewWidth/2, float32(v.screenGround))
+	if m.Env.Active() {
+		v.drawEnvColor(f)
+	} else {
+		v.drawField(f)
+	}
+	v.lifebarAt(f, 1)
+	v.zoomed(m)
+	v.drawPass(f, game.PassTop)
+	if f.ClsnDisplay {
+		v.drawClsn(m)
+	}
+	v.lifebarAt(f, 2)
+}
+
+// zoomed scales what stands on the stage by the camera's zoom, about the view's
+// middle and the ground line the camera's height does not move.
+func (v *View) zoomed(m *game.Match) {
+	v.proj.zoomAbout(float32(m.CameraZoom()), ViewWidth/2, float32(v.screenGround))
+}
+
+// drawEnvColor adds the EnvColor that fills the screen instead of the stage, of
+// the shadows and of the lifebar's first layers, the fighters over it only when
+// under; the sprites on top are drawn over it anyway (system.go:3708-3849).
+func (v *View) drawEnvColor(f *game.Flow) {
+	c := f.Match.Env.Color
+	// The whole view, whatever the screen shake does.
+	v.list.Ops = append(v.list.Ops, Op{Kind: OpRect, Quad: box(0, 0, ViewWidth, ViewHeight), Colour: [4]float32{float32(c[0]) / 255, float32(c[1]) / 255, float32(c[2]) / 255, 1}})
+	if f.Match.Env.Under {
+		v.zoomed(f.Match)
+		v.drawPass(f, game.PassMain)
+	}
+}
+
+// drawField adds the stage, what lies on it, the lifebar's first layers and the
+// fighters.
+func (v *View) drawField(f *game.Flow) {
+	m := f.Match
+	v.stageModel(m, false)
+	v.drawLayers(f, v.layers.Below())
+	// The sprites of layer -1 are over the stage's elements of a layer
+	// under 0 and under the others (system.go:3731-3744).
+	v.zoomed(m)
+	v.drawPass(f, game.PassBack)
+	v.proj.zoom = 0
+	v.drawLayers(f, v.layers.Behind()[len(v.layers.Below()):])
+	if a := superDarkness(m.State); a > 0 {
+		v.fill(0, 0, ViewWidth, ViewHeight, [4]float32{0, 0, 0, a})
 	}
 	// What Ikemen GO draws before the shadows is drawn under them
 	// (system.go:3751).
+	v.zoomed(m)
 	v.drawPass(f, game.PassUnder)
 	v.lifebarAt(f, -1)
 	// The shadows and reflections lie on the stage under every fighter
@@ -278,17 +299,8 @@ func (v *View) Match(l *List, f *game.Flow) {
 	v.lifebarAt(f, 0)
 	v.drawPass(f, game.PassMain)
 	v.proj.zoom = 0
-	if !env {
-		v.stageModel(m, true)
-		v.drawLayers(f, v.layers.Front())
-	}
-	v.lifebarAt(f, 1)
-	v.proj.zoomAbout(float32(zoom), ViewWidth/2, float32(v.screenGround))
-	v.drawPass(f, game.PassTop)
-	if f.ClsnDisplay {
-		v.drawClsn(m)
-	}
-	v.lifebarAt(f, 2)
+	v.stageModel(m, true)
+	v.drawLayers(f, v.layers.Front())
 }
 
 // lifebarAt marks where the lifebar's runs of each of layers are drawn, when

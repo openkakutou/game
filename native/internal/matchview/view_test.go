@@ -4,6 +4,7 @@ import (
 	"image/color"
 	"math"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -206,6 +207,36 @@ func TestMatch_AnEnvColorFillsTheViewAndHidesTheFightersUnlessUnder(t *testing.T
 	for _, op := range l.Ops {
 		if op.Kind == OpLayerTiles {
 			t.Error("the stage's layers are drawn under an EnvColor")
+		}
+	}
+}
+
+// system.go:3708-3849: under an EnvColor the lifebar's layers -1 and 0 are not
+// drawn (Sanji's kick whitens the whole picture, the bars with it), nor the
+// shadows, under or not; its layers 1 and 2 are, and so are the sprites on top.
+func TestMatch_AnEnvColorHidesTheBarsAndTheShadowsNotWhatIsOnTop(t *testing.T) {
+	v, f, _ := kfmFlow(t, 60)
+	f.Lifebar = &game.HUDLifebar{}
+	f.Match.Env = game.EnvColor{Color: [3]int{255, 255, 255}, Time: 5}
+	for _, under := range []bool{false, true} {
+		f.Match.Env.Under = under
+		f.Match.FighterContext(0).LayerNo = 1
+		var l List
+		v.Match(&l, f)
+		var layers []int
+		top, shadows := 0, 0
+		for _, op := range l.Ops {
+			switch {
+			case op.Kind == OpLifebar:
+				layers = append(layers, op.Layer)
+			case op.Kind == OpSprite && op.Shade == ShadeAddPass:
+				shadows++
+			case op.Kind == OpSprite && op.Sprite == Key{}: // player 1 standing
+				top++
+			}
+		}
+		if !slices.Equal(layers, []int{1, 2}) || top != 1 || shadows != 0 {
+			t.Errorf("under %v: lifebar layers %v, %d sprites on top, %d shadows; want 1 and 2, 1 and none", under, layers, top, shadows)
 		}
 	}
 }
