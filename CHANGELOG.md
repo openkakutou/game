@@ -27,7 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A hit that burns or freezes its victim colours it, and its reflection on the floor takes the same colours (grey, hue and inversion were left out of it, and helpers' reflections were never coloured): the victim of Sanji's kick turns yellow. Nine pictures beside Ikemen GO: 93 % of the pixels equal before, 98 % after.
 - A flash that fills the screen (`EnvColor`) hides the life bars and the shadows and leaves what is drawn on top of it, as in Ikemen GO.
 - An effect placed on the screen, such as Kira's meter, no longer moves when the screen shakes.
-- A fighter pushed by another is drawn where it stood on the tick after, with its shadow, as in Ikemen GO: the picture ran a step ahead.
+- A fighter pushed by another is drawn where it stood on the tick after, with its shadow, as in Ikemen GO: the picture ran a step ahead. With the lines above, the film of Kira against Kung Fu Man is the same picture as Ikemen GO's on 990 ticks of 990 (966 before), Dark Phoenix's on 575 of 636 (568 before).
 - The edge of the picture that a screen shake uncovers is black, not dark blue.
 - The mark of a round won comes with the winner's pose; it came when the round was over.
 - The round and fight calls showed one tick before the real program's (Ikemen GO steps them before it counts the intro down, `system.go:3335-3341`; the game stepped them after): they, their sounds and the KO call now see the clock and the result of the tick before.
