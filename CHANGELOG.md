@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- What a stage leaves bare, the edge a screen shake uncovers among it, has the stage's own colour: its `bgclearcolor`, or magenta when it writes `debugbg = 1`, as in Ikemen GO. 116 of the 676 real stages we read write it; where their art does not fill the screen (Satan Stadium, Dr. Gero's lab) a strip that was black is now magenta, as there.
+- A fighter that hides the stage during a move (`NoBG`, `NoFG`) does so: the view behind it is black. The stage stayed.
+- Old stages that draw their fighters at another size do so (`[Scaling]` `topscale`: the bonus stages of Street Fighter II at 0.8, Strange Beach at 2), and a stage with open depth bounds draws them at the depth they start at, players 3 to 8 at that of player 1 or 2. MUGEN 1.0 and 1.1 stages ignore `[Scaling]`, as in Ikemen GO.
+
+### Changed
+
+- Stage v0.41.0: a stage's `.def` is read once, as Ikemen GO reads it. The names and authors of the 676 stages are unchanged.
+
+### Fixed
+
+- Stage layers that follow another one (`positionlink`) stand where Ikemen GO puts them: the train of RBFF South Station was 240 pixels too high. A layer with a `maskwindow` is cut to it, and an animation number written twice plays its first block (XXNEZUMIXX).
+- On the web, a stage of your own folder whose sprites are named from the game's folder (`spr = stages/x.sff`) is loaded instead of refused, and a file that only mentions a stage's section in a comment is not taken for a stage, on the desktop neither.
+
 ## [0.71.0] - 2026-12-25
 
 ### Changed

@@ -81,6 +81,21 @@ flowchart TB
 - **`src/i18n/`** — localization: `i18n.ts` wires `web-ui-kit`'s shared i18next integration layer under this app's own namespace (`"game"`) and its own `localStorage` key, plus a `t(key, defaultValue, vars?)` wrapper that falls back to the interpolated `defaultValue` before i18n has initialized (e.g. in a test rendering a screen directly). `en.json`/`fr.json` hold this app's own message catalogs for the page's status messages and the HUD.
 - **`src/main.ts`** — the composition root: builds the `web-ui-kit` app shell (including a `<wuik-locale-switcher>` in the toolbar), fetches the roster and stage manifests, discovers both lists (mounting each character's files and each stage's `.def` and sprite sheet into the game core), starts the flow in the core with the entries that loaded (a character or stage that failed discovery is left out) and the canvas size, then runs one `requestAnimationFrame` loop: each frame sends the menu presses, the held inputs and the elapsed time to the core, draws the match when the frame carries one, then paints the frame's draw list over it. A manifest that fails to load, a flow that cannot start, a core error or a failed draw is shown as a message in the page's status line (the canvas stays hidden when the game cannot start) and stops the loop. The menu sounds of the frame's cues are played by `audio/menu-audio.ts`.
 
+### Reading a stage
+
+A stage's `.def` has one reader, the `stage` library (roadmap decision 055); neither build looks in its text again.
+
+| What the game needs | Where it takes it |
+|---|---|
+| Whether a `.def` is a stage | `stage.HasBGDef` (`game.DiscoverStages`), and on the page `readStageFile()`, the core's answer for a file that is not mounted |
+| The name and author on the select | `DisplayName`, else `Name`, else the file's name; `Author` |
+| Whether the shadow is black whatever `color` says | `Stage.Versions()` and the version of the sprite sheet (`game.Mugen11Stage`) |
+| The colour behind the layers | `BGdef.DebugBG` (magenta), else `BGdef.ClearColor`; black while a fighter asserts nobg (`matchview.bareColour`) |
+| The size and height a depth is drawn at | `game.StageDepths`: `PlayerStartZ` kept between `topbound` and `botbound`, then `stage.ResolveScaling`, which leaves out the `[Scaling]` of a MUGEN 1.0 or 1.1 stage |
+| The background of a storyboard's scene | `stage.ParseBackground` |
+
+The engine has no z axis: a fighter keeps the depth of its start for the whole match. On most stages `topbound` and `botbound` are both 0, so the depth is 0 and only the size of `[Scaling]` shows.
+
 ## Data flow
 
 ```mermaid
