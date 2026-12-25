@@ -17,11 +17,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Engine v2.109.0. Hits follow Ikemen GO more closely: helpers can be hit, held and thrown, a combo is limited by its juggle points and chain ids, the nearest fighter is hit first, a fighter keeps every target it holds. 58 of 60 recorded matches are the same as Ikemen GO's on every tick (38 before). Many matches play differently.
+- Replays saved by an earlier version are no longer listed (format 19): this engine would play another match from them.
 - Lifebar v0.26.0, which paces the calls of a round as Ikemen GO does: the "WINNER!" banner comes in with the end of the K.O., 60 ticks sooner than it did with the default lifebar.
 - Stage v0.41.0: a stage's `.def` is read once, as Ikemen GO reads it. The names and authors of the 676 stages are unchanged.
 
 ### Fixed
 
+- A long match between characters whose helpers make helpers no longer takes more and more memory (Felicia against Baiken: 7 MB a second).
 - The win call shows on the tick it does in Ikemen GO: it was one tick late after a KO and two after a time over, whose own call and win icon were one tick late.
 - The kind of a win is the blow that took the last life. It was read ten ticks later, when another hit could have replaced it, and a fighter that fell in its opponent's own states without being hit counted as a suicide.
 - After a skipped intro the round call waits for the end of the skip's shutter, as the fight does.

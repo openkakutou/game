@@ -47,8 +47,10 @@ const MaxReplays = 10
 // stock file lacks is not made; PalNo is given to the fighters), 18 for v2.108.0
 // (after a KO the clock counts ticks, and a button in the win poses goes to the
 // round's fade out, so the rounds after the first start on other inputs; the
-// home side is kept in the setup).
-const ReplayFormat = 18
+// home side is kept in the setup), 19 for v2.109.0 (helpers are hit and held as
+// players are, juggle points, chain ids, the nearest hit first, the targets'
+// operations done where their controller stands, the camera after the hits).
+const ReplayFormat = 19
 
 // replayStemLayout is the UTC date-time a replay's name starts with, which
 // sorts in time order whatever the time zone.
