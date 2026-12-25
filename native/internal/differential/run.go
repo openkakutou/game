@@ -21,14 +21,57 @@ const ikemenRoundSeconds = 99
 
 // RunGame plays the match's script through the game's match, as a one-round
 // match (a drawn round followed by the next), and returns one frame per
-// tick: tick k reads script frame k-1, as in the engine's run. The run stops
-// when the match is over. The characters
-// and the stage are names in content, which holds the common state files
-// under common/.
-//
-// Known limits: one script frame is one simulation tick, the KO slow motion
-// left out (the game's frame loop applies it).
+// tick, as in the engine's run. The run stops when the match is over or the
+// script is. The characters and the stage are names in content, which holds
+// the common state files under common/.
 func RunGame(m enginediff.Match, content fs.FS) ([]Frame, error) {
+	frames := make([]Frame, 0, len(m.Script))
+	err := play(m, content, func(tick int, _ [2]input.TickInput, match *game.Match) {
+		frames = append(frames, snapshot(tick, match))
+	})
+	if err != nil {
+		return nil, err
+	}
+	return frames, nil
+}
+
+// play plays the match and calls after for each tick it steps, with the
+// inputs the tick read. A tick reads the script's line of its first frame: the
+// KO slow motion takes several frames, so several lines, for a tick (Ikemen GO's
+// replay is read on every frame, netplay.go:1257). A tick the script ends inside
+// is left out, as the recording lacks it.
+func play(m enginediff.Match, content fs.FS, after func(tick int, in [2]input.TickInput, match *game.Match)) error {
+	match, err := startMatch(m, content)
+	if err != nil {
+		return err
+	}
+	line := 0
+	for tick := 1; line < len(m.Script) && !match.Over; tick++ {
+		in := [2]input.TickInput{m.Script[line][0], m.Script[line][1]}
+		if err := match.Step(in); err != nil {
+			return fmt.Errorf("tick %d: %w", tick, err)
+		}
+		line++
+		for !match.Advances() {
+			line++
+		}
+		if line > len(m.Script) {
+			return nil
+		}
+		after(tick, in, match)
+		// A round that decides nothing (a draw) is followed by another, as
+		// Ikemen GO plays it until a side wins.
+		if match.RoundEnded() && !match.Over {
+			if err := match.NextRound(); err != nil {
+				return fmt.Errorf("tick %d: %w", tick, err)
+			}
+		}
+	}
+	return nil
+}
+
+// startMatch loads the match folder's characters and stage and starts its match.
+func startMatch(m enginediff.Match, content fs.FS) (*game.Match, error) {
 	st, err := game.LoadStage(content, m.Stage)
 	if err != nil {
 		return nil, fmt.Errorf("loading %s: %w", m.Stage, err)
@@ -44,30 +87,13 @@ func RunGame(m enginediff.Match, content fs.FS) ([]Frame, error) {
 		}
 		fighters[i] = f
 	}
-	match, err := game.NewMatch(fighters[0], fighters[1], st, matchSetup(m))
-	if err != nil {
-		return nil, err
-	}
-	frames := make([]Frame, 0, len(m.Script))
-	for tick := 1; tick <= len(m.Script) && !match.Over; tick++ {
-		if err := match.Step([2]input.TickInput{m.Script[tick-1][0], m.Script[tick-1][1]}); err != nil {
-			return nil, fmt.Errorf("tick %d: %w", tick, err)
-		}
-		frames = append(frames, snapshot(tick, match))
-		// A round that decides nothing (a draw) is followed by another, as
-		// Ikemen GO plays it until a side wins.
-		if match.RoundEnded() && !match.Over {
-			if err := match.NextRound(); err != nil {
-				return nil, fmt.Errorf("tick %d: %w", tick, err)
-			}
-		}
-	}
-	return frames, nil
+	return game.NewMatch(fighters[0], fighters[1], st, matchSetup(m))
 }
 
 // matchSetup is the setup the match folder is played with: its rounds (one
 // by default), Ikemen GO's round time, the folder's timings, seed and
-// round-1 life.
+// round-1 life, player 2 at home (the recordings start with -loadmotif,
+// main.lua:1025-1027).
 func matchSetup(m enginediff.Match) game.Setup {
 	// The recording plays m.Rounds rounds: a best of 2n-1 does not end before the nth.
 	rounds := 2*max(m.Rounds, 1) - 1
@@ -76,23 +102,29 @@ func matchSetup(m enginediff.Match) game.Setup {
 		TimeLimitSeconds: ikemenRoundSeconds,
 		Timings:          timings(m.Timings),
 		Seed:             m.Seed,
+		HomeSide:         1,
 		Start:            [2]game.StartValues{{Life: m.P1Life}, {Life: m.P2Life}},
 	}
 }
 
 // timings is the match folder's round timings; a zero value is the engine's
 // default, which the game's setup fills in the same way, except callTime:
-// there 0 means no hold, so a folder without one gets the engine's 60.
+// there 0 means no hold, so a folder without one gets the engine's 60. A folder
+// without fadeOutTime has Ikemen GO's fade out of 30 ticks.
 func timings(t enginediff.Timings) round.Timings {
 	callTime := t.CallTime
 	if callTime == 0 {
 		callTime = round.DefaultTimings.CallTime
 	}
+	fadeOut := 30
+	if t.FadeOutTime != nil {
+		fadeOut = *t.FadeOutTime
+	}
 	return round.Timings{
 		StartWaitTime: t.StartWaitTime, CtrlTime: t.CtrlTime,
 		OverWaitTime: t.OverWaitTime, OverWinTime: t.OverWinTime, OverTime: t.OverTime,
 		OverHitTime: t.OverHitTime, OverForceWinTime: t.OverForceWinTime,
-		CallTime: callTime,
+		CallTime: callTime, FadeOut: fadeOut,
 	}
 }
 

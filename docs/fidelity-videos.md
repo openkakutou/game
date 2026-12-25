@@ -62,8 +62,9 @@ No wall clock on either side.
   help) plays a game replay built by `game-trace replay` from the match
   folder, one tick per drawn frame, and saves `DIR/tick-NNNN.png` each time
   the replayed match advanced a tick (the KO slow motion draws frames that
-  advance none). The replay holds the setup `RunGame` plays and the script's
-  inputs; a test checks the replayed match is `RunGame`'s tick by tick.
+  advance none). The replay holds the setup `RunGame` plays and the inputs its
+  ticks read (a script line is a frame, and the KO slow motion takes several for a
+  tick, so the match is played to write the replay); a test checks the replayed match is `RunGame`'s tick by tick.
 - Ikemen GO: it draws at a fixed 60 Hz and skips drawing when late, so at its
   own pace software OpenGL shoots about a quarter of the ticks. With
   `OK_SHOTS` set, `okgame.lua` pauses the match after each tick, asks for a

@@ -145,7 +145,7 @@ func TestRun_UsageErrors(t *testing.T) {
 func TestReplay_WritesTheGamesReplayOfTheMatch(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "match.replay")
 
-	err := run([]string{"replay", "-match", matchDir, "-out", out}, io.Discard)
+	err := run([]string{"replay", "-match", matchDir, "-content", referenceDir, "-out", out}, io.Discard)
 
 	if err != nil {
 		t.Fatal(err)

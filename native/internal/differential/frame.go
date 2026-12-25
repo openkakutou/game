@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	enginediff "github.com/openkakutou/engine/v2/differential"
@@ -44,7 +45,9 @@ type Camera struct {
 const dumpPrefix = "IKEMEN_DUMP:"
 
 // ParseStdout reads the frames out of Ikemen GO's standard output: the lines
-// starting with "IKEMEN_DUMP:", everything else is ignored.
+// starting with "IKEMEN_DUMP:", everything else is ignored. A tick dumped again
+// right after itself keeps its first dump, as in the engine's traces: Ikemen GO
+// dumps on every frame, and the KO slow motion takes several for a tick.
 func ParseStdout(r io.Reader) ([]Frame, error) {
 	frames, err := readLines(r, dumpPrefix, "stdout", false)
 	if err != nil {
@@ -53,7 +56,7 @@ func ParseStdout(r io.Reader) ([]Frame, error) {
 	if len(frames) == 0 {
 		return nil, fmt.Errorf("no %s line in the output", dumpPrefix)
 	}
-	return frames, nil
+	return slices.CompactFunc(frames, func(a, b Frame) bool { return a.Tick == b.Tick }), nil
 }
 
 // ReadTrace reads a trace written by WriteTrace. A key Frame does not know

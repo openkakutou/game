@@ -48,6 +48,9 @@ for match in "$@"; do
 	run_ikemen "$stdout" 600
 	grep -q '^IKEMEN_DUMP:' "$stdout" || { echo "$match: Ikemen GO printed no frame, see $stdout" >&2; exit 1; }
 
+	# A KO's slow motion reads several lines of the script for a tick: such a
+	# match has fewer ticks than lines.
+	[ ${#lives[@]} -eq 0 ] || frames=0
 	go run ./cmd/game-trace extract -in "$stdout" -out "$match/ikemen.jsonl" -frames "$frames"
 	printf 'commit %s\nzip-sha256 %s\n' "$commit" "$zip_sha" >"$match/ikemen.commit"
 	echo "recorded $match (Ikemen GO $commit)"

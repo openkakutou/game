@@ -86,8 +86,10 @@ of Ikemen GO and the game, frame by frame: see `docs/fidelity-videos.md`.
   round (double KO, time over at equal life) is followed by another until a
   side wins.
 
-- One script frame is one simulation tick: the KO slow motion, which the
-  game's frame loop applies, is not played.
+- During the KO slow motion a tick takes several frames, so several lines of
+  the script, and reads the first of them, as Ikemen GO's replay is read on every
+  frame (`netplay.go:1257`): the run follows it. The recording holds one line a
+  tick, so a match with a KO has fewer than its script.
 - The lifebar is compared through its values (life, power, timer, combos,
   rounds won), not the state of what it draws (bar animations, round
   indicators): the screenshots (item 105) are where that shows.
