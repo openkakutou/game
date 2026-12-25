@@ -23,7 +23,7 @@ type spriteID struct{ group, image int }
 // lifebarHUD paints the draw list the lifebar library composes for a MUGEN /
 // Ikemen GO lifebar over the match. Sprites, glyphs and faces go through the
 // match painter's batches: its palette-effect shader for a tint, its blend
-// modes for a blend, and a slanted quad for a shear.
+// modes for a blend, and a quad with its corners moved for a shear or a turn.
 type lifebarHUD struct {
 	hud   *game.HUDLifebar
 	view  *view.View
@@ -163,16 +163,32 @@ func tintOf(t lifebar.Tint) game.Tint {
 	return game.Tint{On: true, Mul: t.Mul, Add: t.Add, Gray: t.Gray, Hue: t.Hue, Invert: t.Invert}
 }
 
-// quad draws t into op's box, its top corners moved along x by the op's
-// shear, under the tint and the blend the list holds.
-func (l *lifebarHUD) quad(w *Window, t *Texture, op *view.Op) {
-	if t == nil {
-		return
-	}
+// lifebarCorners is where op's box is drawn, from its top left corner,
+// clockwise: its edges moved along x by the op's shear, then each corner moved
+// by its turn when it has one.
+func lifebarCorners(op *view.Op) [4][2]float32 {
 	corners := [4][2]float32{
 		{op.X + op.ShearTop, op.Y}, {op.X + op.W + op.ShearTop, op.Y},
 		{op.X + op.W + op.ShearBottom, op.Y + op.H}, {op.X + op.ShearBottom, op.Y + op.H},
 	}
+	if !op.Turned() {
+		return corners
+	}
+	a, b, c, d, e, f := op.Turn[0], op.Turn[1], op.Turn[2], op.Turn[3], op.Turn[4], op.Turn[5]
+	for i, corner := range corners {
+		x, y := corner[0], corner[1]
+		corners[i] = [2]float32{a*x + c*y + e, b*x + d*y + f}
+	}
+	return corners
+}
+
+// quad draws t where lifebarCorners puts op, under the tint and the blend the
+// list holds.
+func (l *lifebarHUD) quad(w *Window, t *Texture, op *view.Op) {
+	if t == nil {
+		return
+	}
+	corners := lifebarCorners(op)
 	mirror := game.Mirror{H: op.FlipX}
 	if !l.blended {
 		w.spriteIn(l.state1(t, shadeTexture, BlendNormal), corners, mirror, Color{1, 1, 1, 1})

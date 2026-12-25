@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Lifebar v0.25.0: a lifebar's animated sprite is scaled, turned and blended between two frames as its action's `Interpolate Scale`, `Angle` and `Blend` lines say, on the desktop and on the web, as in Ikemen GO: the "1" of VHD's round call turns in, the FIGHT! of Citrix and Infinite Dream grows and fades. Infinite Dream no longer shows a second "Round 1" in the built-in font.
 - Engine v2.108.0. After a KO the win poses last as long as in Ikemen GO; characters that draw a body over another show the right one (GohanZ2 is dressed); a throw lets go of the right fighter; `docs/slow-motion.md` of the engine has the round's end.
 - The next round, or the results, comes as soon as the round is over: the finished round used to stay two more seconds on the screen.
 - Replays saved by an earlier version are no longer listed (format 18): this engine would play another match from them.

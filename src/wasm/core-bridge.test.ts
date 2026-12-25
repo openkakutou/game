@@ -1076,6 +1076,22 @@ describe("frame", () => {
       { lifebar: lifebarObject({ ops: [[0, 1, 0, 8, 8, 132, 12, 0, 2]] }) },
     ],
     [
+      "a lifebar turned sprite is short of its transform",
+      {
+        lifebar: lifebarObject({
+          ops: [[0, 1, 0, 8, 8, 132, 12, 0, 0, 0, 1, 0, 0, 1, 5]],
+        }),
+      },
+    ],
+    [
+      "a lifebar glyph op ends with a transform",
+      {
+        lifebar: lifebarObject({
+          ops: [[2, 0, 0, 65, 1, 1, 6, 7, 0, 0, 1, 0, 0, 1, 5, 5]],
+        }),
+      },
+    ],
+    [
       "a lifebar blend op is short of its alphas",
       { lifebar: lifebarObject({ ops: [[8, 1, 255]] }) },
     ],
@@ -1289,14 +1305,16 @@ describe("frame, lifebar", () => {
     });
   });
 
-  it("parses the effects of the library: slants, tints, blends and shift sprites", async () => {
+  it("parses the effects of the library: slants, turns, tints, blends and shift sprites", async () => {
     const ops = [
       [6, 0.25, 1, 0.5, 0, 0, 0.1, 1, 1, 0.5],
       [0, 1, 0, 8, 8, 132, 12, 0, -3, 2],
+      [0, 1, 0, 8, 8, 132, 12, 0, 0, 0, 0, 1, -1, 0, 30, 40],
       [2, 1, 0, 65, 10, 10, 6, 7, 1, 1],
       [7],
       [8, 1, 128, 0],
       [10, 3, 0, 8, 8, 100, 4, 0],
+      [10, 3, 0, 8, 8, 100, 4, 0, 1, 2, 0, 1, -1, 0, 30, 40],
       [9],
     ];
     core.frame.mockReturnValue(

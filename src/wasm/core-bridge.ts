@@ -614,22 +614,21 @@ function parseOp(raw: unknown, index: number): DrawOp | string {
   };
 }
 
-/** The number of fields of each lifebar op, by code, as least and most (a slanted sprite or glyph has two more: see `LifebarOp`). */
-const LIFEBAR_OP_LENGTHS: Readonly<Record<number, readonly [number, number]>> =
-  {
-    [LIFEBAR_OP.SPRITE]: [8, 10],
-    [LIFEBAR_OP.FACE]: [7, 7],
-    [LIFEBAR_OP.GLYPH]: [8, 10],
-    [LIFEBAR_OP.TEXT]: [4, 4],
-    [LIFEBAR_OP.CLIP]: [5, 5],
-    [LIFEBAR_OP.NO_CLIP]: [1, 1],
-    [LIFEBAR_OP.TINT]: [10, 10],
-    [LIFEBAR_OP.NO_TINT]: [1, 1],
-    [LIFEBAR_OP.BLEND]: [4, 4],
-    [LIFEBAR_OP.NO_BLEND]: [1, 1],
-    [LIFEBAR_OP.SHIFT]: [8, 10],
-    [LIFEBAR_OP.FILL]: [9, 9],
-  };
+/** The numbers of fields a lifebar op may have, by code: a slanted sprite or glyph has two more, a turned sprite six more after them (see `LifebarOp`). */
+const LIFEBAR_OP_LENGTHS: Readonly<Record<number, readonly number[]>> = {
+  [LIFEBAR_OP.SPRITE]: [8, 10, 16],
+  [LIFEBAR_OP.FACE]: [7],
+  [LIFEBAR_OP.GLYPH]: [8, 10],
+  [LIFEBAR_OP.TEXT]: [4],
+  [LIFEBAR_OP.CLIP]: [5],
+  [LIFEBAR_OP.NO_CLIP]: [1],
+  [LIFEBAR_OP.TINT]: [10],
+  [LIFEBAR_OP.NO_TINT]: [1],
+  [LIFEBAR_OP.BLEND]: [4],
+  [LIFEBAR_OP.NO_BLEND]: [1],
+  [LIFEBAR_OP.SHIFT]: [8, 10, 16],
+  [LIFEBAR_OP.FILL]: [9],
+};
 
 /** What is wrong with one lifebar op, or null when it is well formed. */
 function lifebarOpFault(
@@ -640,11 +639,8 @@ function lifebarOpFault(
   if (!Array.isArray(raw)) return `lifebar op ${index} is not a list`;
   const lengths = LIFEBAR_OP_LENGTHS[raw[0]];
   if (lengths === undefined) return `lifebar op ${index} has an unknown code`;
-  const [least, most] = lengths;
-  const slanted = raw.length === least + 2;
-  const fits = raw.length === least || (most > least && slanted);
-  if (!fits) {
-    return `lifebar op ${index} does not have ${least === most ? least : `${least} or ${most}`} fields`;
+  if (!lengths.includes(raw.length)) {
+    return `lifebar op ${index} does not have ${lengths.join(" or ")} fields`;
   }
   if (!numbersAt(raw, 0, raw.length - 1)) {
     return `lifebar op ${index} has a non-numeric field`;
