@@ -704,3 +704,30 @@ func TestMatch_MarksWhereTheLifebarLayersAreDrawn(t *testing.T) {
 		}
 	}
 }
+
+// A fighter being hit is drawn one unit against its facing on every other tick of its
+// state (char.go:13619-13621).
+func TestMatch_AFighterBeingHitIsDrawnOneUnitBackOnEveryOtherTick(t *testing.T) {
+	v, f, _ := kfmFlow(t, 60)
+	m := f.Match
+	leftOfP1 := func() float32 {
+		var l List
+		v.Match(&l, f)
+		fr, _ := m.AnimFrame(m.Anim[0])
+		for _, op := range sprites(&l, m.SheetOf(0)) {
+			if op.Sprite.Group == fr.Group && op.Sprite.Image == fr.Image {
+				return op.Quad[0][0]
+			}
+		}
+		t.Fatal("P1's sprite is not drawn")
+		return 0
+	}
+	ctx := m.FighterContext(0)
+	ctx.GetHit.HitShakeTime = 4
+	ctx.Time = 2
+	still := leftOfP1()
+	ctx.Time = 3
+	if got := leftOfP1() - still; !near(got, -1) {
+		t.Errorf("a shaking fighter facing right is drawn %v further along x, want -1", got)
+	}
+}

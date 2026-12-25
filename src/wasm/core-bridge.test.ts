@@ -56,7 +56,8 @@ interface FakeCore {
   matchSprites: ReturnType<typeof vi.fn>;
   matchLoad: ReturnType<typeof vi.fn>;
   takeStageJobs: ReturnType<typeof vi.fn>;
-  loadStageModel: ReturnType<typeof vi.fn>;
+  beginStageModel: ReturnType<typeof vi.fn>;
+  stepStageModel: ReturnType<typeof vi.fn>;
   stageModel: ReturnType<typeof vi.fn>;
   stageFrame: ReturnType<typeof vi.fn>;
   requeueStageJobs: ReturnType<typeof vi.fn>;
@@ -87,7 +88,8 @@ function installFakeCore(): FakeCore {
     matchSprites: vi.fn(),
     matchLoad: vi.fn(() => 0),
     takeStageJobs: vi.fn(() => null),
-    loadStageModel: vi.fn(() => ({})),
+    beginStageModel: vi.fn(() => ({})),
+    stepStageModel: vi.fn(() => ({ done: true, progress: 1 })),
     stageModel: vi.fn(() => null),
     stageFrame: vi.fn(() => null),
     requeueStageJobs: vi.fn(),
@@ -1132,7 +1134,7 @@ describe("frame, on the replies the core writes", () => {
     return result.data;
   }
 
-  it("parses the title: three images, then the shadow and the text of PRESS START", async () => {
+  it("parses the title: five images, then the shadow and the text of PRESS START", async () => {
     const title = await parsedFixture("frame-title.json");
 
     expect(title.screen).toBe("title");
@@ -1141,6 +1143,8 @@ describe("frame, on the replies the core writes", () => {
     expect(title.match).toBeNull();
     expect(title.defs).toBeNull();
     expect(title.ops.map((op) => op.kind)).toEqual([
+      "image", // the ground, its grid, the two bands, the logo
+      "image",
       "image",
       "image",
       "image",
@@ -1160,11 +1164,11 @@ describe("frame, on the replies the core writes", () => {
       u1: 15.000001,
       v1: 3.7500002,
     });
-    const text = title.ops[4];
+    const text = title.ops[6];
     expect(text).toMatchObject({
       kind: "text",
       fontPath: "fonts/NotoSans-Bold.ttf",
-      px: 29,
+      px: 26,
       first: 0,
       n: 11,
       source: 0,
@@ -1172,15 +1176,17 @@ describe("frame, on the replies the core writes", () => {
     expect(title.glyphs).toHaveLength(22);
     expect(String.fromCodePoint(title.glyphs[0])).toBe("P");
     expect(title.glyphs[1]).toBe(0);
-    expect(title.glyphs[3]).toBeCloseTo(18.21875);
+    expect(title.glyphs[3]).toBeCloseTo(16.328125);
   });
 
-  it("parses the main menu: a rounded cursor rect and the first six mode names", async () => {
+  it("parses the main menu: a cursor image and the first six mode names", async () => {
     const menu = await parsedFixture("frame-menu.json");
 
-    const rects = menu.ops.filter((op) => op.kind === "rect");
-    expect(rects).toHaveLength(1);
-    expect(rects[0]).toMatchObject({ x: 176, w: 288, radius: 4.8, r: 1 });
+    const cursors = menu.ops.filter(
+      (op) => op.kind === "image" && op.path === "images/cursor-60.png",
+    );
+    expect(cursors).toHaveLength(1);
+    expect(cursors[0]).toMatchObject({ x: 176, w: 288 });
     const texts = menu.ops.flatMap((op) => (op.kind === "text" ? [op] : []));
     expect(texts.map((op) => op.n)).toEqual([6, 11, 8, 14, 11, 10]);
     expect(texts.map((op) => op.first)).toEqual([0, 6, 17, 25, 39, 50]);
@@ -2654,7 +2660,7 @@ describe("the 3D stage's model", () => {
 
     expect(core.mount).toHaveBeenCalledTimes(2);
     expect(core.mount).toHaveBeenCalledWith("stages/a/a.glb", bytes);
-    expect(core.loadStageModel).toHaveBeenCalledWith("stages/a/a.glb");
+    expect(core.beginStageModel).toHaveBeenCalledWith("stages/a/a.glb");
     expect(again.ok).toBe(true);
     if (!again.ok) return;
     expect(again.data.backCount).toBe(1);
@@ -2662,7 +2668,7 @@ describe("the 3D stage's model", () => {
   });
 
   it("returns the core's reason when it cannot read the model", async () => {
-    core.loadStageModel.mockReturnValue({ error: "model3d: bad magic" });
+    core.stepStageModel.mockReturnValue({ error: "model3d: bad magic" });
 
     const result = await loadStageModel(
       "stages/a/a.glb",
@@ -2672,8 +2678,32 @@ describe("the 3D stage's model", () => {
 
     expect(result).toEqual({
       ok: false,
-      error: "game core loadStageModel: model3d: bad magic",
+      error: "game core stepStageModel: model3d: bad magic",
     });
+  });
+
+  it("reads the model in steps, giving the page the turn between two of them and its progress", async () => {
+    core.stageModel.mockReturnValue(rawModel());
+    core.stepStageModel
+      .mockReturnValueOnce({ done: false, progress: 0.25 })
+      .mockReturnValueOnce({ done: false, progress: 0.75 })
+      .mockReturnValueOnce({ done: true, progress: 1 });
+    const turns: string[] = [];
+    const progress: number[] = [];
+
+    const result = await loadStageModel("stages/a/a.glb", new Uint8Array(1), {
+      ...loadOptions,
+      yieldToPage: async () => {
+        turns.push("page");
+      },
+      onProgress: (fraction) => progress.push(fraction),
+    });
+
+    expect(result.ok).toBe(true);
+    expect(core.stepStageModel).toHaveBeenCalledTimes(3);
+    expect(core.stepStageModel).toHaveBeenCalledWith(16);
+    expect(turns).toHaveLength(2);
+    expect(progress).toEqual([0.25, 0.75, 1]);
   });
 
   it("refuses a model that is not whole", async () => {

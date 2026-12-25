@@ -137,7 +137,7 @@ func TestScreens_TheCharacterSelectNamesTheSideAndShowsTheRoster(t *testing.T) {
 	if !slices.Contains(got, "PLAYER 1: SELECT YOUR FIGHTER") {
 		t.Errorf("texts = %q, want the player 1 prompt", got)
 	}
-	if !slices.Contains(got, "KUNG FU MAN") {
+	if !slices.Contains(got, "Kung Fu Man") {
 		t.Errorf("texts = %q, want the roster's first character", got)
 	}
 	f.Navigate(game.NavConfirm) // player 1 picks

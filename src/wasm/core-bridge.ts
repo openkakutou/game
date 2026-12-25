@@ -82,7 +82,12 @@ interface OpenKakutouCoreGlobal {
   matchSprites(): RawMatchSprite[];
   takeStageJobs(): { jobs: Int32Array; sheet: Uint8Array } | null;
   pixelFont(): string;
-  loadStageModel(name: string): { error?: string };
+  beginStageModel(name: string): { error?: string };
+  stepStageModel(budgetMs: number): {
+    error?: string;
+    done?: boolean;
+    progress?: number;
+  };
   stageModel(): Record<string, unknown> | null;
   stageFrame(): Record<string, unknown> | null;
   requeueStageJobs(jobs: number[]): void;
@@ -1749,31 +1754,73 @@ async function resolveSpritesCall(
   return raw.map((one) => spritePixelResult(one, call));
 }
 
+/** How long one step of the model's reading runs, in milliseconds. */
+const STAGE_MODEL_STEP_MS = 16;
+
+/** The reading of a 3D stage's model, and what the page does between its steps. */
+export interface StageModelLoadOptions extends CoreWasmBridgeOptions {
+  /** Told how far the reading is, from 0 to 1, after each step. */
+  onProgress?: (fraction: number) => void;
+  /** Gives the page its turn (frames, the loading bar) between two steps. Defaults to a macrotask. */
+  yieldToPage?: () => Promise<void>;
+}
+
+// A message to oneself is a task of its own that the browser does not delay,
+// where a nested setTimeout(0) is held back to 4 ms after a few turns.
+let turns: MessageChannel | null = null;
+const waiting: (() => void)[] = [];
+const nextMacrotask = (): Promise<void> =>
+  new Promise((resolve) => {
+    if (turns === null) {
+      turns = new MessageChannel();
+      turns.port1.onmessage = () => {
+        waiting.shift()?.();
+      };
+    }
+    waiting.push(resolve);
+    turns.port2.postMessage(null);
+  });
+
 /**
  * Gives the core the `.glb` of the match's 3D stage, which reads its geometry
- * and forgets the bytes (the page keeps them for the images), and returns the
+ * in steps of a few milliseconds, the page getting its turn between them, and
+ * forgets the bytes (the page keeps them for the images), and returns the
  * model the painter uploads. The file is mounted under its own name each
  * time: a stage's file is read again for each match that has it.
  */
 export async function loadStageModel(
   name: string,
   bytes: Uint8Array,
-  options: CoreWasmBridgeOptions = {},
+  options: StageModelLoadOptions = {},
 ): Promise<CoreResult<StageModel>> {
   const ready = await ensureGoRuntimeReadyOrError(options);
   if (!ready.ok) return ready;
   const mounted = callCore("mount", (core) => core.mount(name, bytes));
   if (!mounted.ok) return mounted;
+  const yieldToPage = options.yieldToPage ?? nextMacrotask;
   let raw: Record<string, unknown> | null;
+  let call = "beginStageModel";
   try {
-    const loaded = getCore().loadStageModel(name);
-    if (typeof loaded.error === "string") {
-      return { ok: false, error: `game core loadStageModel: ${loaded.error}` };
+    const begun = getCore().beginStageModel(name);
+    if (typeof begun.error === "string") {
+      return { ok: false, error: `game core ${call}: ${begun.error}` };
+    }
+    call = "stepStageModel";
+    let done = false;
+    while (!done) {
+      const step = getCore().stepStageModel(STAGE_MODEL_STEP_MS);
+      if (typeof step.error === "string") {
+        return { ok: false, error: `game core ${call}: ${step.error}` };
+      }
+      done = step.done === true;
+      if (typeof step.progress === "number")
+        options.onProgress?.(step.progress);
+      if (!done) await yieldToPage();
     }
     raw = getCore().stageModel();
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
-    return { ok: false, error: `game core loadStageModel failed: ${message}` };
+    return { ok: false, error: `game core ${call} failed: ${message}` };
   }
   const model = stageModelOf(raw);
   if (model === null) {

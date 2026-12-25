@@ -96,3 +96,27 @@ func TestTintOf_SinesSwingAddColourAndHueByTheAgeOfTheEffect(t *testing.T) {
 		t.Errorf("period 2: add = %v, want 70/255", got.Add[0])
 	}
 }
+
+// A HitDef's palfx.* is put by the engine in the victim's Context.PalFX
+// (Ikemen GO char.go:12230-12233); the game then draws the victim and its
+// reflection with it.
+func TestFighterTint_TheEffectAHitDefGaveTheVictimTintsItsBodyAndItsReflection(t *testing.T) {
+	m := drawnMatch(t)
+	m.runtimes[1].Context.PalFX = evaluator.PalFX{Time: 50, Color: 0, Mul: [3]int{256, 256, 256}, Add: [3]int{100, 0, -180}}
+	tint := m.FighterTint(1)
+	if !tint.On || tint.Gray != 1 || tint.Add != [3]float32{100.0 / 255, 0, -180.0 / 255} {
+		t.Errorf("tint = %+v, want the hit's effect: grey and the add 100,0,-180", tint)
+	}
+	if other := m.FighterTint(0); other.On {
+		t.Errorf("the other fighter is tinted: %+v", other)
+	}
+	casters := m.casters(1)
+	if len(casters) == 0 {
+		t.Fatal("no body to cast a reflection")
+	}
+	for _, c := range casters {
+		if c.palAdd != tint.Add {
+			t.Errorf("the caster of the reflection adds %v, want %v", c.palAdd, tint.Add)
+		}
+	}
+}

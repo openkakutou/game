@@ -329,6 +329,7 @@ describe("a match on a stage with a 3D model", () => {
     expect(parts.loadStageModel).toHaveBeenCalledWith(
       "hall.glb",
       new Uint8Array([10, 11, 12, 13, 14, 15]),
+      { onProgress: expect.any(Function) },
     );
     // The image is the texture's range of the file.
     expect(parts.decodeImage).toHaveBeenCalledWith(
@@ -360,6 +361,44 @@ describe("a match on a stage with a 3D model", () => {
     await renderer.takeSprites();
     expect(painter.uploadNext).toHaveBeenCalledTimes(2);
     expect(renderer.isPreparing()).toBe(false);
+  });
+
+  it("tells how far the loading is: the model's reading first, then its textures one a step", async () => {
+    let report: (fraction: number) => void = () => {};
+    let finish: () => void = () => {};
+    const reading = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const loadStageModel = vi.fn(
+      async (
+        _name: string,
+        _bytes: Uint8Array,
+        options?: { onProgress?: (fraction: number) => void },
+      ) => {
+        report = options?.onProgress ?? report;
+        await reading;
+        return { ok: true as const, data: model };
+      },
+    );
+    const { h, painter } = modelHarness({ loadStageModel });
+    painter.waitFor(2);
+    const renderer = createMatchRenderer(h.options);
+    expect(renderer.loadProgress()).toBe(0);
+    renderer.prepare(viewOf());
+    await settle();
+
+    report(0.5);
+    expect(renderer.loadProgress()).toBeCloseTo(0.35);
+
+    finish();
+    await settle();
+    expect(renderer.loadProgress()).toBeCloseTo(0.7);
+
+    await renderer.takeSprites();
+    expect(renderer.loadProgress()).toBeCloseTo(0.85);
+
+    await renderer.takeSprites();
+    expect(renderer.loadProgress()).toBe(1);
   });
 
   it("starts no model for a stage that has none", async () => {

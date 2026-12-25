@@ -16,6 +16,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The mannequin's damage is higher (jab 40, cross 60, kick 80, crouching punch 40) so that a round lasts 20 to 40 seconds.
 - The desktop game draws the second palette of a 3D character in a mirror match, as the web does.
+- On the web, a match on a stage made of a 3D model starts without a frozen page: the model is read in short steps between which the page lives, and its loading bar moves. Measured in Chromium on a real GPU, the longest freeze after the match is asked goes from 0.5 to 1.5 s down to 0.12 to 0.27 s on three stages; the heaviest, cvs2aomori, shows its first picture 0.5 to 1.2 s later. Ten stages compared before and after: no pixel differs by more than 8 out of 255.
+- On the web, a new match waits behind the loading bar until its files are read, instead of playing its first ticks behind a blank picture.
+- A 3D stage's geometry is read two to three times faster, natively too (Prison Tower - Hall: 0.70 to 0.21 s).
+- Lifebar v0.24.0 and character v0.42.0: a lifebar's animated sprite follows the `Interpolate Offset` lines of its action, so the default lifebar's FIGHT! flies in from the corners and out again as in Ikemen GO (`Interpolate Scale`, `Angle` and `Blend` are computed by the library but not drawn yet). A lifebar that names one of the fonts Ikemen GO keeps in its own folder (`default-3x5.def`, `default-3x5-bold.def`, `debug.def`) is no longer told its font is missing.
+
+### Fixed
+
+- The round and fight calls showed one tick before the real program's (Ikemen GO steps them before it counts the intro down, `system.go:3335-3341`; the game stepped them after): they, their sounds and the KO call now see the clock and the result of the tick before.
+
+## [0.69.0] - 2026-12-25
+
+### Fixed
+
+- The blends a frame writes itself are drawn with their weights: `S` subtracts, `A1` adds over a halved background, `AS<source>D<destination>` mixes both, for fighters, helpers and explods, natively and on the web. Shazam's intro was a black screen without him: it shows as in Ikemen GO (7 to 45 % of the picture the same before, 93 to 99 % after, over eight ticks).
+- Shadows and reflections closer to Ikemen GO's, in the native and the web games: an explod's and a projectile's own (`shadow`, `reflection`, `projshadow`, `projreflection`), a fighter's under a blended frame (the shadow is as faint as the frame lets the stage through), a fighter being hit drawn shaking with its shadow and reflection, a helper's own `size.shadowoffset`, and the colour, intensity, offset and scales of `ModifyShadow` and `ModifyReflection`.
+
+## [0.68.0] - 2026-12-25
+
+### Fixed
+
+- On the web, the letters of the pause menu, of the title's "Press start" and of every text drawn after the loading indicator were unevenly spaced ("Cont inue"): the indicator left the canvas centring the text, so each glyph was drawn centred on its place instead of from its left edge. The painter now says "left" itself.
+
+### Changed
+
+- The game draws its screens with the screenpack library's `view` (screenpack 0.17.0), the layout the screenpack editor and the screenpack viewers draw with, instead of a copy of its own (`native/internal/ui` keeps what is the game's: the screenpacks of its folder, the state of each screen taken from the flow, its sounds and its music), natively and on the web. The screens are the same pixels as before for the same screenpack (checked on the title, the select, the stage select, the match setup, the versus, the options, the error), and a frame still allocates nothing.
+- The screenpack the game ships is the library's default of 0.17.0: the red and blue look (player 1 red from the left, player 2 blue from the right, slanted shapes), with the winner's colour on the results, continue and victory screens, a grid cursor marked 1P or 2P, and a name that shrinks to fit its plate.
+- The results screen is given the side that won, and the continue and victory screens the side that runs the ladder (`Flow.RunSide`: the first side a mode does not give to the CPU, player 1 in every built-in mode).
+- The options screen's `tabs` part is gone from the default screenpack (the game shows options as a list of pages, a screen each); a screenpack that still has one loads, the part ignored.
 
 ## [0.67.0] - 2026-12-24
 
@@ -788,7 +816,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.67.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.69.0...HEAD
+[0.69.0]: https://github.com/openkakutou/game/compare/v0.68.0...v0.69.0
+[0.68.0]: https://github.com/openkakutou/game/compare/v0.67.0...v0.68.0
 [0.67.0]: https://github.com/openkakutou/game/compare/v0.66.0...v0.67.0
 [0.66.0]: https://github.com/openkakutou/game/compare/v0.65.0...v0.66.0
 [0.65.0]: https://github.com/openkakutou/game/compare/v0.64.0...v0.65.0

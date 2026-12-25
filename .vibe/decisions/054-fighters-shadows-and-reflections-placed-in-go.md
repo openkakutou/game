@@ -31,17 +31,17 @@ status: accepted
 
 | What casts | Ikemen GO | Here |
 |---|---|---|
-| Fighter and helper | both, with the character's size (`size.xscale/yscale`, localcoord ratio, AngleDraw scale and angle), `size.shadowoffset`, the draw offset, `sprpriority`; not when `invisible` or `noshadow` is asserted; none at all when anyone asserts `globalnoshadow` | done; a helper uses its root's `size.shadowoffset` (the Helper controller's own is not given by the engine) |
-| Explod | a shadow only when `shadow = r,g,b` is not 0,0,0 (in that colour, alpha 255 less its alpha); a reflection with `reflection` > 0, or < 0 with a shadow | not drawn: the engine's `Explod` does not carry them |
-| Projectile | `projshadow` (colour), `projreflection` as the explod's | not drawn: the engine's `Projectile` does not carry them |
-| `ModifyShadow`, `ModifyReflection` | colour, intensity, offset, scales, shear, angles, window, shader, animation, keeptransform per fighter | not applied: the engine does not report them as events |
+| Fighter and helper | both, with the character's size (`size.xscale/yscale`, localcoord ratio, AngleDraw scale and angle), `size.shadowoffset` (a helper's own: the Helper controller's, else its player's), the draw offset, `sprpriority`; not when `invisible` or `noshadow` is asserted; none at all when anyone asserts `globalnoshadow`; a shadow's opacity is 255 less the destination alpha of the frame's blend, or of the Trans controller | done |
+| Explod | a shadow only when `shadow = r,g,b` is not 0,0,0 (in that colour, a negative one is the stage's; the stage's intensity; alpha 255 less its Trans alpha, or the frame's blend); a reflection with `reflection` > 0, or < 0 with a shadow | done for an explod of the character's own sheet placed in the stage; shortcut: none for a common fightfx explod, a screen one or a `vfacing` one |
+| Projectile | `projshadow` (colour, as the explod's), `projreflection` as the explod's; the opacity from the frame's blend | done |
+| `ModifyShadow`, `ModifyReflection` | colour, intensity, offset, scales, shear, angles, window, shader, animation, keeptransform per fighter | colour, intensity, offset and scales done (`Context.Shadow`, `Context.Reflection`); shortcut: shear, angles, projection, window, animation, keeptransform and the shader are not applied |
 | 3D body of the mannequin | Ikemen GO has none | no shadow (no reference) |
 | 3D stage | the model has its own shadow maps (`model.go` shadowMap*, `shaders/shadow.*`), another subject, left out; the fighters' flat shadows are drawn from the stage's `[Shadow]` like any stage |
 | Pauses and hit pauses | the lists are rebuilt from the positions each drawn frame, so nothing holds them; a stage's shader clock stops while the stage is paused | same, no shader |
-| Hit shake | the fighter and its shadow move together | shortcut: not drawn |
+| Hit shake | the fighter and its shadow move together: one unit against its facing on every other tick of its state while its hit shake lasts (char.go:13619-13621) | done, for the sprite, the 3D body, the shadow and the reflection of a fighter; a helper being hit is not shaken |
 
 **What the libraries must give.** `engine`: the Explod controller's `shadow` and `reflection` and the Projectile's `projshadow` and `projreflection` on `Explod` and `Projectile`; `ModifyShadow`, `ModifyReflection` as events with their parameters (or the resulting per-fighter settings); a helper's own `size.shadowoffset`; the frame's `A` blend destination alpha (a shadow's alpha is 255 for a frame with an AIR blend, where Ikemen GO uses 255 less the frame's destination alpha); the fighter's hit shake. `stage`: `[Info]` `mugenversion`, `ikemenversion` and the sprite sheet's version, to tell a MUGEN 1.1 stage (read here by `game.Mugen11Stage`, marked `shortcut:`).
 
 **Reason:** One Go implementation keeps the two builds the same (decision 034) and the web's TypeScript to a transform and a blend. Doing the two passes with the existing shape pass and subtract blend of the stage layers keeps the GL dialects the same (decision 043).
 
-**Known limits:** the shortcuts of the tables; a shadow's alpha for a frame with an AIR blend; a reflection of an additive fighter is drawn additively at the reflection's weight, not with the Trans controller's own weights; the web's reflection takes no PalFX (the web draws none).
+**Known limits:** the shortcuts of the tables; a reflection of a blended frame or a Trans controller (Ikemen GO scales its source and destination alphas by the intensity, anim.go:2000-2020); a reflection of an additive fighter is drawn additively at the reflection's weight, not with the Trans controller's own weights; the web's reflection takes no PalFX (the web draws none).

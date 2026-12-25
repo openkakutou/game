@@ -1403,6 +1403,10 @@ func (f *Flow) Tick(in [2]input.TickInput) {
 	if f.rec != nil {
 		f.rec.add(&slots)
 	}
+	// Ikemen GO steps the calls before the fighters and the intro count (stepRoundState,
+	// system.go:3335-3341): they see the clock and the result of the tick before.
+	introBefore, hasIntro := f.Match.Intro()
+	decidedBefore := f.Match.DecidedResult()
 	if err := f.Match.StepSlots(slots); err != nil {
 		f.fail(fmt.Sprintf("The match stopped: %v", err))
 		return
@@ -1410,8 +1414,8 @@ func (f *Flow) Tick(in [2]input.TickInput) {
 	if intro, ok := f.Match.Intro(); ok && f.Lifebar != nil && intro > f.Lifebar.Round.CtrlTime {
 		f.Combos = [2]ComboCounter{} // a new round's intro: the counters start over
 	}
-	if intro, ok := f.Match.Intro(); ok && f.Lifebar != nil {
-		f.Announcer.Tick(f.Lifebar.Lifebar, f.Match.State.Round, f.Match.RoundIsSingle(), intro, f.Match.DecidedResult())
+	if hasIntro && f.Lifebar != nil {
+		f.Announcer.Tick(f.Lifebar.Lifebar, f.Match.State.Round, f.Match.RoundIsSingle(), introBefore, decidedBefore)
 	}
 	f.queueCallSounds()
 	f.stepCombos()

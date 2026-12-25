@@ -32,7 +32,7 @@ func (v *View) looked(k Key, remaps evaluator.PalRemaps, x, y, wd, ht float32, m
 		quad = turned(quad, px, py, deg)
 	}
 	remap := v.usableRemap(k, v.paletteOf(k, remaps))
-	if l.darkens {
+	if l.darkens && l.backdrop < 1 {
 		v.sprite(Op{Sprite: k, Remap: remap, Mirror: mirror, Shade: ShadeAddPass, Blend: game.BlendDarken, Colour: [4]float32{0, 0, 0, 1 - l.backdrop}}, quad)
 	}
 	if l.tint.On {

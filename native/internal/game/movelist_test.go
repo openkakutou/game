@@ -52,10 +52,10 @@ func TestParseMovelist_TabsSetTheAlignmentOfEachCell(t *testing.T) {
 	// whitespace dropped; the blank line of the last newline dropped.
 	got := parseMovelist("Move\t\t_D^A  \r\n\n\tmid\tleft?\n\t\t\tfar\n")
 	want := []MoveLine{
-		{{MoveLeft, []MoveRun{text("Move")}}, {MoveRight, []MoveRun{icon("down", "D"), icon("a", "A")}}},
+		{{Align: MoveLeft, Runs: []MoveRun{text("Move")}}, {Align: MoveRight, Runs: []MoveRun{icon("down", "D"), icon("a", "A")}}},
 		nil,
-		{{MoveCenter, []MoveRun{text("mid")}}, {MoveCenter, []MoveRun{text("left?")}}},
-		{{MoveRight, []MoveRun{text("far")}}},
+		{{Align: MoveCenter, Runs: []MoveRun{text("mid")}}, {Align: MoveCenter, Runs: []MoveRun{text("left?")}}},
+		{{Align: MoveRight, Runs: []MoveRun{text("far")}}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("lines = %#v, want %#v", got, want)
@@ -103,10 +103,10 @@ func cmdFighter(t *testing.T, raw string, lists ...character.Movelist) *Fighter 
 func TestMoveLinesOf_WithoutAMovelistTheCommandsOfTheCmdAreListed(t *testing.T) {
 	got := moveLinesOf(cmdFighter(t, kfmLikeCmd))
 	want := []MoveLine{
-		{{MoveLeft, []MoveRun{text("QCF_a")}}, {MoveRight, []MoveRun{
+		{{Align: MoveLeft, Runs: []MoveRun{text("QCF_a")}}, {Align: MoveRight, Runs: []MoveRun{
 			text("~"), icon("down", "D"), text(" "), text("DF"), text(" "), icon("forward", "F"), text(" "), icon("a", "a")}}},
-		{{MoveLeft, []MoveRun{text("FF")}}, {MoveRight, []MoveRun{icon("forward", "F"), text(" "), icon("forward", "F")}}},
-		{{MoveLeft, []MoveRun{text("combo")}}, {MoveRight, []MoveRun{
+		{{Align: MoveLeft, Runs: []MoveRun{text("FF")}}, {Align: MoveRight, Runs: []MoveRun{icon("forward", "F"), text(" "), icon("forward", "F")}}},
+		{{Align: MoveLeft, Runs: []MoveRun{text("combo")}}, {Align: MoveRight, Runs: []MoveRun{
 			text("$"), icon("down", "D"), text(" "), icon("x", "x"), text("+"), icon("y", "y"), text(" "), text("~30"), icon("start", "s")}}},
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -122,7 +122,7 @@ func TestMoveLinesOf_TheFirstReadableMovelistOfIndexZeroWins(t *testing.T) {
 		{Key: "movelist", Index: 0, Text: "later"},
 	}
 	got := moveLinesOf(cmdFighter(t, kfmLikeCmd, lists...))
-	want := []MoveLine{{{MoveLeft, []MoveRun{text("Punch")}}, {MoveRight, []MoveRun{icon("x", "X")}}}}
+	want := []MoveLine{{{Align: MoveLeft, Runs: []MoveRun{text("Punch")}}, {Align: MoveRight, Runs: []MoveRun{icon("x", "X")}}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("lines = %#v, want %#v", got, want)
 	}
@@ -137,7 +137,7 @@ func TestMoveLinesOf_AnEmptyMovelistFallsBackToTheCommands(t *testing.T) {
 
 func TestMoveLinesOf_ACharacterWithNeitherShowsNoMoveList(t *testing.T) {
 	got := moveLinesOf(cmdFighter(t, "[Command]\nname = \"x\"\ncommand = a\n"))
-	want := []MoveLine{{{MoveLeft, []MoveRun{text("No move list")}}}}
+	want := []MoveLine{{{Align: MoveLeft, Runs: []MoveRun{text("No move list")}}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("lines = %#v, want %#v", got, want)
 	}
