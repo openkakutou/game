@@ -10,6 +10,7 @@ import {
   type StoryboardAudio,
   createStoryboardAudio as createStoryboardAudioDefault,
 } from "./audio/storyboard-audio.ts";
+import { mountCommonEffects } from "./effects/mount.ts";
 import { type FolderPanel, renderFolderPanel } from "./folder/folder-panel.ts";
 import type { LoadReport } from "./folder/folder-panel.ts";
 import type { UserContent } from "./folder/user-content.ts";
@@ -445,6 +446,17 @@ async function startGame(
     mountFiles,
   });
 
+  // The hit sparks: without them the blows show none, the game plays.
+  const effectsError = await mountCommonEffects({ fetchBytes, mountFiles });
+  let effectsNotice = "";
+  if (effectsError !== "") {
+    effectsNotice = t(
+      "status.effectsLoadError",
+      "Could not load the hit sparks: {{error}}",
+      { error: effectsError },
+    );
+  }
+
   // A character or stage that failed discovery is not in the game: the core
   // lists only what it has files for.
   const characters = rosterEntries.filter(
@@ -506,7 +518,7 @@ async function startGame(
     return null;
   }
   const context: CanvasRenderingContext2D = ctx;
-  status.textContent = [lifebarNotice, modesNotice, savesNotice]
+  status.textContent = [lifebarNotice, modesNotice, effectsNotice, savesNotice]
     .filter((notice) => notice !== "")
     .join(" ");
   canvas.hidden = false;

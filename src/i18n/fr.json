@@ -12,6 +12,7 @@
     "noCanvas": "Impossible de démarrer le jeu : ce navigateur ne sait pas dessiner sur un canvas.",
     "gameStopped": "Le jeu s'est arrêté : {{error}}",
     "lifebarLoadError": "Les barres de vie n'ont pas pu être chargées : {{error}}",
+    "effectsLoadError": "Les étincelles des coups n'ont pas pu être chargées : {{error}}",
     "savesNotRead": "Les meilleurs temps enregistrés n'ont pas pu être lus : {{error}}",
     "saveError": "Le meilleur temps n'a pas pu être enregistré : {{error}}"
   },

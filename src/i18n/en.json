@@ -12,6 +12,7 @@
     "noCanvas": "Could not start the game: this browser cannot draw on a canvas.",
     "gameStopped": "The game stopped: {{error}}",
     "lifebarLoadError": "Could not load the lifebars: {{error}}",
+    "effectsLoadError": "Could not load the hit sparks: {{error}}",
     "savesNotRead": "Saved best times could not be read: {{error}}",
     "saveError": "The best time could not be saved: {{error}}"
   },

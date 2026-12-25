@@ -148,7 +148,7 @@ export interface MatchGl {
   ): boolean;
   /**
    * Draws the scene; `body` gives the picture of a 3D body of the scene. Returns the canvas it drew on, or null when it cannot draw.
-   * At the marker of a lifebar layer it hands the canvas drawn so far to `lifebar` (which copies it where it paints the lifebar's runs of that layer, and says whether it did: a layer with no run costs nothing), then clears it to transparent and goes on: what follows is drawn over the lifebar when the canvas is copied again. A blend that needs the backdrop (a subtraction, the darkening pass) has none to work on in those later parts.
+   * At the marker of a lifebar layer it hands the canvas drawn so far to `lifebar` (which copies it where it paints the lifebar's runs of that layer, and says whether it did: a layer with no run costs nothing), then clears it to transparent and goes on: what follows is drawn over the lifebar when the canvas is copied again. A subtraction, which needs the backdrop, has none to work on in those later parts.
    */
   paint(
     scene: Scene,
@@ -421,7 +421,7 @@ export function createMatchGl(options: MatchGlOptions): MatchGl {
     }
   }
 
-  /** The blends over a backdrop with no colour yet: a normal draw and an addition give the canvas their opacity; a subtraction and a darkening have nothing to take from. */
+  /** The blends over a transparent canvas, of premultiplied alpha: a normal draw and a darkening hide what the canvas is put over by their opacity, an addition hides nothing of it; a subtraction has nothing to take from. */
   function applyTransparentBlend(
     gl: WebGL2RenderingContext,
     blend: number,
@@ -429,12 +429,20 @@ export function createMatchGl(options: MatchGlOptions): MatchGl {
     switch (blend) {
       case BLEND.ADD:
         gl.blendEquation(gl.FUNC_ADD);
-        gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.SRC_ALPHA, gl.ONE);
+        gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ZERO, gl.ONE);
         break;
       case BLEND.SUB:
-      case BLEND.DARKEN:
         gl.blendEquation(gl.FUNC_ADD);
         gl.blendFuncSeparate(gl.ZERO, gl.ONE, gl.ZERO, gl.ONE);
+        break;
+      case BLEND.DARKEN:
+        gl.blendEquation(gl.FUNC_ADD);
+        gl.blendFuncSeparate(
+          gl.ZERO,
+          gl.ONE_MINUS_SRC_ALPHA,
+          gl.ONE,
+          gl.ONE_MINUS_SRC_ALPHA,
+        );
         break;
       default:
         gl.blendEquation(gl.FUNC_ADD);
