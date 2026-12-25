@@ -159,6 +159,10 @@ type StageCamera struct {
 	// screenLeft and screenRight are the fighters' margins to the screen's
 	// edges (stage.screenleft and screenright).
 	screenLeft, screenRight float64
+	// field is the stage's field scale (StageDepth.Field): it widens or
+	// narrows what the screen's edges hold, not what the camera aims at
+	// (system.go:2871-2872).
+	field float64
 	// verticalFollow is the stage's [Camera] value as written (negative ones
 	// follow by tension), floorTension and the bounds in fighter units,
 	// boundLow raised to boundHigh.
@@ -243,7 +247,7 @@ func NewStageCamera(st *stage.Stage, tension int, scale, viewW float64) StageCam
 		screenLeft: margins[0] * scale, screenRight: margins[1] * scale,
 		verticalFollow: follow, floorTension: float64(st.BGdef.FloorTension) * scale, boundHigh: high * scale, boundLow: low * scale,
 		yScrollSpeed: stage.DefaultYScrollSpeed, lowestCap: st.BGdef.LowestCap,
-		shift: StageGroundShift(st, scale, cameraViewHeight),
+		shift: StageGroundShift(st, scale, cameraViewHeight), field: fieldScale(stage.ResolveScaling(*st)),
 	}
 	c.ground = GroundLine(st, scale, c.shift, DefaultGround)
 	if st.BGdef.YScrollSpeed != nil {
@@ -274,7 +278,7 @@ func (c StageCamera) Start(prev CameraState) CameraState {
 // camera at s: its view less the stage's margins (Ikemen GO sys.xmin and
 // sys.xmax, system.go:2871-2876).
 func (c StageCamera) Screen(s CameraState) [2]float64 {
-	half := c.halfWidth / s.Scale
+	half := c.halfWidth / (s.Scale * c.field)
 	left, right := s.X-half+c.screenLeft, s.X+half-c.screenRight
 	if left > right {
 		left = (left + right) / 2

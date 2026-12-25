@@ -39,9 +39,8 @@ type Cast struct {
 	Corners [4][2]float64
 	// Anchor is where the body's own anchor goes in it, in the Corners' space.
 	Anchor [2]float64
-	// TakesDepth is unset for an explod on a stage with closed depth bounds,
-	// which keeps its size (char.go:2430-2433).
-	TakesDepth bool
+	// Effect says an explod casts it (see StageDepth.OfEffect).
+	Effect bool
 	// Colour is the shadow's tint, or the reflection's multiplier (0 to 1).
 	Colour [3]float64
 	// Weight (0 to 1) is how far a shadow darkens towards Colour where the
@@ -392,7 +391,7 @@ func (m *Match) castOf(dst []Cast, c caster) []Cast {
 	body := SpriteCorners(fr, sp.Width, sp.Height, sp.AxisX, sp.AxisY, c.facing, c.scale, c.angle, bx, by, c.offsetFix)
 	unit := StageScale(m.stage, FighterSpace)
 	above := c.pos.Y // the height over the ground: the draw offset is not part of it
-	base := Cast{Owner: c.slot, Group: fr.Group, Image: fr.Image, Helper: c.helper, TakesDepth: !c.explod || m.DepthOf(c.slot).Open, priority: c.priority}
+	base := Cast{Owner: c.slot, Group: fr.Group, Image: fr.Image, Helper: c.helper, Effect: c.explod, priority: c.priority}
 
 	if img := m.stage.Reflection; img.Intensity > 0 && c.reflection {
 		intensity := img.Intensity

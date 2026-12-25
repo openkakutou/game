@@ -129,7 +129,7 @@ func timings(t enginediff.Timings) round.Timings {
 func snapshot(tick int, m *game.Match) Frame {
 	frame := Frame{
 		Frame:  enginediff.Frame{Tick: tick, RoundState: m.RoundState()},
-		Camera: Camera{X: m.CameraX(), Y: m.CameraY(), Zoom: m.CameraZoom()},
+		Camera: Camera{X: m.CameraX(), Y: m.CameraY(), Zoom: m.EngineCamera().Zoom},
 		Timer:  m.State.RoundTimer,
 	}
 	frame.P = make([]enginediff.Fighter, 2)

@@ -26,9 +26,11 @@ func (v *View) drawCasts(f *game.Flow) {
 		for i, p := range c.Corners {
 			corners[i] = [2]float32{ViewWidth/2 + float32(p[0]) - camX, v.groundY + float32(p[1])}
 		}
-		if c.TakesDepth {
-			v.stand(m, c.Owner, ViewWidth/2+float32(c.Anchor[0])-camX, v.groundY+float32(c.Anchor[1]))
+		depth := m.DepthOf(c.Owner)
+		if c.Effect {
+			depth = depth.OfEffect()
 		}
+		v.stand(depth, ViewWidth/2+float32(c.Anchor[0])-camX, v.groundY+float32(c.Anchor[1]))
 		colour := [3]float32{float32(c.Colour[0]), float32(c.Colour[1]), float32(c.Colour[2])}
 		weight := float32(c.Weight)
 		if c.Kind == game.CastShadow {
@@ -189,8 +191,11 @@ func layerPaint(pass game.LayerPass, colour [3]float32, addPass bool) (Shade, ga
 const clsnLine = 1
 
 // drawClsn outlines the Clsn1 and Clsn2 boxes of the frame every fighter on
-// the field shows, at the place its body is drawn.
+// the field shows, at the place its body is drawn. The stage's depth does not
+// size them (char.go:8088), its field scale does.
+// shortcut: on an open stage they stay where a depth of 0 is.
 func (v *View) drawClsn(m *game.Match) {
+	defer func() { v.proj.depth = standing{} }()
 	for i := range match.MaxPlayers {
 		if !m.OnField(i) {
 			continue
@@ -201,6 +206,7 @@ func (v *View) drawClsn(m *game.Match) {
 		}
 		facing := m.FighterState(i).Facing
 		x, y := fighterAt(m, i, v.groundY, float32(v.camX))
+		v.stand(game.StageDepth{Scale: 1, Field: m.DepthOf(i).Field}, x, y)
 		// Boxes are written in the space of the animation's character and
 		// scaled by its size.xscale and size.yscale (ClsnScale).
 		ratio, xscale, yscale := m.FighterContext(i).ClsnScale()

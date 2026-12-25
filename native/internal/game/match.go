@@ -1125,7 +1125,7 @@ func (m *Match) EngineCamera() evaluator.Camera {
 	}
 	return evaluator.Camera{
 		Pos:         [2]float64{m.camState.X, m.camState.Y},
-		Zoom:        m.camState.Scale,
+		Zoom:        m.camState.Scale * m.cam.field,
 		GroundLevel: ground,
 		YCorrection: -m.cam.shift,
 	}

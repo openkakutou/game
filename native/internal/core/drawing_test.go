@@ -182,6 +182,14 @@ func TestLoadStage_MusicFileIsEmptyWithoutAMusicSection(t *testing.T) {
 	}
 }
 
+func TestLoadStage_RefusesADefThatIsNoStage(t *testing.T) {
+	c := loaded(t)
+	c.Mount("stages/notes.def", []byte("; [BGDef]\n[Info]\nname = Notes\n"))
+	if got := c.LoadStage("stages/notes.def"); !strings.Contains(got, "no [BGdef] section") {
+		t.Errorf("reply %s, want a refusal that says why", got)
+	}
+}
+
 // The page asks about a .def of the visitor's folder before it mounts anything.
 func TestReadStageFile(t *testing.T) {
 	c := loaded(t)

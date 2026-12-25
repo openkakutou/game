@@ -458,17 +458,22 @@ func spriteSpan(t *testing.T, v *View, f *game.Flow) (x0, y0, x1, y1 float32) {
 
 const noDepth = "[Info]\nname = x\nmugenversion = 1.1\n"
 
-// An old stage's topscale draws the fighters smaller, each about its feet, and
-// its shadow with it (char.go:13506-13521, system.go:2114-2131).
+// An old stage's topscale draws the fighters smaller about their feet, then the
+// whole field smaller about the camera's middle: Ikemen GO multiplies it in
+// twice (char.go:13506-13521, camera.go:279), as pictures of the bonus stages of
+// Street Fighter II in the real program show.
 func TestMatch_TheStagesScalingSizesAFighterAboutItsFeet(t *testing.T) {
 	v, f := depthFlow(t, noDepth)
 	x0, y0, x1, y1 := spriteSpan(t, v, f)
 	v, f = depthFlow(t, "[Info]\nname = x\n[Scaling]\ntopz = 0\nbotz = 50\ntopscale = .5\nbotscale = .5\n")
 	hx0, hy0, hx1, hy1 := spriteSpan(t, v, f)
 	sx, sy := fighterAt(f.Match, 0, v.groundY, float32(v.camX))
-	about := func(p, pivot float32) float32 { return pivot + (p-pivot)/2 }
-	if !near(hx0, about(x0, sx)) || !near(hx1, about(x1, sx)) || !near(hy0, about(y0, sy)) || !near(hy1, about(y1, sy)) {
-		t.Errorf("sprite at %v,%v %v,%v, want half of %v,%v %v,%v about %v,%v", hx0, hy0, hx1, hy1, x0, y0, x1, y1, sx, sy)
+	half := func(p, pivot float32) float32 { return pivot + (p-pivot)/2 }
+	want := [4]float32{half(half(x0, sx), ViewWidth/2), half(half(y0, sy), v.groundY), half(half(x1, sx), ViewWidth/2), half(half(y1, sy), v.groundY)}
+	for i, got := range [4]float32{hx0, hy0, hx1, hy1} {
+		if !near(got, want[i]) {
+			t.Fatalf("sprite at %v,%v %v,%v, want %v", hx0, hy0, hx1, hy1, want)
+		}
 	}
 }
 

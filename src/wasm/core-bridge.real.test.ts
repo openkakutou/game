@@ -58,6 +58,11 @@ const realCore = {
     new Uint8Array(readFileSync(path.join(publicWasmDir, "core.wasm"))),
 };
 
+/** The text as the test's own `Uint8Array`: jsdom's encoder makes another realm's. */
+function bytesOf(text: string): Uint8Array {
+  return new Uint8Array(new TextEncoder().encode(text));
+}
+
 function contentFiles(dir: string, prefix = ""): CoreFile[] {
   const files: CoreFile[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -523,7 +528,7 @@ describe("the real game core's drawing data through the bridge", () => {
   });
 
   it("reads a stage's definition without mounting it", async () => {
-    const def = new TextEncoder().encode(
+    const def = bytesOf(
       "\ufeff[Info]\nname = x\n[BGDef] ; the background\nspr = stages\\x.sff\n",
     );
     expect(await readStageFile("stages/x.def", def, realCore)).toEqual({
@@ -538,7 +543,7 @@ describe("the real game core's drawing data through the bridge", () => {
   });
 
   it("tells a definition that only mentions a stage's section in a comment", async () => {
-    const def = new TextEncoder().encode("; [BGDef]\n[Info]\nname = x\n");
+    const def = bytesOf("; [BGDef]\n[Info]\nname = x\n");
     expect(await readStageFile("stages/x.def", def, realCore)).toEqual({
       ok: true,
       data: { isStage: false, spriteFile: "", spriteFiles: [] },

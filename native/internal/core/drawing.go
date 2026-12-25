@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"image/color"
+	"io/fs"
 	"slices"
 
 	"github.com/openkakutou/character"
@@ -170,6 +171,10 @@ func (c *Core) CharacterName(def string) string {
 // animations}} for a stage .def mounted earlier, parsed as a match does.
 // File names (bgDef.spriteFile, musicFile) are as the .def writes them.
 func (c *Core) LoadStage(def string) string {
+	// The library reads any text; one without the section is no stage.
+	if text, err := fs.ReadFile(c.files, def); err == nil && !stage.HasBGDef(text) {
+		return fail("cannot load stage %q: it has no [BGdef] section", def)
+	}
 	st, err := game.LoadStage(c.files, def)
 	if err != nil {
 		return fail("cannot load stage %q: %v", def, err)

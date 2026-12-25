@@ -94,7 +94,7 @@ A stage's `.def` has one reader, the `stage` library (roadmap decision 055); nei
 | The size and height a depth is drawn at | `game.StageDepths`: `PlayerStartZ` kept between `topbound` and `botbound`, then `stage.ResolveScaling`, which leaves out the `[Scaling]` of a MUGEN 1.0 or 1.1 stage |
 | The background of a storyboard's scene | `stage.ParseBackground` |
 
-The engine has no z axis: a fighter keeps the depth of its start for the whole match. On most stages `topbound` and `botbound` are both 0, so the depth is 0 and only the size of `[Scaling]` shows.
+The engine has no z axis: a fighter keeps the depth of its start for the whole match. On most stages `topbound` and `botbound` are both 0, so the depth is 0 and only the size of `[Scaling]` shows. Ikemen GO multiplies `topscale` in twice, in the size at the depth and in its camera's scale (`StageDepth.Scale` and `Field`): `topscale = 2` draws the fighters four times as large and halves what the screen's edges hold. Pictures of the real program on Strange Beach are equal pixel for pixel.
 
 ## Data flow
 

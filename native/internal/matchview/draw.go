@@ -86,26 +86,28 @@ func (v *View) drawPass(f *game.Flow, pass game.DrawPass) {
 	}
 }
 
-// standDrawn puts what d stands for at its fighter's depth. An explod, and a
-// hit spark with it, takes the depth only on a stage with open bounds, one
-// placed on the screen never (char.go:2430-2433).
+// standDrawn puts what d stands for at its fighter's depth. An explod placed on
+// the screen has none (anim.go:1573-1579).
 func (v *View) standDrawn(m *game.Match, d game.Drawn) {
 	camX := float32(v.camX)
+	depth := m.DepthOf(d.Slot)
 	at := d.Pos
 	switch d.Kind {
 	case game.DrawFighter:
 		x, y := fighterAt(m, d.Slot, v.groundY, camX)
-		v.stand(m, d.Slot, x, y)
+		v.stand(depth, x, y)
 		return
 	case game.DrawGhost:
 		at = m.GhostOf(d).Position
-	case game.DrawExplod, game.DrawSpark:
-		onScreen := d.Kind == game.DrawExplod && m.Explods(d.Slot)[d.Index].Space == "screen"
-		if onScreen || !m.DepthOf(d.Slot).Open {
+	case game.DrawExplod:
+		if m.Explods(d.Slot)[d.Index].Space == "screen" {
 			return
 		}
+		depth = depth.OfEffect()
+	case game.DrawSpark:
+		depth = depth.OfEffect()
 	}
-	v.stand(m, d.Slot, ViewWidth/2+float32(at.X)-camX, fighterScreenY(v.groundY, float32(at.Y)))
+	v.stand(depth, ViewWidth/2+float32(at.X)-camX, fighterScreenY(v.groundY, float32(at.Y)))
 }
 
 // drawOwnAnim adds the animation anim (its frames are the animations of

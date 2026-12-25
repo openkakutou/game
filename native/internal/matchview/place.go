@@ -34,18 +34,21 @@ type projection struct {
 	shiftY             float32
 }
 
-// standing is how the stage's depth draws one thing (game.StageDepth): scaled
-// about x, y, then moved down by drop. The zero value changes nothing.
+// standing is a thing drawn at its depth of the stage: where its feet and the
+// fighters' ground are on the view. The zero value changes nothing.
 type standing struct {
-	on                bool
-	scale, x, y, drop float32
+	on     bool
+	depth  game.StageDepth
+	feet   [2]float64
+	ground float64
 }
 
 func (s standing) corner(x, y float32) (float32, float32) {
 	if !s.on {
 		return x, y
 	}
-	return s.x + (x-s.x)*s.scale, s.y + (y-s.y)*s.scale + s.drop
+	px, py := s.depth.Place(float64(x), float64(y), s.feet, s.ground)
+	return float32(px), float32(py)
 }
 
 // zoomAbout scales what follows by scale about x, y; a scale of 1 is no zoom.
@@ -70,21 +73,14 @@ func (p projection) quad(c [4][2]float32) [4][2]float32 {
 	return c
 }
 
-// stand puts what is drawn next at the depth of the fighter of slot, feetX and
-// feetY being where the thing's own anchor is on the view. The caller clears
-// v.proj.depth once it is drawn.
-// shortcut: a 3D body and the collision boxes view are left out of the depth.
-func (v *View) stand(m *game.Match, slot int, feetX, feetY float32) {
-	depth := m.DepthOf(slot)
+// stand puts what is drawn next at depth, feetX and feetY being where the
+// thing's own anchor is on the view. The caller clears v.proj.depth once it is
+// drawn.
+func (v *View) stand(depth game.StageDepth, feetX, feetY float32) {
 	if depth.Plain() {
 		return
 	}
-	at := standing{on: true, scale: float32(depth.Scale), x: feetX, y: feetY}
-	if depth.Open {
-		// Everything at this depth shrinks towards the camera's middle and the ground (system.go:2152-2158).
-		at.x, at.y, at.drop = ViewWidth/2, v.groundY, float32(depth.Drop)
-	}
-	v.proj.depth = at
+	v.proj.depth = standing{on: true, depth: depth, feet: [2]float64{float64(feetX), float64(feetY)}, ground: float64(v.groundY)}
 }
 
 // box is the corners of the axis-aligned rectangle x0, y0 to x1, y1: top
