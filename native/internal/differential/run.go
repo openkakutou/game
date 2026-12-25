@@ -38,8 +38,7 @@ func RunGame(m enginediff.Match, content fs.FS) ([]Frame, error) {
 // play plays the match and calls after for each tick it steps, with the
 // inputs the tick read. A tick reads the script's line of its first frame: the
 // KO slow motion takes several frames, so several lines, for a tick (Ikemen GO's
-// replay is read on every frame, netplay.go:1257). A tick the script ends inside
-// is left out, as the recording lacks it.
+// replay is read on every frame, netplay.go:1257).
 func play(m enginediff.Match, content fs.FS, after func(tick int, in [2]input.TickInput, match *game.Match)) error {
 	match, err := startMatch(m, content)
 	if err != nil {
@@ -51,14 +50,12 @@ func play(m enginediff.Match, content fs.FS, after func(tick int, in [2]input.Ti
 		if err := match.Step(in); err != nil {
 			return fmt.Errorf("tick %d: %w", tick, err)
 		}
+		after(tick, in, match)
 		line++
 		for !match.Advances() {
+			match.HoldFrame() // the camera follows on the frames the slow motion holds
 			line++
 		}
-		if line > len(m.Script) {
-			return nil
-		}
-		after(tick, in, match)
 		// A round that decides nothing (a draw) is followed by another, as
 		// Ikemen GO plays it until a side wins.
 		if match.RoundEnded() && !match.Over {

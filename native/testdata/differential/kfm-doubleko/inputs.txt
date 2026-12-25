@@ -1,0 +1,7 @@
+# Differential script for a double KO (engine item 100): both fighters at 23 life walk up and punch on
+# the same tick (KO at tick 245, RoundState 3 at 246, 4 at 316). A draw gives neither a round win, so
+# the real program, and the harness, start another round at tick 617. The KO slow motion reads 86 lines more than its ticks. One line per run: <frames> <p1> <p2>.
+210 - -
+30 R L
+3 x x
+614 - -

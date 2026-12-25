@@ -89,7 +89,15 @@ of Ikemen GO and the game, frame by frame: see `docs/fidelity-videos.md`.
 - During the KO slow motion a tick takes several frames, so several lines of
   the script, and reads the first of them, as Ikemen GO's replay is read on every
   frame (`netplay.go:1257`): the run follows it. The recording holds one line a
-  tick, so a match with a KO has fewer than its script.
+  tick, so a match with a KO has fewer than its script. `kfm-ko`, `kfm-doubleko`
+  and `kfm-ko-press` (the engine's matches of the same names, recorded here again
+  for the camera, the timer and the wins) go through a KO: the fighters, the
+  timer and the wins are the real program's on every tick, the slow motion, the
+  win poses, their skip and the fade out included. What differs is the camera's
+  height on 19 to 20 ticks of the slow motion, by 0.75 at most: Ikemen GO's camera
+  follows the fighters between two ticks (`interPos`, `char.go:13004-13016`), the
+  game's their last position (`Match.HoldFrame`). The recording also has one more
+  tick, which Ikemen GO plays after the match is over (`system.go:4500`).
 - The lifebar is compared through its values (life, power, timer, combos,
   rounds won), not the state of what it draws (bar animations, round
   indicators): the screenshots (item 105) are where that shows.

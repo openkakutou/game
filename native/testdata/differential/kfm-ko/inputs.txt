@@ -1,0 +1,11 @@
+# Differential script for a round that ends by KO (engine item 100).
+# P2 starts with 40 life (-p2.life): P1 walks up, punches twice, P2 falls (KO at tick 274),
+# P1 wins and goes through RoundState 3, the poses (state 181) and the round's end.
+# The KO slow motion reads 86 lines more than its ticks. One line per run: <frames> <p1> <p2>. The fight starts at tick 208.
+210 - -
+38 R -
+3 x -
+18 - -
+3 x -
+18 - -
+442 - -
