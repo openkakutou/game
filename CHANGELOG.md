@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.73.0] - 2026-12-25
+
+### Changed
+
+- Engine v2.110.0: the same matches for up to 3 times less processor time, which slower machines and heavy characters gain from most. On the web, a tick of Mai (XIII) against herself takes 5.3 ms instead of 17.5, Ash 2.1 instead of 4.6, C18 0.6 instead of 1.9 (processor time in Node, without the drawing). Replays keep their format.
+
 ## [0.72.0] - 2026-12-25
 
 ### Added
@@ -874,7 +880,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.72.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.73.0...HEAD
+[0.73.0]: https://github.com/openkakutou/game/compare/v0.72.0...v0.73.0
 [0.72.0]: https://github.com/openkakutou/game/compare/v0.71.0...v0.72.0
 [0.71.0]: https://github.com/openkakutou/game/compare/v0.70.0...v0.71.0
 [0.70.0]: https://github.com/openkakutou/game/compare/v0.69.0...v0.70.0
