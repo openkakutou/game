@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A 3D stage costs a fraction of the time a frame, in the native and the web games: only the parts that move are computed and sent to the graphics card, instead of the whole model at every tick. On the web, cvs2aomori's model takes 1.0 ms a tick instead of 7.7, Permafrost's 0.4 instead of 2.7, Face the Surging Waves' 0.4 instead of 1.9 (processor time in Node). The pictures are the same.
+- On the web, a match between 3D characters is drawn about twice to three times as fast in a browser without a graphics card: their bodies are drawn with the rest of the match instead of on a picture of their own copied at each frame, and only where they are.
 - On the web, a match on a stage made of a 3D model starts without a frozen page: the model is read in short steps between which the page lives, and its loading bar moves. Measured in Chromium on a real GPU, the longest freeze after the match is asked goes from 0.5 to 1.5 s down to 0.12 to 0.27 s on three stages; the heaviest, cvs2aomori, shows its first picture 0.5 to 1.2 s later. Ten stages compared before and after: no pixel differs by more than 8 out of 255.
 - On the web, a new match waits behind the loading bar until its files are read, instead of playing its first ticks behind a blank picture.
 - A 3D stage's geometry is read two to three times faster, natively too (Prison Tower - Hall: 0.70 to 0.21 s).
