@@ -394,7 +394,9 @@ func TestPause_ResetPositionsAfterAKOBeforeTheRoundEndsRestartsTheRound(t *testi
 			for i := 0; i < 600 && f.Match.DecidedResult().Outcome == round.OutcomeNone; i++ {
 				f.Tick([2]input.TickInput{})
 			}
-			f.Tick([2]input.TickInput{}) // the tick after the decision is the first slowed one
+			for range 2 {
+				f.Tick([2]input.TickInput{}) // the second tick after the decision is the first slowed one
+			}
 			if phase == "win poses" {
 				for i := 0; i < 20000 && f.Match.inSlowMotion(); i++ {
 					f.Tick([2]input.TickInput{})
