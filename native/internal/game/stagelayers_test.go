@@ -253,3 +253,45 @@ value = 2
 		t.Errorf("tick 5, element with trans = sub: %+v, want its own %+v", got, subtract)
 	}
 }
+
+// A layer with positionlink is placed from the start of the layer before it
+// and scrolls with it (stage.go:1654-1664, 1749-1756).
+func TestStageLayers_ALinkedLayerStartsFromTheOneBeforeIt(t *testing.T) {
+	l := NewStageLayers(layersStage(t, layersHead+`
+[BG wall]
+type = normal
+spriteno = 0,0
+start = 10,120
+delta = .5,.5
+[BG door]
+type = normal
+spriteno = 0,0
+start = 30,-20
+positionlink = 1
+`))
+	l.AddSprite(stage.SpriteRef{Group: 0, Image: 0}, 40, 30, 0, 0)
+	l.Step(0, 20, 8, 1)
+	_, door, ok := l.Placement(1)
+	if !ok || door.X != 160+10+30-10 || door.Y != 120-20-4 {
+		t.Errorf("linked layer: drawn %v at %v, %v, want 190, 96", ok, door.X, door.Y)
+	}
+}
+
+// maskwindow clips a layer, x counted from the view's middle and the far
+// corner left out (stage.go:699-746).
+func TestStageLayers_AMaskWindowClipsItsLayer(t *testing.T) {
+	l := NewStageLayers(layersStage(t, layersHead+`
+[BG water]
+type = normal
+spriteno = 0,0
+start = 0,0
+delta = 0,0
+maskwindow = -60,50,60,90
+`))
+	l.AddSprite(stage.SpriteRef{Group: 0, Image: 0}, 320, 240, 160, 0)
+	l.Step(0, 0, 0, 1)
+	_, p, ok := l.Placement(0)
+	if !ok || p.ClipX != 100 || p.ClipY != 50 || p.ClipW != 120 || p.ClipH != 40 {
+		t.Errorf("clip: drawn %v, %v, %v, %v x %v; want 100, 50, 120 x 40", ok, p.ClipX, p.ClipY, p.ClipW, p.ClipH)
+	}
+}

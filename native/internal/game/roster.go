@@ -7,6 +7,7 @@ package game
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"io/fs"
 	"path"
@@ -14,6 +15,7 @@ import (
 	"strings"
 
 	chardef "github.com/openkakutou/character/def"
+	"github.com/openkakutou/stage"
 )
 
 // Entry is one selectable character or stage found in the content.
@@ -88,7 +90,7 @@ func DiscoverStages(fsys fs.FS, root string) ([]Entry, error) {
 		}
 		defPath := path.Join(root, f.Name())
 		data, err := fs.ReadFile(fsys, defPath)
-		if err != nil || !strings.Contains(strings.ToLower(string(data)), "[bgdef]") {
+		if err != nil || !stage.HasBGDef(data) {
 			continue
 		}
 		name := strings.TrimSuffix(f.Name(), path.Ext(f.Name()))
@@ -98,14 +100,13 @@ func DiscoverStages(fsys fs.FS, root string) ([]Entry, error) {
 	return out, nil
 }
 
-// stageEntry builds the entry of the stage name, whose .def is defPath, data:
-// a stage's [Info] is read as a character's.
+// stageEntry builds the entry of the stage name, whose .def is defPath, data.
 func stageEntry(name, defPath string, data []byte) Entry {
-	info, err := chardef.Parse(bytes.NewReader(data))
+	st, err := stage.Parse(bytes.NewReader(data))
 	if err != nil {
 		return Entry{Name: name, DefPath: defPath, Display: name}
 	}
-	return Entry{Name: name, DefPath: defPath, Display: selectName(info, name), Author: info.Author}
+	return Entry{Name: name, DefPath: defPath, Display: cmp.Or(st.DisplayName, st.Name, name), Author: st.Author}
 }
 
 // StageEntryOf builds the entry of the stage name whose .def is defPath, for

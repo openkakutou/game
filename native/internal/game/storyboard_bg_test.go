@@ -71,6 +71,18 @@ func TestStoryboardPlayer_BackgroundIsTheStageFormatSectionsOfItsName(t *testing
 	}
 }
 
+// A storyboard may hold another background, one called "BG" among them: it is
+// not the one the scene names.
+func TestStoryboardPlayer_BackgroundLeavesOutABackgroundNamedBG(t *testing.T) {
+	file := sbFile(storyboard.SceneDef{}, nil, sbScene(10, sbSprite(1)))
+	file.Storyboard.Scenes[0].BackgroundName = "sheet"
+	fsys := fstest.MapFS{"intro.def": {Data: []byte(backgroundDef + "\n[BGdef]\n[BG far]\ntype = normal\nspriteno = 7,0\n")}}
+	bg := NewStoryboardPlayer(file, character.StoryboardFiles{}, fsys, func(int) int { return 0 }).Background("sheet")
+	if bg == nil || len(bg.Elements) != 2 {
+		t.Errorf("background %+v, want the two [sheet] elements only", bg)
+	}
+}
+
 func TestStoryboardPlayer_BackgroundIsNilWithoutSectionsOrFile(t *testing.T) {
 	file := sbFile(storyboard.SceneDef{}, nil, sbScene(10, sbSprite(1)))
 	file.Storyboard.Scenes[0].BackgroundName = "nothere"

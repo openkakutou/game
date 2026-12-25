@@ -4,8 +4,6 @@ import (
 	"io/fs"
 	"math"
 	"slices"
-	"strconv"
-	"strings"
 
 	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/engine/v2"
@@ -541,65 +539,11 @@ func Mugen11Stage(fsys fs.FS, defPath string, st *stage.Stage) bool {
 	if st.BGdef.ModelFile != "" {
 		return false
 	}
-	mugen, ikemen := stageVersions(fsys, defPath)
+	mugen, ikemen := st.Versions()
 	if path := StageSpritePath(fsys, defPath, st); path != "" {
 		if sheet, err := fs.ReadFile(fsys, path); err == nil && len(sheet) >= 16 && sheet[12] == 0 && sheet[13] == 1 && sheet[14] == 0 && sheet[15] == 2 {
 			mugen = [2]int{1, 1}
 		}
 	}
-	return mugen == [2]int{1, 1} && ikemen == [2]int{}
-}
-
-// stageVersions are the stage's [Info] mugenversion (1.0 and 1.1 as they are,
-// anything else 0.5) and the major and minor of its ikemenversion.
-// shortcut: the .def is read here for two keys; the stage library does not
-// give them.
-func stageVersions(fsys fs.FS, defPath string) (mugen, ikemen [2]int) {
-	raw, err := fs.ReadFile(fsys, defPath)
-	if err != nil {
-		return [2]int{0, 5}, [2]int{}
-	}
-	mugenText, ikemenText := "", ""
-	inInfo := false
-	for _, line := range strings.Split(string(raw), "\n") {
-		line = strings.TrimSpace(strings.TrimSuffix(line, "\r"))
-		if i := strings.IndexByte(line, ';'); i >= 0 {
-			line = strings.TrimSpace(line[:i])
-		}
-		if strings.HasPrefix(line, "[") {
-			inInfo = strings.EqualFold(strings.TrimSpace(strings.Trim(line, "[]")), "info")
-			continue
-		}
-		key, value, ok := strings.Cut(line, "=")
-		if !inInfo || !ok {
-			continue
-		}
-		switch strings.ToLower(strings.TrimSpace(key)) {
-		case "mugenversion":
-			mugenText = strings.TrimSpace(value)
-		case "ikemenversion":
-			ikemenText = strings.TrimSpace(value)
-		}
-	}
-	mugen = [2]int{0, 5}
-	parts := strings.Split(mugenText, ".")
-	if len(parts) >= 2 && strings.TrimSpace(parts[0]) == "1" && (strings.TrimSpace(parts[1]) == "0" || strings.TrimSpace(parts[1]) == "1") {
-		mugen = [2]int{1, atoiPart(parts[1])}
-	}
-	for i, p := range strings.Split(ikemenText, ".") {
-		if i >= 2 {
-			break
-		}
-		n, err := strconv.Atoi(strings.TrimSpace(p))
-		if err != nil {
-			break
-		}
-		ikemen[i] = n
-	}
-	return mugen, ikemen
-}
-
-func atoiPart(s string) int {
-	n, _ := strconv.Atoi(strings.TrimSpace(s))
-	return n
+	return mugen == [2]int{1, 1} && ikemen[0] == 0 && ikemen[1] == 0
 }

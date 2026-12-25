@@ -210,12 +210,19 @@ func TestMugen11Stage_ReadsTheVersionsAndTheSheetsVersion(t *testing.T) {
 		"d/d.sff": {Data: sheet10},
 	}
 	for name, want := range map[string]bool{"a": true, "b": true, "c": false, "d": false} {
-		st := &stage.Stage{BGdef: stage.BGdef{SpriteFile: name + ".sff"}}
+		st, err := LoadStage(files, name+"/"+name+".def")
+		if err != nil {
+			t.Fatal(err)
+		}
 		if got := Mugen11Stage(files, name+"/"+name+".def", st); got != want {
 			t.Errorf("stage %s: %v, want %v", name, got, want)
 		}
 	}
-	model := &stage.Stage{BGdef: stage.BGdef{SpriteFile: "a.sff", ModelFile: "a.glb"}}
+	model, err := LoadStage(files, "a/a.def")
+	if err != nil {
+		t.Fatal(err)
+	}
+	model.BGdef.ModelFile = "a.glb"
 	if Mugen11Stage(files, "a/a.def", model) {
 		t.Error("a stage with a 3D model is not a MUGEN 1.1 one")
 	}
