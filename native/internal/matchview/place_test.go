@@ -67,7 +67,7 @@ func TestAngleDrawn(t *testing.T) {
 // projectile's own ratio places and sizes it alike.
 func TestAngleDrawn_PlacesAHelperInTheCommonSpaceAtItsCharactersSize(t *testing.T) {
 	ctx := &evaluator.Context{Consts: evaluator.DefaultConstantsAt(640, 480)}
-	got := angleDrawn(match.Position{X: 100, Y: 40}, match.FacingRight, ctx)
+	got := angleDrawn(match.Position{X: 50, Y: 20}, match.FacingRight, ctx)
 	want := placed{pos: match.Position{X: 50, Y: 20}, facing: match.FacingRight, scale: [2]float64{0.5, 0.5}}
 	if got.pos != want.pos || got.facing != want.facing || got.scale != want.scale || got.angle != want.angle {
 		t.Errorf("placed = %+v, want %+v", got, want)

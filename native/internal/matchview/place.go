@@ -101,13 +101,13 @@ func (p placed) fix() [2]float64 {
 	return p.offsetFix
 }
 
-// angleDrawn is how a fighter or helper context is drawn at pos, in the
-// space it runs: in the common space, at its size (game.DrawScale), its
+// angleDrawn is how a fighter or helper context is drawn at pos, in the common
+// space: at its size (game.DrawScale), its
 // AngleDraw's scale and angle on top while it runs one (negated facing left,
 // char.go:13533-13540).
 func angleDrawn(pos match.Position, facing match.Facing, c *evaluator.Context) placed {
 	scale, angle := game.AngleDrawn(c, facing)
-	at := unscaled(game.CommonPosition(pos, c.Scl()), facing, scale)
+	at := unscaled(pos, facing, scale)
 	at.angle = angle
 	return at
 }

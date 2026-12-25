@@ -44,7 +44,7 @@ func (v *View) drawFighter(f *game.Flow, d game.Drawn) {
 		ox := game.SpriteOffsetX(game.FrameOffset(fr.X, d.OffsetFix[0]), size.HeaderW, size.AxisX, fs.Facing, mirror)
 		oy := game.SpriteOffsetY(game.FrameOffset(fr.Y, d.OffsetFix[1]), size.H, size.AxisY, mirror)
 		tint := m.FighterTint(i)
-		at := angleDrawn(fs.Position, fs.Facing, m.FighterContext(i))
+		at := angleDrawn(d.Pos, fs.Facing, m.FighterContext(i))
 		kx, ky := float32(at.scale[0]), float32(at.scale[1])
 		x, y := sx+ox*kx, sy+oy*ky
 		wd, ht := float32(size.W)*kx, float32(size.H)*ky

@@ -291,7 +291,7 @@ func (m *Match) casters(slot int) []caster {
 		if hc.AnimFromOpponent {
 			animOwner = m.opponentSlot(slot)
 		}
-		c := caster{slot: slot, ctx: hc, anim: Anim{No: hc.Anim, Time: ShownTime(hc.AnimElapsed), Owner: animOwner}, pos: CommonPosition(hc.Position, hc.Scl()), facing: hc.Facing, helper: true}
+		c := caster{slot: slot, ctx: hc, anim: Anim{No: hc.Anim, Time: ShownTime(hc.AnimElapsed), Owner: animOwner}, pos: m.helperPosition(slot, &helpers[i]), facing: hc.Facing, helper: true}
 		c.tint, c.remaps = m.HelperTint(slot, i), m.HelperRemaps(slot, i)
 		// The helper's own size.shadowoffset, its player's unless the Helper
 		// controller gave one.

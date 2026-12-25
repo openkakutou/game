@@ -1490,10 +1490,8 @@ func (f *Flow) coopInputs(slots *[match.MaxPlayers]input.TickInput) {
 // CPU's, except for a training dummy, which follows its pause menu setting
 // unless that is CPU.
 func (f *Flow) decideCPU(i int, cpu *CPU) {
-	self, _, _ := f.Match.FighterSpot(i)
-	opponent, _, _ := f.Match.FighterSpot(f.Match.opponentSlot(i))
 	if i == 1 && f.Match.Setup.Training && f.Dummy != DummyCPU {
-		f.Dummy.Decide(self, opponent, &f.cpuIn[i])
+		f.Dummy.Decide(f.Match.standingAt(i), f.Match.standingAt(f.Match.opponentSlot(i)), &f.cpuIn[i])
 		return
 	}
 	cpu.Play(f.Match, i, &f.cpuIn[i])

@@ -177,7 +177,7 @@ func TestCasts_NoShadowInvisibleAndGlobalNoShadowTurnThemOff(t *testing.T) {
 func TestCasts_AFighterHighAboveTheGroundLosesItsShadowAtTheFadeEnd(t *testing.T) {
 	img := stage.FighterImage{Intensity: 60, XScale: 1, YScale: -0.2, YDelta: 1, FadeEnd: -300, FadeBegin: -40}
 	m := castMatch(t, shadowStage(img, stage.Reflection{}))
-	pos := func(y float64) { m.State.Fighters[0].Position.Y = y }
+	pos := func(y float64) { m.FighterContext(0).HeldPos.Y = y }
 	pos(100)
 	var weight float64
 	for _, c := range m.Casts(nil) {
@@ -338,7 +338,7 @@ func castsNear(m *Match, kind CastKind, x float64) []Cast {
 
 func TestCasts_AnExplodWithAShadowCastsItAtItsPlaceAndOneWithoutCastsNone(t *testing.T) {
 	m := castMatch(t, shadowStage(stage.FighterImage{Intensity: 96, XScale: 1, YScale: 0.3, YDelta: 1}, stage.Reflection{}))
-	m.State.Fighters[1].Position.X = 900 // far from the explod
+	m.FighterContext(1).HeldPos.X = 900 // far from the explod
 	explod := engine.Explod{Moved: match.Position{X: 40}, Space: "stage", Scale: [2]float64{1, 1}, Facing: match.FacingRight, BaseFacing: match.FacingRight, Reflection: -1}
 	m.runtimes[1].Explods = []engine.Explod{explod}
 	if got := castsNear(m, CastShadow, 40); len(got) != 0 {
@@ -358,7 +358,7 @@ func TestCasts_AnExplodWithAShadowCastsItAtItsPlaceAndOneWithoutCastsNone(t *tes
 
 func TestCasts_AnExplodWithItsOwnShadowColourKeepsTheStagesIntensityAtEveryAlpha(t *testing.T) {
 	m := castMatch(t, shadowStage(stage.FighterImage{Intensity: 96, XScale: 1, YScale: 0.3, YDelta: 1}, stage.Reflection{}))
-	m.State.Fighters[1].Position.X = 900
+	m.FighterContext(1).HeldPos.X = 900
 	explod := engine.Explod{Moved: match.Position{X: 40}, Space: "stage", Scale: [2]float64{1, 1}, Facing: match.FacingRight, BaseFacing: match.FacingRight,
 		Shadow: [3]int{255, 0, 0}, Trans: "add", Alpha: [2]int{255, 127}}
 	m.runtimes[1].Explods = []engine.Explod{explod}
@@ -375,7 +375,7 @@ func TestCasts_AnExplodWithItsOwnShadowColourKeepsTheStagesIntensityAtEveryAlpha
 func TestCasts_AReflectionFollowsTheShadowOfAnExplodOrAProjectileUnlessTold(t *testing.T) {
 	refl := stage.Reflection{FighterImage: stage.FighterImage{Intensity: 100, Color: stage.RGB{R: 255, G: 255, B: 255}, XScale: 1, YScale: 1, YDelta: 1}}
 	m := castMatch(t, shadowStage(stage.FighterImage{Intensity: 96, XScale: 1, YScale: 0.3, YDelta: 1}, refl))
-	m.State.Fighters[1].Position.X = 900
+	m.FighterContext(1).HeldPos.X = 900
 	base := engine.Explod{Moved: match.Position{X: 40}, Space: "stage", Scale: [2]float64{1, 1}, Facing: match.FacingRight, BaseFacing: match.FacingRight}
 	cases := []struct {
 		name       string

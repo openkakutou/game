@@ -825,7 +825,7 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 		if m.Present(slot) {
 			st := m.FighterState(slot)
 			ctx := m.FighterContext(slot)
-			m.AfterImages[slot].Record(Ghost{Anim: m.Anim[slot], Position: CommonPosition(st.Position, ctx.Scl()), Scale: DrawScale(ctx), OffsetFix: AnimOffsetFix(ctx), Facing: st.Facing, Priority: ctx.SprPriority, Remaps: ctx.PalRemaps})
+			m.AfterImages[slot].Record(Ghost{Anim: m.Anim[slot], Position: drawnPosition(ctx), Scale: DrawScale(ctx), OffsetFix: AnimOffsetFix(ctx), Facing: st.Facing, Priority: ctx.SprPriority, Remaps: ctx.PalRemaps})
 		}
 	}
 	m.Sparks.Add(events, sources)
@@ -1002,6 +1002,53 @@ func CommonPosition(pos match.Position, scl float64) match.Position {
 	return match.Position{X: match.ToCommon(pos.X, scl), Y: match.ToCommon(pos.Y, scl)}
 }
 
+// standingAt is where the fighter of slot stands in the common space.
+func (m *Match) standingAt(slot int) match.Position {
+	return CommonPosition(m.FighterState(slot).Position, m.FighterContext(slot).Scl())
+}
+
+// drawnPosition is where a fighter is drawn, in the common space: its position,
+// or the one it held on the tick after another pushed it (Ikemen GO's interPos,
+// char.go:13004-13016 and 13501-13503).
+func drawnPosition(ctx *evaluator.Context) match.Position {
+	return CommonPosition(ctx.HeldPos, ctx.Scl())
+}
+
+// helperPosition is where the helper h of slot is drawn, in the common space: as
+// drawnPosition, but one that a BindToRoot or a BindToParent holds is as far from
+// its position as its holder is from its own (bindToPlayer, char.go:10272-10286).
+// The engine moves a bound helper without its held position.
+func (m *Match) helperPosition(slot int, h *engine.Helper) match.Position {
+	ctx := &h.Context
+	if ctx.Bind == (evaluator.HelperBind{}) {
+		return drawnPosition(ctx)
+	}
+	pos := CommonPosition(ctx.Position, ctx.Scl())
+	held, stands := m.holderOf(slot, h)
+	offset := match.Position{X: pos.X - stands.X, Y: pos.Y - stands.Y}
+	bound := CommonPosition(match.Position{X: math.Abs(ctx.Bind.Pos[0]), Y: -ctx.Bind.Pos[1]}, ctx.Scl())
+	const tolerance = 0.01 // the engine rounds the bound position to a float32
+	if math.Abs(math.Abs(offset.X)-bound.X) > tolerance || math.Abs(offset.Y-bound.Y) > tolerance {
+		return pos // let go
+	}
+	return match.Position{X: held.X + offset.X, Y: held.Y + offset.Y}
+}
+
+// holderOf is where the fighter or helper that holds h is drawn and where it
+// stands, in the common space: its root, or its parent.
+func (m *Match) holderOf(slot int, h *engine.Helper) (drawn, stands match.Position) {
+	if !h.Context.Bind.Root {
+		helpers := m.Helpers(slot)
+		for i := range helpers {
+			if helpers[i].Serial == h.Parent {
+				ctx := &helpers[i].Context
+				return m.helperPosition(slot, &helpers[i]), CommonPosition(ctx.Position, ctx.Scl())
+			}
+		}
+	}
+	return drawnPosition(m.FighterContext(slot)), m.standingAt(slot)
+}
+
 // DrawScale is the size a fighter's or helper's sprite is drawn at, along x and
 // y: its own character's ratio times its own size.xscale and size.yscale (Ikemen
 // GO char.go:13508-13520): a fighter in another character's animation is drawn
@@ -1026,7 +1073,7 @@ func AnimOffsetFix(ctx *evaluator.Context) [2]float64 {
 	return [2]float64{shown[0] / own[0], shown[1] / own[1]}
 }
 
-// FighterSpot is where the fighter of slot stands in the common space, its
+// FighterSpot is where the fighter of slot is drawn in the common space, its
 // Offset (moving the drawing, not mirrored) in the same space, and the size
 // its animation's sprites are drawn at (DrawScale). The fighter's numbers are
 // in the space of the state it runs (Context.Scl) and its sprite is its
@@ -1034,7 +1081,7 @@ func AnimOffsetFix(ctx *evaluator.Context) [2]float64 {
 func (m *Match) FighterSpot(slot int) (pos match.Position, off [2]float64, scale [2]float64) {
 	ctx := m.FighterContext(slot)
 	scl := ctx.Scl()
-	pos = CommonPosition(m.FighterState(slot).Position, scl)
+	pos = drawnPosition(ctx)
 	off = [2]float64{match.ToCommon(ctx.DrawOffset[0], scl), match.ToCommon(ctx.DrawOffset[1], scl)}
 	// A fighter being hit shakes one unit of the common space, after the
 	// scaling by its localcoord (charSD.pos[0] -= c.facing, char.go:13619-13621).

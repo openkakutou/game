@@ -63,7 +63,7 @@ func (v *View) drawPass(f *game.Flow, pass game.DrawPass) {
 			v.drawGhost(m, d)
 		case game.DrawHelper:
 			c := &m.Helpers(d.Slot)[d.Index].Context
-			at := angleDrawn(c.Position, c.Facing, c)
+			at := angleDrawn(d.Pos, c.Facing, c)
 			at.tint = m.HelperTint(d.Slot, d.Index)
 			at.remaps = m.HelperRemaps(d.Slot, d.Index)
 			at.offsetFix = d.OffsetFix

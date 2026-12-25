@@ -141,7 +141,7 @@ func (m *Match) DrawOrder(dst []Drawn) []Drawn {
 		} else {
 			ctx := c.ctx
 			d.Kind = DrawHelper
-			d.Pos, d.Facing, d.Scale = CommonPosition(ctx.Position, ctx.Scl()), ctx.Facing, DrawScale(ctx)
+			d.Pos, d.Facing, d.Scale = m.helperPosition(c.slot, &m.Helpers(c.slot)[c.helper]), ctx.Facing, DrawScale(ctx)
 			d.Anim, d.AnimTime, d.AnimOwner = ctx.Anim, ShownTime(ctx.AnimElapsed), c.slot
 			if ctx.AnimFromOpponent {
 				d.AnimOwner = m.opponentSlot(c.slot)

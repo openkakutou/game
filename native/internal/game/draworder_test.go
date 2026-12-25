@@ -130,7 +130,7 @@ func TestDrawOrder_AnAttackingFighterIsOverAnIdleOne(t *testing.T) {
 func TestDrawOrder_HelpersAndProjectilesComeWithTheirPlaceAndSize(t *testing.T) {
 	m := drawnMatch(t)
 	helper := engine.Helper{}
-	helper.Context.Position = match.Position{X: 40, Y: 10}
+	helper.Context.HeldPos = match.Position{X: 40, Y: 10}
 	helper.Context.Facing = match.FacingLeft
 	helper.Context.Anim, helper.Context.AnimElapsed = 7, 3
 	helper.Context.Consts = sizeScales(t, "xscale = 0.6\nyscale = 0.7\n")

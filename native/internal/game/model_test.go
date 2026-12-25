@@ -256,7 +256,7 @@ func onto(pl [16]float32, x, y, z float32) [3]float32 {
 
 func TestBodyPlacement_PutsTheGroundOriginOnTheFightersFeetAndTurnsALeftFacingOne(t *testing.T) {
 	m, mannequin := modelMatch(t)
-	m.State.Fighters[0].Position.X, m.State.Fighters[0].Position.Y = 30, 10
+	m.FighterContext(0).HeldPos = match.Position{X: 30, Y: 10}
 	m.FighterContext(0).DrawOffset = [2]float64{4, -6}
 	g := mannequin.Model.GroundOrigin
 	const groundY, camX = 220, 20
@@ -284,7 +284,7 @@ func TestBodyPlacement_PutsTheGroundOriginOnTheFightersFeetAndTurnsALeftFacingOn
 // 230, the camera's ground being 220), and its size.
 func TestBodyPlacement_ZoomsAboutTheViewMiddleAndTheGroundLine(t *testing.T) {
 	m, mannequin := modelMatch(t)
-	m.State.Fighters[0].Position.X, m.State.Fighters[0].Position.Y = 30, 10
+	m.FighterContext(0).HeldPos = match.Position{X: 30, Y: 10}
 	m.FighterContext(0).DrawOffset = [2]float64{4, -6}
 	g := mannequin.Model.GroundOrigin
 	const groundY, camX, pivotY = 220, 20, 230
