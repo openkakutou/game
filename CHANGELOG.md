@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.72.0] - 2026-12-25
+
 ### Added
 
 - The end of a round says how it was won, on the desktop and on the web: the lifebar's "PERFECT!!", "CLOSE ONE..." (a win with little life left), and its messages for a special, a hyper, a throw, a guarded blow, the time, a suicide or a partner's blow. The win icons under the bars know the last kinds too: a partner's blow and the close win.
@@ -872,7 +874,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.71.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.72.0...HEAD
+[0.72.0]: https://github.com/openkakutou/game/compare/v0.71.0...v0.72.0
 [0.71.0]: https://github.com/openkakutou/game/compare/v0.70.0...v0.71.0
 [0.70.0]: https://github.com/openkakutou/game/compare/v0.69.0...v0.70.0
 [0.69.0]: https://github.com/openkakutou/game/compare/v0.68.0...v0.69.0

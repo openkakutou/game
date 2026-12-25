@@ -17,3 +17,6 @@ stage v0.41.0 reads a stage as Ikemen GO reads it, checked on 676 real stages (i
 ## Notes
 - The page asks the core about a visitor's stage (`readStageFile`), so a stage whose `spr` is written from the game's folder (`spr = stages/x.sff`) is taken where the page refused it.
 - Not done: a fighter does not move in depth and no blow misses by it (the engine has no z axis); the collision boxes view stays at the depth 0 on a stage with open bounds; the character's `depth` edge is not subtracted from the bounds.
+
+## Result (2026-12-25)
+v0.72.0, with stage v0.41.0, lifebar v0.26.0 and engine v2.109.0.
