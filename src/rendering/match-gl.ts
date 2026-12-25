@@ -13,9 +13,10 @@ import {
 // scissor (`native/internal/gfx/batch.go`), on an off-screen canvas the size
 // of the match canvas which the caller copies onto it. It keeps each sprite
 // the core hands over as a texture (and its pixels, to upload them again when
-// the browser takes the context away and gives it back), and draws a 3D body
-// as a texture over the whole view where the scene puts it. See
+// the browser takes the context away and gives it back), and lays the
+// picture of a 3D body (`model-painter.ts`) where the scene puts it. See
 // `.vibe/decisions/060`.
+import type { BodyPicture } from "./model-painter.ts";
 import type { StagePainter } from "./stage-painter.ts";
 
 /** The view the scene is laid out in (the native renderer's). */
@@ -147,12 +148,12 @@ export interface MatchGl {
     remap: { group: number; item: number } | null,
   ): boolean;
   /**
-   * Draws the scene; `body` gives the picture of a 3D body of the scene. Returns the canvas it drew on, or null when it cannot draw.
+   * Draws the scene; `body` draws a 3D body of the scene on this context and gives its picture, and is asked for each of them (`slot` counts them) before anything of the scene is drawn. Returns the canvas it drew on, or null when it cannot draw.
    * At the marker of a lifebar layer it hands the canvas drawn so far to `lifebar` (which copies it where it paints the lifebar's runs of that layer, and says whether it did: a layer with no run costs nothing), then clears it to transparent and goes on: what follows is drawn over the lifebar when the canvas is copied again. A blend that needs the backdrop (a subtraction, the darkening pass) has none to work on in those later parts.
    */
   paint(
     scene: Scene,
-    body: (index: number) => CanvasImageSource | null,
+    body: (index: number, slot: number) => BodyPicture | null,
     lifebar?: (layer: number, canvas: CanvasImageSource) => boolean,
   ): CanvasImageSource | null;
   /** Frees the GPU memory. */
@@ -202,10 +203,9 @@ interface Programs {
   vbo: WebGLBuffer | null;
   bodyVao: WebGLVertexArrayObject | null;
   bodyVbo: WebGLBuffer | null;
-  bodyTexture: WebGLTexture | null;
 }
 
-/** The six vertices of the quad a 3D body's picture is drawn with, over the whole view. */
+/** The six vertices of the quad a 3D body's picture is drawn with, over the whole view (its first row is the bottom one). */
 function bodyVertices(): Float32Array {
   const [x0, y0, x1, y1, x2, y2, x3, y3] = BODY_QUAD.quad as [
     number,
@@ -226,13 +226,28 @@ function bodyVertices(): Float32Array {
     ...white,
   ];
   return new Float32Array([
-    ...corner(x0, y0, 0, 0),
-    ...corner(x1, y1, 1, 0),
-    ...corner(x2, y2, 1, 1),
-    ...corner(x0, y0, 0, 0),
-    ...corner(x2, y2, 1, 1),
-    ...corner(x3, y3, 0, 1),
+    ...corner(x0, y0, 0, 1),
+    ...corner(x1, y1, 1, 1),
+    ...corner(x2, y2, 1, 0),
+    ...corner(x0, y0, 0, 1),
+    ...corner(x2, y2, 1, 0),
+    ...corner(x3, y3, 0, 0),
   ]);
+}
+
+/** The part two boxes (x, y, width, height) share, empty when none. */
+function intersection(
+  a: readonly [number, number, number, number],
+  b: readonly [number, number, number, number],
+): [number, number, number, number] {
+  const x = Math.max(a[0], b[0]);
+  const y = Math.max(a[1], b[1]);
+  return [
+    x,
+    y,
+    Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - x),
+    Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - y),
+  ];
 }
 
 export function createMatchGl(options: MatchGlOptions): MatchGl {
@@ -241,6 +256,8 @@ export function createMatchGl(options: MatchGlOptions): MatchGl {
   const sprites = new Map<string, Stored>();
   let surface: MatchSurface | null = null;
   let programs: Programs | null = null;
+  // The pictures of the frame's 3D bodies, in the scene's order.
+  const bodies: (BodyPicture | null)[] = [];
   let lost = false;
   let reported = false;
   let stage: {
@@ -310,8 +327,6 @@ export function createMatchGl(options: MatchGlOptions): MatchGl {
     const bodyVbo = gl.createBuffer();
     const bodyVao = vertexArray(gl, bodyVbo);
     gl.bufferData(gl.ARRAY_BUFFER, bodyVertices(), gl.STATIC_DRAW);
-    const bodyTexture = gl.createTexture();
-    configureTexture(gl, bodyTexture);
     return {
       program,
       proj: gl.getUniformLocation(program, "proj"),
@@ -325,7 +340,6 @@ export function createMatchGl(options: MatchGlOptions): MatchGl {
       vbo,
       bodyVao,
       bodyVbo,
-      bodyTexture,
     };
   }
 
@@ -471,6 +485,21 @@ export function createMatchGl(options: MatchGlOptions): MatchGl {
     gl.drawArrays(gl.TRIANGLES, batch.first, batch.count);
   }
 
+  /** The canvas pixels a clip window cuts to, from the bottom left. */
+  function scissorBox(
+    rect: readonly [number, number, number, number],
+  ): [number, number, number, number] {
+    const sx = Math.fround(options.view.width / VIEW_WIDTH);
+    const sy = Math.fround(options.view.height / VIEW_HEIGHT);
+    const [x, y, width, height] = rect;
+    return [
+      Math.trunc(Math.fround(x * sx)),
+      options.view.height - Math.trunc(Math.fround((y + height) * sy)),
+      Math.trunc(Math.fround(Math.max(width, 0) * sx)),
+      Math.trunc(Math.fround(Math.max(height, 0) * sy)),
+    ];
+  }
+
   function scissor(
     gl: WebGL2RenderingContext,
     rect: readonly [number, number, number, number] | null,
@@ -479,44 +508,34 @@ export function createMatchGl(options: MatchGlOptions): MatchGl {
       gl.disable(gl.SCISSOR_TEST);
       return;
     }
-    const sx = Math.fround(options.view.width / VIEW_WIDTH);
-    const sy = Math.fround(options.view.height / VIEW_HEIGHT);
-    const [x, y, width, height] = rect;
-    const px = Math.trunc(Math.fround(x * sx));
-    const py = options.view.height - Math.trunc(Math.fround((y + height) * sy));
     gl.enable(gl.SCISSOR_TEST);
-    gl.scissor(
-      px,
-      py,
-      Math.trunc(Math.fround(Math.max(width, 0) * sx)),
-      Math.trunc(Math.fround(Math.max(height, 0) * sy)),
-    );
+    gl.scissor(...scissorBox(rect));
   }
 
+  /** Lays a 3D body's picture where it is, within the clip window. */
   function drawBody(
     gl: WebGL2RenderingContext,
     p: Programs,
-    picture: CanvasImageSource | null,
+    picture: BodyPicture | null,
+    clip: readonly [number, number, number, number] | null,
     state: { blend: number },
   ): void {
     if (picture === null) return;
-    if (state.blend !== BLEND.NORMAL) {
-      applyBlend(gl, BLEND.NORMAL);
-      state.blend = BLEND.NORMAL;
-    }
+    const [x, y, width, height] = picture.rect;
+    let box: [number, number, number, number] = [x, y, width, height];
+    if (clip !== null) box = intersection(box, scissorBox(clip));
+    // The picture's colour is premultiplied, unlike a sprite's.
+    gl.blendEquation(gl.FUNC_ADD);
+    if (transparent) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    else gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+    state.blend = -1;
     gl.bindVertexArray(p.bodyVao);
     gl.uniform1i(p.mode, MODE.TEXTURE);
-    gl.bindTexture(gl.TEXTURE_2D, p.bodyTexture);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    gl.texImage2D(
-      gl.TEXTURE_2D,
-      0,
-      gl.RGBA,
-      gl.RGBA,
-      gl.UNSIGNED_BYTE,
-      picture as TexImageSource,
-    );
+    gl.bindTexture(gl.TEXTURE_2D, picture.texture);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(...box);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
+    scissor(gl, clip);
     gl.bindVertexArray(p.vao);
   }
 
@@ -568,6 +587,11 @@ export function createMatchGl(options: MatchGlOptions): MatchGl {
           sprites.get(textureKey(sheet, group, image, remap))?.texture ??
           undefined,
       );
+      bodies.length = 0;
+      for (const command of built.commands) {
+        if (command.kind === "body")
+          bodies.push(body(command.body, bodies.length));
+      }
       gl.viewport(0, 0, options.view.width, options.view.height);
       gl.disable(gl.SCISSOR_TEST);
       gl.clearColor(BACKDROP[0], BACKDROP[1], BACKDROP[2], BACKDROP[3]);
@@ -611,6 +635,7 @@ export function createMatchGl(options: MatchGlOptions): MatchGl {
       applyBlend(gl, BLEND.NORMAL);
       state.blend = BLEND.NORMAL;
       let clip: readonly [number, number, number, number] | null = null;
+      let laid = 0;
       for (const command of built.commands) {
         if (command.kind === "draw") drawBatch(gl, p, command, state);
         else if (command.kind === "clip") {
@@ -631,7 +656,7 @@ export function createMatchGl(options: MatchGlOptions): MatchGl {
             scissor(gl, clip);
           }
         } else if (command.kind === "body")
-          drawBody(gl, p, body(command.body), state);
+          drawBody(gl, p, bodies[laid++] ?? null, clip, state);
         else if (lifebar !== undefined) {
           // The lifebar's layer goes over what is drawn so far; the canvas
           // goes on transparent, to be put over the lifebar by the caller.

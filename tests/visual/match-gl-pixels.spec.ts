@@ -204,9 +204,13 @@ const cases: Case[] = [
       // The body's green square is over the first sprite.
       [71, 71, GREEN],
       [75, 75, GREEN],
+      // Half of the green over the backdrop; and nothing out of its rectangle.
+      [80, 70, [9, 138, 16]],
+      [90, 70, BACKDROP],
       // The sprite after the body is over the body (red times blue is black).
       [77, 71, [0, 0, 0]],
     ],
+    tolerance: 1,
   },
 ];
 
@@ -222,10 +226,11 @@ for (const c of cases) {
           .matchGl as {
           createMatchGl: (o: unknown) => {
             ready: boolean;
+            context: () => unknown;
             addSprite: (s: unknown) => void;
             paint: (
               scene: unknown,
-              body: (i: number) => unknown,
+              body: () => unknown,
             ) => HTMLCanvasElement | null;
           };
           SCENE_OP: unknown;
@@ -263,13 +268,33 @@ for (const c of cases) {
           pixels: new Uint8Array([255, 0, 0, 255]),
         });
         const scene = new Function("m", `${build}`)(m);
-        const picture = document.createElement("canvas");
-        picture.width = 320;
-        picture.height = 240;
-        const pen = picture.getContext("2d") as CanvasRenderingContext2D;
-        pen.fillStyle = "rgb(0, 255, 0)";
-        pen.fillRect(70, 70, 10, 10);
-        const canvas = gl.paint(scene, () => picture);
+        // A green square at (70, 70), and next to it a half-covered pixel of
+        // premultiplied colour and one out of the picture's rectangle.
+        const canvas = gl.paint(scene, () => {
+          const context = gl.context() as WebGL2RenderingContext;
+          const texels = new Uint8Array(4 * 320 * 240);
+          const put = (x: number, y: number, rgba: number[]) =>
+            texels.set(rgba, 4 * (320 * (239 - y) + x));
+          for (let y = 70; y < 80; y++)
+            for (let x = 70; x < 80; x++) put(x, y, [0, 255, 0, 255]);
+          put(80, 70, [0, 128, 0, 128]);
+          put(90, 70, [0, 255, 0, 255]);
+          const texture = context.createTexture();
+          context.bindTexture(context.TEXTURE_2D, texture);
+          context.texStorage2D(context.TEXTURE_2D, 1, context.RGBA8, 320, 240);
+          context.texSubImage2D(
+            context.TEXTURE_2D,
+            0,
+            0,
+            0,
+            320,
+            240,
+            context.RGBA,
+            context.UNSIGNED_BYTE,
+            texels,
+          );
+          return { texture, rect: [70, 160, 11, 10] };
+        });
         if (canvas === null) return { problems, values: [] as number[][] };
         const read = document.createElement("canvas");
         read.width = 320;

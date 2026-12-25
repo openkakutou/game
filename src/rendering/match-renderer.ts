@@ -36,6 +36,7 @@ import {
   createMatchGl as defaultCreateMatchGl,
 } from "./match-gl.ts";
 import {
+  type BodyPicture,
   type ModelPainter,
   createModelPainter as defaultCreateModelPainter,
 } from "./model-painter.ts";
@@ -152,13 +153,14 @@ export function createMatchRenderer(
     options.onProblem ?? ((message: string) => console.warn(message));
   const createModelPainter =
     options.createModelPainter ?? defaultCreateModelPainter;
-  const modelPainter: ModelPainter = createModelPainter({
-    view: options.view,
-    onProblem,
-  });
   const matchGl: MatchGl = (options.createMatchGl ?? defaultCreateMatchGl)({
     view: options.view,
     onProblem: options.onError,
+  });
+  const modelPainter: ModelPainter = createModelPainter({
+    view: options.view,
+    onProblem,
+    context: () => matchGl.context(),
   });
   const createAudio = options.createAudio ?? (() => createMatchAudio());
   const makeHud = options.createHud ?? createHud;
@@ -412,12 +414,13 @@ export function createMatchRenderer(
     onProblem(`The 3D body of sheet ${sheet} is not drawn: ${reason}`);
   }
 
-  /** The picture of the 3D body `body` of the scene, which the model painter draws on its own canvas; null (reported once) when its model cannot be drawn. */
+  /** The picture of the 3D body `body` of the scene, the `slot`-th of the frame, which the model painter draws; null (reported once) when its model cannot be drawn. */
   function bodyPicture(
     prepared: PreparedMatch,
     body: SceneBody,
+    slot: number,
     skin: Float32Array,
-  ): CanvasImageSource | null {
+  ): BodyPicture | null {
     if (prepared.meshesPending) return null;
     if (!modelPainter.hasModel(body.sheet)) {
       const reason =
@@ -426,6 +429,7 @@ export function createMatchRenderer(
       return null;
     }
     return modelPainter.draw(
+      slot,
       body.sheet,
       Float32Array.from(body.placement),
       skin.subarray(body.skin, body.skin + body.skinLength),
@@ -455,10 +459,10 @@ export function createMatchRenderer(
     const { paintLifebar } = view;
     const picture = matchGl.paint(
       match.scene,
-      (index) => {
+      (index, slot) => {
         const body = match.scene.bodies[index];
         if (body === undefined) return null;
-        return bodyPicture(prepared, body, skin);
+        return bodyPicture(prepared, body, slot, skin);
       },
       paintLifebar === undefined
         ? undefined

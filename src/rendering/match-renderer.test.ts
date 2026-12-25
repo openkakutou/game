@@ -994,9 +994,10 @@ describe("a 3D body", () => {
     } as unknown as Partial<MatchRendererOptions>);
     // The painter asks for each body of the scene when its turn comes.
     h.gl.paint.mockImplementation(
-      (scene: Scene, body: (index: number) => unknown) => {
+      (scene: Scene, body: (index: number, slot: number) => unknown) => {
+        let slot = 0;
         for (const op of scene.ops)
-          if (op.kind === SCENE_OP.BODY) body(op.body);
+          if (op.kind === SCENE_OP.BODY) body(op.body, slot++);
         return picture;
       },
     );
@@ -1020,11 +1021,9 @@ describe("a 3D body", () => {
     await drawn(h, viewOf({ match: match({ scene: bodyScene }) }));
 
     expect(painter.draw).toHaveBeenCalledTimes(1);
-    const [sheet, placed, joints] = painter.draw.mock.calls[0] as unknown as [
-      number,
-      Float32Array,
-      Float32Array,
-    ];
+    const [slot, sheet, placed, joints] = painter.draw.mock
+      .calls[0] as unknown as [number, number, Float32Array, Float32Array];
+    expect(slot).toBe(0);
     expect(sheet).toBe(0);
     expect(Array.from(placed)).toEqual(placement);
     expect(Array.from(joints)).toEqual(Array.from(skin.subarray(12, 36)));

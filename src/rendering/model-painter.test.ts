@@ -9,7 +9,7 @@ interface Call {
 }
 
 /** A WebGL2 stand-in: GL constants are distinct numbers, calls are recorded, objects are tagged. */
-function fakeGl(options: { compiles?: boolean } = {}) {
+function fakeGl(options: { compiles?: boolean; samples?: number } = {}) {
   const calls: Call[] = [];
   const constants = new Map<string, number>();
   let objects = 0;
@@ -19,13 +19,20 @@ function fakeGl(options: { compiles?: boolean } = {}) {
     "createBuffer",
     "createTexture",
     "createVertexArray",
+    "createFramebuffer",
+    "createRenderbuffer",
   ]);
+  const listeners = new Map<string, () => void>();
+  const canvas = {
+    addEventListener: (type: string, f: () => void) => listeners.set(type, f),
+  };
   const gl = new Proxy({} as Record<string, unknown>, {
     get(_target, name: string) {
       if (/^[A-Z0-9_]+$/.test(name)) {
         if (!constants.has(name)) constants.set(name, 1000 + constants.size);
         return constants.get(name);
       }
+      if (name === "canvas") return canvas;
       return (...args: unknown[]) => {
         calls.push({ name, args });
         if (creators.has(name)) return { kind: name, id: objects++ };
@@ -33,30 +40,42 @@ function fakeGl(options: { compiles?: boolean } = {}) {
         if (name === "getProgramParameter") return true;
         if (name === "getUniformLocation") return { uniform: args[1] };
         if (name === "getShaderInfoLog") return "syntax error";
+        if (name === "getParameter") return options.samples ?? 8;
         return undefined;
       };
     },
   }) as unknown as WebGL2RenderingContext;
   const constant = (name: string) => constants.get(name);
   const named = (name: string) => calls.filter((c) => c.name === name);
-  return { gl, calls, constant, named };
+  const restored = () => listeners.get("webglcontextrestored")?.();
+  return { gl, calls, constant, named, restored };
 }
 
-function setup(glOptions: { compiles?: boolean } = {}) {
+function setup(glOptions: { compiles?: boolean; samples?: number } = {}) {
   const fake = fakeGl(glOptions);
-  const canvas = { fake: "canvas" } as unknown as HTMLCanvasElement;
-  const createSurface = vi.fn(() => ({ canvas, gl: fake.gl }));
   const onProblem = vi.fn();
   const painter = createModelPainter({
     view: { width: 640, height: 480 },
     onProblem,
-    createSurface,
+    context: () => fake.gl,
   });
-  return { fake, canvas, createSurface, onProblem, painter };
+  return { fake, onProblem, painter };
+}
+
+/** A triangle (0,0,0) (1,0,0) (0,1,0) held by joint 0. */
+function triangle(joint = 0): Float32Array {
+  const vertices = new Float32Array(3 * MESH_STRIDE);
+  vertices[MESH_STRIDE] = 1;
+  vertices[2 * MESH_STRIDE + 1] = 1;
+  for (let v = 0; v < 3; v++) {
+    vertices[v * MESH_STRIDE + 6] = joint;
+    vertices[v * MESH_STRIDE + 10] = 1;
+  }
+  return vertices;
 }
 
 const primitive = (extra: Partial<ModelMesh["primitives"][number]> = {}) => ({
-  vertices: new Float32Array(3 * MESH_STRIDE),
+  vertices: triangle(),
   indices: new Uint32Array([0, 1, 2]),
   baseColor: new Float32Array([1, 0.5, 0.25, 1]),
   texture: null,
@@ -74,7 +93,10 @@ function poseOf(joints: number): [Float32Array, Float32Array] {
 }
 
 function pose(joints: number): { placement: Float32Array; skin: Float32Array } {
-  const skin = new Float32Array(12 * joints).map((_, i) => i + 16);
+  // Each joint at rest, 0.25 to the right.
+  const skin = new Float32Array(12 * joints).map((_, i) =>
+    i % 12 === 3 ? 0.25 : i % 12 === 0 || i % 12 === 5 || i % 12 === 10 ? 1 : 0,
+  );
   return { placement: new Float32Array(PLACEMENT), skin };
 }
 
@@ -86,7 +108,7 @@ describe("createModelPainter", () => {
       primitives: [primitive(), primitive()],
     });
 
-    for (let frame = 0; frame < 3; frame++) painter.draw(1, ...poseOf(2));
+    for (let frame = 0; frame < 3; frame++) painter.draw(0, 1, ...poseOf(2));
 
     expect(fake.named("bufferData")).toHaveLength(4); // vertices + indices of 2 primitives
     expect(fake.named("texImage2D")).toHaveLength(1); // the white texture only
@@ -97,7 +119,7 @@ describe("createModelPainter", () => {
     const six = primitive({ indices: new Uint32Array([0, 1, 2, 2, 1, 0]) });
     painter.addModel(1, { jointCount: 1, primitives: [primitive(), six] });
 
-    painter.draw(1, ...poseOf(1));
+    painter.draw(0, 1, ...poseOf(1));
 
     const draws = fake.named("drawElements");
     expect(draws.map((d) => d.args[1])).toEqual([3, 6]);
@@ -110,8 +132,8 @@ describe("createModelPainter", () => {
     painter.addModel(1, { jointCount: 1, primitives: [primitive()] });
     painter.addModel(2, { jointCount: 1, primitives: [primitive()] });
 
-    painter.draw(1, ...poseOf(1));
-    painter.draw(2, ...poseOf(1));
+    painter.draw(0, 1, ...poseOf(1));
+    painter.draw(1, 2, ...poseOf(1));
 
     const order = fake.calls
       .map((c) => c.name)
@@ -128,7 +150,7 @@ describe("createModelPainter", () => {
     painter.addModel(1, { jointCount: 2, primitives: [primitive()] });
     const data = pose(2);
 
-    painter.draw(1, data.placement, data.skin);
+    painter.draw(0, 1, data.placement, data.skin);
 
     const skin = fake
       .named("uniform4fv")
@@ -143,7 +165,7 @@ describe("createModelPainter", () => {
     const { fake, painter } = setup();
     painter.addModel(1, { jointCount: 1, primitives: [primitive()] });
 
-    painter.draw(1, ...poseOf(1));
+    painter.draw(0, 1, ...poseOf(1));
 
     const matrix = fake
       .named("uniformMatrix4fv")
@@ -187,21 +209,75 @@ describe("createModelPainter", () => {
     const uploads = fake.named("texImage2D");
     const own = uploads.find((c) => c.args[8] === pixels);
     expect(own?.args.slice(3, 5)).toEqual([4, 2]);
-    painter.draw(1, ...poseOf(1));
+    painter.draw(0, 1, ...poseOf(1));
     const bound = fake.named("bindTexture").map((c) => c.args[1]);
     // texture of primitive 0 then the white one of primitive 1 (two draws).
     expect(bound.slice(-2)[0]).not.toBe(bound.slice(-2)[1]);
   });
 
-  it("returns the off-screen canvas, created once at the match canvas size", () => {
-    const { canvas, createSurface, painter } = setup();
+  it("smooths each body on buffers made once, then copies it to the texture of its slot", () => {
+    const { fake, painter } = setup();
     painter.addModel(1, { jointCount: 1, primitives: [primitive()] });
     painter.addModel(2, { jointCount: 1, primitives: [primitive()] });
 
-    expect(painter.draw(1, ...poseOf(1))).toBe(canvas);
-    expect(painter.draw(2, ...poseOf(1))).toBe(canvas);
-    expect(createSurface).toHaveBeenCalledTimes(1);
-    expect(createSurface).toHaveBeenCalledWith(640, 480);
+    const first = painter.draw(0, 1, ...poseOf(1));
+    const second = painter.draw(1, 2, ...poseOf(1));
+    const again = painter.draw(0, 1, ...poseOf(1));
+
+    expect(first?.texture).toBeDefined();
+    expect(second?.texture).not.toBe(first?.texture);
+    expect(again?.texture).toBe(first?.texture);
+    const buffers = fake.named("renderbufferStorageMultisample");
+    expect(buffers.map((c) => [c.args[1], c.args[3], c.args[4]])).toEqual([
+      [4, 640, 480],
+      [4, 640, 480],
+    ]);
+    expect(fake.named("blitFramebuffer")).toHaveLength(3);
+    // The match's own picture comes next.
+    expect(fake.named("bindFramebuffer").at(-1)?.args[1]).toBeNull();
+  });
+
+  it("asks for no more samples than the GPU has", () => {
+    const { fake, painter } = setup({ samples: 2 });
+    painter.addModel(1, { jointCount: 1, primitives: [primitive()] });
+
+    painter.draw(0, 1, ...poseOf(1));
+
+    expect(fake.named("renderbufferStorageMultisample")[0]?.args[1]).toBe(2);
+  });
+
+  it("clears, draws and copies the part of the view the body is in, and gives it", () => {
+    const { fake, painter } = setup();
+    painter.addModel(1, { jointCount: 1, primitives: [primitive()] });
+
+    const picture = painter.draw(0, 1, ...poseOf(1));
+
+    // x from 160 + 2*0.25 to 160 + 2*1.25, y from 198 to 200, at 2 canvas pixels each, and 2 around; from the bottom.
+    expect(picture?.rect).toEqual([319, 78, 8, 8]);
+    expect(fake.named("scissor").at(-1)?.args).toEqual([319, 78, 8, 8]);
+  });
+
+  it("draws nothing for a body out of the view", () => {
+    const { fake, painter } = setup();
+    painter.addModel(1, { jointCount: 1, primitives: [primitive()] });
+    const [placement, skin] = poseOf(1);
+    placement[12] = -500;
+
+    expect(painter.draw(0, 1, placement, skin)).toBeNull();
+    expect(fake.named("drawElements")).toHaveLength(0);
+  });
+
+  it("uploads the models again when the context comes back", () => {
+    const { fake, painter } = setup();
+    painter.addModel(1, { jointCount: 1, primitives: [primitive()] });
+    painter.draw(0, 1, ...poseOf(1));
+    fake.calls.length = 0;
+
+    fake.restored();
+
+    expect(fake.named("bufferData")).toHaveLength(2);
+    expect(painter.draw(0, 1, ...poseOf(1))).not.toBeNull();
+    expect(fake.named("renderbufferStorageMultisample")).toHaveLength(2);
   });
 
   it("frees the GPU objects of a model when the painter is cleared", () => {
@@ -213,7 +289,7 @@ describe("createModelPainter", () => {
     expect(painter.hasModel(1)).toBe(false);
     expect(fake.named("deleteVertexArray")).toHaveLength(1);
     expect(fake.named("deleteBuffer")).toHaveLength(2);
-    expect(painter.draw(1, ...poseOf(1))).toBeNull();
+    expect(painter.draw(0, 1, ...poseOf(1))).toBeNull();
   });
 
   it("reports once and accepts no model when WebGL2 is missing", () => {
@@ -221,7 +297,7 @@ describe("createModelPainter", () => {
     const painter = createModelPainter({
       view: { width: 640, height: 480 },
       onProblem,
-      createSurface: () => null,
+      context: () => null,
     });
 
     expect(
@@ -260,8 +336,8 @@ describe("createModelPainter", () => {
     const { painter, onProblem } = setup();
     painter.addModel(1, { jointCount: 2, primitives: [primitive()] });
 
-    expect(painter.draw(1, ...poseOf(1))).toBeNull();
-    expect(painter.draw(1, ...poseOf(1))).toBeNull();
+    expect(painter.draw(0, 1, ...poseOf(1))).toBeNull();
+    expect(painter.draw(0, 1, ...poseOf(1))).toBeNull();
 
     expect(onProblem).toHaveBeenCalledTimes(1);
   });
