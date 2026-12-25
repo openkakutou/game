@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The blends a frame writes itself are drawn with their weights: `S` subtracts, `A1` adds over a halved background, `AS<source>D<destination>` mixes both, for fighters, helpers and explods, natively and on the web. Shazam's intro was a black screen without him: it shows as in Ikemen GO (7 to 45 % of the picture the same before, 93 to 99 % after, over eight ticks).
+- Shadows and reflections closer to Ikemen GO's, in the native and the web games: an explod's and a projectile's own (`shadow`, `reflection`, `projshadow`, `projreflection`), a fighter's under a blended frame (the shadow is as faint as the frame lets the stage through), a fighter being hit drawn shaking with its shadow and reflection, a helper's own `size.shadowoffset`, and the colour, intensity, offset and scales of `ModifyShadow` and `ModifyReflection`.
+
 ## [0.68.0] - 2026-12-25
 
 ### Fixed

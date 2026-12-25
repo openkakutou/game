@@ -148,3 +148,27 @@ func TestLookOf(t *testing.T) {
 		t.Errorf("complementary addalpha is one pass: %+v", l)
 	}
 }
+
+// A frame's own blend is read as Ikemen GO reads it (anim.go:96-160): a plain S
+// subtracts the sprite, AS56D256 adds it at 56/255 over a backdrop kept whole,
+// AS128D128 at its source alpha over what is behind, A1 adds it over half the
+// backdrop.
+func TestLookOf_ReadsTheSourceAndDestinationOfTheFramesBlend(t *testing.T) {
+	if l := lookOf("", [2]int{}, "S", game.Tint{}); l.blend != game.BlendSub || l.alpha != 1 || l.darkens {
+		t.Errorf("S: %+v, want a subtraction at full weight", l)
+	}
+	l := lookOf("", [2]int{}, "AS56D256", game.Tint{})
+	if l.blend != game.BlendAdd || l.alpha != float32(56)/255 || !l.darkens || l.backdrop != 1 {
+		t.Errorf("AS56D256: %+v, want an add at 56/255 over the whole backdrop", l)
+	}
+	if l := lookOf("", [2]int{}, "AS128D127", game.Tint{}); l.blend != game.BlendNormal || l.alpha != float32(128)/255 || l.darkens {
+		t.Errorf("AS128D127: %+v, want one pass at 128/255", l)
+	}
+	l = lookOf("", [2]int{}, "A1", game.Tint{})
+	if l.blend != game.BlendAdd || l.alpha != 1 || !l.darkens || l.backdrop != float32(128)/255 {
+		t.Errorf("A1: %+v, want an add over half the backdrop", l)
+	}
+	if l := lookOf("", [2]int{}, "A", game.Tint{}); l.blend != game.BlendAdd || l.darkens {
+		t.Errorf("A: %+v, want a plain add", l)
+	}
+}
