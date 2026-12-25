@@ -447,3 +447,26 @@ func TestTraining_ResetPositionsPutsTheFightersOnTheStagesStarts(t *testing.T) {
 		t.Errorf("player 2 at %+v, want x 30 and 20 up", got)
 	}
 }
+
+// A dummy set to stand, crouch, jump or guard does what the menu says: a
+// character's own AI (states gated on AILevel) must not fight through it. Only
+// the CPU setting leaves the dummy its level.
+func TestFlowTick_TrainingDummyPlaysItsAILevelOnlyAsCPU(t *testing.T) {
+	f := trainingFlow(t)
+	level := f.Match.Setup.AILevel[1]
+	if level == 0 {
+		t.Fatal("the training dummy has no AI level: the test cannot tell")
+	}
+	for _, setting := range []Dummy{DummyStand, DummyCrouch, DummyJump, DummyGuard} {
+		f.Dummy = setting
+		f.Tick([2]input.TickInput{})
+		if got := f.Match.runtimes[1].Context.AILevel; got != 0 {
+			t.Errorf("dummy %v: AILevel = %v, want 0", dummyLabels[setting], got)
+		}
+	}
+	f.Dummy = DummyCPU
+	f.Tick([2]input.TickInput{})
+	if got := f.Match.runtimes[1].Context.AILevel; got != level {
+		t.Errorf("dummy CPU: AILevel = %v, want its level %v", got, level)
+	}
+}

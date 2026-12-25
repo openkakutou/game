@@ -1471,11 +1471,20 @@ func (f *Flow) coopInputs(slots *[match.MaxPlayers]input.TickInput) {
 
 // decideCPU writes the input of the CPU-driven slot i into f.cpuIn[i]: the
 // CPU's, except for a training dummy, which follows its pause menu setting
-// unless that is CPU.
+// unless that is CPU, and gives the slot's state machine its AI level, which a
+// dummy that follows its menu setting does not have.
 func (f *Flow) decideCPU(i int, cpu *CPU) {
 	self, _, _ := f.Match.FighterSpot(i)
 	opponent, _, _ := f.Match.FighterSpot(f.Match.opponentSlot(i))
-	if i == 1 && f.Match.Setup.Training && f.Dummy != DummyCPU {
+	level := f.Match.aiLevel(i)
+	dummyFollowsMenu := i == 1 && f.Match.Setup.Training && f.Dummy != DummyCPU
+	if dummyFollowsMenu {
+		level = 0
+	}
+	// A dummy that follows its menu setting does not play its character's own
+	// AI either (states gated on AILevel).
+	f.Match.runtime(i).Context.AILevel = level
+	if dummyFollowsMenu {
 		f.Dummy.Decide(self, opponent, &f.cpuIn[i])
 		return
 	}
