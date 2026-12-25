@@ -56,7 +56,8 @@ interface FakeCore {
   matchSprites: ReturnType<typeof vi.fn>;
   matchLoad: ReturnType<typeof vi.fn>;
   takeStageJobs: ReturnType<typeof vi.fn>;
-  loadStageModel: ReturnType<typeof vi.fn>;
+  beginStageModel: ReturnType<typeof vi.fn>;
+  stepStageModel: ReturnType<typeof vi.fn>;
   stageModel: ReturnType<typeof vi.fn>;
   stageFrame: ReturnType<typeof vi.fn>;
   requeueStageJobs: ReturnType<typeof vi.fn>;
@@ -87,7 +88,8 @@ function installFakeCore(): FakeCore {
     matchSprites: vi.fn(),
     matchLoad: vi.fn(() => 0),
     takeStageJobs: vi.fn(() => null),
-    loadStageModel: vi.fn(() => ({})),
+    beginStageModel: vi.fn(() => ({})),
+    stepStageModel: vi.fn(() => ({ done: true, progress: 1 })),
     stageModel: vi.fn(() => null),
     stageFrame: vi.fn(() => null),
     requeueStageJobs: vi.fn(),
@@ -2658,7 +2660,7 @@ describe("the 3D stage's model", () => {
 
     expect(core.mount).toHaveBeenCalledTimes(2);
     expect(core.mount).toHaveBeenCalledWith("stages/a/a.glb", bytes);
-    expect(core.loadStageModel).toHaveBeenCalledWith("stages/a/a.glb");
+    expect(core.beginStageModel).toHaveBeenCalledWith("stages/a/a.glb");
     expect(again.ok).toBe(true);
     if (!again.ok) return;
     expect(again.data.backCount).toBe(1);
@@ -2666,7 +2668,7 @@ describe("the 3D stage's model", () => {
   });
 
   it("returns the core's reason when it cannot read the model", async () => {
-    core.loadStageModel.mockReturnValue({ error: "model3d: bad magic" });
+    core.stepStageModel.mockReturnValue({ error: "model3d: bad magic" });
 
     const result = await loadStageModel(
       "stages/a/a.glb",
@@ -2676,8 +2678,32 @@ describe("the 3D stage's model", () => {
 
     expect(result).toEqual({
       ok: false,
-      error: "game core loadStageModel: model3d: bad magic",
+      error: "game core stepStageModel: model3d: bad magic",
     });
+  });
+
+  it("reads the model in steps, giving the page the turn between two of them and its progress", async () => {
+    core.stageModel.mockReturnValue(rawModel());
+    core.stepStageModel
+      .mockReturnValueOnce({ done: false, progress: 0.25 })
+      .mockReturnValueOnce({ done: false, progress: 0.75 })
+      .mockReturnValueOnce({ done: true, progress: 1 });
+    const turns: string[] = [];
+    const progress: number[] = [];
+
+    const result = await loadStageModel("stages/a/a.glb", new Uint8Array(1), {
+      ...loadOptions,
+      yieldToPage: async () => {
+        turns.push("page");
+      },
+      onProgress: (fraction) => progress.push(fraction),
+    });
+
+    expect(result.ok).toBe(true);
+    expect(core.stepStageModel).toHaveBeenCalledTimes(3);
+    expect(core.stepStageModel).toHaveBeenCalledWith(16);
+    expect(turns).toHaveLength(2);
+    expect(progress).toEqual([0.25, 0.75, 1]);
   });
 
   it("refuses a model that is not whole", async () => {

@@ -674,14 +674,22 @@ async function startGame(
   let toDecode = 1;
 
   /** Draws the loading bar over the screen the match was started from. */
-  function paintLoadingBar(remaining: number): void {
+  function paintLoadingBar(fraction: number): void {
     paintLoading(
       context,
       VIEW_WIDTH,
       VIEW_HEIGHT,
-      1 - remaining / toDecode,
+      fraction,
       t("match.loading", "Loading the match"),
     );
+  }
+
+  // A stage with a 3D model: the sprites are the first half of the bar, the
+  // model's reading and its textures the second.
+  function spritesFraction(remaining: number): number {
+    const decoded = 1 - remaining / toDecode;
+    if (matchRenderer.isPreparing()) return decoded / 2;
+    return decoded;
   }
   // The match on show: a frame of it that names a sprite not decoded yet is
   // not held, its sprites are decoded before it is shown.
@@ -716,10 +724,10 @@ async function startGame(
         return;
       }
       await matchRenderer.takeSprites();
-      if (loaded.data > 0) paintLoadingBar(loaded.data);
-      // The match's files (a 3D stage's model) are still coming: the bar stays full.
+      if (loaded.data > 0) paintLoadingBar(spritesFraction(loaded.data));
+      // The match's files (a 3D stage's model) are still coming: the bar goes on with their loading.
       if (loaded.data === 0 && matchRenderer.isPreparing()) {
-        paintLoadingBar(0);
+        paintLoadingBar(0.5 + matchRenderer.loadProgress() / 2);
       }
       if (loaded.data === 0 && !matchRenderer.isPreparing()) {
         loadingMatch = false;
@@ -783,7 +791,7 @@ async function startGame(
         loadingMatch = true;
         heldFrame = played.data;
         toDecode = pending;
-        paintLoadingBar(pending);
+        paintLoadingBar(spritesFraction(pending));
         prepareMatch(played.data);
       } else if (pending > 0) {
         const decoded = await decodeStage();
@@ -796,7 +804,16 @@ async function startGame(
         lastTimestamp = timestamp;
         await showFrame(played.data);
       } else {
+        const newMatch = matchGen !== null && matchGen !== matchOnShow;
         await showFrame(played.data);
+        // The files of a new match (the 3D stage's model among them) load
+        // while the page shows the bar: the match does not play behind it.
+        if (newMatch && matchRenderer.isPreparing()) {
+          loadingMatch = true;
+          heldFrame = played.data;
+          toDecode = 1;
+          paintLoadingBar(0);
+        }
       }
       // Which screen the core shows, for whoever drives the page (a test, a tool).
       canvas.dataset.screen = played.data.screen;

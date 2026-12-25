@@ -13,6 +13,7 @@ import (
 
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/game/native/internal/lifebarhud"
+	"github.com/openkakutou/game/native/internal/model3d"
 	"github.com/openkakutou/game/native/internal/ui"
 	"github.com/openkakutou/lifebar/view"
 	"github.com/openkakutou/screenpack"
@@ -30,6 +31,8 @@ type packView struct {
 type flowSession struct {
 	// stage is the 3D model of the stage of the match on show, once the page has given its file (LoadStageModel).
 	stage *stageSession
+	// stageParser reads that model's file in steps, until it is done.
+	stageParser *model3d.StageParser
 	// soundOwners is the Core's own map, emptied when the match is left.
 	soundOwners map[string]*character.Character
 	files       fs.FS

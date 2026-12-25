@@ -2,7 +2,6 @@ package model3d
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
@@ -11,6 +10,7 @@ import (
 	"slices"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 // Asset budget of one 3D stage. The 32 models of the ikemen-quick-versus
@@ -221,39 +221,16 @@ func ParseStageGeometry(glb []byte) (*Stage, error) {
 }
 
 func parseStage(glb []byte, decode bool) (*Stage, error) {
-	jsonChunk, bin, err := splitGLB(glb)
-	if err != nil {
-		return nil, err
+	parser := newStageParser(glb, decode)
+	for {
+		done, err := parser.Step(time.Hour)
+		if err != nil {
+			return nil, err
+		}
+		if done {
+			return parser.Stage(), nil
+		}
 	}
-	var doc gltf
-	err = json.Unmarshal(jsonChunk, &doc)
-	if err != nil {
-		return nil, fmt.Errorf("model3d: glTF JSON: %w", err)
-	}
-	rd, err := newReader(&doc, bin)
-	if err != nil {
-		return nil, err
-	}
-	s := &stageReader{doc: &doc, rd: rd, stage: &Stage{}, skinBase: map[int]int{}, skipped: map[string]int{}, decode: decode, glb: glb}
-	err = s.readTextures()
-	if err != nil {
-		return nil, err
-	}
-	err = s.readNodes()
-	if err != nil {
-		return nil, err
-	}
-	err = s.build()
-	if err != nil {
-		return nil, err
-	}
-	err = s.readAnimations()
-	if err != nil {
-		return nil, err
-	}
-	s.stage.morphed = make([]VertexRange, 0, len(s.stage.morphs))
-	s.stage.refreshMorphs(false)
-	return s.stage, nil
 }
 
 // drawCalls are the calls of Ikemen GO's Model.draw that show a stage's
@@ -268,29 +245,79 @@ var drawCalls = [...]struct{ scene, layer, defaultLayer int }{
 	{0, -1, 0}, {0, 0, 0}, {0, 1, 0}, {1, 1, 1},
 }
 
-// build walks the scenes as Ikemen GO draws them and fills the stage's groups.
-func (s *stageReader) build() error {
-	if len(s.doc.Scenes) == 0 {
-		return errors.New("model3d: the model has no scene, nothing is drawn")
+// beginCall starts the draw call n: its nodes in the order the walk reads
+// them, children before their parent, each as many times as the scene lists
+// it, and empty passes. The order is made without reading any geometry, so
+// that the reading of the nodes can be cut in steps.
+func (s *stageReader) beginCall(n int) error {
+	call := drawCalls[n]
+	s.call = call
+	s.passes = [2]pass{}
+	s.drawOrder = s.drawOrder[:0]
+	s.drawAt = 0
+	if call.scene >= len(s.doc.Scenes) {
+		return nil
 	}
-	for _, call := range drawCalls {
-		if call.scene >= len(s.doc.Scenes) {
-			continue
+	s.visits = 0
+	for _, root := range s.doc.Scenes[call.scene].Nodes {
+		err := s.collect(root)
+		if err != nil {
+			return err
 		}
-		s.call = call
-		s.visits = 0
-		s.passes = [2]pass{}
-		for _, root := range s.doc.Scenes[call.scene].Nodes {
-			err := s.walk(root, 0)
+	}
+	return nil
+}
+
+// collect appends to drawOrder the nodes under root, as walk reads them:
+// each node after its children. It reads nothing else of them.
+func (s *stageReader) collect(root int) error {
+	type frame struct{ node, next int }
+	stack := []frame{{root, 0}}
+	for len(stack) > 0 {
+		top := &stack[len(stack)-1]
+		if top.next == 0 {
+			err := s.enter(top.node, len(stack)-1)
 			if err != nil {
 				return err
 			}
 		}
-		s.join()
-		for k := call.layer - StageLayerFirst + 1; k < len(s.stage.layers); k++ {
-			s.stage.layers[k] = len(s.stage.Groups)
+		children := s.doc.Nodes[top.node].Children
+		if top.next < len(children) {
+			child := children[top.next]
+			top.next++
+			stack = append(stack, frame{child, 0})
+			continue
 		}
+		s.drawOrder = append(s.drawOrder, top.node)
+		stack = stack[:len(stack)-1]
 	}
+	return nil
+}
+
+// enter counts a visit of node i at depth and refuses a node that does not
+// exist, a cycle and a scene that visits too many nodes.
+func (s *stageReader) enter(i, depth int) error {
+	if i < 0 || i >= len(s.doc.Nodes) || depth > len(s.doc.Nodes) {
+		return fmt.Errorf("model3d: node %d out of range or in a cycle", i)
+	}
+	// A scene may list a node, or a node and its parent, many times.
+	s.visits++
+	if s.visits > MaxStageNodeVisits(len(s.doc.Nodes)) {
+		return fmt.Errorf("model3d: the scene visits more than %d nodes of a %d-node model", MaxStageNodeVisits(len(s.doc.Nodes)), len(s.doc.Nodes))
+	}
+	return nil
+}
+
+// endCall joins the call's passes into the stage.
+func (s *stageReader) endCall() {
+	s.join()
+	for k := s.call.layer - StageLayerFirst + 1; k < len(s.stage.layers); k++ {
+		s.stage.layers[k] = len(s.stage.Groups)
+	}
+}
+
+// endBuild checks that something is drawn and notes what is not.
+func (s *stageReader) endBuild() error {
 	if len(s.stage.Groups) == 0 {
 		return errors.New("model3d: the model has nothing to draw")
 	}
@@ -356,8 +383,15 @@ type stageReader struct {
 	skinBase  map[int]int // glTF skin -> index of its first joint in Stage.Joints
 	call      struct{ scene, layer, defaultLayer int }
 	visits    int
-	vertices  int            // the vertices of every draw so far
-	skipped   map[string]int // primitives not drawn, by what they are
+	// drawOrder is the call's nodes in reading order, drawAt the next one.
+	drawOrder []int
+	drawAt    int
+	// What the animations share while they are read.
+	animRead    map[int][]float32
+	channels    int
+	withoutNode int
+	vertices    int            // the vertices of every draw so far
+	skipped     map[string]int // primitives not drawn, by what they are
 	// passes holds the call's opaque draws, then its blended ones.
 	passes [2]pass
 }
@@ -579,23 +613,9 @@ func MaxStageNodeVisits(n int) int {
 	return 4*n + 16
 }
 
-// walk reads the children of node i, then its own mesh.
-func (s *stageReader) walk(i, depth int) error {
-	if i < 0 || i >= len(s.doc.Nodes) || depth > len(s.doc.Nodes) {
-		return fmt.Errorf("model3d: node %d out of range or in a cycle", i)
-	}
-	// A scene may list a node, or a node and its parent, many times.
-	s.visits++
-	if s.visits > MaxStageNodeVisits(len(s.doc.Nodes)) {
-		return fmt.Errorf("model3d: the scene visits more than %d nodes of a %d-node model", MaxStageNodeVisits(len(s.doc.Nodes)), len(s.doc.Nodes))
-	}
+// drawNode reads the mesh of node i, when it is in the call's layer.
+func (s *stageReader) drawNode(i int) error {
 	spec := s.doc.Nodes[i]
-	for _, child := range spec.Children {
-		err := s.walk(child, depth+1)
-		if err != nil {
-			return err
-		}
-	}
 	layer := s.call.defaultLayer
 	if spec.Extras.LayerNumber != nil {
 		layer = int(*spec.Extras.LayerNumber)

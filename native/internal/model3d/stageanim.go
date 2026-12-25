@@ -393,87 +393,99 @@ func (s *Stage) writeMorph(m *stageMorph) {
 	}
 }
 
-// readAnimations reads the doc's animations into the stage and sets every
-// clock at its start. The input and output accessors are read once each,
-// however many channels share them.
-func (s *stageReader) readAnimations() error {
+// beginAnimations checks the number of animations and makes what the reading
+// of each shares: the accessors already read.
+func (s *stageReader) beginAnimations() error {
 	if len(s.doc.Animations) > MaxStageAnimations {
 		return fmt.Errorf("model3d: %d animations exceed MaxStageAnimations %d", len(s.doc.Animations), MaxStageAnimations)
 	}
+	s.animRead = map[int][]float32{}
+	return nil
+}
+
+// floats reads an animation accessor, once however many channels share it.
+func (s *stageReader) animFloats(idx int, typ string) ([]float32, error) {
+	known, ok := s.animRead[idx]
+	if ok {
+		return known, nil
+	}
+	acc, err := s.rd.accessor(idx, typ)
+	if err != nil {
+		return nil, err
+	}
+	values, err := acc.floats("animation accessor", false)
+	if err != nil {
+		return nil, err
+	}
+	s.animRead[idx] = values
+	return values, nil
+}
+
+// readAnimation reads animation n of the doc into the stage.
+func (s *stageReader) readAnimation(n int) error {
 	st := s.stage
-	read := map[int][]float32{}
-	floats := func(idx int, typ string) ([]float32, error) {
-		known, ok := read[idx]
-		if ok {
-			return known, nil
-		}
-		acc, err := s.rd.accessor(idx, typ)
-		if err != nil {
-			return nil, err
-		}
-		values, err := acc.floats("animation accessor", false)
-		if err != nil {
-			return nil, err
-		}
-		read[idx] = values
-		return values, nil
+	spec := s.doc.Animations[n]
+	anim := StageAnimation{Enabled: true, LoopCount: -1}
+	extras, _ := spec.Extras.(map[string]any)
+	loops, isNumber := extras["loopCount"].(float64)
+	if isNumber {
+		anim.LoopCount = int(loops)
 	}
-	channels, withoutNode := 0, 0
-	for n, spec := range s.doc.Animations {
-		anim := StageAnimation{Enabled: true, LoopCount: -1}
-		extras, _ := spec.Extras.(map[string]any)
-		loops, isNumber := extras["loopCount"].(float64)
-		if isNumber {
-			anim.LoopCount = int(loops)
-		}
-		if extras["enabled"] == "0" || extras["enabled"] == "false" {
-			anim.Enabled = false
-		}
-		inputs := make([][]float32, len(spec.Samplers))
-		for i, sampler := range spec.Samplers {
-			times, err := floats(sampler.Input, "SCALAR")
-			if err != nil {
-				return fmt.Errorf("animation %d sampler %d: %w", n, i, err)
-			}
-			err = checkTimes(times)
-			if err != nil {
-				return fmt.Errorf("animation %d sampler %d: %w", n, i, err)
-			}
-			inputs[i] = times
-			anim.Duration = max(anim.Duration, times[len(times)-1])
-		}
-		if anim.Duration > 0 && anim.Duration < minAnimationSeconds {
-			return fmt.Errorf("model3d: animation %d is %g s long, shorter than %g s", n, anim.Duration, minAnimationSeconds)
-		}
-		for _, c := range spec.Channels {
-			if c.Target.Node == nil {
-				withoutNode++
-				continue
-			}
-			path, known := channelPaths[c.Target.Path]
-			if !known {
-				continue
-			}
-			channels++
-			if channels > MaxStageChannels {
-				return fmt.Errorf("model3d: more than MaxStageChannels %d animation channels", MaxStageChannels)
-			}
-			ch, err := s.readChannel(spec.Samplers, inputs, c.Sampler, *c.Target.Node, path, floats)
-			if err != nil {
-				return fmt.Errorf("model3d: animation %d: %w", n, err)
-			}
-			if ch.Size > 0 {
-				anim.Channels = append(anim.Channels, ch)
-			}
-		}
-		st.Animations = append(st.Animations, anim)
+	if extras["enabled"] == "0" || extras["enabled"] == "false" {
+		anim.Enabled = false
 	}
-	if withoutNode > 0 {
-		st.Notes = append(st.Notes, fmt.Sprintf("%d animation channel(s) without a node (KHR_animation_pointer) are not played", withoutNode))
+	inputs := make([][]float32, len(spec.Samplers))
+	for i, sampler := range spec.Samplers {
+		times, err := s.animFloats(sampler.Input, "SCALAR")
+		if err != nil {
+			return fmt.Errorf("animation %d sampler %d: %w", n, i, err)
+		}
+		err = checkTimes(times)
+		if err != nil {
+			return fmt.Errorf("animation %d sampler %d: %w", n, i, err)
+		}
+		inputs[i] = times
+		anim.Duration = max(anim.Duration, times[len(times)-1])
+	}
+	if anim.Duration > 0 && anim.Duration < minAnimationSeconds {
+		return fmt.Errorf("model3d: animation %d is %g s long, shorter than %g s", n, anim.Duration, minAnimationSeconds)
+	}
+	for _, c := range spec.Channels {
+		if c.Target.Node == nil {
+			s.withoutNode++
+			continue
+		}
+		path, known := channelPaths[c.Target.Path]
+		if !known {
+			continue
+		}
+		s.channels++
+		if s.channels > MaxStageChannels {
+			return fmt.Errorf("model3d: more than MaxStageChannels %d animation channels", MaxStageChannels)
+		}
+		ch, err := s.readChannel(spec.Samplers, inputs, c.Sampler, *c.Target.Node, path, s.animFloats)
+		if err != nil {
+			return fmt.Errorf("model3d: animation %d: %w", n, err)
+		}
+		if ch.Size > 0 {
+			anim.Channels = append(anim.Channels, ch)
+		}
+	}
+	st.Animations = append(st.Animations, anim)
+	return nil
+}
+
+// endAnimations notes the channels left out, sets every clock at its start
+// and records the morphs at rest.
+func (s *stageReader) endAnimations() {
+	st := s.stage
+	if s.withoutNode > 0 {
+		st.Notes = append(st.Notes, fmt.Sprintf("%d animation channel(s) without a node (KHR_animation_pointer) are not played", s.withoutNode))
 	}
 	st.clocks = make([]animClock, len(st.Animations))
 	st.rewind()
-	return nil
+	st.morphed = make([]VertexRange, 0, len(st.morphs))
+	st.refreshMorphs(false)
 }
 
 var channelPaths = map[string]ChannelPath{
