@@ -4,12 +4,14 @@ import (
 	"image/color"
 	"math"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/game/native/internal/game"
+	"github.com/openkakutou/stage"
 )
 
 const reference = "../../testdata/reference"
@@ -209,6 +211,58 @@ func TestMatch_AnEnvColorFillsTheViewAndHidesTheFightersUnlessUnder(t *testing.T
 	}
 }
 
+// system.go:3708-3849: under an EnvColor the lifebar's layers -1 and 0 are not
+// drawn (Sanji's kick whitens the whole picture, the bars with it), nor the
+// shadows, under or not; its layers 1 and 2 are, and so are the sprites on top.
+func TestMatch_AnEnvColorHidesTheBarsAndTheShadowsNotWhatIsOnTop(t *testing.T) {
+	v, f, _ := kfmFlow(t, 60)
+	f.Lifebar = &game.HUDLifebar{}
+	f.Match.Env = game.EnvColor{Color: [3]int{255, 255, 255}, Time: 5}
+	for _, under := range []bool{false, true} {
+		f.Match.Env.Under = under
+		f.Match.FighterContext(0).LayerNo = 1
+		var l List
+		v.Match(&l, f)
+		var layers []int
+		top, shadows := 0, 0
+		for _, op := range l.Ops {
+			switch {
+			case op.Kind == OpLifebar:
+				layers = append(layers, op.Layer)
+			case op.Kind == OpSprite && op.Shade == ShadeAddPass:
+				shadows++
+			case op.Kind == OpSprite && op.Sprite == Key{}: // player 1 standing
+				top++
+			}
+		}
+		if !slices.Equal(layers, []int{1, 2}) || top != 1 || shadows != 0 {
+			t.Errorf("under %v: lifebar layers %v, %d sprites on top, %d shadows; want 1 and 2, 1 and none", under, layers, top, shadows)
+		}
+	}
+}
+
+// The reflection of a body is drawn with its whole palette effect, its colours
+// times the stage's (withStackedColor, image.go:444-461): the victim of Sanji's
+// kick, greyed then coloured, reflected pink where the real program's is green.
+func TestMatch_AReflectionTakesTheWholePaletteEffectOfItsBody(t *testing.T) {
+	v, f, _ := kfmFlow(t, 60)
+	f.Match.FighterContext(1).PalFX = evaluator.PalFX{Time: 50, Color: 0, Hue: 0.25, Mul: [3]int{256, 128, 256}, Add: [3]int{100, 0, -180}}
+	f.Stage.Reflection = stage.Reflection{FighterImage: stage.FighterImage{Intensity: 128, Color: stage.RGB{R: 255, G: 255, B: 51}, XScale: 1, YScale: 1, YDelta: 1}}
+	var l List
+	v.Match(&l, f)
+	want := f.Match.FighterTint(1)
+	want.Mul[2] *= 0.2
+	var tints []game.Tint
+	for _, op := range l.Ops {
+		if op.Kind == OpSprite && op.Shade == ShadePalFX && op.Colour[3] < 1 {
+			tints = append(tints, op.Tint)
+		}
+	}
+	if len(tints) != 1 || tints[0] != want {
+		t.Errorf("the reflection's tints %+v, want one %+v", tints, want)
+	}
+}
+
 // The screen shake moves the whole match together, up by the shake's offset
 // (Ikemen GO draws the stage at y - shakeY, stage.go:693-696): a recorded Kira
 // match shows the picture at the opposite side of where the game drew it, on
@@ -244,6 +298,48 @@ func TestMatch_TheShakeMovesEveryQuadAndClipDownTogether(t *testing.T) {
 	}
 	if moved == 0 {
 		t.Error("no sprite to move")
+	}
+}
+
+// A screen-space explod stays where it is on the screen while the match shakes
+// (anim.go:1573-1579): Kira's meter, 9 pixels off in a film of her throw.
+func TestMatch_TheShakeLeavesAScreenExplodInPlace(t *testing.T) {
+	v, f, _ := kfmFlow(t, 60)
+	explods := f.Match.Explods(0)
+	if len(explods) == 0 {
+		t.Fatal("the intro's explods are gone at tick 60")
+	}
+	for i := range explods {
+		explods[i].Space = "screen"
+	}
+	own := func() (quads [][4][2]float32) {
+		var l List
+		v.Match(&l, f)
+		for _, op := range sprites(&l, 0) {
+			if op.Sprite.Group == 191 {
+				quads = append(quads, op.Quad)
+			}
+		}
+		return quads
+	}
+	still := own()
+	f.Match.Shake.Start(evaluator.ControllerEvent{Type: "EnvShake", Params: []evaluator.EventParam{
+		{Name: "time", Values: []float64{10}}, {Name: "ampl", Values: []float64{12}}, {Name: "phase", Values: []float64{90}},
+	}})
+	f.Match.Shake.Step()
+	if shaken := own(); len(still) == 0 || !slices.Equal(shaken, still) {
+		t.Errorf("the screen explods move from %v to %v", still, shaken)
+	}
+}
+
+// What the stage leaves bare is black, not the program's own background: the
+// edge the shake uncovers.
+func TestMatch_WhatTheStageLeavesBareIsBlack(t *testing.T) {
+	v, f, _ := kfmFlow(t, 60)
+	var l List
+	v.Match(&l, f)
+	if op := l.Ops[0]; op.Kind != OpRect || op.Colour != [4]float32{0, 0, 0, 1} || op.Quad != box(0, 0, ViewWidth, ViewHeight) {
+		t.Errorf("first op %+v, want the whole view in black", op)
 	}
 }
 

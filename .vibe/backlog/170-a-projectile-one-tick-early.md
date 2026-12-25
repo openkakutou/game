@@ -9,4 +9,4 @@ Engine 2.108 reads the home side (`HomeSide`): Ikemen GO has player 2 at home in
 
 ## Acceptance Criteria
 - [ ] The tick a projectile is first seen is the real program's, on two characters
-- [ ] Each mode gives the engine its home side
+- [x] Each mode gives the engine its home side

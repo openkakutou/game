@@ -9,11 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The picture fades to black before a round ends, over the `fadeout.time` of the lifebar, as in Ikemen GO, on the desktop and on the web. A button pressed in the win poses goes straight to it.
+- The side at home: characters that ask for it (`IsHomeTeam`) get Ikemen GO's answer in each mode, player 2 where a person fights the computer (Arcade, Free Battle, Survival, Time Attack, the co-op runs, the demo), player 1 in the others. Some turn their own computer play on by it, such as CvS Haohmaru. The rule is in `docs/modes.md`; a replay keeps the side it was played with.
 - The mannequin has an AI of its own (states gated on `AILevel` in its `.cmd`, a walk-up state of its own in its `.cns`): it comes closer, attacks in reach, guards or steps back when attacked, waits now and then, chains after a hit, and plays harder with the level. Against a player who stands still, level 4 wins 20 rounds of 20 within a minute; a player who chains jab, cross and kick beats it in about 4 rounds of 10, and seldom at level 8.
 - The mannequin has a sweep (down and a), a jump kick (a in the air), a throw (b, close, nothing guards it), a dive (quarter circle forward then x) and a chain (jab, cross, kick, each landing), with the game's own hit sparks and sounds (the web does not play those sounds yet), a move list for the pause menu (`movelist.dat`) and the moves with their keys in the page's controls, in English and French.
 
 ### Changed
 
+- Engine v2.108.0. After a KO the win poses last as long as in Ikemen GO; characters that draw a body over another show the right one (GohanZ2 is dressed); a throw lets go of the right fighter; `docs/slow-motion.md` of the engine has the round's end.
+- The next round, or the results, comes as soon as the round is over: the finished round used to stay two more seconds on the screen.
+- Replays saved by an earlier version are no longer listed (format 18): this engine would play another match from them.
 - A 3D stage costs a fraction of the time a frame, in the native and the web games: only the parts that move are computed and sent to the graphics card, instead of the whole model at every tick. On the web, cvs2aomori's model takes 1.0 ms a tick instead of 7.7, Permafrost's 0.4 instead of 2.7, Face the Surging Waves' 0.4 instead of 1.9 (processor time in Node). The pictures are the same.
 - On the web, a match between 3D characters is drawn 1.7 to 3 times as fast in a browser without a graphics card: their bodies are drawn with the rest of the match instead of on a picture of their own copied at each frame, and only where they are.
 - The mannequin's damage is higher (jab 40, cross 60, kick 80, crouching punch 40) so that a round lasts 20 to 40 seconds.
@@ -30,6 +35,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On the web, blows show their hit sparks: the page never loaded the game's common ones (`common/fightfx.air`, `common/fightfx.sff`), whatever the character.
 - On the web, a sprite that adds its light, or a frame that darkens what is behind it, is right when a layer of the lifebar is under it: it was drawn on a black patch, or did not darken.
 - The mannequin's move list shows the dive with the direction icons instead of the letters QCF, and the camera of the dojo follows a jump: the fighter's head left the screen.
+- A hit that burns or freezes its victim colours it, and its reflection on the floor takes the same colours (grey, hue and inversion were left out of it, and helpers' reflections were never coloured): the victim of Sanji's kick turns yellow. Nine pictures beside Ikemen GO: 93 % of the pixels equal before, 98 % after.
+- A flash that fills the screen (`EnvColor`) hides the life bars and the shadows and leaves what is drawn on top of it, as in Ikemen GO.
+- An effect placed on the screen, such as Kira's meter, no longer moves when the screen shakes.
+- A fighter pushed by another is drawn where it stood on the tick after, with its shadow, as in Ikemen GO: the picture ran a step ahead. With the lines above, the film of Kira against Kung Fu Man is the same picture as Ikemen GO's on 990 ticks of 990 (966 before), Dark Phoenix's on 575 of 636 (568 before).
+- The edge of the picture that a screen shake uncovers is black, not dark blue.
+- The mark of a round won comes with the winner's pose; it came when the round was over.
 - The round and fight calls showed one tick before the real program's (Ikemen GO steps them before it counts the intro down, `system.go:3335-3341`; the game stepped them after): they, their sounds and the KO call now see the clock and the result of the tick before.
 
 ## [0.69.0] - 2026-12-25

@@ -249,7 +249,7 @@ func TestSecondsLeft_CountsInTheLifebarsFramesPerCount(t *testing.T) {
 // Ikemen GO's lifebar fades the round in from black over [Round] fadein.time
 // ticks: a recorded match shows the first drawn tick dark and the picture whole
 // at tick 31 (fadein.time 30). The state carries the ticks of the round, and no
-// fade out (it needs the round's end the engine does not give).
+// fade out before the round's end.
 func TestFill_GivesTheRoundTicksTheFadeInRunsOn(t *testing.T) {
 	f := actionMatch(t)
 	for range 7 {
@@ -262,6 +262,33 @@ func TestFill_GivesTheRoundTicksTheFadeInRunsOn(t *testing.T) {
 	Fill(&st, f, &faces)
 	if st.RoundTicks != 7 || st.FadeOutTicks != -1 {
 		t.Errorf("round ticks %d, fade out ticks %d, want 7 and -1 (none)", st.RoundTicks, st.FadeOutTicks)
+	}
+}
+
+// The round's end darkens over [Round] fadeout.time ticks: the state carries the
+// match's count of them, and the drawn list ends with the fade's fill.
+func TestFill_GivesTheFramesOfTheFadeOut(t *testing.T) {
+	f := actionMatch(t)
+	f.Match.State.Fighters[1].Health = 0
+	f.Match.FighterContext(1).Health = 0
+	var in [2]input.TickInput
+	for n := 0; n < 3000 && f.Match.FadeOutFrames() < 10; n++ {
+		if err := f.Match.Step(in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var st view.State
+	var faces view.Faces
+	Fill(&st, f, &faces)
+	if st.FadeOutTicks != 10 {
+		t.Fatalf("fade out ticks %d, want 10", st.FadeOutTicks)
+	}
+	hud := view.New(f.Lifebar.Lifebar, f.Lifebar.Resources, f.FS)
+	var list view.List
+	hud.Draw(&list, &st, f.Match.Ticks())
+	last := list.Ops[len(list.Ops)-1]
+	if last.Kind != view.OpFill || last.Alpha != 85 {
+		t.Errorf("last op %+v, want a fill of alpha 85 (255 * 10/30)", last)
 	}
 }
 

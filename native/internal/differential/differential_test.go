@@ -658,7 +658,7 @@ func TestReplayOf_CarriesTheMatchSetupAndEveryScriptTick(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	r, err := ReplayOf(m)
+	r, err := ReplayOf(m, os.DirFS(referenceDir))
 
 	if err != nil {
 		t.Fatal(err)
@@ -707,7 +707,7 @@ func TestReplayOf_RejectsATeamMatch(t *testing.T) {
 	}
 	m.P3 = m.P1
 
-	if _, err := ReplayOf(m); err == nil {
+	if _, err := ReplayOf(m, os.DirFS(referenceDir)); err == nil {
 		t.Error("a team match was turned into a replay")
 	}
 }
@@ -725,7 +725,7 @@ func TestReplayOf_PlayedByAFlowGivesRunGamesFrames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := ReplayOf(m)
+	r, err := ReplayOf(m, os.DirFS(referenceDir))
 	if err != nil {
 		t.Fatal(err)
 	}

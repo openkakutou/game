@@ -365,9 +365,7 @@ func TestPause_ResetPositionsDuringARoundEndBannerChangesNothing(t *testing.T) {
 	if !f.Match.RoundEnded() || f.Match.State.Round != round {
 		t.Errorf("round ended = %v, round = %d; want the finished round %d left as it was", f.Match.RoundEnded(), f.Match.State.Round, round)
 	}
-	for i := 0; i < RoundEndTicks+2 && f.Screen == ScreenMatch; i++ {
-		f.Tick([2]input.TickInput{})
-	}
+	f.Tick([2]input.TickInput{})
 	if f.Screen != ScreenMatch || f.Match.State.Round != round+1 {
 		t.Errorf("screen = %v (%q), round = %d; want round %d to start", f.Screen, f.Message, f.Match.State.Round, round+1)
 	}
@@ -394,7 +392,9 @@ func TestPause_ResetPositionsAfterAKOBeforeTheRoundEndsRestartsTheRound(t *testi
 			for i := 0; i < 600 && f.Match.DecidedResult().Outcome == round.OutcomeNone; i++ {
 				f.Tick([2]input.TickInput{})
 			}
-			f.Tick([2]input.TickInput{}) // the tick after the decision is the first slowed one
+			for range 2 {
+				f.Tick([2]input.TickInput{}) // the second tick after the decision is the first slowed one
+			}
 			if phase == "win poses" {
 				for i := 0; i < 20000 && f.Match.inSlowMotion(); i++ {
 					f.Tick([2]input.TickInput{})

@@ -44,8 +44,11 @@ const MaxReplays = 10
 // computer's cheated commands), 12 for v2.97.0 (the attacker's corner push,
 // Width and Height, the round's end: no damage after over.hittime, state 5150) and v2.99.0 (pausebuf, projectile origin, binds, Pos X from the
 // camera), 13 for v2.101.0 (HitOverride changes: a file saved before would play another match), 14 for v2.102.1 (each fighter keeps its power from one round to the next, the tick after a KO counts as fight time, a round ends over.waittime + over.time after its decision, over.hittime and over.forcewintime of the lifebar), 15 for v2.103.0 (a fighter's position adds its velocity in float32, helpers are made at once, the facing of a hit is applied at the next action), 16 for v2.105.0 (hits of type none: no life, no power, an override's state; explods placed as their controller ran and removed in the tick their removetime says; NumProj at the tick's end; helpers and projectiles placed by their postype; a helper's own opponent; the combo's end after a KO; the round-start dialogue that holds the round), 17 for v2.106.0 (every HitDef parameter is evaluated in Ikemen GO's order, so a Random in one draws as often as there) and v2.106.0 (the parameters of a HitDef evaluated in Ikemen GO's order, the Width edges keeping a body inside the screen and the camera following them), with the game's fightfx numbers (an Explod of an F animation the
-// stock file lacks is not made; PalNo is given to the fighters).
-const ReplayFormat = 17
+// stock file lacks is not made; PalNo is given to the fighters), 18 for v2.108.0
+// (after a KO the clock counts ticks, and a button in the win poses goes to the
+// round's fade out, so the rounds after the first start on other inputs; the
+// home side is kept in the setup).
+const ReplayFormat = 18
 
 // replayStemLayout is the UTC date-time a replay's name starts with, which
 // sorts in time order whatever the time zone.

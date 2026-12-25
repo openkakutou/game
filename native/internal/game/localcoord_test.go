@@ -45,7 +45,7 @@ func TestMatch_FighterSpotIsInTheCommonSpace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.fighterState(0).Position = match.Position{X: -140, Y: 40}
+	m.FighterContext(0).HeldPos = match.Position{X: -140, Y: 40}
 	m.FighterContext(0).DrawOffset = [2]float64{10, -6}
 	pos, off, scale := m.FighterSpot(0)
 	if pos != (match.Position{X: -70, Y: 20}) || off != [2]float64{5, -3} || scale != [2]float64{0.5, 0.5} {
@@ -152,5 +152,45 @@ func TestDrawScale_IsTheCharactersSizeScaleTimesItsLocalcoordRatio(t *testing.T)
 	ctx.Consts = evaluator.DefaultConstantsAt(640, 480)
 	if got := DrawScale(ctx); got != [2]float64{0.5, 0.5} {
 		t.Errorf("640-wide without a size scale: %v, want 0.5 0.5", got)
+	}
+}
+
+// Ikemen GO draws a fighter at its interPos (char.go:13501-13503), the position it
+// held on the tick after another pushed it: Kira's foot, 8 units off in a film.
+func TestFighterSpot_IsThePositionAPushedFighterHeld(t *testing.T) {
+	m := drawnMatch(t)
+	ctx := m.FighterContext(0)
+	ctx.HeldPos = match.Position{X: ctx.Position.X - 8, Y: 0}
+	if pos, _, _ := m.FighterSpot(0); pos != CommonPosition(ctx.HeldPos, ctx.Scl()) {
+		t.Errorf("drawn at %v, want the held position %v", pos, ctx.HeldPos)
+	}
+}
+
+// A helper held on its root (Dark Phoenix's wings, bound again on every tick) is drawn
+// with it: at the position its bind gave, moved with a root drawn where it was held. One
+// the bind has let go is drawn where it stands, one never bound where it was held.
+func TestHelperPosition_FollowsTheOneThatHoldsIt(t *testing.T) {
+	m := drawnMatch(t)
+	root := m.FighterContext(0)
+	root.Position, m.State.Fighters[0].Position = match.Position{X: 40}, match.Position{X: 40}
+	bind := evaluator.HelperBind{Root: true, Pos: [2]float64{-5, -30}, Facing: 1}
+	never := evaluator.HelperBind{}
+	for name, c := range map[string]struct {
+		rootHeld, x float64
+		bind        evaluator.HelperBind
+		wantX       float64
+	}{
+		"bound":                           {40, 35, bind, 35},
+		"bound to a root that was pushed": {32, 35, bind, 27},
+		"let go":                          {32, 90, bind, 90},
+		"never bound":                     {40, 35, never, 28},
+	} {
+		root.HeldPos.X = c.rootHeld
+		h := engine.Helper{}
+		h.Context.Position, h.Context.Bind = match.Position{X: c.x, Y: 30}, c.bind
+		h.Context.HeldPos = match.Position{X: c.x - 7, Y: 30} // as the engine leaves it: a tick behind
+		if got, want := m.helperPosition(0, &h), (match.Position{X: c.wantX, Y: 30}); got != want {
+			t.Errorf("%s: drawn at %v, want %v", name, got, want)
+		}
 	}
 }

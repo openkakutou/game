@@ -20,14 +20,14 @@ flowchart LR
 
 ## The file
 
-A JSON file, `formatVersion` 12:
+A JSON file, `formatVersion` 18:
 
 | Key | Content |
 |---|---|
 | `mode` | id of the mode the match was played in, `""` for a quick versus from the command line |
 | `sides` | for each side: `team` (`single`, `simul`, `turns`, `tag`) and `characters`, the `.def` of each member, leader first (the roster's def paths) |
 | `stage` | the stage's `.def` |
-| `setup` | the match setup as it started: rounds, time limit, carried life, AI levels, persons of a co-op side, round timings, KO slow motion, seed (the `Setup` of the match) |
+| `setup` | the match setup as it started: rounds, time limit, carried life, AI levels, persons of a co-op side, round timings, KO slow motion, seed, home side (the `Setup` of the match) |
 | `inputs` | what every slot received, one line per run of equal inputs |
 
 `inputs` uses the line format of the differential tests' script (`engine/differential`, `docs/differential.md`): `<ticks> <p1> <p2>`, each slot `-` or the letters held (`U D L R`, then the buttons `a b c x y z s d w m`). It is widened from four players to the match's eight slots (a line lists the slots up to the last one that holds something) and takes the buttons `d` and `m`, which the engine's script parser does not know. One line is one run of ticks, so a match of a few minutes is a few kilobytes.
@@ -39,7 +39,7 @@ The inputs are the ones the match received, CPU's and players' alike, one entry 
 - **Replays** sits after the last mode and before Options, where Ikemen GO's main menu puts its optional entries (its default motif leaves the item commented out, `defaultMotif.ini:453`). It lists the replays newest first by name, then Back; Escape goes back.
 - Choosing one skips the VS screen and plays the match screen with its lifebar. The CPU is not run and the players' inputs are ignored; Escape (Pause) stops it. At the end, or on stop, the replays menu shows again.
 - A replay naming a character or stage the roster lacks still plays when the file exists in the game folder (a quick versus can name any `.def`). One naming a mode, character or stage that is no longer installed shows an error message naming it; confirming goes back to the replays menu.
-- A file that does not parse (not JSON, another `formatVersion`, a bad `inputs` line, no stage, a team of the wrong size) is left out of the menu with a notice (stderr natively; the web shows none), like a broken mode file. The version goes up when the fight's rules change (the engine's, and the game's: version 6 is the camera's zoom, which widens the view the fighters stay in on a stage that zooms out, and the stage's start positions for the fighters; version 8 is the engine's v2.90.0, where a character of another localcoord fights at its size and the camera moves before the fighters are kept inside the screen; version 12 is the engine's v2.97.0, with the attacker's corner push, the size boxes `Width` and `Height` change, and the end of a round; version 12 also holds engine v2.99.0 and the stock fightfx numbers, so an Explod of an F animation the stock file lacks is not made, and the palette number the fighters read), because an older file would play another match.
+- A file that does not parse (not JSON, another `formatVersion`, a bad `inputs` line, no stage, a team of the wrong size) is left out of the menu with a notice (stderr natively; the web shows none), like a broken mode file. The version goes up when the fight's rules change (the engine's, and the game's: version 6 is the camera's zoom, which widens the view the fighters stay in on a stage that zooms out, and the stage's start positions for the fighters; version 8 is the engine's v2.90.0, where a character of another localcoord fights at its size and the camera moves before the fighters are kept inside the screen; version 12 is the engine's v2.97.0, with the attacker's corner push, the size boxes `Width` and `Height` change, and the end of a round; version 12 also holds engine v2.99.0 and the stock fightfx numbers, so an Explod of an F animation the stock file lacks is not made, and the palette number the fighters read; version 18 is the engine's v2.108.0, where the clock counts ticks after a KO, a button in the win poses goes to the round's fade out, and the setup holds the home side), because an older file would play another match.
 
 ## Known limits
 

@@ -729,3 +729,28 @@ func TestBuiltIn_AIRampIsSetOnTheRunModesOnly(t *testing.T) {
 		}
 	}
 }
+
+// Ikemen GO's menus put player 2 at home (main.f_default, main.lua:2145), and
+// versus, versus co-op, training and watch put player 1 back (2668, 2703, 2728,
+// 2753). Characters read it with IsHomeTeam to know the computer plays them.
+func TestRules_HomeSide_IsPlayer2sWhereAPersonFightsTheComputer(t *testing.T) {
+	want := map[string]int{
+		"arcade": 1, "bonusgames": 1, "freebattle": 1, "survival": 1, "survivalcoop": 1,
+		"teamarcade": 1, "teamcoop": 1, "timeattack": 1,
+		"teamversus": 0, "training": 0, "versus": 0, "versuscoop": 0, "watch": 0,
+	}
+	modes, err := BuiltIn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range modes {
+		home, listed := want[m.ID]
+		if !listed {
+			t.Errorf("%s: no home side is known for it", m.ID)
+			continue
+		}
+		if got := m.Rules.HomeSide(); got != home {
+			t.Errorf("%s: home side %d, want %d", m.ID, got, home)
+		}
+	}
+}

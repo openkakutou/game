@@ -56,7 +56,54 @@ func (m *Match) fullLife(side int) bool {
 	return true
 }
 
-// recordWin adds the round just over to its winner's wins.
+// noteRoundWin adds the round's win to its winner's once over.hittime ticks have
+// passed since the decision (system.go:3393), and at the round's end at the
+// latest. The lifebar shows it from the win poses on (WinsShown).
+func (m *Match) noteRoundWin(decided round.RoundResult, over bool) {
+	if m.winNoted || decided.Outcome == round.OutcomeNone {
+		return
+	}
+	hitTime := m.timings.OverHitTime
+	if hitTime <= 0 {
+		hitTime = defaultOverHitTime
+	}
+	if !over && m.clock().Intro() > -hitTime {
+		return
+	}
+	m.winNoted = true
+	m.winsBefore = [2]int{len(m.Wins[0]), len(m.Wins[1])}
+	m.recordWin(decided)
+}
+
+// defaultOverHitTime is over.hittime when the lifebar gives none
+// (fightscreen.go:3307).
+const defaultOverHitTime = 10
+
+// WinsShown are side's wins as the lifebar's icons show them: the running
+// round's comes with the win poses (system.go:3485-3494).
+func (m *Match) WinsShown(side int) []Win {
+	if m.winNoted && !m.roundOver && !m.posing() {
+		return m.Wins[side][:m.winsBefore[side]]
+	}
+	return m.Wins[side]
+}
+
+// posing reports the win poses reached: over.wintime ticks into RoundState 4,
+// which begins over.waittime ticks after the decision (system.go:3478-3485).
+func (m *Match) posing() bool {
+	return m.clock().Intro() <= -(m.timings.OverWaitTime + m.timings.OverWinTime)
+}
+
+// forgetRoundWin takes back the win of a round that is played again.
+func (m *Match) forgetRoundWin() {
+	if m.winNoted && !m.roundOver {
+		for side, n := range m.winsBefore {
+			m.Wins[side] = m.Wins[side][:n]
+		}
+	}
+}
+
+// recordWin adds the round won by r to its winner's wins.
 func (m *Match) recordWin(r round.RoundResult) {
 	if r.Outcome != round.OutcomeKO && r.Outcome != round.OutcomeTimeout {
 		return

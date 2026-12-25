@@ -68,7 +68,7 @@ rm -rf "$content" "$work/okshots"
 mkdir -p "$content"
 cp -r "$reference/chars" "$reference/stages" "$reference/common" "$content/"
 cp -r "$ikemen/data" "$ikemen/font" "$content/"
-go run ./cmd/game-trace replay -match "$match" -out "$work/game.replay"
+go run ./cmd/game-trace replay -match "$match" -content "$reference" -out "$work/game.replay"
 docker run --rm --user "$(id -u):$(id -g)" \
 	-e HOME=/tmp -e GOMODCACHE=/w/gocache/go-mod -e GOCACHE=/w/gocache/go-build \
 	-e LIBGL_ALWAYS_SOFTWARE=1 -e DISPLAY=:99 \

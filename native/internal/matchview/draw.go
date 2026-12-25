@@ -16,6 +16,11 @@ func (v *View) fill(x, y, wd, ht float32, colour [4]float32) {
 	v.rect(box(x, y, x+wd, y+ht), colour)
 }
 
+// cover adds colour over the whole view, whatever the screen shake does.
+func (v *View) cover(colour [4]float32) {
+	v.list.Ops = append(v.list.Ops, Op{Kind: OpRect, Quad: box(0, 0, ViewWidth, ViewHeight), Colour: colour})
+}
+
 // sprite adds one pass of a sprite over quad, laid on the view.
 func (v *View) sprite(op Op, quad [4][2]float32) {
 	op.Kind = OpSprite
@@ -58,7 +63,7 @@ func (v *View) drawPass(f *game.Flow, pass game.DrawPass) {
 			v.drawGhost(m, d)
 		case game.DrawHelper:
 			c := &m.Helpers(d.Slot)[d.Index].Context
-			at := angleDrawn(c.Position, c.Facing, c)
+			at := angleDrawn(d.Pos, c.Facing, c)
 			at.tint = m.HelperTint(d.Slot, d.Index)
 			at.remaps = m.HelperRemaps(d.Slot, d.Index)
 			at.offsetFix = d.OffsetFix

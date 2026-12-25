@@ -140,7 +140,7 @@ func TestSetup_RoundTimingsDefaultTheUnsetOnes(t *testing.T) {
 
 func TestSetup_NoLifebarTimingsAreTheEnginesDefaultsWhole(t *testing.T) {
 	got := Setup{}.roundTimings()
-	want := round.Timings{StartWaitTime: 30, CtrlTime: 50, OverWaitTime: 45, OverWinTime: 45, OverTime: 300, CallTime: 60, Slow: round.Slow{Time: 60, FadeTime: 45, Speed: 0.25}}
+	want := round.Timings{StartWaitTime: 30, CtrlTime: 50, OverWaitTime: 45, OverWinTime: 45, OverTime: 300, CallTime: 60, FadeOut: 30, Slow: round.Slow{Time: 60, FadeTime: 45, Speed: 0.25}}
 	if got != want {
 		t.Errorf("timings = %+v, want %+v", got, want)
 	}

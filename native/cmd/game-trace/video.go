@@ -19,6 +19,7 @@ func runReplay(args []string) error {
 	flags := newFlags("replay")
 	match := flags.String("match", "", "the match folder")
 	out := flags.String("out", "", "the replay file to write")
+	content := flags.String("content", filepath.Join("testdata", "reference"), "folder holding chars/, stages/ and common/")
 	if err := flags.Parse(args); err != nil {
 		return fmt.Errorf("%w: %v", errUsage, err)
 	}
@@ -29,7 +30,7 @@ func runReplay(args []string) error {
 	if err != nil {
 		return err
 	}
-	r, err := differential.ReplayOf(m)
+	r, err := differential.ReplayOf(m, os.DirFS(*content))
 	if err != nil {
 		return err
 	}

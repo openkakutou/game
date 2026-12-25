@@ -18,3 +18,15 @@ The sparks and the dust are OpenKakutou's own pictures: not a difference to corr
 ## Acceptance Criteria
 - [ ] The two films show the same messages, round call, portrait and drawing order in both programs
 - [ ] Each point left different has its cause written
+
+## What is left (2026-12-25, engine v2.108.0)
+The fighters, the camera, the timer, the combos and the wins of both films are the real program's on every recorded tick (999 of Kira's, 644 of Dark Phoenix's). The pictures that still differ, and why:
+- **Dark Phoenix, ticks 449-468 and 549-585:** her flames (Explod of action 1280, `helper.cns:7029`) fly elsewhere. Their `facing`, `vfacing`, `random` and `vel` all draw at random; Ikemen GO evaluates them in the order facing, vfacing, pos, random, velocity, scale (`compiler_functions.go:872-921`), the engine draws `random` last (`statemachine/explod.go:44`). To correct in the engine.
+- **Dark Phoenix, ticks 512, 536, 538, 541:** the grass in front, sampled at another fraction of a pixel; just under the 95 % the measure asks.
+- The sparks and the dust are OpenKakutou's own pictures.
+
+Two films of a round that ends by KO (Kung Fu Man, KO at tick 260) show, besides:
+- **The WINNER! banner comes 60 ticks late and stays 60 too long:** Ikemen GO plays the `bg` and `top` layers of the win call from the moment it waits (`handleRoundOutro`, `fightscreen.go:3938-3943`), the lifebar library from the moment the text shows (`view/elements.go:313-319`): `view.Shown` needs the layers' own time.
+- **PERFECT!! is not drawn** (`p1.perfect.*` and the other win types of `[Round]`, `fightscreen.go:3526-3545`, 4262-4284): the lifebar library does not read them.
+- **K.O. does not fade in:** the `Interpolate Blend` and `Scale` of its action are computed by the library and not drawn.
+- **The camera's height during the slow motion**, 0.75 off at most: `Match.HoldFrame` follows the last position where Ikemen GO follows the one between two ticks (`char.go:13004-13016`).

@@ -86,7 +86,7 @@ func TestMatch_TheTickAfterAKOCountsAsFightTime(t *testing.T) {
 
 // The lifebar's over.hittime and over.forcewintime are the round's.
 func TestLifebarTimings_CarryOverHitTimeAndOverForceWinTime(t *testing.T) {
-	got := lifebarTimings(sharedlifebar.Round{StartWaitTime: 30, CtrlTime: 40, OverWaitTime: 50, OverWinTime: 60, OverTime: 70, RoundTime: 20, CallFightTime: 15, OverHitTime: 25, OverForceWinTime: 33})
+	got := lifebarTimings(&sharedlifebar.Lifebar{Round: sharedlifebar.Round{StartWaitTime: 30, CtrlTime: 40, OverWaitTime: 50, OverWinTime: 60, OverTime: 70, RoundTime: 20, CallFightTime: 15, OverHitTime: 25, OverForceWinTime: 33}})
 	want := round.Timings{StartWaitTime: 30, CtrlTime: 40, OverWaitTime: 50, OverWinTime: 60, OverTime: 70, CallTime: 35, OverHitTime: 25, OverForceWinTime: 33}
 	if got != want {
 		t.Errorf("timings = %+v, want %+v", got, want)
