@@ -90,6 +90,16 @@ Title, main menu, options, pause and move list belong to the game itself, not to
 | `bonus` | boolean, optional | `true`: a bonus games mode, see Bonus games. Needs `roster.characters.opponents.include`. Default `false`. |
 | `aiRamp` | `arcade` or `survival`, optional | The CPU level rises fight after fight in a run, as Ikemen GO's, see AI ramp. `ladder` and `endless` opponents only. Absent: the CPU plays every fight at the Difficulty setting. |
 
+### The home side
+
+Characters can ask which side is at home (`IsHomeTeam`); some, such as CvS Haohmaru, turn their own computer play on by it. A mode file does not write it: the game takes it from `sides` and `training`, as Ikemen GO's modes set theirs (`external/script/main.lua:2145`, `2403`, `2668`, `2703`, `2728` and `2753` at `54d4148a`).
+
+| Player 2 is at home | Player 1 is at home |
+|---|---|
+| Side 1 is a person (`human` or `humanOrCpu`) and side 2 is `cpu`, without `training`: Arcade, Bonus Games, Free Battle, Survival, Survival Co-op, Team Arcade, Team Co-op, Time Attack; the title's demo too | Every other mode: Versus, Team Versus, Versus Co-op, Training, Watch; a match started from the command line |
+
+A Versus match whose player 2 is given to the CPU on the match setup screen stays a Versus match: player 1 is at home. The home side is part of the match's setup, so a replay keeps it.
+
 ### Pause entries
 
 The pause menu always lists the game's own entries: Continue, Restart, Character Change (not in quick versus), Move List, Options and Exit. A mode's `pause` array adds entries from the set the game offers, inserted after Restart in the order the mode lists them. An id outside the set, or listed twice, is refused with the usual file, field (`pause[1]`) and reason error. Training is the only built-in mode that lists any.

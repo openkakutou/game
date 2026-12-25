@@ -236,6 +236,9 @@ type Setup struct {
 	// Seed is the match's random seed, Ikemen GO's sys.randseed; 0 keeps the
 	// generator at its start value.
 	Seed int32
+	// HomeSide is the side at home, 0 for player 1's and 1 for player 2's
+	// (mode.Rules.HomeSide): the fighters read it with IsHomeTeam.
+	HomeSide int
 }
 
 // SlowMotion is the slow motion after a KO (fs.go:3303-3305): Time ticks at
@@ -775,7 +778,7 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 	}
 	m.tick++
 	stageFrozen := m.timePaused()
-	cfg := engine.TickConfig{Bounds: &m.Bounds, Screen: m.Screen(), Camera: m.EngineCamera(), FollowCamera: m.followTargets, Tick: m.tick, ComboWindow: engine.DefaultComboWindow}
+	cfg := engine.TickConfig{Bounds: &m.Bounds, Screen: m.Screen(), Camera: m.EngineCamera(), FollowCamera: m.followTargets, Tick: m.tick, ComboWindow: engine.DefaultComboWindow, HomeSide: m.Setup.HomeSide}
 	sounds, err := m.advance(&in, cfg)
 	if err != nil {
 		return err

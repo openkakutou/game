@@ -18,6 +18,10 @@ const demoModeID = "watch"
 // demoAILevel is the level of both CPUs of a demo.
 const demoAILevel = 8
 
+// demoHomeSide is the side at home in a demo, player 2's: Ikemen GO's demo
+// leaves main.f_default's, where its watch mode gives player 1's (main.lua:2145, 2753).
+const demoHomeSide = 1
+
 // Demo is the title's attract mode, in ticks: the screenpack's demo part.
 type Demo struct {
 	Enabled bool

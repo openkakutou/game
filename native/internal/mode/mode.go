@@ -240,6 +240,18 @@ func (r Rules) CoopPlayer(side, member int) int {
 	return member
 }
 
+// HomeSide is the side at home, 0 for player 1's and 1 for player 2's, which
+// characters read with IsHomeTeam: player 2 is at home where a person fights
+// the computer, player 1 in every other mode, training included (Ikemen GO's
+// setHomeTeam, main.lua:2145, 2403, 2668, 2703, 2728, 2753 @ 54d4148a).
+func (r Rules) HomeSide() int {
+	personAgainstCPU := r.Sides[0].Control != ControlCPU && r.Sides[1].Control == ControlCPU
+	if personAgainstCPU && !r.Training {
+		return 1
+	}
+	return 0
+}
+
 // Opponents is the opponents rule; Count is set for a ladder, and Final, the
 // folder name of a character fought after the Count ladder opponents, may be.
 type Opponents struct {

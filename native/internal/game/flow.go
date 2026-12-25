@@ -553,7 +553,10 @@ func (f *Flow) Setup() Setup {
 		return f.replay.setup
 	}
 	cpu := [2]bool{f.cpuSide(0), f.cpuSide(1)}
-	setup := Setup{Rounds: f.roundOpts[f.RoundIdx], TimeLimitSeconds: f.timeOpts[f.TimeIdx], Training: f.Mode.Rules.Training}
+	setup := Setup{Rounds: f.roundOpts[f.RoundIdx], TimeLimitSeconds: f.timeOpts[f.TimeIdx], Training: f.Mode.Rules.Training, HomeSide: f.Mode.Rules.HomeSide()}
+	if f.inDemo {
+		setup.HomeSide = demoHomeSide
+	}
 	if f.Mode.Rules.PersistLife {
 		setup.Start[0].Life = f.carriedLife[0]
 		for slot := 2; slot < match.MaxPlayers; slot++ {
