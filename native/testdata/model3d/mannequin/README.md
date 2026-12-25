@@ -29,15 +29,31 @@ the jump kick's), the throw plays `Punch_Enter` (hands 90 to 145 high) then
 
 | Move | Command | State | Damage |
 |---|---|---|---|
-| Jab, cross, kick | x, y, a | 200, 210, 230 | 30, 45, 60 |
+| Jab, cross, kick | x, y, a | 200, 210, 230 | 40, 60, 80 |
 | Chain | x, then y, then a, each must hit | | |
-| Crouching punch | down + x | 400 | 30 |
-| Sweep (low, trips) | down + a | 440 | 50 |
-| Jump kick | a in the air | 600 | 55 |
-| Throw (nothing guards it) | b, close | 800, 810 | 90 |
-| Dive (knocks down) | quarter circle forward, x | 1000 | 110 | Walking back (action 21) plays `Walk_Loop` backward, and
+| Crouching punch | down + x | 400 | 40 |
+| Sweep (low, trips) | down + a | 440 | 66 |
+| Jump kick | a in the air | 600 | 72 |
+| Throw (nothing guards it) | b, close | 800, 810 | 60 |
+| Dive (knocks down) | quarter circle forward, x | 1000 | 145 | Walking back (action 21) plays `Walk_Loop` backward, and
 standing up from a crouch (12) plays `Crouch_Down` backward, by listing
 descending ticks in the `.air`.
+
+## The computer's play
+
+The computer plays the mannequin with states of its own, as MUGEN and Ikemen
+GO authors write an AI: the `[State -1, AI ...]` controllers at the end of
+`mannequin.cmd`, gated on `AILevel` (1 to 8; 0 for a person), and the states
+700 (come closer: the common walk needs a held command, which a computer that
+does not press keys has not) and 701 (step back) of `mannequin.cns`. It asserts
+`NoAIButtonJam`, so the random presses the engine's CPU would jam do not
+disturb it. It comes closer until `P2BodyDist X` is under reach, attacks by
+distance (throw and a first jab at point blank, jab, cross, kick, sweep from
+level 2, dive from level 4), chains after a hit, guards an attack it saw start
+(`AutoGuard`, crouching against a low attack from level 3) or steps back, and
+waits now and then. The chances per tick rise with the level: a level 1 fighter
+is slow and guards one attack of ten, a level 8 one attacks every few ticks and
+guards eight of ten.
 
 ## Regenerate
 

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The mannequin has an AI of its own (states gated on `AILevel` in its `.cmd`, a walk-up state of its own in its `.cns`): it comes closer, attacks in reach, guards or steps back when attacked, waits now and then, chains after a hit, and plays harder with the level. Against a player who stands still, level 4 wins 20 rounds of 20 within a minute.
+- The mannequin has a sweep (down and a), a jump kick (a in the air), a throw (b, close, nothing guards it), a dive (quarter circle forward then x) and a chain (jab, cross, kick, each landing), with the game's own hit sparks and sounds, a move list for the pause menu (`movelist.dat`) and the moves with their keys in the page's controls, in English and French.
+
+### Changed
+
+- The mannequin's damage is higher (jab 40, cross 60, kick 80, crouching punch 40) so that a round lasts 20 to 40 seconds.
+- The desktop game draws the second palette of a 3D character in a mirror match, as the web does.
+
 ## [0.67.0] - 2026-12-24
 
 ### Added

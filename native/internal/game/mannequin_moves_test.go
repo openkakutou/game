@@ -159,8 +159,8 @@ func TestMoves_ThrowHoldsTheOpponentAndHurtsAndCannotBeGuarded(t *testing.T) {
 	if !run.hitStates[820] {
 		t.Errorf("the opponent never was in the held state 820: %v", run.hitStates)
 	}
-	if run.life[1] > 920 {
-		t.Errorf("opponent life %d, want the throw's 90 taken", run.life[1])
+	if run.life[1] > 960 {
+		t.Errorf("opponent life %d, want the throw's 60 taken", run.life[1])
 	}
 }
 

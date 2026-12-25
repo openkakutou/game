@@ -1,5 +1,5 @@
-; Mannequin: constants, the states of its own moves, and its own AI (states 700
-; and 701 and the [Statedef -1] states gated on AILevel, at the end). Everything
+; Mannequin: constants and the states of its own moves, and the two states of its
+; own AI (700 and 701; the AI itself is in mannequin.cmd). Everything
 ; else (walk, jump, get hit, ...) comes from the engine's common1.cns, which
 ; selects the actions of mannequin.air by number.
 ; Sparks and sounds are the game's own: sparkno N is its fightfx.air, F5 and F6
@@ -76,7 +76,7 @@ sparkno = 0
 sparkxy = -10, -125
 hitsound = F5, 0
 guardsound = F6, 0
-damage = 30, 3
+damage = 40, 3
 animtype = Light
 guardflag = MA
 hitflag = MAF
@@ -113,7 +113,7 @@ sparkno = 1
 sparkxy = -10, -125
 hitsound = F5, 1
 guardsound = F6, 0
-damage = 45, 4
+damage = 60, 4
 animtype = Light
 guardflag = MA
 hitflag = MAF
@@ -150,7 +150,7 @@ sparkno = 2
 sparkxy = -10, -90
 hitsound = F5, 2
 guardsound = F6, 0
-damage = 60, 5
+damage = 80, 5
 animtype = Medium
 guardflag = MA
 hitflag = MAF
@@ -187,7 +187,7 @@ sparkno = 0
 sparkxy = -10, -70
 hitsound = F5, 0
 guardsound = F6, 0
-damage = 30, 2
+damage = 40, 2
 animtype = Light
 guardflag = L
 hitflag = MAF
@@ -229,7 +229,7 @@ sparkno = 1
 sparkxy = -10, -40
 hitsound = F5, 3
 guardsound = F6, 0
-damage = 50, 5
+damage = 66, 5
 animtype = Back
 guardflag = L
 hitflag = MAF
@@ -271,7 +271,7 @@ sparkno = 2
 sparkxy = -10, -70
 hitsound = F5, 2
 guardsound = F6, 0
-damage = 55, 5
+damage = 72, 5
 animtype = Medium
 guardflag = MA
 hitflag = MAF
@@ -338,7 +338,7 @@ pos = 30, 0
 [State 810, Damage]
 type = TargetLifeAdd
 trigger1 = Time = 14
-value = -90
+value = -60
 kill = 1
 absolute = 1
 
@@ -404,7 +404,7 @@ sparkno = 2
 sparkxy = -10, -85
 hitsound = F5, 4
 guardsound = F6, 0
-damage = 110, 10
+damage = 145, 10
 animtype = Heavy
 guardflag = MA
 hitflag = MAF
@@ -421,3 +421,46 @@ type = ChangeState
 trigger1 = AnimTime = 0
 value = 0
 ctrl = 1
+
+;---------------------------------------------------------------------------
+; The computer walks up to the opponent. The common walk (state 20) needs a
+; held command, which a computer that does not press keys has not, so it
+; walks in a state of its own, with the walk animation. mannequin.cmd chooses
+; when to start it.
+[Statedef 700]
+type = S
+movetype = I
+physics = S
+ctrl = 1
+anim = 20
+sprpriority = 1
+
+[State 700, Walk]
+type = VelSet
+trigger1 = 1
+x = const(velocity.walk.fwd.x)
+
+[State 700, Arrived]
+type = ChangeState
+trigger1 = P2BodyDist X < 40
+trigger1 = Time > 3
+value = 0
+
+; The computer steps back from an attack
+[Statedef 701]
+type = S
+movetype = I
+physics = S
+ctrl = 1
+anim = 21
+sprpriority = 1
+
+[State 701, Walk back]
+type = VelSet
+trigger1 = 1
+x = const(velocity.walk.back.x)
+
+[State 701, Enough]
+type = ChangeState
+trigger1 = Time >= 14
+value = 0
