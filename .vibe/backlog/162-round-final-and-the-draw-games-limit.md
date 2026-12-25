@@ -1,5 +1,5 @@
 ---
-status: todo
+status: in_progress
 depends_on: []
 ---
 # round.final needs Ikemen GO's draw games limit
@@ -12,6 +12,12 @@ What it takes: a count of draw games in the match (a round that nobody wins), th
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] `Match` counts the draw games and reads the limit (default 1)
-- [ ] The announcer plays `round.final` (text, layers, sound) on the round `roundIsFinal` selects, as Ikemen GO does
+- [x] `Match` counts the draw games and reads the limit (default 1)
+- [x] The announcer plays `round.final` (text, layers, sound) on the round `roundIsFinal` selects, as Ikemen GO does
 - [ ] A recorded match with a draw then a decisive round shows the call on the same tick in both programs
+
+## What is left (2026-12-25, lifebar v0.26.0, decision 203)
+The library chooses the call (`view.State.Draws`, `MaxDraws`); the game gives the draws (`round.Progress`: the rounds played less those won) and Ikemen GO's default limit of 1. A film of a one-win match whose first round is a draw shows FINAL ROUND in round 2 in both programs, the same picture. It comes a tick late, with all of round 2: the engine 2.108.0 ends a time over a tick late, so the next round starts a tick late.
+Not done:
+- **The second draw ends the match** in Ikemen GO (`effectiveLoss`, `system.go:3664`: both sides at their limit lose, and `stepRoundState` gives both a win); the game plays another round.
+- The limit is not an option of the game.

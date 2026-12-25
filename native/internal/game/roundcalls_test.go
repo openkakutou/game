@@ -343,7 +343,7 @@ func TestRoundCalls_AssertSpecialSkipsAndFreezesThem(t *testing.T) {
 	}
 
 	f := callsFlow(t, Setup{Rounds: 1})
-	for range 60 {
+	for range 400 {
 		assertFlag(t, f, "roundfreeze")
 		if got := frameOf(t, f, input.TickInput{}).calls; got != [4]view.Shown{} {
 			t.Fatalf("calls %v at tick %d of a frozen round", got, f.Match.Ticks())
