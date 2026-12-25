@@ -352,12 +352,73 @@ func TestStageCameraMapsModelPointsToViewPixels(t *testing.T) {
 	}
 }
 
-func TestIkemenTextureTransformTurnsTheOtherWayThanTheGlTFText(t *testing.T) {
-	// A quarter turn: cos = 0, sin = 1. u' = scaleY*v + offX = 0.5,
-	// v' = -scaleX*u + offY = -2 + 0.25 for the point (1, 0).
-	u, v := ikemenTextureTransform(1, 0, []float32{0.5, 0.25}, math.Pi/2, []float32{2, 3})
-	if !stageNear(u, 0.5) || !stageNear(v, -1.75) {
-		t.Fatalf("got (%v, %v), want (0.5, -1.75)", u, v)
+// texturedCorners reads a stage of one textured quad whose material carries
+// the given KHR_texture_transform, and returns the texture coordinates of its
+// corners, (0,0) (1,0) (0,1) (1,1) in the file.
+func texturedCorners(t *testing.T, transform map[string]any) []float32 {
+	t.Helper()
+	b := &builder{}
+	pos := b.add(f32s(0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0), typeF32, "VEC3", 4, nil)
+	uv := b.add(f32s(0, 0, 1, 0, 0, 1, 1, 1), typeF32, "VEC2", 4, nil)
+	idx := b.add(u16s(0, 1, 2, 1, 3, 2), typeU16, "SCALAR", 6, nil)
+	img := stagePNG(t)
+	b.views = append(b.views, map[string]any{"buffer": 0, "byteOffset": len(b.bin), "byteLength": len(img)})
+	b.bin = append(b.bin, img...)
+	texture := map[string]any{"index": 0, "extensions": map[string]any{"KHR_texture_transform": transform}}
+	doc := map[string]any{
+		"asset": map[string]any{"version": "2.0"}, "buffers": []any{map[string]any{"byteLength": len(b.bin)}},
+		"bufferViews": b.views, "accessors": b.accessors,
+		"nodes": []any{map[string]any{"mesh": 0}},
+		"meshes": []any{map[string]any{"primitives": []any{map[string]any{
+			"attributes": map[string]any{"POSITION": pos, "TEXCOORD_0": uv}, "indices": idx, "material": 0,
+		}}}},
+		"materials": []any{map[string]any{"pbrMetallicRoughness": map[string]any{"baseColorTexture": texture}}},
+		"textures":  []any{map[string]any{"source": 0}},
+		"images":    []any{map[string]any{"bufferView": len(b.views) - 1, "mimeType": "image/png"}},
+		"scenes":    []any{scene(0)},
+	}
+	stage, err := ParseStage(assemble(t, doc, b.bin))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var corners []float32
+	for i := StageVertexUV; i < len(stage.Vertices); i += StageVertexStride {
+		corners = append(corners, stage.Vertices[i], stage.Vertices[i+1])
+	}
+	return corners
+}
+
+func TestParseStageAppliesTheTextureTransform(t *testing.T) {
+	const quarter = 1.57079632679
+	untouched := []float32{0, 0, 1, 0, 0, 1, 1, 1}
+	cases := []struct {
+		name      string
+		transform map[string]any
+		want      []float32
+	}{
+		// The example of the extension's text: "utilizes only the lower left quadrant of the
+		// source image, rotated clockwise 90 degrees" (v goes down, so that quadrant is u 0..0.5, v 0.5..1).
+		{"the example of the glTF text", map[string]any{"offset": []any{0, 1}, "rotation": quarter, "scale": []any{0.5, 0.5}},
+			[]float32{0, 1, 0, 0.5, 0.5, 1, 0.5, 0.5}},
+		// Its second example: "inverts the T axis".
+		{"the T axis inverted", map[string]any{"offset": []any{0, 1}, "scale": []any{1, -1}}, []float32{0, 1, 1, 1, 0, 0, 1, 0}},
+		{"a tiling", map[string]any{"scale": []any{4, 2}}, []float32{0, 0, 4, 0, 0, 2, 4, 2}},
+		{"a quarter turn alone", map[string]any{"rotation": quarter}, []float32{0, 0, 0, -1, 1, 0, 1, -1}},
+		// The numbers of the cvs2 stages, whose author's pictures show the coordinates as the file has them.
+		{"the axes swapped", map[string]any{"offset": []any{-6.552203224430286e-12, 7.549789955682512e-08}, "rotation": 1.5707999467849731, "scale": []any{1, -1}}, untouched},
+		{"the axes swapped and moved", map[string]any{"offset": []any{1, 1}, "rotation": quarter, "scale": []any{1, -1}}, []float32{1, 1, 1, 0, 0, 1, 0, 0}},
+	}
+	for _, c := range cases {
+		got := texturedCorners(t, c.transform)
+		if len(got) != len(c.want) {
+			t.Fatalf("%s: %d coordinates, want %d", c.name, len(got), len(c.want))
+		}
+		for i := range got {
+			if !stageNear(got[i], c.want[i]) {
+				t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+				break
+			}
+		}
 	}
 }
 

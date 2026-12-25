@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The Capcom vs SNK 2 stages (Aomori and the three London ones) look as in their author's own pictures, on the desktop and on the web: the signs read, the lanterns have their faces, the flags their crosses. Their textures were smeared, as they are in Ikemen GO; this is a deliberate exception to it. No other stage changes.
+
 ## [0.73.0] - 2026-12-25
 
 ### Changed
