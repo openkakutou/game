@@ -9,8 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- The mannequin has an AI of its own (states gated on `AILevel` in its `.cmd`, a walk-up state of its own in its `.cns`): it comes closer, attacks in reach, guards or steps back when attacked, waits now and then, chains after a hit, and plays harder with the level. Against a player who stands still, level 4 wins 20 rounds of 20 within a minute.
-- The mannequin has a sweep (down and a), a jump kick (a in the air), a throw (b, close, nothing guards it), a dive (quarter circle forward then x) and a chain (jab, cross, kick, each landing), with the game's own hit sparks and sounds, a move list for the pause menu (`movelist.dat`) and the moves with their keys in the page's controls, in English and French.
+- The mannequin has an AI of its own (states gated on `AILevel` in its `.cmd`, a walk-up state of its own in its `.cns`): it comes closer, attacks in reach, guards or steps back when attacked, waits now and then, chains after a hit, and plays harder with the level. Against a player who stands still, level 4 wins 20 rounds of 20 within a minute; a player who chains jab, cross and kick beats it in about 4 rounds of 10, and seldom at level 8.
+- The mannequin has a sweep (down and a), a jump kick (a in the air), a throw (b, close, nothing guards it), a dive (quarter circle forward then x) and a chain (jab, cross, kick, each landing), with the game's own hit sparks and sounds (the web does not play those sounds yet), a move list for the pause menu (`movelist.dat`) and the moves with their keys in the page's controls, in English and French.
 
 ### Changed
 
@@ -23,6 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The computer no longer plays the same match every time: the random draws of a match start from the clock, taken once when the game starts, and run on from one match to the next, as in Ikemen GO. They always started from the same value. A replay keeps its own, and those already saved still play.
+- The mannequin's knocked out body lies down at once. It rose and fell again, and the round then waited 15 seconds on the KO before the win pose, on the web and the desktop.
+- On the web, blows show their hit sparks: the page never loaded the game's common ones (`common/fightfx.air`, `common/fightfx.sff`), whatever the character.
+- On the web, a sprite that adds its light, or a frame that darkens what is behind it, is right when a layer of the lifebar is under it: it was drawn on a black patch, or did not darken.
+- The mannequin's move list shows the dive with the direction icons instead of the letters QCF, and the camera of the dojo follows a jump: the fighter's head left the screen.
 - The round and fight calls showed one tick before the real program's (Ikemen GO steps them before it counts the intro down, `system.go:3335-3341`; the game stepped them after): they, their sounds and the KO call now see the clock and the result of the tick before.
 
 ## [0.69.0] - 2026-12-25

@@ -187,6 +187,23 @@ func TestOpponent_Level1LosesToABeginnerWhoChains(t *testing.T) {
 	}
 }
 
+// At the default level a player who plays the chain over and over wins some
+// rounds and loses more: 7 or 8 of 20 (15 of 40 seeds measured).
+func TestOpponent_Level4CanBeBeatenByAPlayerWhoChains(t *testing.T) {
+	computer, chainer, _ := winsOf(t, 20, 4, chains)
+	if chainer < 5 || chainer > 11 {
+		t.Errorf("the player who chains won %d of 20 rounds against level 4 (computer %d), want 5 to 11", chainer, computer)
+	}
+}
+
+// At the highest level that player loses.
+func TestOpponent_Level8BeatsAPlayerWhoChains(t *testing.T) {
+	computer, chainer, _ := winsOf(t, 10, 8, chains)
+	if computer < 9 {
+		t.Errorf("level 8 won %d of 10 rounds against a player who chains (player %d), want at least 9", computer, chainer)
+	}
+}
+
 // The computer guards: facing an opponent that jabs every third of a second
 // from reach, at level 8 it goes through a guard state (130, and the guard hit
 // 150) in some of eight rounds of half a minute, and a fighter without AI
@@ -274,7 +291,7 @@ func TestOpponent_PrintTable(t *testing.T) {
 	var out strings.Builder
 	fmt.Fprintln(&out, "| level | other side | CPU wins | other side wins | draws | first blow, median s | round length, median s | blows by CPU, mean |")
 	fmt.Fprintln(&out, "|---|---|---|---|---|---|---|---|")
-	for _, level := range []float64{1, 4, 8} {
+	for _, level := range []float64{1, 2, 3, 4, 8} {
 		for _, p := range []player{standsStill, pressesEveryHalfSecond, walksInAndThrows, chains, sameAI} {
 			var wins [3]int
 			var firsts, lens []int
@@ -314,7 +331,8 @@ func medianSeconds(ticks []int, of int) string {
 	return text
 }
 
-// OPPONENT_DEV=level,player,seeds prints each round (player 0, 1 or 2 as above).
+// OPPONENT_DEV=level,player,seeds prints each round (player is the
+// number of one of the players above, from 0: 4 chains).
 func TestOpponent_PrintRounds(t *testing.T) {
 	spec := os.Getenv("OPPONENT_DEV")
 	if spec == "" {

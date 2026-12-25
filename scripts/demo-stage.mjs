@@ -185,6 +185,7 @@ boundleft = -150
 boundright = 150
 boundhigh = -40
 boundlow = 0
+verticalfollow = 0.6
 zoomout = 0.7
 zoomin = 0.85
 

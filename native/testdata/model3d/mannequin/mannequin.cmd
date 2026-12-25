@@ -139,7 +139,9 @@ trigger1 = ctrl
 ; left of a guard decided on the opponent's attack, var(4) 1 while the
 ; opponent's attack has been seen, var(5) and var(6) this tick's rolls (0 to
 ; 999), var(7) the ticks left of a wait. The jammed inputs of the engine's CPU
-; are silenced: the states below are the whole of its play.
+; are silenced: the states below are the whole of its play. What decides a round
+; (the first blow, the guard, how often it attacks) grows slowly up to level 4,
+; the default, which a player who chains blows can beat, then fast to level 8.
 [State -1, AI quiet]
 type = AssertSpecial
 trigger1 = AILevel > 0
@@ -195,7 +197,7 @@ trigger1 = RoundState = 2
 trigger1 = P2MoveType = A
 trigger1 = var(4) = 0
 trigger1 = P2BodyDist X < 120
-trigger1 = var(5) < AILevel * 100
+trigger1 = var(5) < 30 + AILevel * AILevel * 12
 v = 3
 value = 24
 ignorehitpause = 1
@@ -296,7 +298,7 @@ triggerall = RoundState = 2
 triggerall = var(3) <= 0
 triggerall = P2StateType != A
 triggerall = P2BodyDist X < 30
-triggerall = var(5) < 10 + AILevel * AILevel * 6
+triggerall = var(5) < 10 + AILevel * AILevel * AILevel * AILevel / 11
 trigger1 = StateNo = 0
 trigger1 = Ctrl
 trigger2 = StateNo = 700
@@ -322,7 +324,7 @@ trigger2 = Ctrl
 [State -1, AI dive]
 type = ChangeState
 value = 1000
-triggerall = AILevel >= 4
+triggerall = AILevel >= 5
 triggerall = RoundState = 2
 triggerall = var(3) <= 0
 triggerall = var(7) <= 0
@@ -356,7 +358,7 @@ triggerall = RoundState = 2
 triggerall = var(3) <= 0
 triggerall = var(7) <= 0
 triggerall = P2BodyDist X < 66
-triggerall = var(5) < 12 + AILevel * 8
+triggerall = var(5) < 16 + AILevel * AILevel * 5 / 4
 triggerall = var(6) < 300
 trigger1 = StateNo = 0
 trigger1 = Ctrl
@@ -371,7 +373,7 @@ triggerall = RoundState = 2
 triggerall = var(3) <= 0
 triggerall = var(7) <= 0
 triggerall = P2BodyDist X < 58
-triggerall = var(5) < 12 + AILevel * 8
+triggerall = var(5) < 16 + AILevel * AILevel * 5 / 4
 triggerall = var(6) < 600
 trigger1 = StateNo = 0
 trigger1 = Ctrl
@@ -386,7 +388,7 @@ triggerall = RoundState = 2
 triggerall = var(3) <= 0
 triggerall = var(7) <= 0
 triggerall = P2BodyDist X < 55
-triggerall = var(5) < 12 + AILevel * 8
+triggerall = var(5) < 16 + AILevel * AILevel * 5 / 4
 trigger1 = StateNo = 0
 trigger1 = Ctrl
 trigger2 = StateNo = 700
