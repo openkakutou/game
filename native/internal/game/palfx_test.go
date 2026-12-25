@@ -115,8 +115,8 @@ func TestFighterTint_TheEffectAHitDefGaveTheVictimTintsItsBodyAndItsReflection(t
 		t.Fatal("no body to cast a reflection")
 	}
 	for _, c := range casters {
-		if c.palAdd != tint.Add {
-			t.Errorf("the caster of the reflection adds %v, want %v", c.palAdd, tint.Add)
+		if c.tint != tint {
+			t.Errorf("the caster of the reflection has the tint %+v, want %+v", c.tint, tint)
 		}
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/game/native/internal/game"
+	"github.com/openkakutou/stage"
 )
 
 const reference = "../../testdata/reference"
@@ -206,6 +207,28 @@ func TestMatch_AnEnvColorFillsTheViewAndHidesTheFightersUnlessUnder(t *testing.T
 		if op.Kind == OpLayerTiles {
 			t.Error("the stage's layers are drawn under an EnvColor")
 		}
+	}
+}
+
+// The reflection of a body is drawn with its whole palette effect, its colours
+// times the stage's (withStackedColor, image.go:444-461): the victim of Sanji's
+// kick, greyed then coloured, reflected pink where the real program's is green.
+func TestMatch_AReflectionTakesTheWholePaletteEffectOfItsBody(t *testing.T) {
+	v, f, _ := kfmFlow(t, 60)
+	f.Match.FighterContext(1).PalFX = evaluator.PalFX{Time: 50, Color: 0, Hue: 0.25, Mul: [3]int{256, 128, 256}, Add: [3]int{100, 0, -180}}
+	f.Stage.Reflection = stage.Reflection{FighterImage: stage.FighterImage{Intensity: 128, Color: stage.RGB{R: 255, G: 255, B: 51}, XScale: 1, YScale: 1, YDelta: 1}}
+	var l List
+	v.Match(&l, f)
+	want := f.Match.FighterTint(1)
+	want.Mul[2] *= 0.2
+	var tints []game.Tint
+	for _, op := range l.Ops {
+		if op.Kind == OpSprite && op.Shade == ShadePalFX && op.Colour[3] < 1 {
+			tints = append(tints, op.Tint)
+		}
+	}
+	if len(tints) != 1 || tints[0] != want {
+		t.Errorf("the reflection's tints %+v, want one %+v", tints, want)
 	}
 }
 

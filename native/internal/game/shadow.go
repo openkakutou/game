@@ -50,9 +50,10 @@ type Cast struct {
 	Subtracts bool
 	// Additive is a reflection of a fighter drawn additively.
 	Additive bool
-	// Mul and Add are the fighter's PalFX, which a reflection takes (a
-	// shadow is the sprite's shape alone).
-	Mul, Add [3]float32
+	// Tint is the palette effect a reflection takes from its body, and Remaps the
+	// palettes it is drawn with (a shadow is the sprite's shape alone).
+	Tint   Tint
+	Remaps evaluator.PalRemaps
 	// priority orders the casts: lowest drawn first.
 	priority int
 }
@@ -196,18 +197,19 @@ type caster struct {
 	slot int // the slot whose sprites draw it
 	// ctx is the state machine of a fighter or a helper; an explod or a
 	// projectile has none.
-	ctx            *evaluator.Context
-	anim           Anim
-	pos            match.Position // in the common space, y up
-	off            [2]float64     // its drawing offset, y down
-	facing         match.Facing
-	helper         bool
-	palMul, palAdd [3]float32
-	shadowDrop     float64 // size.shadowoffset in the common space
-	scale          [2]float64
-	angle          float64
-	offsetFix      [2]float64
-	priority       int
+	ctx        *evaluator.Context
+	anim       Anim
+	pos        match.Position // in the common space, y up
+	off        [2]float64     // its drawing offset, y down
+	facing     match.Facing
+	helper     bool
+	tint       Tint
+	remaps     evaluator.PalRemaps
+	shadowDrop float64 // size.shadowoffset in the common space
+	scale      [2]float64
+	angle      float64
+	offsetFix  [2]float64
+	priority   int
 	// trans is its Trans controller's type ("" for its frame's blend) and
 	// transAlpha the shadow alpha that Trans gives.
 	trans      string
@@ -277,10 +279,7 @@ func (m *Match) casters(slot int) []caster {
 	if m.BodyOf(slot).Kind == BodySprite {
 		pos, off, _ := m.FighterSpot(slot)
 		c := caster{slot: slot, ctx: ctx, anim: m.DrawnAnim(slot), pos: pos, off: off, facing: m.FighterState(slot).Facing}
-		c.palMul, c.palAdd = [3]float32{1, 1, 1}, [3]float32{}
-		if t := m.FighterTint(slot); t.On {
-			c.palMul, c.palAdd = t.Mul, t.Add
-		}
+		c.tint, c.remaps = m.FighterTint(slot), m.FighterRemaps(slot)
 		c.shadowDrop = match.ToCommon(m.program(slot).Constants.Lookup("size.shadowoffset").Float(), ctx.Scl())
 		c.fillFrom(ctx)
 		m.casterBuf = append(m.casterBuf, c)
@@ -293,7 +292,7 @@ func (m *Match) casters(slot int) []caster {
 			animOwner = m.opponentSlot(slot)
 		}
 		c := caster{slot: slot, ctx: hc, anim: Anim{No: hc.Anim, Time: ShownTime(hc.AnimElapsed), Owner: animOwner}, pos: CommonPosition(hc.Position, hc.Scl()), facing: hc.Facing, helper: true}
-		c.palMul = [3]float32{1, 1, 1}
+		c.tint, c.remaps = m.HelperTint(slot, i), m.HelperRemaps(slot, i)
 		// The helper's own size.shadowoffset, its player's unless the Helper
 		// controller gave one.
 		c.shadowDrop = match.ToCommon(hc.Consts.Lookup("size.shadowoffset").Float(), hc.Scl())
@@ -318,10 +317,7 @@ func (c *caster) fillFrom(ctx *evaluator.Context) {
 func (m *Match) projectileCaster(slot int, p *engine.Projectile) caster {
 	c := caster{slot: slot, anim: Anim{No: p.Anim, Time: ShownTime(p.AnimTime), Owner: slot}, pos: CommonPosition(p.Position, p.LocalScl()), facing: p.Facing}
 	c.scale, c.offsetFix, c.priority = p.DrawScale(), [2]float64{1, 1}, p.SprPriority
-	c.palMul, c.palAdd = [3]float32{1, 1, 1}, [3]float32{}
-	if t := m.ProjectileTint(slot); t.On {
-		c.palMul, c.palAdd = t.Mul, t.Add
-	}
+	c.tint, c.remaps = m.ProjectileTint(slot), m.FighterRemaps(slot)
 	c.own, c.shadowColour = true, p.Shadow
 	c.shadow, c.reflection = p.HasShadow(), p.HasReflection()
 	return c
@@ -336,10 +332,7 @@ func (m *Match) explodCaster(slot int, e engine.Explod, priority int) caster {
 	c.pos = CommonPosition(e.PlacedAt(m.EngineCamera()), scl)
 	c.scale = [2]float64{e.Scale[0] * scl, e.Scale[1] * scl}
 	c.offsetFix, c.priority = [2]float64{1, 1}, priority
-	c.palMul, c.palAdd = [3]float32{1, 1, 1}, [3]float32{}
-	if t := m.ExplodTint(slot, e); t.On {
-		c.palMul, c.palAdd = t.Mul, t.Add
-	}
+	c.tint, c.remaps = m.ExplodTint(slot, e), m.ExplodRemaps(slot, e)
 	c.trans = e.Trans
 	if alpha, fromFrame := e.ShadowAlpha(); !fromFrame {
 		c.transAlpha = alpha
@@ -413,10 +406,7 @@ func (m *Match) castOf(dst []Cast, c caster) []Cast {
 				r.Colour = [3]float64{float64(reflectMod.Color[0]&0xff) / 255, float64(reflectMod.Color[1]&0xff) / 255, float64(reflectMod.Color[2]&0xff) / 255}
 			}
 			r.Additive = c.trans == "add" || c.trans == "add1" || (c.trans == "" && AdditiveBlend(string(fr.Blend)))
-			r.Mul, r.Add = c.palMul, c.palAdd
-			for i := range 3 {
-				r.Mul[i] *= float32(r.Colour[i])
-			}
+			r.Tint, r.Remaps = c.tint, c.remaps
 			dst = append(dst, r)
 		}
 	}

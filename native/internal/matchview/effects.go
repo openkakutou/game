@@ -37,16 +37,23 @@ func (v *View) drawCasts(f *game.Flow) {
 			}
 			continue
 		}
-		// A reflection is the sprite at weight of its opacity, its colours times
-		// the stage's, with the fighter's PalFX addition through its shape.
+		// A reflection is the body as it is drawn, its palette effect and its
+		// palettes included, at weight of its opacity, its colours times the
+		// stage's (withStackedColor, image.go:444-461).
 		blend := game.BlendNormal
 		if c.Additive {
 			blend = game.BlendAdd
 		}
-		v.sprite(Op{Sprite: k, Shade: ShadeTexture, Blend: blend, Colour: [4]float32{c.Mul[0], c.Mul[1], c.Mul[2], weight}}, corners)
-		if c.Add != [3]float32{} {
-			v.sprite(Op{Sprite: k, Shade: ShadeAddPass, Blend: game.BlendAdd, Colour: [4]float32{c.Add[0], c.Add[1], c.Add[2], weight}}, corners)
+		op := Op{Sprite: k, Remap: v.usableRemap(k, v.paletteOf(k, c.Remaps)), Blend: blend}
+		if c.Tint.On {
+			op.Shade, op.Tint, op.Colour = ShadePalFX, c.Tint, [4]float32{1, 1, 1, weight}
+			for i := range colour {
+				op.Tint.Mul[i] *= colour[i]
+			}
+		} else {
+			op.Shade, op.Colour = ShadeTexture, [4]float32{colour[0], colour[1], colour[2], weight}
 		}
+		v.sprite(op, corners)
 	}
 }
 
