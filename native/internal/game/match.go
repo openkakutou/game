@@ -264,10 +264,15 @@ func (s Setup) slowMotion() SlowMotion {
 	return m
 }
 
+// defaultFadeOut is the length of a fight.def's fade out that writes none
+// (newFade, rect.go:20).
+const defaultFadeOut = 30
+
 // roundTimings are the setup's timings. No timings at all (no lifebar) are
-// round.DefaultTimings (the nightly's fight.def values); otherwise the five
-// times a lifebar leaves unset take them, and CallTime stays as given:
-// callfight.time 0 holds nothing.
+// round.DefaultTimings (the nightly's fight.def values) with its fade out;
+// otherwise the five times a lifebar leaves unset take them, and CallTime and
+// FadeOut stay as given: callfight.time 0 holds nothing, fadeout.time 0 is no
+// fade.
 func (s Setup) roundTimings() round.Timings {
 	t := s.Timings
 	def := round.DefaultTimings
@@ -275,6 +280,7 @@ func (s Setup) roundTimings() round.Timings {
 	t.Slow = round.Slow{Time: slow.Time, FadeTime: slow.FadeTime, Speed: slow.Speed}
 	def.Slow = t.Slow
 	if t == (round.Timings{Slow: t.Slow}) {
+		def.FadeOut = defaultFadeOut
 		return def
 	}
 	for _, f := range []struct{ v, d *int }{
@@ -941,6 +947,25 @@ func (m *Match) outcomeOf(progress round.Progress) (decided bool, winner match.S
 func (m *Match) matchEndsWith(r round.RoundResult) bool {
 	over, _ := m.outcomeOf(m.Progress.RecordRoundResult(r))
 	return over
+}
+
+// FadeOutFrames is the frames since the round's fade out started, 0 on the
+// frame it starts, -1 when it has not or the match has no round clock. The
+// frames the KO slow motion holds count (Fade.step runs on each,
+// fightscreen.go:3573-3576).
+func (m *Match) FadeOutFrames() int {
+	fade, frames := -1, 0
+	switch {
+	case m.team != nil:
+		fade, frames = m.team.FadeFrames, m.team.Frames
+	case m.runner != nil:
+		fade, frames = m.runner.FadeFrames, m.runner.Frames
+	}
+	if fade < 0 {
+		return -1
+	}
+	shown := max(frames-1, 0) - m.heldFrames
+	return fade + shown
 }
 
 // inSlowMotion reports that the last tick took several frames: the KO slow motion.

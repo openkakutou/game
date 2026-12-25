@@ -76,10 +76,6 @@ var (
 // 2 seconds.
 const VersusTicks = 2 * TickRateHz
 
-// RoundEndTicks is how long a finished round stays on screen before the next
-// round starts (or the result screen appears): 2 seconds.
-const RoundEndTicks = 2 * TickRateHz
-
 // ContinueTicks is how long the continue screen counts down before the game
 // is over: 10 seconds.
 const ContinueTicks = 10 * TickRateHz
@@ -288,8 +284,6 @@ type Flow struct {
 	musicPath string
 	// versusTicks counts down while the VS screen shows.
 	versusTicks int
-	// RoundOverTicks counts down while a finished round is shown.
-	RoundOverTicks int
 	// ResultWinner is the match winner shown on the result screen.
 	ResultWinner match.Side
 	// menuCues are the menu sounds not yet drained by the host.
@@ -1179,7 +1173,7 @@ func (f *Flow) start(chars [2]Entry, se Entry) {
 	if f.FS != nil {
 		m.BlackShadow = Mugen11Stage(f.FS, se.DefPath, st)
 	}
-	f.Match, f.Screen, f.RoundOverTicks, f.Announcer, f.Combos = m, ScreenMatch, 0, Announcer{}, [2]ComboCounter{}
+	f.Match, f.Screen, f.Announcer, f.Combos = m, ScreenMatch, Announcer{}, [2]ComboCounter{}
 	// The CPUs draw from the flow's random source, as Ikemen GO's AI draws
 	// from its one Rand.
 	var draw func(lo, hi int) int
@@ -1219,19 +1213,35 @@ func (f *Flow) paletteOf(worn *paletteTable, asked [2]int, side, member int, def
 }
 
 // lifebarTimings are the round's times a lifebar's [Round] writes, among them
-// over.hittime and over.forcewintime (fightscreen.go:3445).
-func lifebarTimings(r sharedlifebar.Round) round.Timings {
+// over.hittime and over.forcewintime (fightscreen.go:3445) and the length of
+// its fade out, on which the round's end waits.
+func lifebarTimings(lb *sharedlifebar.Lifebar) round.Timings {
+	r := lb.Round
 	return round.Timings{StartWaitTime: r.StartWaitTime, CtrlTime: r.CtrlTime,
 		OverWaitTime: r.OverWaitTime, OverWinTime: r.OverWinTime, OverTime: r.OverTime,
 		OverHitTime: r.OverHitTime, OverForceWinTime: r.OverForceWinTime,
-		CallTime: max(r.RoundTime, 0) + max(r.CallFightTime, 0)}
+		CallTime: max(r.RoundTime, 0) + max(r.CallFightTime, 0),
+		FadeOut:  fadeTicks(lb, r.FadeOut)}
+}
+
+// fadeTicks is how long a [Round] fade lasts: its animation when it plays one,
+// else its time (Fade.duration, rect.go:59-70).
+func fadeTicks(lb *sharedlifebar.Lifebar, f sharedlifebar.Fade) int {
+	length := 0
+	if f.HasAnim {
+		length = fadeAnimLength(lb.Animations[f.Anim])
+	}
+	if length > 0 {
+		return length
+	}
+	return max(f.Time, 0)
 }
 
 // useLifebar takes the lifebar's own values into the setup: the round's times,
 // the length of a timer count and the KO slow motion.
 func (s *Setup) useLifebar(hud *HUDLifebar) {
 	r := hud.Round
-	s.Timings = lifebarTimings(r)
+	s.Timings = lifebarTimings(hud.Lifebar)
 	s.FramesPerCount = hud.Time.FramesPerCount
 	s.Slow = lifebarSlowMotion(r)
 }
@@ -1361,31 +1371,18 @@ func (f *Flow) Tick(in [2]input.TickInput) {
 			return
 		}
 	}
+	if f.Match.Over {
+		f.leaveMatch()
+		return
+	}
+	// The tick that ends a round is shown, and the next round starts on the
+	// tick after it (runNextRound at the top of the loop, system.go:4169).
 	if f.Match.RoundEnded() {
-		f.RoundOverTicks--
-		if f.RoundOverTicks > 0 {
-			return
-		}
-		if f.Match.Over && f.inDemo {
-			f.endDemo()
-			return
-		}
-		if f.Match.Over && f.replay != nil {
-			f.endReplay()
-			return
-		}
-		if f.Match.Over && f.quick != nil {
-			f.Quit = true
-			return
-		}
-		if f.Match.Over {
-			f.finishMatch()
-			return
-		}
+		f.Announcer = Announcer{}
 		if err := f.Match.NextRound(); err != nil {
 			f.fail(err.Error())
+			return
 		}
-		return
 	}
 	var slots [match.MaxPlayers]input.TickInput
 	if f.replay == nil {
@@ -1422,11 +1419,24 @@ func (f *Flow) Tick(in [2]input.TickInput) {
 	}
 	f.queueCallSounds()
 	f.stepCombos()
-	if f.Match.RoundEnded() {
-		f.RoundOverTicks = RoundEndTicks
-		if f.Match.Over {
-			f.saveReplay()
-		}
+	if f.Match.Over {
+		f.saveReplay()
+	}
+}
+
+// leaveMatch leaves a decided match for what follows it: the title after a
+// demo, the replays menu after a replay, the end of the program after a quick
+// versus, else what the mode says.
+func (f *Flow) leaveMatch() {
+	switch {
+	case f.inDemo:
+		f.endDemo()
+	case f.replay != nil:
+		f.endReplay()
+	case f.quick != nil:
+		f.Quit = true
+	default:
+		f.finishMatch()
 	}
 }
 

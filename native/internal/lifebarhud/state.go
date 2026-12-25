@@ -12,9 +12,6 @@ import (
 	"github.com/openkakutou/lifebar/view"
 )
 
-// noClock is the library's NoClock: a round clock that does not run, so no fade.
-const noClock = -1
-
 // Fill sets st to what the lifebar shows of f's match: the bars of each side,
 // the portraits (faces gives their sizes), the clock, the round wins, the combo
 // counters and the calls with the announcer's pacing. The messages are the
@@ -39,9 +36,8 @@ func Fill(st *view.State, f *game.Flow, faces *view.Faces) {
 		st.Combos[side] = view.Combo{Shown: c.Visible(f.Lifebar.Combo[side]), Hits: c.Hits, Damage: c.Damage, X: c.X, Percent: c.Percent, Changed: c.Changed}
 	}
 	// The ticks of the round drive the lifebar's fade in (the first drawn tick, 1,
-	// is the darkest). shortcut: the fade out starts with the round's end, which
-	// the engine does not tell yet; none is drawn.
-	st.RoundTicks, st.FadeOutTicks = m.Ticks(), noClock
+	// is the darkest), the engine's count its fade out.
+	st.RoundTicks, st.FadeOutTicks = m.Ticks(), m.FadeOutFrames()
 	fillCalls(st, f)
 	for side := range st.Messages {
 		st.Messages[side] = m.Messages(side)

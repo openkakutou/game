@@ -233,7 +233,6 @@ func TestStartQuickVersus_QuitsWhenTheMatchEndsOrThePlayerLeaves(t *testing.T) {
 	f.Match.Over = true
 	f.Match.LastRound.Outcome = 1
 	f.Match.roundOver = true
-	f.RoundOverTicks = 1
 	f.Tick([2]input.TickInput{})
 	if !f.Quit || f.Screen == ScreenResult {
 		t.Errorf("Quit, screen = %v, %v, want the game to quit after the match (main.lua:1252)", f.Quit, f.Screen)
