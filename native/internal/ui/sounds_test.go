@@ -1,6 +1,7 @@
 package ui_test
 
 import (
+	"slices"
 	"testing"
 	"testing/fstest"
 
@@ -193,6 +194,23 @@ func TestPack_HiddenTeamModesAreTheTeamMenusHiddenEntriesPerSide(t *testing.T) {
 	hidden := pack.HiddenTeamModes()
 	if len(hidden[0]) != 2 || hidden[0][0] != "simul" || hidden[0][1] != "tag" || len(hidden[1]) != 1 || hidden[1][0] != "turns" {
 		t.Errorf("hidden = %v, want [simul tag] and [turns]", hidden)
+	}
+}
+
+func TestPack_ArrangeHidesAndOrdersTheTitlesMenu(t *testing.T) {
+	pack := soundPack(t, map[string]string{
+		"title": `"menu": { "style": "default", "activeStyle": "default", "spacing": 5, "order": ["options"], "hidden": ["arcade", "replays", "exit"] }`,
+	})
+	f := testFlow(t)
+	pack.Arrange(f)
+	got := f.MainMenuItems()
+	if got[0] != "Options" || got[1] != "Free Battle" {
+		t.Errorf("items = %q, want Options first, then the modes", got)
+	}
+	for _, label := range []string{"Arcade", "Replays", "Quit"} {
+		if slices.Contains(got, label) {
+			t.Errorf("items = %q, want no %s", got, label)
+		}
 	}
 }
 
