@@ -49,8 +49,10 @@ const MaxReplays = 10
 // round's fade out, so the rounds after the first start on other inputs; the
 // home side is kept in the setup), 19 for v2.109.0 (helpers are hit and held as
 // players are, juggle points, chain ids, the nearest hit first, the targets'
-// operations done where their controller stands, the camera after the hits).
-const ReplayFormat = 19
+// operations done where their controller stands, the camera after the hits),
+// 20 for v2.111.0 (the rules of a fight are those of Ikemen GO v1.0.0: the first
+// action after a hit, the pushes, HitOverride against throws).
+const ReplayFormat = 20
 
 // replayStemLayout is the UTC date-time a replay's name starts with, which
 // sorts in time order whatever the time zone.

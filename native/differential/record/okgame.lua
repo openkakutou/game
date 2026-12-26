@@ -1,9 +1,11 @@
 -- Ikemen GO external module for the game's differential traces (game item
--- 051). Loaded with -loadmotif: it plays the replay named by OK_REPLAY and,
--- with -debugdump, answers each frame with the state of both fighters (the
+-- 051). Loaded with -loadmotif: it plays the replay named by OK_REPLAY and
+-- gives after each frame, as IKEMEN_DUMP lines, the state of both fighters (the
 -- engine's okdiff.lua keys) and what the game adds: the camera, the round
 -- timer, each side's combo and rounds won. The keys are the JSON names of
 -- Frame and Camera in native/internal/differential/frame.go (a test checks it).
+-- A nightly prints what __ikemen_debug_dump returns (-debugdump); v1.0.0 has no
+-- such option, and with OK_DUMP=module the module prints the lines itself.
 --
 -- With OK_SHOTS set it also films the match for the side-by-side video
 -- (docs/fidelity-videos.md): it pauses after each simulation tick, takes a
@@ -84,3 +86,52 @@ function __ikemen_debug_dump()
 	end
 	return out
 end
+
+local function json(value)
+	if type(value) == 'number' then return string.format('%.17g', value) end
+	if type(value) ~= 'table' then
+		if type(value) == 'string' then return '"' .. value .. '"' end
+		return tostring(value)
+	end
+	local parts = {}
+	if #value > 0 then
+		for _, item in ipairs(value) do table.insert(parts, json(item)) end
+		return '[' .. table.concat(parts, ',') .. ']'
+	end
+	for key, item in pairs(value) do table.insert(parts, '"' .. key .. '":' .. json(item)) end
+	return '{' .. table.concat(parts, ',') .. '}'
+end
+
+-- Two places see a frame. The hook 'loop' runs once a tick, after the
+-- fighters and the lifebar and before the drawing. The debug status is asked
+-- for each frame drawn, and for no other: a frame without its OKGAME_DRAWN is
+-- one the program skipped (record.sh refuses the recording), and in the KO slow
+-- motion, several frames to a tick, only it sees the last one, where the tick
+-- ends. The first line of a tick is the one kept (ParseStdout).
+local printsFrames = os.getenv('OK_DUMP') == 'module'
+
+local function printFrame()
+	if not printsFrames then return end
+	local frame = __ikemen_debug_dump()
+	if frame ~= nil then print('IKEMEN_DUMP:' .. json(frame)) end
+end
+
+function okgameDrawn(playerNo)
+	if playerNo ~= 1 then return '' end
+	print('OKGAME_DRAWN:' .. gameTime())
+	printFrame()
+	return ''
+end
+
+local shown = false
+local function turn()
+	if not shown then
+		shown = true
+		loadDebugStatus('okgameDrawn')
+		toggleDebugDisplay(true)
+	end
+	print('OKGAME_TURN:' .. gameTime())
+	printFrame()
+end
+-- The debug display would show on the screenshots.
+if not filming then hook.add('loop', 'okgame', turn) end

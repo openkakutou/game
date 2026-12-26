@@ -31,7 +31,7 @@ differential/video/video.sh -w /tmp/fidelity-work testdata/differential/kfm-mirr
 
 It writes `kfm-mirror.mp4` (1920x660, 60 fps, H.264 yuv420p, fast start, no
 sound) and `kfm-mirror.captions.txt`. The work folder keeps the downloaded
-nightly (the one `record.sh` uses), the captured images (about 1 MB a frame
+nightly, the captured images (about 1 MB a frame
 and side) and the Go caches. A run of 999 frames takes a few minutes: Ikemen
 GO draws about 12 frames a second under software OpenGL.
 
@@ -85,7 +85,7 @@ No wall clock on either side.
 - At most 999 frames: Ikemen GO numbers its screenshots 000 to 998. The
   kfm-mirror script has 1015 ticks, so its video stops at tick 999.
 - No sound.
-- Ikemen GO is the nightly of the day, not the commit of the recorded trace
+- Ikemen GO is the nightly of the day, not v1.0.0, the release of the recorded trace
   (`ikemen.commit`): when it moved, the left side and `baseline.json` can
   differ (player 2's velocity differs from tick 234 of kfm-mirror between the
   recorded nightly and the one of 2026-12-06). The figure shown is the

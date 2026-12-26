@@ -20,7 +20,7 @@ flowchart LR
 
 ## The file
 
-A JSON file, `formatVersion` 18:
+A JSON file, `formatVersion` 20:
 
 | Key | Content |
 |---|---|
@@ -39,7 +39,7 @@ The inputs are the ones the match received, CPU's and players' alike, one entry 
 - **Replays** sits after the last mode and before Options, where Ikemen GO's main menu puts its optional entries (its default motif leaves the item commented out, `defaultMotif.ini:453`). It lists the replays newest first by name, then Back; Escape goes back.
 - Choosing one skips the VS screen and plays the match screen with its lifebar. The CPU is not run and the players' inputs are ignored; Escape (Pause) stops it. At the end, or on stop, the replays menu shows again.
 - A replay naming a character or stage the roster lacks still plays when the file exists in the game folder (a quick versus can name any `.def`). One naming a mode, character or stage that is no longer installed shows an error message naming it; confirming goes back to the replays menu.
-- A file that does not parse (not JSON, another `formatVersion`, a bad `inputs` line, no stage, a team of the wrong size) is left out of the menu with a notice (stderr natively; the web shows none), like a broken mode file. The version goes up when the fight's rules change (the engine's, and the game's: version 6 is the camera's zoom, which widens the view the fighters stay in on a stage that zooms out, and the stage's start positions for the fighters; version 8 is the engine's v2.90.0, where a character of another localcoord fights at its size and the camera moves before the fighters are kept inside the screen; version 12 is the engine's v2.97.0, with the attacker's corner push, the size boxes `Width` and `Height` change, and the end of a round; version 12 also holds engine v2.99.0 and the stock fightfx numbers, so an Explod of an F animation the stock file lacks is not made, and the palette number the fighters read; version 18 is the engine's v2.108.0, where the clock counts ticks after a KO, a button in the win poses goes to the round's fade out, and the setup holds the home side), because an older file would play another match.
+- A file that does not parse (not JSON, another `formatVersion`, a bad `inputs` line, no stage, a team of the wrong size) is left out of the menu with a notice (stderr natively; the web shows none), like a broken mode file. The version goes up when the fight's rules change (the engine's, and the game's: version 6 is the camera's zoom, which widens the view the fighters stay in on a stage that zooms out, and the stage's start positions for the fighters; version 8 is the engine's v2.90.0, where a character of another localcoord fights at its size and the camera moves before the fighters are kept inside the screen; version 12 is the engine's v2.97.0, with the attacker's corner push, the size boxes `Width` and `Height` change, and the end of a round; version 12 also holds engine v2.99.0 and the stock fightfx numbers, so an Explod of an F animation the stock file lacks is not made, and the palette number the fighters read; version 18 is the engine's v2.108.0, where the clock counts ticks after a KO, a button in the win poses goes to the round's fade out, and the setup holds the home side; version 19 the engine's v2.109.0, where helpers are hit and held as players are; version 20 the engine's v2.111.0, which plays by the rules of Ikemen GO v1.0.0), because an older file would play another match.
 
 ## Known limits
 

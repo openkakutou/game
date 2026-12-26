@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.75.0] - 2026-12-27
+
+Fights follow the last stable release of Ikemen GO, v1.0.0, no longer a development version of November 2026 (engine v2.111.0).
+
+### Changed
+
+- A fighter who has just been hit acts one tick (1/60 s) later: the earliest counter-attack comes out a tick later, so some exchanges end otherwise. The lifebar's "Reversal" message follows (`common/functions.zss` of v1.0.0).
+- A throw, or another move that puts a fighter in a state of its own, misses one protected by an armour or a parry (`HitOverride`): it used to connect.
+- Near the edge of the screen: who hits is pushed back the whole distance, and a fighter held in the corner lets the other out over several ticks, no longer at once.
+- On the tick a fighter jumps or lands, its body keeps the width it had: the two stand a few pixels off from where they stood before.
+- Replays saved by an earlier version are refused: they would play another match (`ReplayFormat` 20).
+
+### Fixed
+
+- After some throws given in reply to an attack, the victim fell through the floor and never came back.
+- An attacker caught by a counter falls as the counter says, no longer as the last hit it had taken did.
+- A fighter thrown off the screen by a move that lifts the screen's edge stays inside the stage.
+
 ## [0.74.0] - 2026-12-25
 
 ### Fixed
@@ -886,7 +904,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.74.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.75.0...HEAD
+[0.75.0]: https://github.com/openkakutou/game/compare/v0.74.0...v0.75.0
 [0.74.0]: https://github.com/openkakutou/game/compare/v0.73.0...v0.74.0
 [0.73.0]: https://github.com/openkakutou/game/compare/v0.72.0...v0.73.0
 [0.72.0]: https://github.com/openkakutou/game/compare/v0.71.0...v0.72.0

@@ -1196,7 +1196,7 @@ func (m *Match) cameraTargets() CameraTargets {
 		scl := ctx.Scl()
 		// The camera follows the body, not the point: the Width edges in front
 		// of and behind the fighter count (char.go:12826-12835).
-		edgeLeft, edgeRight := -ctx.WidthEdge[1], ctx.WidthEdge[0]
+		edgeLeft, edgeRight := -ctx.Body.Edge[1], ctx.Body.Edge[0]
 		if ctx.Facing == match.FacingLeft {
 			edgeLeft, edgeRight = -edgeRight, -edgeLeft
 		}

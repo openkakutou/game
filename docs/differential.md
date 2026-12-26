@@ -1,7 +1,7 @@
 # Full-match comparison with Ikemen GO
 
 Backlog item 051, roadmap decision `038` (Ikemen GO is the reference). The
-game and an Ikemen GO nightly play the same scripted match from the same
+game and Ikemen GO v1.0.0 (the reference, roadmap decision `056`) play the same scripted match from the same
 seed; `native/internal/differential` compares their state frame by frame and
 reports the first frame where they differ. It extends the engine's
 comparison (engine `docs/differential.md`): the fighters' state is the
@@ -59,19 +59,21 @@ set to a 4:3 fight aspect (`FightAspectWidth`, `FightAspectHeight` of its
 default widens its view to the stage's own aspect (426 x 240 on a 16:9 stage),
 and the camera's numbers follow it. The stages written for the matches
 (`testdata/reference/stages`, camera keys of real stages over the test art)
-are copied into the nightly. From `native/`:
+are copied into it. From `native/`:
 
 ```
 differential/record/record.sh -w /tmp/ikemen-work testdata/differential/kfm-mirror testdata/differential/kfm_zss-mirror
 go run ./cmd/game-trace compare -update-baseline testdata/differential/kfm-mirror testdata/differential/kfm_zss-mirror
 ```
 
-`record.sh` downloads the nightly and checks its SHA-256, copies the
+`record.sh` downloads v1.0.0 (`-r` names another release, `nightly` among them) and checks its SHA-256, copies the
 reference characters and common states into it, installs
 `differential/record/okgame.lua` as a module, checks the match against the
-nightly's stage and `fight.def` (the engine's `ikemen-trace setup`) and that
-the nightly's stage `.def` is the committed one, then runs Ikemen GO under
-Xvfb and extracts its `IKEMEN_DUMP:` lines. `game-trace compare` without
+release's stage and `fight.def` (the engine's `ikemen-trace setup`) and that
+its stage `.def` is the committed one, then runs Ikemen GO under
+Xvfb and extracts its `IKEMEN_DUMP:` lines. v1.0.0 has no `-debugdump`: the
+module prints the lines itself. Nothing is drawn (`nodraw.c`), and a run that
+skips a frame is played again, as in the engine's recorder. `game-trace compare` without
 `-update-baseline` only prints the report lines; it refuses to lower a
 baseline unless `-allow-lower` is given.
 
@@ -104,10 +106,8 @@ of Ikemen GO and the game, frame by frame: see `docs/fidelity-videos.md`.
 - Not compared yet: the stage elements (position, animation element, BGCtrl;
   Ikemen GO does not expose their visibility), sounds, helpers, projectiles
   and explods, and screenshots (backlog items 105 and 108).
-- The recorded traces (nightly `35d1f0d`) match on every frame of kfm-mirror
-  (1015) and for the first 207 ticks of kfm_zss-mirror, which stops at tick 208
-  where Ikemen GO holds the round for the character's dialogue (engine item
-  097). The camera follows the position the engine gives each fighter
+- The recorded traces (v1.0.0) match on every frame of kfm-mirror
+  and kfm_zss-mirror (1015 each). The camera follows the position the engine gives each fighter
   (`InterPos`, the interpolated position Ikemen GO's camera reads, a pushed
   fighter's being its old one, `char.go:13004-13010`, `14673`) and the game
   gives the engine its camera each tick (`TickConfig.Camera`), as Ikemen GO's

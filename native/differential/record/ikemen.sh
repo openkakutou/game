@@ -1,4 +1,4 @@
-# Sourced by record.sh and ../video/video.sh: the Ikemen GO nightly they both
+# Sourced by record.sh and ../video/video.sh: the Ikemen GO they both
 # run. The caller sets native (the path of native/), work (an absolute folder)
 # and the commands' tools (gh, docker, go, unzip, sha256sum).
 record_dir="$native/differential/record"
@@ -6,25 +6,33 @@ reference="$native/testdata/reference"
 image="ikemen-record"
 trace="go run github.com/openkakutou/engine/v2/cmd/ikemen-trace"
 
-# fetch_ikemen downloads the nightly into $work/ikemen, checks its SHA-256,
-# puts the reference content and okgame.lua in it, and builds the container
-# image. It sets ikemen, commit (the nightly's) and zip_sha.
+# fetch_ikemen RELEASE downloads a release of Ikemen GO by its tag ("v1.0.0", or
+# "nightly") into $work/ikemen, checks its SHA-256, puts the reference content
+# and okgame.lua in it, and builds the container image. It sets ikemen, commit
+# (the release's), zip_sha and dump: a nightly prints what the module returns
+# (-debugdump), a stable release has no such option and the module prints it.
 fetch_ikemen() {
-	# Which commit the nightly is, read before the download so that a nightly
+	local release="$1" zip="Ikemen_GO-$1-linux.zip"
+	dump="module"
+	if [ "$release" = "nightly" ]; then
+		zip="Ikemen_GO-dev-linux.zip"
+		dump="program"
+	fi
+	# Which commit the release is, read before the download so that a nightly
 	# published in between shows as a mismatch of the checksums.
-	commit="$(gh release view nightly -R ikemen-engine/Ikemen-GO --json targetCommitish --jq .targetCommitish)"
+	commit="$(gh release view "$release" -R ikemen-engine/Ikemen-GO --json targetCommitish --jq .targetCommitish)"
 
-	local download="$work/download"
+	local download="$work/download/$release"
 	mkdir -p "$download"
-	gh release download nightly -R ikemen-engine/Ikemen-GO --clobber --dir "$download" \
-		-p Ikemen_GO-dev-linux.zip -p SHA256SUMS.txt
-	(cd "$download" && grep ' \*\?Ikemen_GO-dev-linux.zip$' SHA256SUMS.txt | sha256sum --check -)
-	zip_sha="$(sha256sum "$download/Ikemen_GO-dev-linux.zip" | cut -d' ' -f1)"
+	gh release download "$release" -R ikemen-engine/Ikemen-GO --clobber --dir "$download" \
+		-p "$zip" -p SHA256SUMS.txt
+	(cd "$download" && grep -E "[ *]${zip//./\\.}\$" SHA256SUMS.txt | sha256sum --check -)
+	zip_sha="$(sha256sum "$download/$zip" | cut -d' ' -f1)"
 
 	ikemen="$work/ikemen"
 	rm -rf "$ikemen"
 	mkdir -p "$ikemen"
-	unzip -q "$download/Ikemen_GO-dev-linux.zip" -d "$ikemen"
+	unzip -q "$download/$zip" -d "$ikemen"
 	chmod +x "$ikemen/Ikemen_GO_Linux"
 
 	# Both characters and the common states the game loads; the stage must be the
@@ -33,7 +41,7 @@ fetch_ikemen() {
 	cp -r "$reference/chars/." "$ikemen/chars/"
 	cp "$reference/common/common1.cns" "$ikemen/data/common1.cns"
 	cp "$reference/common/common1.cns.zss" "$ikemen/data/common1.cns.zss"
-	# The stages written for the matches (the nightly's own are kept, so that
+	# The stages written for the matches (Ikemen GO's own are kept, so that
 	# ikemen_setup still checks stage0.def against the committed one).
 	cp -rn "$reference/stages/." "$ikemen/stages/"
 	mkdir -p "$ikemen/external/mods"
@@ -43,7 +51,7 @@ fetch_ikemen() {
 }
 
 # ikemen_setup MATCHDIR sets p1, p2, stage and lives (-p<n>.life) as Ikemen GO names them, and
-# fails unless the nightly's stage is the committed one.
+# fails unless Ikemen GO's stage is the committed one.
 ikemen_setup() {
 	local match="$1" key value
 	p1="" p2="" stage=""
@@ -75,7 +83,7 @@ run_ikemen() {
 	docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
 		-v "$ikemen:/ikemen" -v "$work/match.replay:/match.replay:ro" \
 		-w /ikemen \
-		-e OK_REPLAY=/match.replay -e LIBGL_ALWAYS_SOFTWARE=1 -e SDL_AUDIODRIVER=dummy -e LD_LIBRARY_PATH=lib \
+		-e OK_REPLAY=/match.replay -e OK_DUMP="$dump" -e LIBGL_ALWAYS_SOFTWARE=1 -e SDL_AUDIODRIVER=dummy -e LD_LIBRARY_PATH=lib \
 		-e DISPLAY=:99 "$@" \
 		"$image" \
 		bash -c 'Xvfb :99 -screen 0 1280x720x24 >/dev/null 2>&1 & sleep 1; exec timeout "$0" ./Ikemen_GO_Linux "$@"' "$seconds" \

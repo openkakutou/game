@@ -86,7 +86,7 @@ func TestMatch_CameraTargetsAreTheEdgesOfTheBodyNotThePoint(t *testing.T) {
 		ctx := &m.runtimes[slot].Context
 		ctx.MoveCamera = [2]bool{true, true}
 		ctx.Facing = facing
-		ctx.WidthEdge = [2]float64{20, 10}
+		ctx.Body.Edge = [2]float64{20, 10}
 	}
 
 	got := m.cameraTargets()

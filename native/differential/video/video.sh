@@ -51,7 +51,9 @@ docker image inspect "$base" >/dev/null 2>&1 || docker build -t "$base" -f "$nat
 video_image="okvideo:$(sha256sum "$skill/Dockerfile" | cut -c1-12)"
 docker image inspect "$video_image" >/dev/null 2>&1 || docker build --build-arg BASE="$base" -t "$video_image" -f "$skill/Dockerfile" "$skill"
 
-fetch_ikemen
+# shortcut: the nightly, whose -debugdump runs while the match is paused; v1.0.0,
+# the reference, has no such option (game item 180).
+fetch_ikemen nightly
 ikemen_setup "$match"
 $trace replay -match "$match" -out "$work/match.replay" >/dev/null
 
