@@ -124,11 +124,13 @@ func (v *View) drawGhost(m *game.Match, d game.Drawn) {
 	}
 	v.sprite(Op{Sprite: k, Remap: remap, Mirror: mirror, Shade: ShadeTexture, Blend: l.blend, Colour: [4]float32{g.Mul[0], g.Mul[1], g.Mul[2], l.alpha}}, quad)
 	if g.Add != [3]float32{} {
+		// Ikemen GO adds, then multiplies: (colour + add) * mul (v1.0.0, sprite.frag.glsl:120-123).
+		add := [3]float32{g.Add[0] * g.Mul[0], g.Add[1] * g.Mul[1], g.Add[2] * g.Mul[2]}
 		blend := game.BlendAdd
 		if l.blend == game.BlendSub {
 			blend = game.BlendSub
 		}
-		v.sprite(Op{Sprite: k, Remap: remap, Mirror: mirror, Shade: ShadeAddPass, Blend: blend, Colour: [4]float32{g.Add[0], g.Add[1], g.Add[2], l.alpha}}, quad)
+		v.sprite(Op{Sprite: k, Remap: remap, Mirror: mirror, Shade: ShadeAddPass, Blend: blend, Colour: [4]float32{add[0], add[1], add[2], l.alpha}}, quad)
 	}
 }
 

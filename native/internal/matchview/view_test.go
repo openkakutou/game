@@ -748,8 +748,8 @@ func TestMatch_AGhostInAdd1DarkensWhatIsBehindItByHalf(t *testing.T) {
 	if passes[1].Blend != game.BlendAdd || passes[1].Colour != [4]float32{120.0 / 256, 120.0 / 256, 220.0 / 256, 1} {
 		t.Errorf("second pass = %v %v, want the sprite added in palcontrast", passes[1].Blend, passes[1].Colour)
 	}
-	if passes[2].Blend != game.BlendAdd || passes[2].Shade != ShadeAddPass || passes[2].Colour[0] != 30.0/255 {
-		t.Errorf("third pass = %+v, want palbright added", passes[2])
+	if passes[2].Blend != game.BlendAdd || passes[2].Shade != ShadeAddPass || passes[2].Colour[0] != float32(30.0)/255*(120.0/256) {
+		t.Errorf("third pass = %+v, want palbright added before palcontrast multiplies (sprite.frag.glsl:120-123)", passes[2])
 	}
 }
 

@@ -35,8 +35,8 @@ type Ghost struct {
 	Remaps evaluator.PalRemaps
 }
 
-// GhostDraw is a ghost to draw, tinted as a PalFX: colours multiplied by Mul
-// then Add added (0..1 scale). Step is how many steps back it is (0 for the
+// GhostDraw is a ghost to draw, tinted as a PalFX: Add added to its colours,
+// then the whole multiplied by Mul (0..1 scale). Step is how many steps back it is (0 for the
 // newest).
 type GhostDraw struct {
 	Ghost
@@ -93,6 +93,8 @@ func (a *AfterImage) Start(e evaluator.ControllerEvent) {
 			*p.dst = int(v[0])
 		}
 	}
+	// A timegap under 1 is 1 (bytecode.go:7328-7329).
+	a.timeGap = max(a.timeGap, 1)
 	triples := []struct {
 		name string
 		dst  *[3]int
@@ -138,8 +140,12 @@ func ghostTrans(e evaluator.ControllerEvent) (string, [2]int) {
 }
 
 // SetTime is AfterImageTime (bytecode.go:7414-7445): time (1 counts as 0)
-// starts the trail's time over.
+// starts the trail's time over. A trail that has ended is gone: nothing brings it
+// back but an AfterImage (char.go:13000-13007).
 func (a *AfterImage) SetTime(e evaluator.ControllerEvent) {
+	if len(a.ring) == 0 {
+		return
+	}
 	t := 0
 	if v := e.Param("time").Values; len(v) > 0 {
 		t = int(v[0])
@@ -163,7 +169,11 @@ func (a *AfterImage) Active() bool {
 // (recAndCue and recAfterImg, char.go:1487-1590).
 func (a *AfterImage) Record(g Ghost, paused bool) {
 	a.cue = afterImageCue{active: a.Active(), idx: a.idx, recCount: a.recCount, count: a.count}
-	if !a.cue.active || paused {
+	if !a.cue.active {
+		a.ring = nil
+		return
+	}
+	if paused {
 		return
 	}
 	if a.restGap <= 0 {

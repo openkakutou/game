@@ -139,3 +139,25 @@ func TestAfterImage_EndsWithItsTime(t *testing.T) {
 		t.Error("a time 3 trail still running after 10 ticks")
 	}
 }
+
+// A timegap under 1 counts as 1 (v1.0.0, bytecode.go:7328-7329).
+func TestAfterImage_ATimeGapOfZeroIsOne(t *testing.T) {
+	a := trailOf(5, map[string][]float64{"time": {-1}, "length": {4}, "framegap": {1}, "timegap": {0}})
+	if got := positions(a); !slices.Equal(got, []float64{3, 2, 1, 0}) {
+		t.Errorf("ghosts recorded at %v, want 3, 2, 1, 0", got)
+	}
+}
+
+// A trail that has ended is dropped as the fighter is drawn, and AfterImageTime then does nothing (v1.0.0,
+// char.go:13000-13007, bytecode.go:7428-7430).
+func TestAfterImage_ATimeGivenAfterItsEndDoesNotBringItBack(t *testing.T) {
+	a := trailOf(12, map[string][]float64{"time": {3}, "length": {2}, "framegap": {1}})
+	if a.Active() {
+		t.Fatal("the trail has not ended")
+	}
+	a.SetTime(aiEvent("AfterImageTime", map[string][]float64{"time": {5}}))
+	a.Record(Ghost{}, false)
+	if a.Active() || len(a.Ghosts(nil)) != 0 {
+		t.Error("AfterImageTime brought the trail back")
+	}
+}
