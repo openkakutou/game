@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: [180]
 ---
 # The fights follow the rest of Ikemen GO v1.0.0's rules
@@ -15,3 +15,6 @@ Engine v2.113.0 plays 222 recorded matches of real characters as Ikemen GO v1.0.
 - [x] The game plays with engine v2.113.0, in both builds
 - [x] The camera follows the helpers that ask for it, and `projstagebound` is counted from the view's limits, each with a test
 - [x] Replays of earlier versions are refused (`ReplayFormat` 22)
+
+## Result (2026-12-27)
+Engine v2.113.0. The camera takes the helpers the engine gives it, and the KO slow motion takes them too; the view's limits follow v1.0.0's formula, zoomout without autozoom included. The tests whose characters have no state 5900 wait for the fight, as Ikemen GO makes them wait. The 222 recorded matches are the engine's check; no new film was made of the game.

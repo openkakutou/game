@@ -39,6 +39,13 @@ func playUntil(t *testing.T, c *Core, req string, max int, done func(frameOf) bo
 	return f
 }
 
+// waitForFight plays the round's introduction with nothing held: the fixture's fighters have no
+// state 5900, so they answer to nothing before the fight.
+func waitForFight(t *testing.T, c *Core) {
+	t.Helper()
+	playUntil(t, c, `{`+oneTick+`}`, 400, func(frameOf) bool { return c.flow.flow.Match.RoundState() == 2 })
+}
+
 func roundEnded(f frameOf) bool { return f.Match["roundEnded"] == true }
 
 func TestRounds_ATimeoutWithNoDamageIsADrawAndTheNextRoundRestartsTheLayers(t *testing.T) {
@@ -52,8 +59,8 @@ func TestRounds_ATimeoutWithNoDamageIsADrawAndTheNextRoundRestartsTheLayers(t *t
 	if w := f.Match["wins"].([]any); w[0] != 0.0 || w[1] != 0.0 {
 		t.Errorf("wins = %v, want 0-0 for a draw", w)
 	}
-	// The torch (3 sprites: 10 ticks of image 0, 5 of image 1, looping) is fixed on the screen here (delta 0): it is on the tick's own image.
-	if got, want := torchOf(t, f.Match), [2]int{2, int(f.Match["tick"].(float64)) % 15 / 10}; got != want {
+	// The torch (3 sprites: 10 ticks of image 0, 5 of image 1, looping) is fixed on the screen here (delta 0): tick 1 shows its first instant.
+	if got, want := torchOf(t, f.Match), [2]int{2, (int(f.Match["tick"].(float64)) - 1) % 15 / 10}; got != want {
 		t.Errorf("torch at the round end = %v, want %v", got, want)
 	}
 
@@ -166,6 +173,7 @@ func TestHeldInputs_ReachTheFighters(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := shortMatch(t)
+			waitForFight(t, c)
 			f := playUntil(t, c, tc.req, 400, func(f frameOf) bool { return stateOf(t, f, tc.side) == 200 })
 			// The fixture's attack is state 200: only the fighter whose button is held is in it.
 			if stateOf(t, f, tc.other) == 200 {
@@ -177,6 +185,7 @@ func TestHeldInputs_ReachTheFighters(t *testing.T) {
 
 func TestHeldInputs_AreNotKeptFromOneFrameToTheNext(t *testing.T) {
 	c := shortMatch(t)
+	waitForFight(t, c)
 	playUntil(t, c, `{"elapsedMs":16.7,"p1":{"buttons":{"a":true}}}`, 400, func(f frameOf) bool { return stateOf(t, f, 0) == 200 })
 	// Back to standing with nothing held: the attack plays out, and no new one starts.
 	f := playUntil(t, c, `{"elapsedMs":16.7}`, 1000, func(f frameOf) bool { return stateOf(t, f, 0) == 0 })

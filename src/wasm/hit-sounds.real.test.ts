@@ -138,7 +138,7 @@ describe("a blow of the mannequin", () => {
       expect(sound.pcm.length).toBeGreaterThan(0);
       expect(sound.sampleRate).toBeGreaterThan(0);
     }
-  });
+  }, 20_000); // 700 frames of the real core: 2 s alone, more on a busy machine
 });
 
 resetCoreBridgeForTests();
