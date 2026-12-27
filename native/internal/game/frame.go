@@ -28,18 +28,26 @@ func (m *Match) AnimFrame(a Anim) (air.Frame, bool) {
 	return CurrentFrame(m.fighterAnims[a.Owner], a.No, a.Time)
 }
 
-// ShownTime is the time of the animation the tick draws, given the time its
-// counter reads at the tick's end: Ikemen GO sets the draw index, then steps the
+// ShownTime is the time of the animation of a projectile the tick draws, given
+// the time its counter reads at the tick's end: Ikemen GO sets the draw index, then steps the
 // element (Animation.Action, anim.go:923-932), so what is drawn is the element
 // of the tick before the step; one that has not stepped yet shows its first.
 func ShownTime(elapsed int) int { return max(elapsed-1, 0) }
 
-// DrawnAnim is the animation the fighter of slot is drawn with: Anim at the
-// time of ShownTime. The Clsn boxes and the 3D body keep the engine's time.
+// DrawnAnim is the animation the fighter of slot is drawn with (the engine's
+// Context.Drawn). The 3D body keeps the one it plays, Anim.
 func (m *Match) DrawnAnim(slot int) Anim {
-	a := m.Anim[slot]
-	a.Time = ShownTime(a.Time)
-	return a
+	return m.drawnAnim(slot, m.FighterContext(slot))
+}
+
+// drawnAnim is the animation the fighter or helper of ctx, on slot's side, is
+// drawn with.
+func (m *Match) drawnAnim(slot int, ctx *evaluator.Context) Anim {
+	owner := slot
+	if ctx.Drawn.FromOpponent {
+		owner = m.opponentSlot(slot)
+	}
+	return Anim{No: ctx.Drawn.No, Time: ctx.Drawn.Time, Owner: owner}
 }
 
 // BodyKind is how a fighter's body is drawn this tick.

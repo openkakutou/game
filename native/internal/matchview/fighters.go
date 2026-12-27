@@ -94,9 +94,7 @@ func (v *View) drawGhost(m *game.Match, d game.Drawn) {
 	if m.Fighter(d.Slot) == nil {
 		return
 	}
-	shown := g.Anim
-	shown.Time = game.ShownTime(shown.Time)
-	fr, ok := m.AnimFrame(shown)
+	fr, ok := m.AnimFrame(g.Anim)
 	if !ok || fr.IsBlank() {
 		return
 	}
@@ -118,14 +116,19 @@ func (v *View) drawGhost(m *game.Match, d game.Drawn) {
 	x, y := sx+ox*kx, sy+oy*ky
 	wd, ht := float32(size.W)*kx, float32(size.H)*ky
 	quad := box(x, y, x+wd, y+ht)
-	blend := game.BlendNormal
-	if m.AfterImages[d.Slot].Additive {
-		blend = game.BlendAdd
-	}
 	remap := v.usableRemap(k, v.paletteOf(k, g.Remaps))
-	v.sprite(Op{Sprite: k, Remap: remap, Mirror: mirror, Shade: ShadeTexture, Blend: blend, Colour: [4]float32{g.Mul[0], g.Mul[1], g.Mul[2], 1}}, quad)
+	trail := &m.AfterImages[d.Slot]
+	l := lookOf(trail.Trans, trail.Alpha, string(fr.Blend), game.Tint{})
+	if l.darkens && l.backdrop < 1 {
+		v.sprite(Op{Sprite: k, Remap: remap, Mirror: mirror, Shade: ShadeAddPass, Blend: game.BlendDarken, Colour: [4]float32{0, 0, 0, 1 - l.backdrop}}, quad)
+	}
+	v.sprite(Op{Sprite: k, Remap: remap, Mirror: mirror, Shade: ShadeTexture, Blend: l.blend, Colour: [4]float32{g.Mul[0], g.Mul[1], g.Mul[2], l.alpha}}, quad)
 	if g.Add != [3]float32{} {
-		v.sprite(Op{Sprite: k, Remap: remap, Mirror: mirror, Shade: ShadeAddPass, Blend: game.BlendAdd, Colour: [4]float32{g.Add[0], g.Add[1], g.Add[2], 1}}, quad)
+		blend := game.BlendAdd
+		if l.blend == game.BlendSub {
+			blend = game.BlendSub
+		}
+		v.sprite(Op{Sprite: k, Remap: remap, Mirror: mirror, Shade: ShadeAddPass, Blend: blend, Colour: [4]float32{g.Add[0], g.Add[1], g.Add[2], l.alpha}}, quad)
 	}
 }
 

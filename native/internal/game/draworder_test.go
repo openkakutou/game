@@ -132,7 +132,7 @@ func TestDrawOrder_HelpersAndProjectilesComeWithTheirPlaceAndSize(t *testing.T) 
 	helper := engine.Helper{}
 	helper.Context.HeldPos = match.Position{X: 40, Y: 10}
 	helper.Context.Facing = match.FacingLeft
-	helper.Context.Anim, helper.Context.AnimElapsed = 7, 3
+	helper.Context.Drawn = evaluator.DrawnAnim{No: 7, Time: 2}
 	helper.Context.Consts = sizeScales(t, "xscale = 0.6\nyscale = 0.7\n")
 	m.runtimes[0].Helpers = []engine.Helper{helper}
 	m.runtimes[1].Projectiles = []engine.Projectile{{Scl: 0.5, Scale: [2]float64{2, 3}, Position: match.Position{X: 10, Y: 4}, Facing: match.FacingRight, Anim: 9, AnimTime: 2}}
@@ -316,12 +316,12 @@ func TestDrawOrder_AGhostIsDrawnAtItsFightersPriorityLessTwoAndAStep(t *testing.
 	m := drawnMatch(t)
 	m.AfterImages[0].Start(aiEvent("AfterImage", map[string][]float64{"time": {-1}, "length": {8}, "framegap": {2}}))
 	for range 10 {
-		m.AfterImages[0].Record(Ghost{})
+		m.AfterImages[0].Record(Ghost{}, false)
 	}
 	m.runtimes[0].Explods = []engine.Explod{{SprPriority: -3}}
 	list := m.DrawOrder(nil)
-	// kfm is a MUGEN character: 3 ghosts, at -2, -3 and -4. The explod at -3 ties with the ghost of step 1 and, added after it, is under it.
-	sameNames(t, list, "a02", "e00", "a01", "a00", "f1", "f0")
+	// 4 ghosts, at -2, -3, -4 and -5. The explod at -3 ties with the ghost of step 1 and, added after it, is under it.
+	sameNames(t, list, "a03", "a02", "e00", "a01", "a00", "f1", "f0")
 }
 
 func TestDrawOrder_AGhostRecordedAtALowerPriorityKeepsIt(t *testing.T) {
@@ -329,7 +329,7 @@ func TestDrawOrder_AGhostRecordedAtALowerPriorityKeepsIt(t *testing.T) {
 	m.runtimes[0].Context.SprPriority = 5
 	m.AfterImages[0].Start(aiEvent("AfterImage", map[string][]float64{"time": {-1}, "length": {5}, "framegap": {2}}))
 	for range 6 {
-		m.AfterImages[0].Record(Ghost{Priority: -10})
+		m.AfterImages[0].Record(Ghost{Priority: -10}, false)
 	}
 	var priorities []int
 	for _, d := range m.DrawOrder(nil) {
@@ -348,7 +348,7 @@ func TestDrawOrder_AndTheTintsDoNotAllocateOnceWarm(t *testing.T) {
 	m := drawnMatch(t)
 	m.AfterImages[0].Start(aiEvent("AfterImage", map[string][]float64{"time": {-1}, "length": {8}, "framegap": {2}}))
 	for range 10 {
-		m.AfterImages[0].Record(Ghost{})
+		m.AfterImages[0].Record(Ghost{}, false)
 	}
 	m.runtimes[0].Context.PalFX = palFXOf(10)
 	m.runtimes[0].Helpers = []engine.Helper{{Serial: 3}}

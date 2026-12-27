@@ -49,7 +49,7 @@ func TestMatch_AThrownKfmsAnimationAndGhostNameTheThrower(t *testing.T) {
 	}
 	a := &m.AfterImages[match.SideP2]
 	last := a.ring[(a.idx+len(a.ring)-1)%len(a.ring)]
-	if last.Anim != m.Anim[match.SideP2] {
-		t.Errorf("last ghost = %+v, want P2's animation %+v", last.Anim, m.Anim[match.SideP2])
+	if last.Anim != m.DrawnAnim(1) || last.Anim.Owner != 0 {
+		t.Errorf("last ghost = %+v, want what P2 is drawn with, %+v, owned by P1", last.Anim, m.DrawnAnim(1))
 	}
 }

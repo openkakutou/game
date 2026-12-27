@@ -793,6 +793,7 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 		m.drawForMusic()
 	}
 	stageFrozen := m.timePaused()
+	held := m.heldByPause()
 	cfg := engine.TickConfig{Bounds: &m.Bounds, Screen: m.Screen(), Camera: m.EngineCamera(), FollowCamera: m.followTargets, Tick: m.tick, ComboWindow: engine.DefaultComboWindow, HomeSide: m.Setup.HomeSide}
 	sounds, err := m.advance(&in, cfg)
 	if err != nil {
@@ -828,7 +829,7 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 		if m.Present(slot) {
 			st := m.FighterState(slot)
 			ctx := m.FighterContext(slot)
-			m.AfterImages[slot].Record(Ghost{Anim: m.Anim[slot], Position: drawnPosition(ctx), Scale: DrawScale(ctx), OffsetFix: AnimOffsetFix(ctx), Facing: st.Facing, Priority: ctx.SprPriority, Remaps: ctx.PalRemaps})
+			m.AfterImages[slot].Record(Ghost{Anim: m.DrawnAnim(slot), Position: drawnPosition(ctx), Scale: DrawScale(ctx), OffsetFix: AnimOffsetFix(ctx), Facing: st.Facing, Priority: ctx.SprPriority - 2, Remaps: ctx.PalRemaps}, held[slot])
 		}
 	}
 	m.Sparks.Add(events, sources)
@@ -918,6 +919,27 @@ func (m *Match) advance(in *[match.MaxPlayers]input.TickInput, cfg engine.TickCo
 // timePaused reports a pause or super pause running, before a tick's step.
 func (m *Match) timePaused() bool {
 	return m.State.PauseTime > 0 || m.State.SuperTime > 0
+}
+
+// heldByPause is, by slot, whether a pause or a super pause leaves the fighter
+// no move time in the tick to come (Char.actionPrepare, v1.0.0,
+// char.go:11722-11732).
+func (m *Match) heldByPause() (held [match.MaxPlayers]bool) {
+	if !m.timePaused() {
+		return held
+	}
+	for slot := range held {
+		if !m.Present(slot) {
+			continue
+		}
+		rt := m.runtime(slot)
+		moveTime := rt.PauseMoveTime
+		if m.State.SuperTime > 0 {
+			moveTime = rt.SuperMoveTime
+		}
+		held[slot] = moveTime <= 0
+	}
+	return held
 }
 
 // countFightTick counts the tick just stepped as fight time when the engine
@@ -1126,7 +1148,7 @@ func (m *Match) Trans(slot int) (string, [2]int) {
 
 // Ghosts appends to dst side's afterimage ghosts to draw, newest first.
 func (m *Match) Ghosts(slot int, dst []GhostDraw) []GhostDraw {
-	return m.AfterImages[slot].Ghosts(dst, m.program(slot).IkemenVersion == [3]uint16{})
+	return m.AfterImages[slot].Ghosts(dst)
 }
 
 // HoldFrame is a frame the KO slow motion holds: nothing steps, but Ikemen GO's

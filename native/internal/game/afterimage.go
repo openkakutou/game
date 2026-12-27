@@ -1,7 +1,6 @@
 package game
 
 import (
-	"math"
 	"strings"
 
 	"github.com/openkakutou/engine/v2/evaluator"
@@ -20,9 +19,9 @@ type Anim struct {
 	Owner    int
 }
 
-// Ghost is one recorded frame of an afterimage: the fighter's animation,
-// where (in the common space) and facing which way, the size its sprite is
-// drawn at, and the sprpriority the fighter had.
+// Ghost is one recorded frame of an afterimage: the animation the fighter was
+// drawn with (Match.DrawnAnim), where (in the common space) and facing which way, the size its sprite is
+// drawn at, and its sprpriority, 2 under the fighter's (char.go:1525).
 type Ghost struct {
 	Anim     Anim
 	Position match.Position
@@ -45,30 +44,46 @@ type GhostDraw struct {
 	Step     int
 }
 
-// AfterImage is a fighter's afterimage trail (Ikemen GO AfterImage,
-// char.go:1413-1790): every timegap ticks it records the fighter's frame;
+// AfterImage is a fighter's afterimage trail (Ikemen GO AfterImage, v1.0.0,
+// char.go:1300-1590): every timegap ticks it records the fighter's frame;
 // every framegap-th record shows behind the fighter, its colours darkening
 // step by step (palbright + paladd per step, palcontrast times palmul per
 // step), for time ticks.
-// shortcut: palcolor, palinvertall, palhueshift and the alpha of trans are
-// not applied; trans add / add1 draws additively.
+// shortcut: palcolor, palinvertall and palhueshift are not applied, and
+// ignorehitpause = 0 is not read (a hit pause goes on recording, as by
+// default).
 type AfterImage struct {
 	time, length, timeGap, frameGap int
-	bright, contrast, postBright    [3]float64
-	add, mul                        [3]float64
-	Additive                        bool
-	ring                            []Ghost
-	idx, recCount, restGap, count   int
+	bright, contrast, postBright    [3]int
+	add                             [3]int
+	mul                             [3]float32
+	// Trans and Alpha are how the ghosts mix with what is behind them, as
+	// SpriteBlend and AddAlphaBackdrop read them; Trans is "" for the blend of
+	// the frame recorded.
+	Trans                         string
+	Alpha                         [2]int
+	ring                          []Ghost
+	idx, recCount, restGap, count int
+	// cue is the trail as the last tick draws it.
+	cue afterImageCue
+}
+
+// afterImageCue is what the ghosts are read from: Ikemen GO adds the images of
+// a tick to its drawing before it records the tick (recAndCue, char.go:
+// 1547-1590), so the newest ghost is framegap records before the present one.
+type afterImageCue struct {
+	active               bool
+	idx, recCount, count int
 }
 
 // Start begins the trail an AfterImage event asks for (afterImage.Run,
-// bytecode.go:8040-8090): time 1, length 20, palbright 30,30,30,
+// bytecode.go:7280-7412): time 1, length 20, palbright 30,30,30,
 // palcontrast 120,120,220, palpostbright 0, paladd 10,10,25, palmul
 // .65,.65,.75, timegap 1, framegap 4, unless given.
 func (a *AfterImage) Start(e evaluator.ControllerEvent) {
 	*a = AfterImage{time: 1, length: 20, timeGap: 1, frameGap: 4,
-		bright: [3]float64{30, 30, 30}, contrast: [3]float64{120, 120, 220},
-		add: [3]float64{10, 10, 25}, mul: [3]float64{0.65, 0.65, 0.75}}
+		bright: [3]int{30, 30, 30}, contrast: [3]int{120, 120, 220},
+		add: [3]int{10, 10, 25}, mul: [3]float32{0.65, 0.65, 0.75}}
 	ints := []struct {
 		name string
 		dst  *int
@@ -80,18 +95,49 @@ func (a *AfterImage) Start(e evaluator.ControllerEvent) {
 	}
 	triples := []struct {
 		name string
-		dst  *[3]float64
-	}{{"palbright", &a.bright}, {"palcontrast", &a.contrast}, {"palpostbright", &a.postBright}, {"paladd", &a.add}, {"palmul", &a.mul}}
+		dst  *[3]int
+	}{{"palbright", &a.bright}, {"palcontrast", &a.contrast}, {"palpostbright", &a.postBright}, {"paladd", &a.add}}
 	for _, p := range triples {
-		copy(p.dst[:], e.Param(p.name).Values)
+		for i, v := range firstThree(e.Param(p.name).Values) {
+			p.dst[i] = int(v)
+		}
 	}
-	trans := strings.ToLower(e.Param("trans").Raw)
-	a.Additive = strings.HasPrefix(trans, "add")
+	for i, v := range firstThree(e.Param("palmul").Values) {
+		a.mul[i] = float32(v)
+	}
+	a.Trans, a.Alpha = ghostTrans(e)
 	a.length = min(max(a.length, 1), maxAfterImageLength)
-	a.ring = make([]Ghost, a.length)
+	// One more than the length: the cue reads the oldest image it may show after
+	// the tick has recorded its own.
+	a.ring = make([]Ghost, a.length+1)
 }
 
-// SetTime is AfterImageTime (bytecode.go:8090-8104): time (1 counts as 0)
+// firstThree is values cut to the three a colour has.
+func firstThree(values []float64) []float64 { return values[:min(len(values), 3)] }
+
+// ghostTrans is the trans type and the alphas of an AfterImage event: every
+// addition is one with alphas (255 and 255 for add, 255 and 128 for add1, 255
+// and 0 for addalpha), which alpha replaces (paramTrans, v1.0.0,
+// compiler.go:6430-6446).
+func ghostTrans(e evaluator.ControllerEvent) (string, [2]int) {
+	trans := strings.ToLower(strings.TrimSpace(e.Param("trans").Raw))
+	alphas := map[string][2]int{"add": {255, 255}, "add1": {255, 128}, "addalpha": {255, 0}}
+	alpha, adds := alphas[trans]
+	if trans == "default" {
+		trans = ""
+	}
+	if !adds {
+		return trans, [2]int{255, 0}
+	}
+	for i, v := range e.Param("alpha").Values {
+		if i < len(alpha) {
+			alpha[i] = min(max(int(v), 0), 255)
+		}
+	}
+	return "addalpha", alpha
+}
+
+// SetTime is AfterImageTime (bytecode.go:7414-7445): time (1 counts as 0)
 // starts the trail's time over.
 func (a *AfterImage) SetTime(e evaluator.ControllerEvent) {
 	t := 0
@@ -104,7 +150,7 @@ func (a *AfterImage) SetTime(e evaluator.ControllerEvent) {
 	a.time, a.count = t, 0
 }
 
-// Active reports the trail running (isActive, char.go:1697-1704).
+// Active reports the trail running (isActive, char.go:1537-1545).
 func (a *AfterImage) Active() bool {
 	if a.time == 0 || a.timeGap < 1 || a.frameGap < 1 || len(a.ring) == 0 {
 		return false
@@ -112,10 +158,12 @@ func (a *AfterImage) Active() bool {
 	return a.time < 0 || a.count < a.timeGap*a.length+a.time-1
 }
 
-// Record records the fighter's frame this tick (recAfterImg,
-// char.go:1587-1695).
-func (a *AfterImage) Record(g Ghost) {
-	if !a.Active() {
+// Record ends a tick of the trail: the ghosts to draw are those of before it,
+// then the fighter's frame g is recorded, unless a pause holds the fighter
+// (recAndCue and recAfterImg, char.go:1487-1590).
+func (a *AfterImage) Record(g Ghost, paused bool) {
+	a.cue = afterImageCue{active: a.Active(), idx: a.idx, recCount: a.recCount, count: a.count}
+	if !a.cue.active || paused {
 		return
 	}
 	if a.restGap <= 0 {
@@ -129,24 +177,19 @@ func (a *AfterImage) Record(g Ghost) {
 }
 
 // Ghosts appends to dst the ghosts to draw, newest first (recAndCue,
-// char.go:1706-1790). mugen is a character without ikemenversion: MUGEN
-// samples one record closer to the present.
-func (a *AfterImage) Ghosts(dst []GhostDraw, mugen bool) []GhostDraw {
+// char.go:1547-1586).
+func (a *AfterImage) Ghosts(dst []GhostDraw) []GhostDraw {
 	dst = dst[:0]
-	if !a.Active() {
+	if !a.cue.active {
 		return dst
 	}
-	usable := min(a.recCount-1, a.length)
-	if mugen {
-		usable = min(a.recCount, a.length-1)
-	}
-	steps := max(usable, 0) / a.frameGap
+	steps := min(a.cue.recCount, a.length) / a.frameGap
 	add, mul := a.bright, a.contrast
 	for step := range steps {
 		if step > 0 {
 			for j := range 3 {
 				add[j] += a.add[j]
-				mul[j] *= a.mul[j]
+				mul[j] = int(float32(mul[j]) * a.mul[j])
 			}
 			if step == 1 {
 				for j := range 3 {
@@ -154,21 +197,16 @@ func (a *AfterImage) Ghosts(dst []GhostDraw, mugen bool) []GhostDraw {
 				}
 			}
 		}
-		i := (step + 1) * a.frameGap
-		idx := a.idx - i - 1
-		if mugen {
-			idx++
-		}
-		idx = ((idx % len(a.ring)) + len(a.ring)) % len(a.ring)
-		if a.time > 0 && a.count/a.timeGap-i >= (a.time-2)/a.timeGap+1 {
+		back := (step + 1) * a.frameGap
+		if a.time > 0 && a.cue.count/a.timeGap-back >= (a.time-2)/a.timeGap+1 {
 			continue
 		}
 		var d GhostDraw
-		d.Ghost = a.ring[idx]
+		d.Ghost = a.ring[(a.cue.idx-back+len(a.ring))%len(a.ring)]
 		d.Step = step
 		for j := range 3 {
-			d.Mul[j] = float32(math.Floor(mul[j]) / 256)
-			d.Add[j] = float32(add[j] / 255)
+			d.Mul[j] = float32(mul[j]) / 256
+			d.Add[j] = float32(add[j]) / 255
 		}
 		dst = append(dst, d)
 	}

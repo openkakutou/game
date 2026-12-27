@@ -12,6 +12,7 @@ import (
 
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
+	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/stage"
 )
@@ -699,13 +700,13 @@ func TestLoadLazy_ARemapIsDecodedOnceAndAnEagerViewLeavesItAlone(t *testing.T) {
 }
 
 // kfm's stand animation (action 0) shows sprite 0,0 for 10 ticks, 0,1 for 7, then 0,2.
-// The tick's counter is read at its end: the element drawn is the one of the
-// tick before the step (Ikemen GO draws the index Animation.Action sets before
-// it steps), a tick earlier than the counter says.
-func TestMatch_DrawsTheElementOfTheTickBeforeTheStep(t *testing.T) {
+// A fighter is drawn with what the engine says it is drawn with (Context.Drawn), not
+// with the animation it is at.
+func TestMatch_DrawsTheElementTheEngineSays(t *testing.T) {
 	v, f, _ := kfmFlow(t, 60)
-	for _, c := range []struct{ time, image int }{{1, 0}, {10, 0}, {11, 1}, {17, 1}, {18, 2}} {
-		f.Match.Anim[0] = game.Anim{No: 0, Time: c.time, Owner: 0}
+	f.Match.Anim[0] = game.Anim{No: 0, Time: 30, Owner: 0}
+	for _, c := range []struct{ time, image int }{{0, 0}, {9, 0}, {10, 1}, {16, 1}, {17, 2}} {
+		f.Match.FighterContext(0).Drawn = evaluator.DrawnAnim{No: 0, Time: c.time}
 		var l List
 		v.Match(&l, f)
 		got := -1
@@ -713,8 +714,42 @@ func TestMatch_DrawsTheElementOfTheTickBeforeTheStep(t *testing.T) {
 			got = op.Sprite.Image
 		}
 		if got != c.image {
-			t.Errorf("counter at %d: sprite 0,%d drawn, want 0,%d", c.time, got, c.image)
+			t.Errorf("drawn at %d: sprite 0,%d drawn, want 0,%d", c.time, got, c.image)
 		}
+	}
+}
+
+// The ghosts of an afterimage in add1 keep half of what is behind them (alphas 255
+// and 128, v1.0.0, compiler.go:6439-6441), then are added: a pass that darkens,
+// one for the sprite and one for its added colour. (The fighter and its shadow are
+// drawn with a normal blend.)
+func TestMatch_AGhostInAdd1DarkensWhatIsBehindItByHalf(t *testing.T) {
+	v, f, _ := kfmFlow(t, 60)
+	trail := &f.Match.AfterImages[0]
+	trail.Start(evaluator.ControllerEvent{Type: "AfterImage", Params: []evaluator.EventParam{
+		{Name: "time", Values: []float64{-1}}, {Name: "framegap", Values: []float64{1}}, {Name: "length", Values: []float64{1}}, {Name: "trans", Raw: "add1"}}})
+	ghost := game.Ghost{Anim: game.Anim{No: 0, Time: 0}, Scale: [2]float64{1, 1}, Facing: match.FacingRight, Priority: -2}
+	trail.Record(ghost, false)
+	trail.Record(ghost, false)
+	var l List
+	v.Match(&l, f)
+	var passes []Op
+	for _, op := range l.Ops {
+		if op.Kind == OpSprite && op.Sprite.Sheet == 0 && op.Sprite.Group == 0 && op.Sprite.Image == 0 && op.Blend != game.BlendNormal {
+			passes = append(passes, op)
+		}
+	}
+	if len(passes) != 3 {
+		t.Fatalf("%d passes, want 3: %+v", len(passes), passes)
+	}
+	if passes[0].Blend != game.BlendDarken || passes[0].Colour[3] != 1-float32(128)/255 {
+		t.Errorf("first pass = blend %v weight %v, want one that darkens by 127/255", passes[0].Blend, passes[0].Colour[3])
+	}
+	if passes[1].Blend != game.BlendAdd || passes[1].Colour != [4]float32{120.0 / 256, 120.0 / 256, 220.0 / 256, 1} {
+		t.Errorf("second pass = %v %v, want the sprite added in palcontrast", passes[1].Blend, passes[1].Colour)
+	}
+	if passes[2].Blend != game.BlendAdd || passes[2].Shade != ShadeAddPass || passes[2].Colour[0] != 30.0/255 {
+		t.Errorf("third pass = %+v, want palbright added", passes[2])
 	}
 }
 
@@ -722,7 +757,7 @@ func TestMatch_DrawsTheElementOfTheTickBeforeTheStep(t *testing.T) {
 // ops name its own sheet, whatever animation owner the frame comes from.
 func TestMatch_AThrownFighterIsDrawnWithItsOwnSprites(t *testing.T) {
 	v, f, _ := kfmFlow(t, 60)
-	f.Match.Anim[1] = game.Anim{No: 0, Time: 20, Owner: 0}
+	f.Match.FighterContext(1).Drawn = evaluator.DrawnAnim{No: 0, Time: 19, FromOpponent: true}
 	var l List
 	v.Match(&l, f)
 	own, others := 0, 0
@@ -745,7 +780,7 @@ func TestMatch_AThrownFighterIsDrawnWithItsOwnSprites(t *testing.T) {
 func TestMatch_AThrownFightersShadowIsCastFromItsOwnSprites(t *testing.T) {
 	v, f, _ := kfmFlow(t, 60)
 	f.Stage.Shadow.Intensity, f.Stage.Shadow.XScale, f.Stage.Shadow.YScale, f.Stage.Shadow.YDelta = 96, 1, 0.3, 1
-	f.Match.Anim[1] = game.Anim{No: 0, Time: 20, Owner: 0}
+	f.Match.FighterContext(1).Drawn = evaluator.DrawnAnim{No: 0, Time: 19, FromOpponent: true}
 	var l List
 	v.Match(&l, f)
 	shadows := map[int]int{}
