@@ -78,7 +78,7 @@ func hitWinType(h *evaluator.GetHit) view.WinType {
 // keeps the first yes, but for a time over, which starts over each time.
 func (m *Match) noteWinKind(decided round.RoundResult) {
 	winner, won := winnerOf(decided)
-	if !won || m.clock() == nil || m.roundIntro() < -m.hitTime() {
+	if !won || m.clock() == nil || m.clock().Intro() < -m.hitTime() {
 		return
 	}
 	win := &m.roundWin[winner]
@@ -125,7 +125,7 @@ func (m *Match) noteRoundWin(decided round.RoundResult, over bool) {
 	if m.winNoted || decided.Outcome == round.OutcomeNone {
 		return
 	}
-	if !over && m.roundIntro() > -m.hitTime() {
+	if !over && m.clock().Intro() > -m.hitTime() {
 		return
 	}
 	m.winNoted = true
@@ -148,7 +148,7 @@ func (m *Match) WinsShown(side int) []view.Win {
 // posing reports the win poses reached: over.wintime ticks into RoundState 4,
 // which begins over.waittime ticks after the decision (system.go:3478-3485).
 func (m *Match) posing() bool {
-	return m.roundIntro() <= -(m.timings.OverWaitTime + m.timings.OverWinTime)
+	return m.clock().Intro() <= -(m.timings.OverWaitTime + m.timings.OverWinTime)
 }
 
 // forgetRoundWin takes back the win of a round that is played again.

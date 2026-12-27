@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The end of a round is Ikemen GO v1.0.0's: a KO in the very moment the time runs out counts as a KO, a blow just after it still changes who wins on life, and lives are compared as a share of each fighter's full life.
+- When the time runs out, the poses and the next round come on the right picture, no longer a sixtieth of a second late.
+
 ## [0.76.0] - 2026-12-27
 
 ### Added

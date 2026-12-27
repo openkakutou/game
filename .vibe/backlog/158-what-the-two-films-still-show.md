@@ -42,3 +42,4 @@ Left on 2026-12-27, all measured or read beside Ikemen GO v1.0.0:
 - the timer's last ten seconds pulse one tick ahead (they were two); cause not proved;
 - `palcolor`, `palhue`, `palinvertall` and `ignorehitpause = 0` of an AfterImage, and the `dir` of a shake, are not applied;
 - a stage with several musics, or one for the last round, low life or the victory, draws more random numbers there than here.
+- settled later that day (engine v2.113.0): the end of the time is decided in its own tick, so the poses and the next round are no longer a tick late (`Match.roundIntro` is gone).

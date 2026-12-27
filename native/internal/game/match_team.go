@@ -8,7 +8,6 @@ import (
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
-	"github.com/openkakutou/engine/v2/round"
 	"github.com/openkakutou/game/native/internal/mode"
 	"github.com/openkakutou/stage"
 )
@@ -195,7 +194,6 @@ func (m *Match) resetTeam() error {
 // after it, as advance does for two fighters.
 func (m *Match) advanceTeam(in *[match.MaxPlayers]input.TickInput, cfg engine.TickConfig) ([match.MaxPlayers][]evaluator.SoundEvent, error) {
 	m.team.ClutchThreshold = m.ClutchThreshold
-	decidedBefore := m.team.Decided.Outcome != round.OutcomeNone
 	if err := m.team.Step(*in, cfg); err != nil {
 		return [match.MaxPlayers][]evaluator.SoundEvent{}, err
 	}
@@ -203,7 +201,7 @@ func (m *Match) advanceTeam(in *[match.MaxPlayers]input.TickInput, cfg engine.Ti
 	m.heldFrames = max(m.team.Frames-1, 0)
 	m.syncState()
 	m.noteKnockOuts()
-	m.settleRound(m.team.Decided, decidedBefore, m.team.Over)
+	m.settleRound(m.team.Decided, m.team.Over)
 	return m.team.Last.Sounds, nil
 }
 

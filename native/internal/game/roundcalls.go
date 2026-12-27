@@ -1,7 +1,6 @@
 package game
 
 import (
-	engine "github.com/openkakutou/engine/v2"
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/round"
 	"github.com/openkakutou/game/native/internal/mode"
@@ -136,42 +135,13 @@ func (m *Match) roundClock() (clock view.RoundClock, running bool) {
 		return view.RoundClock{}, false
 	}
 	return view.RoundClock{
-		Intro:      m.roundIntro(),
+		Intro:      m.clock().Intro(),
 		Finish:     finishes[m.DecidedResult().Outcome],
 		SkipRound:  m.globalAsserted("skiprounddisplay"),
 		SkipFight:  m.globalAsserted("skipfightdisplay"),
 		SkipFinish: m.globalAsserted("skipkodisplay"),
 		SkipWin:    m.globalAsserted("skipwindisplay"),
 	}, true
-}
-
-// roundIntro is Ikemen GO's sys.intro after the last tick. It is the engine's
-// own but when the time runs out: Ikemen GO finds the round decided in the step
-// that takes the timer to 0 (stepRoundState, system.go:3377-3391), and counts
-// from there, where the engine's clock starts on the next tick. The value is
-// then the one that tick will give, on a copy of the clock.
-// shortcut: the engine v2.108.0 ends a time over a tick late, and the poses
-// with it; upgrade when its clock counts on the tick the timer runs out
-// (TestRoundIntro_TheEngineStillStartsATimeOverATickLate then fails).
-func (m *Match) roundIntro() int {
-	outcome := m.DecidedResult().Outcome
-	if outcome != round.OutcomeTimeout && outcome != round.OutcomeTimeoutDraw {
-		return m.clock().Intro()
-	}
-	next := *m.clock()
-	next.Step(false, true, m.settled())
-	return next.Intro()
-}
-
-// settled reports every fighter at rest, which the win poses wait for
-// (system.go:3441-3466); a member on standby is not waited for.
-func (m *Match) settled() bool {
-	for slot := range match.MaxPlayers {
-		if m.Present(slot) && !m.Standby(slot) && !engine.Settled(m.runtime(slot)) {
-			return false
-		}
-	}
-	return true
 }
 
 // dialogueActive reports a character dialogue playing.

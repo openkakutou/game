@@ -794,7 +794,7 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 	}
 	stageFrozen := m.timePaused()
 	held := m.heldByPause()
-	cfg := engine.TickConfig{Bounds: &m.Bounds, Screen: m.Screen(), Camera: m.EngineCamera(), FollowCamera: m.followTargets, Tick: m.tick, ComboWindow: engine.DefaultComboWindow, HomeSide: m.Setup.HomeSide}
+	cfg := engine.TickConfig{Bounds: &m.Bounds, Screen: m.Screen(), Camera: m.EngineCamera(), FollowCamera: m.followTargets, Tick: m.tick, ComboWindow: engine.DefaultComboWindow, HomeSide: m.Setup.HomeSide, NoKO: m.Setup.Training}
 	sounds, err := m.advance(&in, cfg)
 	if err != nil {
 		return err
@@ -903,7 +903,6 @@ func (m *Match) advance(in *[match.MaxPlayers]input.TickInput, cfg engine.TickCo
 	// life and power, ResetPositions) goes in, the tick's changes come back.
 	m.runner.State, m.runner.Runtimes = m.State, m.runtimes
 	m.runner.ClutchThreshold = m.ClutchThreshold
-	decidedBefore := m.runner.Decided.Outcome != round.OutcomeNone
 	if err := m.runner.Step(pair, cfg); err != nil {
 		return sounds, err
 	}
@@ -911,7 +910,7 @@ func (m *Match) advance(in *[match.MaxPlayers]input.TickInput, cfg engine.TickCo
 	m.heldFrames = max(m.runner.Frames-1, 0)
 	m.State, m.runtimes = m.runner.State, m.runner.Runtimes
 	m.noteKnockOuts()
-	m.settleRound(m.runner.Decided, decidedBefore, m.runner.Over)
+	m.settleRound(m.runner.Decided, m.runner.Over)
 	copy(sounds[:], m.runner.Last.Sounds[:])
 	return sounds, nil
 }
@@ -967,8 +966,9 @@ func (m *Match) RoundTimeLeftAndElapsed() (left, elapsed int) {
 
 // settleRound takes the runner's round result after a tick: the KO slow
 // motion, and at the end of the round the wins and the match's outcome.
-func (m *Match) settleRound(decided round.RoundResult, decidedBefore, over bool) {
-	if decided.Outcome != round.OutcomeNone && !decidedBefore {
+func (m *Match) settleRound(decided round.RoundResult, over bool) {
+	// The engine decides again until over.hittime has passed: the last decision is the round's.
+	if decided.Outcome != round.OutcomeNone {
 		m.LastRound = decided
 	}
 	m.noteWinKind(decided)

@@ -195,8 +195,10 @@ func TestRoundCalls_TheRoundCallStepsBeforeTheIntroCountsDown(t *testing.T) {
 
 // A blow on tick D has sys.intro at -1 after tick D+1: the KO call shows at D+2,
 // the first act that sees it, and the win call at the first one that sees less
-// than -over.waittime (fightscreen.go:3624-3632, 3888), D + 1 + 30 + 1, with the
-// names, the perfect and their sounds.
+// than -over.waittime (fightscreen.go:3624-3632, 3888), with the names, the perfect
+// and their sounds. That is D + 1 + 30 + 1 for fighters at rest by then; this one's
+// life is taken without a blow, so it falls from 5030 and lies down 10 ticks later
+// (char.go:12218-12244), which the wait before the poses waits for.
 func TestRoundCalls_AKOsCallsFollowTheClockOfTheTickBefore(t *testing.T) {
 	f := callsFlow(t, Setup{Rounds: 1})
 	toFight(t, f)
@@ -207,8 +209,8 @@ func TestRoundCalls_AKOsCallsFollowTheClockOfTheTickBefore(t *testing.T) {
 		t.Errorf("KO call at tick %d with %v, want tick %d and %v", koTick, heard, decided+2, sounds(4))
 	}
 	winTick, heard := firstShown(t, f, view.CallWin)
-	if winTick != decided+32 || !slices.Equal(heard, sounds(6, 8)) {
-		t.Errorf("win call at tick %d with %v, want tick %d and %v", winTick, heard, decided+32, sounds(6, 8))
+	if winTick != decided+42 || !slices.Equal(heard, sounds(6, 8)) {
+		t.Errorf("win call at tick %d with %v, want tick %d and %v", winTick, heard, decided+42, sounds(6, 8))
 	}
 	if !slices.Equal(f.callState.WinnerNames, []string{"Kung Fu Man"}) || !slices.Equal(f.callState.LoserNames, []string{"Kung Fu Man"}) {
 		t.Errorf("names %q and %q, want Kung Fu Man for both", f.callState.WinnerNames, f.callState.LoserNames)
@@ -243,17 +245,6 @@ func TestRoundCalls_ATimeOversCallsCountFromTheTickTheTimerRunsOut(t *testing.T)
 				t.Errorf("call at tick %d with %v, want tick %d and %v", tick, heard, decided+31, c.want)
 			}
 		})
-	}
-}
-
-// The game makes up for the engine's time over, a tick late (Match.roundIntro).
-// When this fails the engine has caught up: roundIntro is then the clock's own.
-func TestRoundIntro_TheEngineStillStartsATimeOverATickLate(t *testing.T) {
-	f := callsFlow(t, Setup{Rounds: 1, TimeLimitSeconds: 1})
-	toFight(t, f)
-	decide(t, f)
-	if engines, _ := f.Match.Intro(); engines != 0 || f.Match.roundIntro() != -1 {
-		t.Errorf("after the tick the timer runs out: engine %d, game %d; want 0 and -1", engines, f.Match.roundIntro())
 	}
 }
 

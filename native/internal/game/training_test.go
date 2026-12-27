@@ -262,7 +262,9 @@ func TestTraining_OffKeepsTheLifeLostAndEndsTheRoundOnKO(t *testing.T) {
 	if m.LastRound.Outcome != round.OutcomeKO {
 		t.Fatalf("last round = %+v, want a KO at once outside training", m.LastRound)
 	}
-	for n := 0; n < 1000 && !m.RoundEnded(); n++ {
+	// These fighters have no common states, so the one knocked out never lies down: the round
+	// waits for over.forcewintime, 900 ticks.
+	for n := 0; n < 1500 && !m.RoundEnded(); n++ {
 		stepN(t, m, 1)
 	}
 	if !m.RoundEnded() {
@@ -468,5 +470,23 @@ func TestFlowTick_TrainingDummyPlaysItsAILevelOnlyAsCPU(t *testing.T) {
 	f.Tick([2]input.TickInput{})
 	if got := f.Match.runtimes[1].Context.AILevel; got != level {
 		t.Errorf("dummy CPU: AILevel = %v, want its level %v", got, level)
+	}
+}
+
+// A deadly blow in training knocks nobody out (data/training.zss of Ikemen GO v1.0.0 asserts GlobalNoKO): the
+// fighter hit has its life back, keeps its control and stays out of the states of a KO, however often it happens.
+func TestTraining_AFighterAtZeroLifeStaysOnItsFeet(t *testing.T) {
+	m := trainingMatch(t, true)
+	untilFight(t, m)
+	for blow := range 3 {
+		setHealth(m, 1, 0)
+		stepN(t, m, 5)
+		ctx := &m.runtimes[1].Context
+		if ctx.KnockedOut || !ctx.Ctrl || ctx.StateNo == 5030 {
+			t.Fatalf("blow %d: knocked out %v, control %v, state %d", blow, ctx.KnockedOut, ctx.Ctrl, ctx.StateNo)
+		}
+		if got := m.State.Fighters[1].Health; got != DefaultHealth {
+			t.Errorf("blow %d: life %d, want %d", blow, got, DefaultHealth)
+		}
 	}
 }

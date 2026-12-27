@@ -7,7 +7,7 @@
 | `common1.cns.zss` | Ikemen GO, github.com/ikemen-engine/Ikemen-GO v1.0.0 (81c6da71) `data/common1.cns.zss`, unmodified | MIT (`LICENSE-ikemen-go.txt`) |
 | `tag.zss` | Ikemen GO, same release, `data/tag.zss`, unmodified: the Tag fighters' common states, loaded by the engine's team loaders | MIT (`LICENSE-ikemen-go.txt`) |
 | `common.cmd` | Ikemen GO, same release, `data/common.cmd`, unmodified: the Tag fighters' common commands, loaded by the engine's team loaders | MIT (`LICENSE-ikemen-go.txt`) |
-| `common.const` | Ikemen GO @ 54d4148a728153c2097a0fb899a06812b2d3e193, `data/common.const`, unmodified (v1.0.0 names two of its constants otherwise and lacks a third; the values are the same): the common constants of the Tag fighters and of the fighters of a match with a Turns side, loaded by the engine's team loaders | MIT (`LICENSE-ikemen-go.txt`) |
+| `common.const` | Ikemen GO, same release, `data/common.const`, unmodified: the common constants of the Tag fighters and of the fighters of a match with a Turns side, loaded by the engine's team loaders | MIT (`LICENSE-ikemen-go.txt`) |
 | `system.zss` | Ikemen GO, same release, `data/system.zss`, unmodified: the common states of the fighters of a match with a Turns side, loaded by the engine's team loaders | MIT (`LICENSE-ikemen-go.txt`) |
 | `functions.zss` | Ikemen GO, same release, `data/functions.zss`, unmodified: the functions `action.zss` calls, loaded with it for the lifebar's action messages | MIT (`LICENSE-ikemen-go.txt`) |
 | `action.zss` | Ikemen GO, same release, `data/action.zss`, unmodified: its Statedef -4 reports the lifebar's action messages ("First attack", "Counter hit"...) through the `lifebarAction` controller; loaded by the engine's action loader | MIT (`LICENSE-ikemen-go.txt`) |

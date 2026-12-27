@@ -52,8 +52,10 @@ const MaxReplays = 10
 // operations done where their controller stands, the camera after the hits),
 // 20 for v2.111.0 (the rules of a fight are those of Ikemen GO v1.0.0: the first
 // action after a hit, the pushes, HitOverride against throws), 21 for the number the choice of the
-// stage's music draws at the start of each round (drawForMusic).
-const ReplayFormat = 21
+// stage's music draws at the start of each round (drawForMusic), 22 for v2.113.0 (the
+// rest of the rules of v1.0.0: who hits first, reversals, projectiles that meet, moves
+// in a pause, the end of the time, the KO flag).
+const ReplayFormat = 22
 
 // replayStemLayout is the UTC date-time a replay's name starts with, which
 // sorts in time order whatever the time zone.
