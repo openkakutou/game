@@ -295,3 +295,53 @@ maskwindow = -60,50,60,90
 		t.Errorf("clip: drawn %v, %v, %v, %v x %v; want 100, 50, 120 x 40", ok, p.ClipX, p.ClipY, p.ClipW, p.ClipH)
 	}
 }
+
+// A frame's own scale and angle, and what the Interpolate lines add at the
+// tick, reach the placement and the blend (src/anim.go:717-783, 933-952 @
+// v1.0.0).
+func TestStageLayersDrawAFrameOnItsWayToTheNext(t *testing.T) {
+	st := layersStage(t, layersHead+`
+[BG glow]
+type = anim
+actionno = 1
+start = 0,0
+[Begin Action 1]
+0,0, 0,0, 10, , AS255D255
+Interpolate Blend
+Interpolate Scale
+Interpolate Angle
+0,0, 0,0, 10, , AS155D255, 3, 1, 90
+`)
+	l := NewStageLayers(st)
+	l.AddSprite(stage.SpriteRef{Group: 0, Image: 0}, 10, 10, 5, 5)
+	l.Step(5, 0, 0, 1)
+	_, p, ok := l.Placement(0)
+	if !ok || p.Width != 20 || p.Height != 10 || p.Angle != 45 || p.PivotX != 160 || p.X != 150 {
+		t.Errorf("half way: drawn %v, %+v, want 20 x 10 from x 150, turned 45 about x 160", ok, p)
+	}
+	blend := l.Blend(0)
+	if blend.Count != 1 || blend.Passes[0].Weight != 205.0/255 {
+		t.Errorf("half way the blend is %+v, want one pass at 205/255", blend)
+	}
+}
+
+// The element zoffsetlink names carries the ground, in the stage's units
+// (src/stage.go:1855-1858, src/camera.go:207-213 @ v1.0.0).
+func TestStageLayersGroundOffset_FollowsTheLinkedElement(t *testing.T) {
+	st := layersStage(t, `[StageInfo]
+localcoord = 640,480
+zoffset = 400
+zoffsetlink = 3
+[BG boat]
+type = normal
+spriteno = 0,0
+id = 3
+velocity = 0,2
+`)
+	l := NewStageLayers(st)
+	l.Step(4, 0, 0, 1)
+	// Five ticks at 2 units of a stage twice the view.
+	if got := l.GroundOffset(); got != 5 {
+		t.Errorf("ground moved by %v, want 5", got)
+	}
+}

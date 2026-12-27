@@ -77,24 +77,25 @@ func TestTrapezoidOfEqualEdgesIsOneQuad(t *testing.T) {
 	}
 }
 
-func TestTrapezoidRowsShowTheWholeTextureWidthBetweenTheEdges(t *testing.T) {
-	// Top edge 10..110 at y 0, bottom edge 35..85 at y 20: 10 rows of 2 pixels.
+// Ikemen GO works the place in the texture out at every pixel, between the two
+// edges at its row (src/shaders/sprite.frag.glsl:81-89 @ v1.0.0): each vertex
+// carries its distance from the left edge and the width of its row, for the
+// fragment shader to divide.
+func TestTrapezoidGivesTheShaderTheDistanceAndTheWidthOfEachRow(t *testing.T) {
+	// Top edge 10..110 at y 0, bottom edge 35..85 at y 20.
 	w := &Window{}
 	w.trapezoid(&Texture{}, [6]float32{10, 100, 35, 50, 0, 20}, shadeTexture, BlendNormal, Color{1, 1, 1, 1})
-	if got := len(w.verts) / floatsPerVertex; got != 60 {
-		t.Fatalf("%d vertices, want 60 (10 rows)", got)
+	lastRow := float32(1 - texelTieBias)
+	want := [6][5]float32{
+		{10, 0, 0, 0, 100}, {110, 0, 100, 0, 100}, {85, 20, 50, lastRow, 50},
+		{10, 0, 0, 0, 100}, {85, 20, 50, lastRow, 50}, {35, 20, 0, lastRow, 50},
 	}
-	// Row 5 starts half way down: its top edge runs from 10+25*0.5 = 22.5 to 110-25*0.5 = 97.5 with u from 0 to 1 and v 0.5.
-	x0, y0, u0, v0 := vertexAt(w, 5*6)
-	x1, y1, u1, v1 := vertexAt(w, 5*6+1)
-	if x0 != 22.5 || y0 != 10 || u0 != texelTieBias || v0 != 0.5 || x1 != 97.5 || y1 != 10 || u1 != 1 || v1 != 0.5 {
-		t.Errorf("row 5 top edge = (%v, %v) uv (%v, %v) to (%v, %v) uv (%v, %v)", x0, y0, u0, v0, x1, y1, u1, v1)
+	if got := len(w.verts) / floatsPerVertex; got != len(want) {
+		t.Fatalf("%d vertices, want %d", got, len(want))
 	}
-	// Every row's left edge is on the line from (10, 0) to (35, 20), whatever the row.
-	for row := 0; row < 10; row++ {
-		x, y, _, _ := vertexAt(w, row*6)
-		if want := 10 + (35-10)*y/20; x != want {
-			t.Errorf("row %d: left edge at x %v for y %v, want %v", row, x, y, want)
+	for i, vertex := range want {
+		if got := [5]float32(w.verts[i*floatsPerVertex:]); got != vertex {
+			t.Errorf("vertex %d = %v, want %v", i, got, vertex)
 		}
 	}
 }

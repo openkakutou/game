@@ -120,15 +120,22 @@ func SpriteCorners(fr air.Frame, w, h, axisX, axisY int, facing match.Facing, sc
 type imageSpot struct {
 	ax, ay         float64
 	xscale, yscale float64
+	// shear moves each row of the body along x by its height over the ground,
+	// above the anchor's own (the stage's xshear).
+	shear, above float64
 }
 
 // laid moves the corners of the body's sprite, anchored at (bx, by), to the
 // spot: the picture is scaled about its anchor by xscale along x and turned
 // upside down and scaled by yscale along y (Ikemen GO draws it with a
-// negative y scale, anim.go:1840-1850, 2103-2106).
+// negative y scale, anim.go:1840-1850, 2103-2106), then slanted from the
+// ground up by its shear (src/anim.go:1620-1689 @ v1.0.0).
+// shortcut: a frame's own y offset slants with the body, and a turned body is
+// slanted as it stands, where Ikemen GO works them a little otherwise.
 func (s imageSpot) laid(body [4][2]float64, bx, by float64) [4][2]float64 {
 	for i, p := range body {
-		body[i] = [2]float64{s.ax + (p[0]-bx)*s.xscale, s.ay - (p[1]-by)*s.yscale}
+		slant := s.shear * (p[1] - by - s.above)
+		body[i] = [2]float64{s.ax + (p[0]-bx)*s.xscale + slant, s.ay - (p[1]-by)*s.yscale}
 	}
 	return body
 }
@@ -237,7 +244,7 @@ type caster struct {
 // or placed on the screen, nor for a vfacing one; of ModifyShadow and
 // ModifyReflection only the colour, the intensity, the offset and the scales
 // are applied: the angle, shear, projection, window and animation are not, nor
-// are the stage's angle, xangle, yangle, xshear, projection, focallength,
+// are the stage's angle, xangle, yangle, projection, focallength,
 // window and shader; upgrade as the engine gives them.
 func (m *Match) Casts(dst []Cast) []Cast {
 	dst = dst[:0]
@@ -493,6 +500,7 @@ func (m *Match) imageSpot(img stage.FighterImage, c caster, mod evaluator.Shadow
 		ax:     bx + img.OffsetX + match.ToCommon(mod.Offset[0], scl),
 		ay:     -height*yscale + c.shadowDrop + match.ToCommon(mod.Offset[1], scl) + img.OffsetY,
 		xscale: xscale, yscale: yscale,
+		shear: img.XShear, above: c.pos.Y,
 	}
 }
 

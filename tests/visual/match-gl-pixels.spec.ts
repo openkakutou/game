@@ -174,8 +174,7 @@ const cases: Case[] = [
   },
   {
     name: "a layer's trapezoid narrows toward its bottom edge, row by row",
-    // Top edge 100 to 108, bottom edge 102 to 106, 4 high, in two rows of 2 pixels: the
-    // left edge runs 100 to 101 over the first row and 101 to 102 over the second.
+    // Top edge 100 to 108, bottom edge 102 to 106, 4 high: the left edge runs 100 to 102.
     build: `${prelude} return { ops: [{ kind: m.SCENE_OP.TILES, sheet: 1, group: 0, image: 0, shade: m.SHADE.TEXTURE, blend: m.BLEND.NORMAL, run: { x: 100, y: 100, stepX: 0, stepY: 0, bottomX: 102, bottomStepX: 0, firstX: 0, countX: 1, firstY: 0, countY: 1, width: 8, bottomWidth: 4, height: 4, shift: 0 }, colour: [1, 1, 1, 1] }], bodies: [] };`,
     pixels: [
       [100, 100, RED],
@@ -184,6 +183,22 @@ const cases: Case[] = [
       [104, 103, RED],
       [107, 103, BACKDROP],
       [99, 100, BACKDROP],
+    ],
+  },
+  {
+    name: "each row of a trapezoid shows the texture's whole width between its edges",
+    // Top edge 100 to 140, bottom edge 130 to 140, 20 high, two texels wide. Through the middle of row 104 the shape runs
+    // from 106.75 to 140, its texels meeting at 123.4; through the middle of row 114, from 121.75 to 140, meeting at 130.9.
+    build: `${prelude} return { ops: [{ kind: m.SCENE_OP.TILES, sheet: 0, group: 0, image: 0, shade: m.SHADE.TEXTURE, blend: m.BLEND.NORMAL, run: { x: 100, y: 100, stepX: 0, stepY: 0, bottomX: 130, bottomStepX: 0, firstX: 0, countX: 1, firstY: 0, countY: 1, width: 40, bottomWidth: 10, height: 20, shift: 0 }, colour: [1, 1, 1, 1] }], bodies: [] };`,
+    pixels: [
+      [107, 104, RED],
+      [122, 104, RED],
+      [124, 104, GREEN],
+      [139, 104, GREEN],
+      [122, 114, BLUE],
+      [129, 114, BLUE],
+      [132, 114, WHITE],
+      [139, 114, WHITE],
     ],
   },
   {

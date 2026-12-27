@@ -49,6 +49,21 @@ func TestImageSpot_ShadowIsTheSpriteUpsideDownBelowTheFeetAtTheStagesScale(t *te
 	}
 }
 
+// The stage's xshear slants the image from the ground up, whatever its y scale
+// (src/anim.go:1620-1689 @ v1.0.0): a row 80 above the feet goes 0.5 * 80 to
+// the left, and a body in the air is slanted from the ground, not from its feet.
+func TestImageSpot_AStagesXShearSlantsTheShadowFromTheGround(t *testing.T) {
+	body := SpriteCorners(air.Frame{}, 40, 80, 20, 80, match.FacingRight, [2]float64{1, 1}, 0, 100, -10, [2]float64{1, 1})
+	for _, yscale := range []float64{0.4, -0.4} {
+		got := imageSpot{ax: 100, ay: 4, xscale: 1, yscale: yscale, shear: 0.5, above: 10}.laid(body, 100, -10)
+		for i, want := range []float64{80 - 45, 120 - 45, 120 - 5, 80 - 5} {
+			if !near(got[i][0], want) {
+				t.Errorf("y scale %v: corner %d at x %v, want %v", yscale, i, got[i][0], want)
+			}
+		}
+	}
+}
+
 func TestFadeFactor_FadesBetweenTheRangeAndHidesBeyondIt(t *testing.T) {
 	img := stage.FighterImage{FadeEnd: -300, FadeBegin: -40} // Training's range
 	for _, c := range []struct{ above, want float64 }{{0, 0}, {40, 0}, {100, 60.0 / 260}, {300, 1}, {500, 1}} {

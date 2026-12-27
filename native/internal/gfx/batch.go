@@ -2,7 +2,6 @@ package gfx
 
 import (
 	"fmt"
-	"math"
 	"strings"
 	"unsafe"
 
@@ -10,8 +9,9 @@ import (
 	"github.com/openkakutou/game/native/internal/gfx/gl"
 )
 
-// floatsPerVertex is one vertex of the batch: x, y, u, v, r, g, b, a.
-const floatsPerVertex = 8
+// floatsPerVertex is one vertex of the batch: x, y, u, v, row width (see
+// fragmentShader), r, g, b, a.
+const floatsPerVertex = 9
 
 // shade is how the fragment shader colours a batch.
 type shade int32
@@ -38,19 +38,24 @@ const (
 )
 
 const vertexShader = gl.ShaderHeader + `layout(location = 0) in vec2 pos;
-layout(location = 1) in vec2 uv;
+layout(location = 1) in vec3 uv;
 layout(location = 2) in vec4 color;
 uniform mat4 proj;
-out vec2 vUV;
+out vec3 vPlace;
 out vec4 vColor;
 void main() {
 	gl_Position = proj * vec4(pos, 0.0, 1.0);
-	vUV = uv;
+	vPlace = uv;
 	vColor = color;
 }
 ` + "\x00"
 
-const fragmentShader = gl.ShaderHeader + `in vec2 vUV;
+// A vertex of a trapezoid has a third texture number, the width of the shape at
+// its row, and its first is the distance from the left edge: both change evenly
+// over the shape, so their quotient is Ikemen GO's place in the row at every
+// pixel (src/shaders/sprite.frag.glsl:81-89 @ v1.0.0). It is 0 for any other
+// quad, whose first number is the texture's own.
+const fragmentShader = gl.ShaderHeader + `in vec3 vPlace;
 in vec4 vColor;
 uniform sampler2D tex;
 uniform int mode;
@@ -84,6 +89,10 @@ vec3 hueShift(vec3 color, float dhue) {
 }
 
 void main() {
+	vec2 vUV = vPlace.xy;
+	if (vPlace.z != 0.0) {
+		vUV.x = vPlace.x / vPlace.z;
+	}
 	if (mode == 0) {
 		frag = vColor;
 	} else if (mode == 1) {
@@ -173,9 +182,9 @@ func newPipeline() (pipeline, error) {
 	gl.EnableVertexAttribArray(0)
 	gl.VertexAttribPointerWithOffset(0, 2, gl.FLOAT, false, stride, 0)
 	gl.EnableVertexAttribArray(1)
-	gl.VertexAttribPointerWithOffset(1, 2, gl.FLOAT, false, stride, 2*4)
+	gl.VertexAttribPointerWithOffset(1, 3, gl.FLOAT, false, stride, 2*4)
 	gl.EnableVertexAttribArray(2)
-	gl.VertexAttribPointerWithOffset(2, 4, gl.FLOAT, false, stride, 4*4)
+	gl.VertexAttribPointerWithOffset(2, 4, gl.FLOAT, false, stride, 5*4)
 	return p, nil
 }
 
@@ -229,7 +238,13 @@ func (w *Window) use(s batchState) {
 
 // vertex queues one vertex, moved down by the current shift.
 func (w *Window) vertex(x, y, u, v float32, c Color) {
-	w.verts = append(w.verts, x, y+w.shiftY, u, v, c.R, c.G, c.B, c.A)
+	w.rowVertex(x, y, u, v, 0, c)
+}
+
+// rowVertex queues one vertex of a trapezoid: along is its distance from the
+// left edge and width the shape's width at its row.
+func (w *Window) rowVertex(x, y, along, v, width float32, c Color) {
+	w.verts = append(w.verts, x, y+w.shiftY, along, v, width, c.R, c.G, c.B, c.A)
 }
 
 // quad queues a rectangle with its four corners (top-left, top-right,
@@ -247,23 +262,21 @@ func (w *Window) quad(corners [4][2]float32, u0, v0, u1, v1 float32, c Color) {
 // trapezoid queues t over the quad shape gives (see SpriteLayerTrapezoid) as
 // Ikemen GO's sprite shader draws it: each row of the quad shows the texture's
 // whole width between the quad's edges, the way a floor in perspective is
-// drawn. A rectangle is one quad; a trapezoid is cut into rows a couple of
-// pixels high, each an affine quad of its own (a single pair of triangles
-// would shear the texture along its diagonal).
+// drawn (see fragmentShader).
 func (w *Window) trapezoid(t *Texture, shape [6]float32, sh shade, blend Blend, c Color) {
 	x, width, bottomX, bottomWidth, y, height := shape[0], shape[1], shape[2], shape[3], shape[4], shape[5]
 	w.use(batchState{tex: t, shade: sh, blend: blend})
-	rows := 1
-	if x != bottomX || width != bottomWidth {
-		rows = min(maxTrapezoidRows, max(1, int(math.Ceil(math.Abs(float64(height))/trapezoidRowHeight))))
+	bottom, lastRow := y+height, float32(1-texelTieBias)
+	if x == bottomX && width == bottomWidth {
+		w.quad([4][2]float32{{x, y}, {x + width, y}, {x + width, bottom}, {x, bottom}}, texelTieBias, 0, 1, lastRow, c)
+		return
 	}
-	for row := range rows {
-		v0, v1 := float32(row)/float32(rows), float32(row+1)/float32(rows)
-		y0, y1 := y+height*v0, y+height*v1
-		left0, left1 := x+(bottomX-x)*v0, x+(bottomX-x)*v1
-		right0, right1 := x+width+(bottomX+bottomWidth-x-width)*v0, x+width+(bottomX+bottomWidth-x-width)*v1
-		w.quad([4][2]float32{{left0, y0}, {right0, y0}, {right1, y1}, {left1, y1}}, texelTieBias, v0, 1, v1-texelTieBias, c)
-	}
+	w.rowVertex(x, y, 0, 0, width, c)
+	w.rowVertex(x+width, y, width, 0, width, c)
+	w.rowVertex(bottomX+bottomWidth, bottom, bottomWidth, lastRow, bottomWidth, c)
+	w.rowVertex(x, y, 0, 0, width, c)
+	w.rowVertex(bottomX+bottomWidth, bottom, bottomWidth, lastRow, bottomWidth, c)
+	w.rowVertex(bottomX, bottom, 0, lastRow, bottomWidth, c)
 }
 
 // texelTieBias moves the texture's left edge right and its bottom edge up by a
@@ -272,12 +285,6 @@ func (w *Window) trapezoid(t *Texture, shape [6]float32, sh shade, blend Blend, 
 // where an unbiased rasterisation picks either at random, which shows as noise
 // on art drawn at a whole multiple of its size.
 const texelTieBias = 0.000002
-
-// A trapezoid is drawn in rows this high (view pixels), at most this many.
-const (
-	trapezoidRowHeight = 2
-	maxTrapezoidRows   = 128
-)
 
 // box is the corners of the axis-aligned rectangle x0, y0 to x1, y1.
 func box(x0, y0, x1, y1 float32) [4][2]float32 {

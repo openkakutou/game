@@ -42,8 +42,8 @@ type LayerBlend struct {
 //	subadd     B - mean(C)*A*d, then + C*A*s
 //
 // each pass drawn only when its weight is not 0.
-// shortcut: a PalFX does not tint the black and grey passes, and an
-// action's "Interpolate Blend" is not read; upgrade when a stage needs them.
+// shortcut: a PalFX does not tint the black and grey passes; upgrade when a
+// stage needs it.
 func LayerBlendOf(e stage.BGElement, anim stage.BGAnimation, elapsed int) LayerBlend {
 	blend := stage.ResolveBGBlend(e, anim, elapsed)
 	src := float32(blend.Src) / 255

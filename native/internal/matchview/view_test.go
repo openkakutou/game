@@ -977,3 +977,60 @@ func TestMatch_AFighterBeingHitIsDrawnOneUnitBackOnEveryOtherTick(t *testing.T) 
 		t.Errorf("a shaking fighter facing right is drawn %v further along x, want -1", got)
 	}
 }
+
+// The fighters stand on the element zoffsetlink names, and move with it
+// (src/stage.go:1855-1858, src/camera.go:207-213 @ v1.0.0).
+func TestMatch_TheFightersFollowTheElementOfZOffsetLink(t *testing.T) {
+	still, stillFlow := depthFlow(t, noDepth+"[StageInfo]\nzoffset = 190\n")
+	moving, movingFlow := depthFlow(t, noDepth+"[StageInfo]\nzoffset = 190\nzoffsetlink = 77\n[BG boat]\ntype = normal\nspriteno = 0,0\nid = 77\nvelocity = 0,0.25\n")
+	_, _, _, want := spriteSpan(t, still, stillFlow)
+	_, _, _, got := spriteSpan(t, moving, movingFlow)
+	want += 60 * 0.25 * float32(moving.stageScale)
+	if !near(got, want) {
+		t.Errorf("the feet are at %v, want %v", got, want)
+	}
+}
+
+// Ikemen GO takes a shadow's colour at its weight twice: in the shader, then
+// in the blend (src/anim.go:1139-1144, src/shaders/sprite.frag.glsl:122-129 @
+// v1.0.0).
+func TestMatch_AColouredShadowIsTakenAtItsWeightTwice(t *testing.T) {
+	v, f, _ := kfmFlow(t, 60)
+	f.Stage.Shadow = stage.FighterImage{Intensity: 102, XScale: 1, YScale: 0.3, YDelta: 1, Color: stage.RGB{R: 255, G: 51}}
+	f.Match.BlackShadow = false
+	var l List
+	v.Match(&l, f)
+	for _, op := range l.Ops {
+		if op.Kind == OpSprite && op.Shade == ShadeAddPass && op.Blend == game.BlendNormal && op.Sprite.Sheet >= 0 {
+			// The colour itself is whole numbers of 255, once times 255/256.
+			if !near(op.Colour[0], 254.0/255*0.4) || !near(op.Colour[1], 50.0/255*0.4) || op.Colour[2] != 0 || !near(op.Colour[3], 0.4) {
+				t.Errorf("colour %v, want 254, 50 and 0 of 255, times 0.4, at 0.4", op.Colour)
+			}
+			return
+		}
+	}
+	t.Fatal("no shadow is drawn")
+}
+
+// Each copy of a turned layer turns about its own axis (src/render.go:306-345,
+// 523-531 @ v1.0.0), counter-clockwise.
+func TestAddTiles_ATurnedLayerIsOneSpriteACopy(t *testing.T) {
+	v, l := New(), List{}
+	v.list = &l
+	p := stage.BGPlacement{X: 100, Y: 50, Width: 20, Height: 10, BottomX: 100, BottomWidth: 20, CountX: 2, CountY: 1, StepX: 40, BottomStepX: 40, Angle: 90, PivotX: 100, PivotY: 50}
+	v.addTiles(Key{SheetStage, 0, 0}, &p, game.LayerPass{Weight: 1}, [3]float32{1, 1, 1}, false)
+	if len(l.Ops) != 2 {
+		t.Fatalf("%d ops, want one a copy", len(l.Ops))
+	}
+	for i, op := range l.Ops {
+		x := float32(100 + 40*i)
+		// The top edge, which ran right from the axis, goes up; the left one, right.
+		want := [4][2]float32{{x, 50}, {x, 30}, {x + 10, 30}, {x + 10, 50}}
+		for c := range want {
+			if op.Kind != OpSprite || !near(op.Quad[c][0], want[c][0]) || !near(op.Quad[c][1], want[c][1]) {
+				t.Errorf("copy %d: %v, want %v", i, op.Quad, want)
+				break
+			}
+		}
+	}
+}

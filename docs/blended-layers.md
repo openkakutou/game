@@ -35,11 +35,10 @@ A pass whose weight is 0 is not drawn. Each pass is clamped to 0..1 by the frame
 
 ## Web (`src/rendering/match-gl.ts`)
 
-The web paints the same passes with the same shader and blend equations as native (decision 060): a tile-run op is the copies of the layer's trapezoid the view shows, each cut into rows of two view pixels (`match-batch.ts`), with a shade (sprite, black, grey) and a blend (normal, add, subtract, darken) the core spelled out. Subtraction is `FUNC_REVERSE_SUBTRACT`, the darkening of an `addalpha` is `ZERO, ONE_MINUS_SRC_ALPHA`; nothing is emulated and nothing is exact only to a level. A layer's PalFX multiplication and addition are the tile's colour and its extra add pass.
+The web paints the same passes with the same shader and blend equations as native (decision 060): a tile-run op is the copies of the layer's trapezoid the view shows, each one quad whose place in the texture the shader works out at every pixel, as Ikemen GO's does (`match-batch.ts`, decision 206), with a shade (sprite, black, grey) and a blend (normal, add, subtract, darken) the core spelled out. Subtraction is `FUNC_REVERSE_SUBTRACT`, the darkening of an `addalpha` is `ZERO, ONE_MINUS_SRC_ALPHA`; nothing is emulated and nothing is exact only to a level. A layer's PalFX multiplication and addition are the tile's colour and its extra add pass.
 
 ## Limits
 
 - A layer's PalFX does not tint its black and grey passes (both builds).
-- An action's `Interpolate Blend` is not read by the stage library: a fading frame is drawn at its written factors.
 - A layer drawn unmasked: a 3-plane PCX sprite's key colour comes back black.
 - A blended layer's action may change its mask through an `anim` controller: both builds load the sprites its element's own action asks for.

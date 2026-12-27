@@ -35,9 +35,12 @@ func (v *View) drawCasts(f *game.Flow) {
 		weight := float32(c.Weight)
 		if c.Kind == game.CastShadow {
 			// Two passes of the sprite's shape: what is behind goes weight of
-			// the way to the colour, then the colour is subtracted when asked.
+			// the way to the colour, itself taken at weight (Ikemen GO multiplies
+			// it by the alpha before the blend does: src/anim.go:1139-1144 and
+			// src/shaders/sprite.frag.glsl:122-129 @ v1.0.0), then the colour is
+			// subtracted when asked.
 			if weight > 0 {
-				v.sprite(Op{Sprite: k, Shade: ShadeAddPass, Blend: game.BlendNormal, Colour: [4]float32{colour[0], colour[1], colour[2], weight}}, corners)
+				v.sprite(Op{Sprite: k, Shade: ShadeAddPass, Blend: game.BlendNormal, Colour: [4]float32{colour[0] * weight, colour[1] * weight, colour[2] * weight, weight}}, corners)
 			}
 			if c.Subtracts {
 				v.sprite(Op{Sprite: k, Shade: ShadeAddPass, Blend: game.BlendSub, Colour: [4]float32{colour[0], colour[1], colour[2], 1}}, corners)
@@ -130,9 +133,13 @@ func (v *View) drawLayers(f *game.Flow, idx []int) {
 // addTiles adds the copies of the placed sprite that the view shows, as pass
 // says, colour being the pass's PalFX multiplication, or its addition when
 // addPass: one op for the run of them (the bounds of the copies that touch the
-// view; the others draw nothing).
+// view; the others draw nothing), or one op a copy when they are turned.
 func (v *View) addTiles(k Key, p *stage.BGPlacement, pass game.LayerPass, colour [3]float32, addPass bool) {
 	shade, blend, c := layerPaint(pass, colour, addPass)
+	if p.Angle != 0 {
+		v.addTurnedTiles(p, Op{Sprite: k, Shade: shade, Blend: blend, Colour: c})
+		return
+	}
 	run := TileRun{
 		X: p.X, Y: p.Y, StepX: p.StepX, StepY: p.StepY, BottomX: p.BottomX, BottomStepX: p.BottomStepX,
 		Width: float32(p.Width), BottomWidth: float32(p.BottomWidth), Height: float32(p.Height), Shift: v.proj.shiftY,
@@ -153,6 +160,26 @@ func (v *View) addTiles(k Key, p *stage.BGPlacement, pass game.LayerPass, colour
 	}
 	run.FirstX, run.CountX, run.FirstY, run.CountY = minX, maxX-minX+1, minY, maxY-minY+1
 	v.list.Ops = append(v.list.Ops, Op{Kind: OpLayerTiles, Sprite: k, Run: run, Shade: shade, Blend: blend, Colour: c})
+}
+
+// addTurnedTiles adds op for each copy of the placed sprite, turned about its
+// own axis (src/render.go:306-345, 523-531 @ v1.0.0).
+// shortcut: a turned parallax whose edges differ in width is sheared along its
+// diagonal; no stage at hand has one.
+func (v *View) addTurnedTiles(p *stage.BGPlacement, op Op) {
+	for ty := p.FirstY; ty < p.FirstY+p.CountY; ty++ {
+		for tx := p.FirstX; tx < p.FirstX+p.CountX; tx++ {
+			top, bottom := float64(tx)*p.StepX, float64(tx)*p.BottomStepX
+			down := float64(ty) * p.StepY
+			left, row := float32(p.X+top), float32(p.Y+down)
+			bottomLeft, bottomRow := float32(p.BottomX+bottom), float32(p.Y+down+p.Height)
+			corners := [4][2]float32{
+				{left, row}, {left + float32(p.Width), row},
+				{bottomLeft + float32(p.BottomWidth), bottomRow}, {bottomLeft, bottomRow},
+			}
+			v.sprite(op, turned(corners, float32(p.PivotX+bottom), float32(p.PivotY+down), float32(p.Angle)))
+		}
+	}
 }
 
 // touchesView reports whether the quad of a tile (see TileRun.Shape) can

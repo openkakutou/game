@@ -35,23 +35,26 @@ const BYTES_PER_FLOAT = 4;
 
 const VERTEX_SHADER = `#version 300 es
 layout(location = 0) in vec2 pos;
-layout(location = 1) in vec2 uv;
+layout(location = 1) in vec3 uv;
 layout(location = 2) in vec4 color;
 uniform mat4 proj;
-out vec2 vUV;
+out vec3 vPlace;
 out vec4 vColor;
 void main() {
   gl_Position = proj * vec4(pos, 0.0, 1.0);
-  vUV = uv;
+  vPlace = uv;
   vColor = color;
 }
 `;
 
 // Ikemen GO's sprite shader, in its order (sprite_lib.frag.glsl:139-150), as
-// the native renderer's.
+// the native renderer's. The third number of `vPlace` is the width of a
+// trapezoid at the pixel's row, the first being then the distance from its left
+// edge: their quotient is the place in the row, as Ikemen GO works it at every
+// pixel (src/shaders/sprite.frag.glsl:81-89 @ v1.0.0). It is 0 for any other quad.
 const FRAGMENT_SHADER = `#version 300 es
 precision highp float;
-in vec2 vUV;
+in vec3 vPlace;
 in vec4 vColor;
 uniform sampler2D tex;
 uniform int mode;
@@ -84,6 +87,10 @@ vec3 hueShift(vec3 color, float dhue) {
 }
 
 void main() {
+  vec2 vUV = vPlace.xy;
+  if (vPlace.z != 0.0) {
+    vUV.x = vPlace.x / vPlace.z;
+  }
   if (mode == 0) {
     frag = vColor;
   } else if (mode == 1) {
@@ -223,6 +230,7 @@ function bodyVertices(): Float32Array {
     y,
     u,
     v,
+    0,
     ...white,
   ];
   return new Float32Array([
@@ -300,9 +308,9 @@ export function createMatchGl(options: MatchGlOptions): MatchGl {
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, stride, 0);
     gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 2, gl.FLOAT, false, stride, 2 * BYTES_PER_FLOAT);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, stride, 2 * BYTES_PER_FLOAT);
     gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(2, 4, gl.FLOAT, false, stride, 4 * BYTES_PER_FLOAT);
+    gl.vertexAttribPointer(2, 4, gl.FLOAT, false, stride, 5 * BYTES_PER_FLOAT);
     return vao;
   }
 

@@ -229,8 +229,10 @@ func (v *View) Match(l *List, f *game.Flow) {
 	// The layers are placed for this tick's camera: the height already times the zoom.
 	v.layers.StepMatch(m)
 	zoom := m.CameraZoom()
-	// The fighters' ground line, which the camera's height moves.
-	v.groundY = float32(game.CameraGround(v.screenGround, v.camY))
+	// The fighters' ground line, which the camera's height and the element
+	// zoffsetlink names move (Camera.setScreenPos, src/camera.go:207-213 @
+	// v1.0.0).
+	v.groundY = float32(game.CameraGround(v.screenGround, v.camY) + v.layers.GroundOffset())
 	v.proj = projection{}
 	if len(f.Stage.Elements) == 0 && v.model == nil { // a stage with no art keeps the flat backdrop
 		// The floor is where the fighters' feet stand, zoomed with them.

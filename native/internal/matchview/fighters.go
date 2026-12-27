@@ -190,6 +190,7 @@ func (v *View) drawExplod(m *game.Match, d game.Drawn, e engine.Explod) {
 	pos := e.Position
 	if zoomed {
 		pos = e.PlacedAt(camera)
+		groundY = v.groundY
 	}
 	// Its place and its size are in its owner's space.
 	scl := e.LocalScl()

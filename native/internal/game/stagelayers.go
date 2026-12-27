@@ -65,9 +65,10 @@ func (l *StageLayers) Front() []int  { return l.front }
 // before the sprites of layer -1; the rest of behind is drawn after them.
 func (l *StageLayers) Below() []int { return l.behind[:l.below] }
 
-// StepMatch places every element for the match's tick and camera.
+// StepMatch places every element for the match's camera and the last tick it
+// ran, the first being the simulation's tick 0.
 func (l *StageLayers) StepMatch(m *Match) {
-	l.Step(m.Ticks(), ViewCamX(m), m.CameraY()*ViewW/FighterSpace, m.CameraZoom())
+	l.Step(m.Ticks()-1, ViewCamX(m), m.CameraY()*ViewW/FighterSpace, m.CameraZoom())
 }
 
 // Step places every element for the tick, with the match's camera: x and y in
@@ -83,12 +84,12 @@ func (l *StageLayers) Step(tick int, camX, camY, zoom float64) {
 }
 
 // spriteOf is the sprite element i shows at the tick, with its size, axis and
-// the frame's offset and flips. A sprite that is blank, or not in the sheet,
+// what its frame gives. A sprite that is blank, or not in the sheet,
 // or an action that is missing, gives a sprite of no size: nothing is drawn.
 func (l *StageLayers) spriteOf(i int) (stage.SpriteRef, stage.BGSprite) {
 	e := l.st.Elements[i]
 	ref := e.Sprite
-	var frame stage.BGAnimFrame
+	frame := stage.BGFrame{ScaleX: 1, ScaleY: 1}
 	// An anim controller gives any element an action of the stage; one the
 	// stage does not declare is ignored (Ikemen GO changeAnim, stage.go:536-550).
 	action, anim, shows := e.ActionNumber, stage.BGAnimation{}, e.Type == stage.BGElementAnim
@@ -108,7 +109,7 @@ func (l *StageLayers) spriteOf(i int) (stage.SpriteRef, stage.BGSprite) {
 			}
 		}
 		l.anims[i], l.plays[i] = anim, true
-		frame = stage.ResolveBGAnimFrame(anim, l.states[i].AnimElapsed)
+		frame = stage.ResolveBGFrame(anim, l.states[i].AnimElapsed)
 		ref = frame.Sprite
 	case e.Type != stage.BGElementNormal && e.Type != stage.BGElementParallax:
 		return ref, stage.BGSprite{}
@@ -117,8 +118,14 @@ func (l *StageLayers) spriteOf(i int) (stage.SpriteRef, stage.BGSprite) {
 	if !ok || ref.IsBlank() {
 		return ref, stage.BGSprite{}
 	}
-	sprite.OffsetX, sprite.OffsetY, sprite.FlipH, sprite.FlipV = frame.OffsetX, frame.OffsetY, frame.FlipH, frame.FlipV
-	return ref, sprite
+	return ref, sprite.InFrame(frame)
+}
+
+// GroundOffset is how far down the view the fighters are moved by the element
+// zoffsetlink names, at the last Step, before the zoom
+// (stage.Stage.GroundOffset).
+func (l *StageLayers) GroundOffset() float64 {
+	return l.st.GroundOffset(l.states) * StageScale(l.st, ViewW)
 }
 
 // Placement is where element i is drawn at the last Step, and the sprite it

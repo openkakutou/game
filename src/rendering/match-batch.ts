@@ -1,15 +1,14 @@
 // Turns the match's scene (the ops the game core composes for both builds) into
 // the vertices a GL painter draws, batch by batch. It places nothing: every
-// quad is where the core put it; this only cuts a layer's trapezoid into rows,
-// reads a texture mirrored when an op says so, and groups the quads that share
+// quad is where the core put it; this only reads a texture mirrored when an op says so, and groups the quads that share
 // a texture, a shade, a blend and a tint into one draw. The arithmetic follows
 // the native renderer's (`native/internal/gfx/batch.go`) in single precision,
 // so the two build the same vertices.
 import type { Scene, SceneTint } from "../wasm/core-types.ts";
 import { BLEND, SCENE_OP, SHADE } from "../wasm/core-types.ts";
 
-/** Floats of one vertex: x, y, u, v, red, green, blue, alpha. */
-export const FLOATS_PER_VERTEX = 8;
+/** Floats of one vertex: x, y, u, v, row width (0 but in a trapezoid, see the fragment shader in `match-gl.ts`), red, green, blue, alpha. */
+export const FLOATS_PER_VERTEX = 9;
 
 /** The shader modes (`fragmentShader`'s `mode`), as the native renderer's. */
 export const MODE = {
@@ -19,10 +18,6 @@ export const MODE = {
   GREY: 4,
   PAL_FX: 5,
 } as const;
-
-/** A layer's trapezoid is drawn in rows this high (view pixels), at most this many. */
-const TRAPEZOID_ROW_HEIGHT = 2;
-const MAX_TRAPEZOID_ROWS = 128;
 
 /** Moves a texture's left edge right and its bottom edge up by a hair, as Ikemen GO does (render.go:388-398): a pixel whose centre falls between two texels takes the one to the right and above it. */
 const TEXEL_TIE_BIAS = 0.000002;
@@ -176,16 +171,18 @@ export function createBatchBuilder<T>(): BatchBuilder<T> {
     u: number,
     v: number,
     colour: readonly number[],
+    rowWidth = 0,
   ): void {
     const at = count * FLOATS_PER_VERTEX;
     vertices[at] = x;
     vertices[at + 1] = y;
     vertices[at + 2] = u;
     vertices[at + 3] = v;
-    vertices[at + 4] = colour[0] as number;
-    vertices[at + 5] = colour[1] as number;
-    vertices[at + 6] = colour[2] as number;
-    vertices[at + 7] = colour[3] as number;
+    vertices[at + 4] = rowWidth;
+    vertices[at + 5] = colour[0] as number;
+    vertices[at + 6] = colour[1] as number;
+    vertices[at + 7] = colour[2] as number;
+    vertices[at + 8] = colour[3] as number;
     count++;
     if (open !== null) open.count++;
   }
@@ -208,7 +205,7 @@ export function createBatchBuilder<T>(): BatchBuilder<T> {
     vertex(c[6] as number, c[7] as number, u0, v1, colour);
   }
 
-  /** A layer's tile as Ikemen GO's sprite shader draws it: each row of the quad shows the texture's whole width between the quad's edges. A rectangle is one quad; a trapezoid is cut into rows, each an affine quad of its own. */
+  /** A layer's tile as Ikemen GO's sprite shader draws it: each row of the quad shows the texture's whole width between the quad's edges. A vertex of a trapezoid carries its distance from the left edge and the width of its row, which the shader divides. */
   function trapezoid(
     shape: readonly number[],
     colour: readonly number[],
@@ -221,32 +218,28 @@ export function createBatchBuilder<T>(): BatchBuilder<T> {
       number,
       number,
     ];
-    let rows = 1;
-    if (x !== bottomX || width !== bottomWidth) {
-      rows = Math.min(
-        MAX_TRAPEZOID_ROWS,
-        Math.max(1, Math.ceil(Math.abs(height) / TRAPEZOID_ROW_HEIGHT)),
-      );
-    }
-    for (let row = 0; row < rows; row++) {
-      const v0 = f32(f32(row) / f32(rows));
-      const v1 = f32(f32(row + 1) / f32(rows));
-      const y0 = f32(y + f32(height * v0));
-      const y1 = f32(y + f32(height * v1));
-      const left0 = f32(x + f32(f32(bottomX - x) * v0));
-      const left1 = f32(x + f32(f32(bottomX - x) * v1));
-      const edge = f32(f32(bottomX + bottomWidth) - x);
-      const right0 = f32(f32(x + width) + f32(f32(edge - width) * v0));
-      const right1 = f32(f32(x + width) + f32(f32(edge - width) * v1));
+    const right = f32(x + width);
+    const bottomRight = f32(bottomX + bottomWidth);
+    const bottom = f32(y + height);
+    const lastRow = f32(1 - TEXEL_TIE_BIAS);
+    if (x === bottomX && width === bottomWidth) {
       quad(
-        [left0, y0, right0, y0, right1, y1, left1, y1],
+        [x, y, right, y, right, bottom, x, bottom],
         TEXEL_TIE_BIAS,
-        v0,
+        0,
         1,
-        f32(v1 - TEXEL_TIE_BIAS),
+        lastRow,
         colour,
       );
+      return;
     }
+    reserve(6);
+    vertex(x, y, 0, 0, colour, width);
+    vertex(right, y, width, 0, colour, width);
+    vertex(bottomRight, bottom, bottomWidth, lastRow, colour, bottomWidth);
+    vertex(x, y, 0, 0, colour, width);
+    vertex(bottomRight, bottom, bottomWidth, lastRow, colour, bottomWidth);
+    vertex(bottomX, bottom, 0, lastRow, colour, bottomWidth);
   }
 
   const shape = [0, 0, 0, 0, 0, 0];

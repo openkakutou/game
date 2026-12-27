@@ -44,14 +44,14 @@ describe("the batches of a scene", () => {
     );
     expect(built.vertexCount).toBe(6);
     const at = (vertex: number) =>
-      Array.from(built.vertices.subarray(vertex * 8, vertex * 8 + 8));
+      Array.from(built.vertices.subarray(vertex * 9, vertex * 9 + 9));
     // top left, top right, bottom right, then top left, bottom right, bottom left
-    expect(at(0)).toEqual([10, 20, 0, 0, 1, 1, 1, 1]);
-    expect(at(1)).toEqual([30, 20, 1, 0, 1, 1, 1, 1]);
-    expect(at(2)).toEqual([30, 40, 1, 1, 1, 1, 1, 1]);
-    expect(at(3)).toEqual([10, 20, 0, 0, 1, 1, 1, 1]);
-    expect(at(4)).toEqual([30, 40, 1, 1, 1, 1, 1, 1]);
-    expect(at(5)).toEqual([10, 40, 0, 1, 1, 1, 1, 1]);
+    expect(at(0)).toEqual([10, 20, 0, 0, 0, 1, 1, 1, 1]);
+    expect(at(1)).toEqual([30, 20, 1, 0, 0, 1, 1, 1, 1]);
+    expect(at(2)).toEqual([30, 40, 1, 1, 0, 1, 1, 1, 1]);
+    expect(at(3)).toEqual([10, 20, 0, 0, 0, 1, 1, 1, 1]);
+    expect(at(4)).toEqual([30, 40, 1, 1, 0, 1, 1, 1, 1]);
+    expect(at(5)).toEqual([10, 40, 0, 1, 0, 1, 1, 1, 1]);
   });
 
   it("reads the texture back to front when the op says mirrored, the corners untouched", () => {
@@ -61,8 +61,8 @@ describe("the batches of a scene", () => {
     );
     // u runs 1 to 0 and v runs 1 to 0: the top left corner reads the texture's bottom right.
     expect(Array.from(built.vertices.subarray(0, 4))).toEqual([10, 20, 1, 1]);
-    expect(Array.from(built.vertices.subarray(8, 12))).toEqual([30, 20, 0, 1]);
-    expect(Array.from(built.vertices.subarray(16, 20))).toEqual([30, 40, 0, 0]);
+    expect(Array.from(built.vertices.subarray(9, 13))).toEqual([30, 20, 0, 1]);
+    expect(Array.from(built.vertices.subarray(18, 22))).toEqual([30, 40, 0, 0]);
   });
 
   it("puts the quads that share a texture, a shade and a blend in one draw, and starts another when one changes", () => {
@@ -125,8 +125,9 @@ describe("the batches of a scene", () => {
     });
   });
 
-  it("cuts a trapezoid into rows two pixels high, each an affine quad of its own", () => {
-    // A top edge 100 wide at x 0 and a bottom edge 50 wide at x 25, 10 pixels high: 5 rows.
+  it("gives each vertex of a trapezoid its distance from the left edge and the width of its row", () => {
+    // Ikemen GO works the place in the texture out at every pixel (src/shaders/sprite.frag.glsl:81-89 @ v1.0.0): the shader divides the two.
+    // A top edge 100 wide at x 0 and a bottom edge 50 wide at x 25, 10 pixels high.
     const built = createBatchBuilder<string>().build(
       scene({
         kind: SCENE_OP.TILES,
@@ -155,30 +156,16 @@ describe("the batches of a scene", () => {
       }),
       textureOf,
     );
-    expect(built.vertexCount).toBe(5 * 6);
-    const vertex = (row: number, k: number) =>
-      Array.from(
-        built.vertices.subarray((row * 6 + k) * 8, (row * 6 + k) * 8 + 4),
-      );
-    // Row 0 runs from the top edge (y 200) to a fifth of the way down (y 202): its corners are the quad's edges there.
-    expect(vertex(0, 0)).toEqual([0, 200, expect.closeTo(0.000002, 9), 0]);
-    expect(vertex(0, 1)[0]).toBeCloseTo(100, 5);
-    // The bottom of a row stops a hair short of the texture's next row, as the native renderer's does.
-    expect(vertex(0, 2)).toEqual([
-      expect.closeTo(95, 4),
-      202,
-      1,
-      expect.closeTo(0.199998, 6),
-    ]);
-    expect(vertex(0, 5)).toEqual([
-      expect.closeTo(5, 4),
-      202,
-      expect.closeTo(0.000002, 9),
-      expect.closeTo(0.199998, 6),
-    ]);
-    // The last row ends on the bottom edge.
-    expect(vertex(4, 2)[0]).toBeCloseTo(75, 4);
-    expect(vertex(4, 2)[1]).toBe(210);
+    expect(built.vertexCount).toBe(6);
+    const vertex = (k: number) =>
+      Array.from(built.vertices.subarray(k * 9, k * 9 + 5));
+    const lastRow = expect.closeTo(0.999998, 6);
+    expect(vertex(0)).toEqual([0, 200, 0, 0, 100]);
+    expect(vertex(1)).toEqual([100, 200, 100, 0, 100]);
+    expect(vertex(2)).toEqual([75, 210, 50, lastRow, 50]);
+    expect(vertex(3)).toEqual([0, 200, 0, 0, 100]);
+    expect(vertex(4)).toEqual([75, 210, 50, lastRow, 50]);
+    expect(vertex(5)).toEqual([25, 210, 0, lastRow, 50]);
   });
 
   it("draws a plain rectangle's tile as one quad", () => {
@@ -247,8 +234,8 @@ describe("the batches of a scene", () => {
     expect(built.vertexCount).toBe(6 * 6);
     expect(built.commands.filter((c) => c.kind === "draw")).toHaveLength(1);
     const topLeft = (copy: number) => [
-      built.vertices[copy * 48],
-      built.vertices[copy * 48 + 1],
+      built.vertices[copy * 54],
+      built.vertices[copy * 54 + 1],
     ];
     // Row 0: x -1, 0, 1 copies; row 1 a step down.
     expect([0, 1, 2, 3].map(topLeft)).toEqual([

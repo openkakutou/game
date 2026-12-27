@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Stages are drawn as in Ikemen GO v1.0.0 where they were not:
+  - layers that fade, turn or grow between two images of their animation do so (Dark Sakura Hive stayed bright red, the sky of DBCV Fantasy Ruins never darkened);
+  - the thin lines of a floor in perspective are whole, no longer broken into dashes;
+  - the fighters stand on a bridge or a boat that sways, no longer a few pixels off it;
+  - a coloured shadow is as dark as there, and slants when the stage asks for it;
+  - the animated parts of a stage no longer run 1/60 s ahead.
+
 ## [0.75.0] - 2026-12-27
 
 Fights follow the last stable release of Ikemen GO, v1.0.0, no longer a development version of November 2026 (engine v2.111.0).
