@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The screen shakes on the hits that ask for it, from the picture after the hit, as in Ikemen GO.
+- The messages "Clutch", "Special" and "Hyper" of the lifebar at the end of a round, when the round was won that way.
+
+### Changed
+
+- On a stage with music, characters that act at random no longer play the same match as before: starting the music takes one of the random numbers they share, as in Ikemen GO v1.0.0. Replays saved by an earlier version are refused (`ReplayFormat` 21).
+
+### Fixed
+
+- The slashes and other effects a character draws stay on the screen while its hit stops the fight, instead of vanishing as they touch.
+- An effect tied to its character for a moment no longer moves a sixtieth of a second late, nor starts too high.
+- "Counter hit" comes back on a second counter, also when the other had just begun its attack.
+- The screen shake of a character drawn in high resolution has the right strength.
+
 ## [0.75.0] - 2026-12-27
 
 Fights follow the last stable release of Ikemen GO, v1.0.0, no longer a development version of November 2026 (engine v2.111.0).
