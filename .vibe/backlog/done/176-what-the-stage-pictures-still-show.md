@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # What the stage pictures of item 175 still show next to Ikemen GO
@@ -25,3 +25,6 @@ All four points, on pictures of 46 stages at the same three ticks (decision 206)
 - the interpolations: `ResolveBGFrame` and `ResolveBGBlend`, a turned layer drawn as one sprite a copy;
 - the coloured shadow: its colour counts at its weight twice, as in Ikemen GO.
 Also settled there: the floors in perspective and the slant (`xshear`) of a shadow or a reflection.
+
+## Result (2026-12-27)
+Released in game v0.76.0 with stage v0.42.0.

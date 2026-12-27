@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.76.0] - 2026-12-27
+
 ### Added
 
 - The screen shakes on the hits that ask for it, from the picture after the hit, as in Ikemen GO.
@@ -932,7 +934,8 @@ Fights follow the last stable release of Ikemen GO, v1.0.0, no longer a developm
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.75.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.76.0...HEAD
+[0.76.0]: https://github.com/openkakutou/game/compare/v0.75.0...v0.76.0
 [0.75.0]: https://github.com/openkakutou/game/compare/v0.74.0...v0.75.0
 [0.74.0]: https://github.com/openkakutou/game/compare/v0.73.0...v0.74.0
 [0.73.0]: https://github.com/openkakutou/game/compare/v0.72.0...v0.73.0

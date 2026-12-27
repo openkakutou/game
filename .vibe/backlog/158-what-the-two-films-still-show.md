@@ -36,3 +36,9 @@ Settled on 2026-12-27 (engine decision 064), beside Ikemen GO v1.0.0:
 - **CLUTCH** is shown: `winClutch`, `winSpecial` and `winHyper` are in the engine, with the lifebar's `clutch.threshold`.
 - **COUNTER HIT** comes back on a second counter.
 - **Her flames**: the ones left wrong once the numbers agreed were those with `vfacing = -1`, which the game drew upright.
+
+Left on 2026-12-27, all measured or read beside Ikemen GO v1.0.0:
+- the camera's height in the KO slow motion and the poses a tick late after a time over (above); the next round, its FIGHT! included, is that tick late too;
+- the timer's last ten seconds pulse one tick ahead (they were two); cause not proved;
+- `palcolor`, `palhue`, `palinvertall` and `ignorehitpause = 0` of an AfterImage, and the `dir` of a shake, are not applied;
+- a stage with several musics, or one for the last round, low life or the victory, draws more random numbers there than here.
