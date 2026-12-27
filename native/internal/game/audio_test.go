@@ -259,6 +259,12 @@ func TestMatch_AttackStatePlaySndQueuesCueForTheAttackingSideOnly(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The pair has no state 5900: it waits for the fight without control.
+	for m.RoundState() < 2 {
+		if err := m.Step([2]input.TickInput{}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	var got []Cue
 	for i := 0; i < 40; i++ {
 		if err := m.Step([2]input.TickInput{tapA(i), {}}); err != nil {

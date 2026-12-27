@@ -11,6 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The end of a round is Ikemen GO v1.0.0's: a KO in the very moment the time runs out counts as a KO, a blow just after it still changes who wins on life, and lives are compared as a share of each fighter's full life.
 - When the time runs out, the poses and the next round come on the right picture, no longer a sixtieth of a second late.
+- The fights follow the rules of Ikemen GO v1.0.0 that were still missing (engine v2.113.0), among them:
+  - when two attacks touch each other and one is a throw, the throw or the attack lands, no longer both without the throw;
+  - an effect that a character makes move with the player's keys walks, jumps, crouches and guards;
+  - characters that give their commands other buttons (Eko, Koichi Hirose, Rohan Kishibe) answer to the right ones;
+  - a fighter on the ground that a hit throws up starts from the right height;
+  - damage, defence and the push between two fighters are computed with the same precision.
+- The camera follows what a character asks it to follow besides the fighters, as a ghost sent across the stage.
+- A projectile that looks for the wall stops where the camera can go, no longer far behind it.
+
+### Changed
+
+- Replays saved by an earlier version are refused (`ReplayFormat` 22): the fights are no longer the same.
 
 ## [0.76.0] - 2026-12-27
 

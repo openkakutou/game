@@ -940,3 +940,48 @@ func TestMatch_TheEngineSeesTheCameraWithItsGroundAndAspectCorrection(t *testing
 		t.Errorf("camera %+v, want pos 30,-8 zoom 0.8 correction -60", after)
 	}
 }
+
+// Ikemen GO v1.0.0, camera.go:112-123: with a zoomout of .8 and no autozoom the bounds are
+// 40 farther (.2 x 100 x .8, over .8 twice, times 1.6), then half a view farther; startx moves both.
+func TestStageCamera_ViewLimitsAreTheBoundsHalfAViewFarther(t *testing.T) {
+	cases := map[string]struct {
+		change func(*stage.Stage)
+		want   [2]float64
+	}{
+		"no zoom":              {func(*stage.Stage) {}, [2]float64{-260, 280}},
+		"startx":               {func(st *stage.Stage) { st.BGdef.CameraStartX = 20 }, [2]float64{-280, 260}},
+		"zoomout":              {func(st *stage.Stage) { st.BGdef.ZoomOut = 0.8 }, [2]float64{-300, 320}},
+		"zoomout, autozoom on": {func(st *stage.Stage) { st.BGdef.ZoomOut, st.BGdef.AutoZoom = 0.8, true }, [2]float64{-260, 280}},
+	}
+	for name, c := range cases {
+		st := verticalStage(nil, 0, -150, 0)
+		st.CameraBounds.Left, st.CameraBounds.Right = -100, 120
+		c.change(st)
+		got := NewStageCamera(st, 50, 1, 320).viewLimits
+		if !near(got[0], c.want[0]) || !near(got[1], c.want[1]) {
+			t.Errorf("%s: limits %v, want %v", name, got, c.want)
+		}
+	}
+}
+
+// The camera follows a helper that a ScreenBound puts on it (Ikemen GO v1.0.0,
+// char.go:12256-12310), here one far to the right of both fighters and above them.
+func TestMatch_TheCameraFollowsAHelperThatAsksForIt(t *testing.T) {
+	m := &Match{}
+	setX(m, 0, 10)
+	setX(m, 1, 60)
+	for slot := range 2 {
+		m.runtimes[slot].Context.MoveCamera = [2]bool{true, true}
+	}
+	helpers := make([]engine.Helper, 2)
+	helpers[0].Context.InterPos = match.Position{X: 200, Y: 90}
+	helpers[0].Context.MoveCamera = [2]bool{true, true}
+	helpers[1].Context.InterPos = match.Position{X: 400, Y: 300}
+	m.runtimes[0].Helpers = helpers
+
+	got := m.cameraTargets()
+
+	if got.Leftest != 10 || got.Rightest != 200 || got.Highest != -90 {
+		t.Errorf("targets = %+v, want leftest 10, rightest 200 and highest -90", got)
+	}
+}

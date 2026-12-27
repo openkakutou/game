@@ -142,16 +142,16 @@ func TestLoadFighter_CommonFoundNowhereIsReportedNotFatal(t *testing.T) {
 	}
 }
 
-func TestNewMatch_StateZeroMissingErrorNamesTheMissingCommonFile(t *testing.T) {
+func TestNewMatch_NoCommonStatesErrorNamesTheMissingCommonFile(t *testing.T) {
 	f, err := LoadFighter(copyChar(t, "kfm", "kfm.def"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, err = NewMatch(f, f, closeStage(), Setup{Rounds: 1})
 	if err == nil {
-		t.Fatal("want an error: state 0 lives only in the missing common file")
+		t.Fatal("want an error: the states a round needs live only in the missing common file")
 	}
-	for _, want := range []string{"state 0 not found", "common1.cns"} {
+	for _, want := range []string{"not found in loaded character", "common1.cns"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q lacks %q", err, want)
 		}

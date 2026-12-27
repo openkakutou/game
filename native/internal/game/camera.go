@@ -143,6 +143,8 @@ type StageCamera struct {
 	// minLeft and maxRight bound the view's edges, boundLeft and boundRight
 	// the camera's centre at full zoom out (camera.go:193-194, 350-360).
 	minLeft, maxRight, boundLeft, boundRight float64
+	// viewLimits is how far a projectile takes the view's edges to go (viewLimits).
+	viewLimits [2]float64
 	// zoomIn and zoomOut are the camera's scale range, zoomIn raised to
 	// zoomOut (camera.go:135).
 	zoomIn, zoomOut float64
@@ -249,6 +251,7 @@ func NewStageCamera(st *stage.Stage, tension int, scale, viewW float64) StageCam
 		yScrollSpeed: stage.DefaultYScrollSpeed, lowestCap: st.BGdef.LowestCap,
 		shift: StageGroundShift(st, scale, cameraViewHeight), field: fieldScale(stage.ResolveScaling(*st)),
 	}
+	c.viewLimits = viewLimits(st, zoomOut, scale, half)
 	c.ground = GroundLine(st, scale, c.shift, DefaultGround)
 	if st.BGdef.YScrollSpeed != nil {
 		c.yScrollSpeed = *st.BGdef.YScrollSpeed
@@ -261,6 +264,22 @@ func NewStageCamera(st *stage.Stage, tension int, scale, viewW float64) StageCam
 		c.tensionHigh = float64(st.BGdef.TensionHigh) * scale
 	}
 	return c
+}
+
+// viewLimits is Ikemen GO's sys.cam.XMin and XMax, which a projectile's projstagebound is
+// counted from (v1.0.0, camera.go:112-123): the camera's bounds, half a view farther. They are not
+// the edges the camera keeps to (minLeft, maxRight): a stage that zooms out without autozoom has
+// them wider by a rule of its own, and a stage in depth reads its topscale.
+func viewLimits(st *stage.Stage, zoomOut, scale, halfWidth float64) [2]float64 {
+	left := float64(st.CameraBounds.Left-st.BGdef.CameraStartX) * scale
+	right := float64(st.CameraBounds.Right-st.BGdef.CameraStartX) * scale
+	if !st.BGdef.AutoZoom {
+		extra := (1 - zoomOut) * 100 * zoomOut * (1 / zoomOut) * (1 / zoomOut) * 1.6
+		left -= extra
+		right += extra
+	}
+	half := halfWidth / fieldScale(stage.ResolveScaling(*st))
+	return [2]float64{left - half, right + half}
 }
 
 // Zooms reports whether the stage zooms at all (camera.go:721): its zoomin or

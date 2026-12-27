@@ -794,7 +794,7 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 	}
 	stageFrozen := m.timePaused()
 	held := m.heldByPause()
-	cfg := engine.TickConfig{Bounds: &m.Bounds, Screen: m.Screen(), Camera: m.EngineCamera(), FollowCamera: m.followTargets, Tick: m.tick, ComboWindow: engine.DefaultComboWindow, HomeSide: m.Setup.HomeSide, NoKO: m.Setup.Training}
+	cfg := engine.TickConfig{Bounds: &m.Bounds, Screen: m.Screen(), Camera: m.EngineCamera(), FollowCamera: m.followTargets, ViewLimits: m.cam.viewLimits, Tick: m.tick, ComboWindow: engine.DefaultComboWindow, HomeSide: m.Setup.HomeSide, NoKO: m.Setup.Training}
 	sounds, err := m.advance(&in, cfg)
 	if err != nil {
 		return err
@@ -1211,18 +1211,6 @@ func (m *Match) cameraFrozen() bool {
 	return m.globalAsserted("camerafreeze")
 }
 
-// cameraVelocity is the fighter's velocity along the screen (the engine's
-// is absolute) that the camera's edges keep up with: 0 for one that cannot move (Ikemen GO char.go:12836-12852).
-// shortcut: a fighter held by a pause or a hit pause or a PosFreeze cannot
-// move; a bound one is not given its target's velocity.
-func (m *Match) cameraVelocity(slot int) float64 {
-	ctx := &m.runtime(slot).Context
-	if ctx.PosFreeze || ctx.HitPauseTime > 0 {
-		return 0
-	}
-	return ctx.Velocity.X
-}
-
 // cameraTargets are what the fighters' contexts give the camera, as the
 // engine gives them in TickConfig.FollowCamera: each stands in the common
 // space, its own position times its ratio.
@@ -1232,57 +1220,90 @@ func (m *Match) cameraTargets() CameraTargets {
 		if !m.Present(i) {
 			continue
 		}
-		ctx := &m.runtime(i).Context
-		scl := ctx.Scl()
-		// The camera follows the body, not the point: the Width edges in front
-		// of and behind the fighter count (char.go:12826-12835).
-		edgeLeft, edgeRight := -ctx.Body.Edge[1], ctx.Body.Edge[0]
-		if ctx.Facing == match.FacingLeft {
-			edgeLeft, edgeRight = -edgeRight, -edgeLeft
-		}
-		targets[i] = engine.CameraTarget{
-			Present:    true,
-			InterPos:   CommonPosition(ctx.InterPos, scl),
-			Left:       match.ToCommon(ctx.InterPos.X+edgeLeft, scl),
-			Right:      match.ToCommon(ctx.InterPos.X+edgeRight, scl),
-			MoveCamera: ctx.MoveCamera,
-			VelX:       match.ToCommon(m.cameraVelocity(i), scl),
+		runtime := m.runtime(i)
+		targets[i] = cameraTargetOf(&runtime.Context)
+		for h := range runtime.Helpers {
+			helper := &runtime.Helpers[h].Context
+			if helper.MoveCamera[0] || helper.MoveCamera[1] {
+				targets[i].Helpers = append(targets[i].Helpers, cameraTargetOf(helper))
+			}
 		}
 	}
 	return m.targetsOf(targets)
 }
 
-// targetsOf is what the fighters the camera follows give it: the leftmost
-// and rightmost of those a ScreenBound has not taken off it (Ikemen GO
-// CSF_movecamera_x, char.go:12826) by the edges of their bodies (CameraTarget.Left and Right) and the highest and lowest of those whose
-// movecamera y is on (char.go:12863-12866), where the engine says each stands
-// for the camera: its interpolated position (char.go:13004-13016), the one of
-// the tick before for a fighter that was pushed. A fighter on the bench of a
-// Tag team does not count.
+// cameraTargetOf is what one fighter or helper gives the camera. The camera
+// follows the body, not the point: the Width edges in front of and behind it
+// count (char.go:12826-12835).
+func cameraTargetOf(ctx *evaluator.Context) engine.CameraTarget {
+	scl := ctx.Scl()
+	edgeLeft, edgeRight := -ctx.Body.Edge[1], ctx.Body.Edge[0]
+	if ctx.Facing == match.FacingLeft {
+		edgeLeft, edgeRight = -edgeRight, -edgeLeft
+	}
+	return engine.CameraTarget{
+		Present:    true,
+		InterPos:   CommonPosition(ctx.InterPos, scl),
+		Left:       match.ToCommon(ctx.InterPos.X+edgeLeft, scl),
+		Right:      match.ToCommon(ctx.InterPos.X+edgeRight, scl),
+		MoveCamera: ctx.MoveCamera,
+		VelX:       match.ToCommon(cameraVelocity(ctx), scl),
+	}
+}
+
+// cameraVelocity is the velocity along the screen (the engine's is absolute)
+// that the camera's edges keep up with: 0 for one that cannot move (Ikemen GO char.go:12836-12852).
+// shortcut: a fighter held by a pause or a hit pause or a PosFreeze cannot
+// move; a bound one is not given its target's velocity.
+func cameraVelocity(ctx *evaluator.Context) float64 {
+	if ctx.PosFreeze || ctx.HitPauseTime > 0 {
+		return 0
+	}
+	return ctx.Velocity.X
+}
+
+// targetsOf is what the fighters the camera follows give it (CameraTargets.add).
+// A fighter on the bench of a Tag team does not count, its helpers do: standing
+// by is each one's own (v1.0.0, char.go:12267, 12302).
 func (m *Match) targetsOf(targets [match.MaxPlayers]engine.CameraTarget) CameraTargets {
 	var t CameraTargets
 	for i, target := range targets {
-		if !target.Present || m.Standby(i) {
-			continue
+		if !m.Standby(i) {
+			t.add(target)
 		}
-		pos := target.InterPos
-		if target.MoveCamera[0] {
-			if !t.HasX || target.Left < t.Leftest {
-				t.Leftest, t.LeftVel = target.Left, target.VelX
-			}
-			if !t.HasX || target.Right > t.Rightest {
-				t.Rightest, t.RightVel = target.Right, target.VelX
-			}
-			t.HasX = true
-		}
-		if target.MoveCamera[1] {
-			if !t.HasY {
-				t.Highest, t.Lowest, t.HasY = -pos.Y, -pos.Y, true
-			}
-			t.Highest, t.Lowest = min(t.Highest, -pos.Y), max(t.Lowest, -pos.Y)
+		for _, helper := range target.Helpers {
+			t.add(helper)
 		}
 	}
 	return t
+}
+
+// add widens t by one fighter or helper: the leftmost and rightmost of those a
+// ScreenBound has not taken off the camera (Ikemen GO CSF_movecamera_x,
+// char.go:12826) by the edges of their bodies (CameraTarget.Left and Right) and
+// the highest and lowest of those whose movecamera y is on (char.go:12863-12866),
+// where the engine says each stands for the camera: its interpolated position
+// (char.go:13004-13016), the one of the tick before for a fighter that was pushed.
+func (t *CameraTargets) add(target engine.CameraTarget) {
+	if !target.Present {
+		return
+	}
+	if target.MoveCamera[0] {
+		if !t.HasX || target.Left < t.Leftest {
+			t.Leftest, t.LeftVel = target.Left, target.VelX
+		}
+		if !t.HasX || target.Right > t.Rightest {
+			t.Rightest, t.RightVel = target.Right, target.VelX
+		}
+		t.HasX = true
+	}
+	if target.MoveCamera[1] {
+		height := -target.InterPos.Y
+		if !t.HasY {
+			t.Highest, t.Lowest, t.HasY = height, height, true
+		}
+		t.Highest, t.Lowest = min(t.Highest, height), max(t.Lowest, height)
+	}
 }
 
 // Intro is the round clock's Ikemen GO sys.intro, and whether the match has
