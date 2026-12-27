@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The screen shakes on the hits that ask for it, from the picture after the hit, as in Ikemen GO.
+- The messages "Clutch", "Special" and "Hyper" of the lifebar at the end of a round, when the round was won that way.
+
+### Changed
+
+- On a stage with music, characters that act at random no longer play the same match as before: starting the music takes one of the random numbers they share, as in Ikemen GO v1.0.0. Replays saved by an earlier version are refused (`ReplayFormat` 21).
+
 ### Fixed
 
 - Stages are drawn as in Ikemen GO v1.0.0 where they were not:
@@ -15,6 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - the fighters stand on a bridge or a boat that sways, no longer a few pixels off it;
   - a coloured shadow is as dark as there, and slants when the stage asks for it;
   - the animated parts of a stage no longer run 1/60 s ahead.
+- The slashes and other effects a character draws stay on the screen while its hit stops the fight, instead of vanishing as they touch.
+- An effect tied to its character for a moment no longer moves a sixtieth of a second late, nor starts too high.
+- An effect a character turns upside down (`vfacing = -1`) is drawn upside down.
+- "Counter hit" comes back on a second counter, also when the other had just begun its attack.
+- The screen shake of a character drawn in high resolution has the right strength.
 
 ## [0.75.0] - 2026-12-27
 

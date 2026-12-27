@@ -384,7 +384,7 @@ type Match struct {
 	comboCount    [2]int
 	// Sparks are the hit sparks being shown.
 	Sparks Sparks
-	// Shake is the screen shake (EnvShake, FallEnvShake).
+	// Shake is the screen shake (EnvShake, FallEnvShake, a HitDef's envshake).
 	Shake Shake
 	// AfterImages are each fighter's afterimage trail.
 	AfterImages [match.MaxPlayers]AfterImage
@@ -789,6 +789,9 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 		return fmt.Errorf("match is already over")
 	}
 	m.tick++
+	if m.tick == 1 {
+		m.drawForMusic()
+	}
 	stageFrozen := m.timePaused()
 	cfg := engine.TickConfig{Bounds: &m.Bounds, Screen: m.Screen(), Camera: m.EngineCamera(), FollowCamera: m.followTargets, Tick: m.tick, ComboWindow: engine.DefaultComboWindow, HomeSide: m.Setup.HomeSide}
 	sounds, err := m.advance(&in, cfg)
@@ -820,6 +823,7 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 		m.startEvents(slot, events[slot])
 	}
 	m.Shake.Step()
+	m.startHitShakes(events)
 	for slot := range m.AfterImages {
 		if m.Present(slot) {
 			st := m.FighterState(slot)
@@ -864,6 +868,19 @@ func (m *Match) startEvents(slot int, events []evaluator.ControllerEvent) {
 	}
 }
 
+// startHitShakes starts the shakes the hits of the tick asked for, once the tick's own shake is worked
+// out: Ikemen GO updates the shake after the fighters act and before the hits, so a hit's moves the
+// screen from the next tick on (v1.0.0, system.go:2872, 2888, char.go:11677-11690).
+func (m *Match) startHitShakes(events [match.MaxPlayers][]evaluator.ControllerEvent) {
+	for slot := range events {
+		for _, e := range events[slot] {
+			if e.Type == "HitEnvShake" {
+				m.Shake.StartNextTick(e)
+			}
+		}
+	}
+}
+
 // advance runs one tick, through the team runner, the round runner or, in
 // training, straight through the engine, and returns each slot's sounds.
 func (m *Match) advance(in *[match.MaxPlayers]input.TickInput, cfg engine.TickConfig) ([match.MaxPlayers][]evaluator.SoundEvent, error) {
@@ -884,6 +901,7 @@ func (m *Match) advance(in *[match.MaxPlayers]input.TickInput, cfg engine.TickCo
 	// What the match wrote to the fighters since the last tick (the starting
 	// life and power, ResetPositions) goes in, the tick's changes come back.
 	m.runner.State, m.runner.Runtimes = m.State, m.runtimes
+	m.runner.ClutchThreshold = m.ClutchThreshold
 	decidedBefore := m.runner.Decided.Outcome != round.OutcomeNone
 	if err := m.runner.Step(pair, cfg); err != nil {
 		return sounds, err

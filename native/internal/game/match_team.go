@@ -194,6 +194,7 @@ func (m *Match) resetTeam() error {
 // advanceTeam runs one tick of the team runner and the round bookkeeping
 // after it, as advance does for two fighters.
 func (m *Match) advanceTeam(in *[match.MaxPlayers]input.TickInput, cfg engine.TickConfig) ([match.MaxPlayers][]evaluator.SoundEvent, error) {
+	m.team.ClutchThreshold = m.ClutchThreshold
 	decidedBefore := m.team.Decided.Outcome != round.OutcomeNone
 	if err := m.team.Step(*in, cfg); err != nil {
 		return [match.MaxPlayers][]evaluator.SoundEvent{}, err

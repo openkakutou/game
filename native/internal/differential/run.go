@@ -84,7 +84,14 @@ func startMatch(m enginediff.Match, content fs.FS) (*game.Match, error) {
 		}
 		fighters[i] = f
 	}
-	return game.NewMatch(fighters[0], fighters[1], st, matchSetup(m))
+	match, err := game.NewMatch(fighters[0], fighters[1], st, matchSetup(m))
+	if err != nil {
+		return nil, err
+	}
+	// The recording plays with Ikemen GO's own fightfx: an Explod of an F animation
+	// it lacks is not made, so NumExplod does not count it (commitExplod).
+	match.LimitCommonAnims(game.FightFxNumbers(content, nil))
+	return match, nil
 }
 
 // matchSetup is the setup the match folder is played with: its rounds (one

@@ -30,3 +30,9 @@ Two films of a round that ends by KO (Kung Fu Man, KO at tick 260), lifebar v0.2
 - **What is left: the camera's height during the slow motion** (ticks 268 to 311), 0.75 off at most: `Match.HoldFrame` follows the last position where Ikemen GO follows the one between two ticks (`char.go:13004-13016`).
 
 Two films of a time over: TIME UP!, DRAW GAME! and, in the next round, FINAL ROUND are the same pictures at the same ticks; the poses, and with them the start of the next round, are a tick late (the engine's clock, decision 203). In the one won with 9 % of life left, the side message "CLUTCH" is not drawn: the trigger `winClutch` is always false in the engine (`evaluator/triggers.go:133`), as are `winSpecial` and `winHyper`.
+
+Settled on 2026-12-27 (engine decision 064), beside Ikemen GO v1.0.0:
+- **Dark Phoenix's flames and the end of her fight** (it left the real one at tick 788): Ikemen GO draws one random number as the stage's music starts, each round (`music.go:415-417`), and JB Jungle has a music. The game draws it too (`music_draw.go`); her fight is now the real program's on the 1205 ticks to the KO. The differential run did not know either that Ikemen GO's own fightfx lacks some F animations (`LimitCommonAnims`), which the match on screen did.
+- **CLUTCH** is shown: `winClutch`, `winSpecial` and `winHyper` are in the engine, with the lifebar's `clutch.threshold`.
+- **COUNTER HIT** comes back on a second counter.
+- **Her flames**: the ones left wrong once the numbers agreed were those with `vfacing = -1`, which the game drew upright.
