@@ -8,8 +8,8 @@ trace="go run github.com/openkakutou/engine/v2/cmd/ikemen-trace"
 
 # fetch_ikemen RELEASE downloads a release of Ikemen GO by its tag ("v1.0.0", or
 # "nightly") into $work/ikemen, checks its SHA-256, puts the reference content
-# and okgame.lua in it, and builds the container image. It sets ikemen, commit
-# (the release's), zip_sha and dump: a nightly prints what the module returns
+# and okgame.lua in it, sets how it draws, and builds the container image. It
+# sets ikemen, commit (the release's), zip_sha and dump: a nightly prints what the module returns
 # (-debugdump), a stable release has no such option and the module prints it.
 fetch_ikemen() {
 	local release="$1" zip="Ikemen_GO-$1-linux.zip"
@@ -46,6 +46,24 @@ fetch_ikemen() {
 	cp -rn "$reference/stages/." "$ikemen/stages/"
 	mkdir -p "$ikemen/external/mods"
 	cp "$record_dir/okgame.lua" "$ikemen/external/mods/okgame.lua"
+
+	# The game views every stage at 4:3 (320x240); Ikemen GO widens its view to the
+	# stage's own aspect by default, which the camera's numbers follow. The game
+	# filters no picture; Ikemen GO smooths the true colour ones by default, those of
+	# the lifebar as soon as it starts.
+	# A stable release has no configuration file before its first run: it completes the
+	# one it finds with its defaults.
+	local config="$ikemen/save/config.ini" key value
+	mkdir -p "$ikemen/save"
+	[ -f "$config" ] || printf '[Video]\n' >"$config"
+	while read -r key value; do
+		sed -i "/^$key /d; s/^\[Video\]\$/&\n$key = $value/" "$config"
+	done <<-END
+		FightAspectWidth 4
+		FightAspectHeight 3
+		RGBSpriteBilinearFilter 0
+		WindowScaleMode 0
+	END
 
 	docker build -q -t "$image" "$record_dir" >/dev/null
 }

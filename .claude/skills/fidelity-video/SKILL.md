@@ -6,7 +6,7 @@ description: Make a side-by-side demo video of the same match in Ikemen GO (refe
 # Fidelity video: Ikemen GO vs OpenKakutou
 
 Films one match twice, with the same key presses, and puts the two recordings side by side:
-- left: Ikemen GO's Linux release (`nightly` by default, which is the reference commit of roadmap decision 041; check it with `gh release view nightly -R ikemen-engine/Ikemen-GO`);
+- left: Ikemen GO's Linux release (`v1.0.0` by default, the reference of roadmap decision 056; `--ikemen-tag nightly` films the development build of the day instead, in another `--work` folder);
 - right: OpenKakutou's native game (`game/native`), built on the local `engine` and `character` HEAD commits.
 
 Both run headless in Docker (Xvfb, software OpenGL), driven by `xdotool`, recorded by `ffmpeg x11grab` at 60 fps. Real time, not frame-stepped: a first look. For the frame-stepped video of a recorded differential match, use `native/differential/video/video.sh` (`docs/fidelity-videos.md`).
@@ -23,7 +23,7 @@ Both run headless in Docker (Xvfb, software OpenGL), driven by `xdotool`, record
 game/.claude/skills/fidelity-video/scripts/run.sh \
   --p1 <P1.def> --p2 <P2.def> --stage <stage.def> --out <video.mp4> \
   [--work <dir>] [--inputs <script.sh>] [--ik-wait 17] [--seconds 16] \
-  [--ok-wait 5] [--ikemen-tag nightly] [--engine <ref>] [--character <ref>]
+  [--ok-wait 5] [--ikemen-tag v1.0.0] [--engine <ref>] [--character <ref>]
 ```
 
 Put `--work` and `--out` in the scratchpad; reuse the same `--work` between runs (the Ikemen GO download, its config and the Go caches are kept). A first run takes about 8 minutes, later ones about 2.

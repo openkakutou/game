@@ -37,16 +37,6 @@ work="$(cd "$work" && pwd)"
 # shellcheck source=ikemen.sh
 . "$native/differential/record/ikemen.sh"
 fetch_ikemen "$release"
-# The game views every stage at 4:3 (320x240); Ikemen GO widens its view to the
-# stage's own aspect by default, which the camera's numbers follow.
-# A stable release has no configuration file before its first run: it completes the
-# one it finds with its defaults.
-if [ -f "$ikemen/save/config.ini" ]; then
-	sed -i 's/^FightAspectWidth .*/FightAspectWidth = 4/; s/^FightAspectHeight .*/FightAspectHeight = 3/' "$ikemen/save/config.ini"
-else
-	mkdir -p "$ikemen/save"
-	printf '[Video]\nFightAspectWidth = 4\nFightAspectHeight = 3\n' >"$ikemen/save/config.ini"
-fi
 
 # skipped_frames STDOUT: how many frames of the match the program skipped, those
 # of the first ticks left out: no projectile exists while the match settles.

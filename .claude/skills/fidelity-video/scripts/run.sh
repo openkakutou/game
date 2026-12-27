@@ -4,12 +4,12 @@
 # in Docker, then composed side by side.
 #   run.sh --p1 path/to/A.def --p2 path/to/B.def --stage path/to/S.def --out video.mp4
 #          [--work DIR] [--inputs inputs.sh] [--ik-wait 17] [--ok-wait 5] [--seconds 16]
-#          [--ikemen-tag nightly] [--engine REF] [--character REF]
+#          [--ikemen-tag v1.0.0] [--engine REF] [--character REF]
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 game="$(cd "$here/../../../.." && pwd)"           # game repo root
 workspace="$(cd "$game/.." && pwd)"
-work=""; inputs="$here/inputs.sh"; ik_wait=17; ok_wait=5; seconds=16; ik_tag=nightly
+work=""; inputs="$here/inputs.sh"; ik_wait=17; ok_wait=5; seconds=16; ik_tag=v1.0.0
 engine_ref=""; character_ref=""; p1=""; p2=""; stage=""; out=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -34,11 +34,13 @@ image="okvideo:$(cat "$here/Dockerfile" | sha256sum | cut -c1-12)"
 docker image inspect "$image" >/dev/null 2>&1 || docker build --build-arg BASE="$base" -t "$image" -f "$here/Dockerfile" "$here"
 drun() { docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$work":/w "$@"; }
 
-# 2. Ikemen GO reference build (Linux release asset; nightly = the reference commit).
+# 2. Ikemen GO (Linux release asset); v1.0.0 is the reference (roadmap decision 056).
+ik_zip="Ikemen_GO-$ik_tag-linux.zip"
+if [ "$ik_tag" = nightly ]; then ik_zip="Ikemen_GO-dev-linux.zip"; fi
 if [ ! -x "$work/ikemen/Ikemen_GO_Linux" ]; then
-  gh release download "$ik_tag" -R ikemen-engine/Ikemen-GO -p 'Ikemen_GO-dev-linux.zip' -p SHA256SUMS.txt -D "$work" --clobber
-  (cd "$work" && grep 'Ikemen_GO-dev-linux.zip' SHA256SUMS.txt | sha256sum -c -)
-  mkdir -p "$work/ikemen" && unzip -qo "$work/Ikemen_GO-dev-linux.zip" -d "$work/ikemen"
+  gh release download "$ik_tag" -R ikemen-engine/Ikemen-GO -p "$ik_zip" -p SHA256SUMS.txt -D "$work" --clobber
+  (cd "$work" && grep -F "$ik_zip" SHA256SUMS.txt | sha256sum -c -)
+  mkdir -p "$work/ikemen" && unzip -qo "$work/$ik_zip" -d "$work/ikemen"
 fi
 ik_commit="$(gh release view "$ik_tag" -R ikemen-engine/Ikemen-GO --json targetCommitish -q .targetCommitish)"
 

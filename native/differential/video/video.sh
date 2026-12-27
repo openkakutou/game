@@ -2,26 +2,31 @@
 # Turns a recorded differential match into a frame-stepped side-by-side video,
 # Ikemen GO on the left and OpenKakutou on the right (docs/fidelity-videos.md).
 #
-#   differential/video/video.sh -w WORKDIR MATCHDIR -out video.mp4
+#   differential/video/video.sh -w WORKDIR [-r RELEASE] MATCHDIR -out video.mp4
+#
+# RELEASE is a release of Ikemen GO by its tag: "v1.0.0", the reference and the
+# default, another stable one, or "nightly".
 #
 # Run it from native/. It needs gh (logged in), docker, go, unzip and
 # sha256sum, and writes video.mp4 and video.captions.txt (the credits of the
 # characters, stage and lifebar). It touches nothing in MATCHDIR. WORKDIR
-# holds the Ikemen GO nightly (kept by record.sh too), the captured images
+# holds the Ikemen GO release (kept by record.sh too), the captured images
 # and the Go caches; the images of a long match take a few hundred MB.
 set -euo pipefail
 
 usage() {
-	echo "usage: $0 -w WORKDIR MATCHDIR -out VIDEO.mp4" >&2
+	echo "usage: $0 -w WORKDIR [-r RELEASE] MATCHDIR -out VIDEO.mp4" >&2
 	exit 2
 }
 
 work=""
+release="v1.0.0"
 out=""
 args=()
 while [ $# -gt 0 ]; do
 	case "$1" in
 	-w) work="${2:-}"; shift 2 || usage ;;
+	-r) release="${2:-}"; shift 2 || usage ;;
 	-out) out="${2:-}"; shift 2 || usage ;;
 	*) args+=("$1"); shift ;;
 	esac
@@ -51,14 +56,11 @@ docker image inspect "$base" >/dev/null 2>&1 || docker build -t "$base" -f "$nat
 video_image="okvideo:$(sha256sum "$skill/Dockerfile" | cut -c1-12)"
 docker image inspect "$video_image" >/dev/null 2>&1 || docker build --build-arg BASE="$base" -t "$video_image" -f "$skill/Dockerfile" "$skill"
 
-# shortcut: the nightly, whose -debugdump runs while the match is paused; v1.0.0,
-# the reference, has no such option (game item 180).
-fetch_ikemen nightly
+fetch_ikemen "$release"
 ikemen_setup "$match"
 $trace replay -match "$match" -out "$work/match.replay" >/dev/null
 
-# Ikemen GO side: the nightly plays the replay, paused after each tick for its
-# screenshot (okgame.lua).
+# Ikemen GO side: it plays the replay, one image per tick (okgame.lua).
 rm -f "$ikemen"/Ikemen_GO[0-9]*.png
 run_ikemen "$work/ikemen.stdout" 900 -e OK_SHOTS=1
 grep -q '^OKSHOT ' "$work/ikemen.stdout" || { echo "Ikemen GO shot no image, see $work/ikemen.stdout" >&2; exit 1; }

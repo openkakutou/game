@@ -7,13 +7,14 @@
 -- A nightly prints what __ikemen_debug_dump returns (-debugdump); v1.0.0 has no
 -- such option, and with OK_DUMP=module the module prints the lines itself.
 --
--- With OK_SHOTS set it also films the match for the side-by-side video
--- (docs/fidelity-videos.md): it pauses after each simulation tick, takes a
--- screenshot, and resumes when the image is whole, which lets one tick
--- run. A paused match reads no replay input. Each screenshot is announced
--- with "OKSHOT <tick>" (the Nth image of the folder is the Nth line), and the
--- trace has one line per tick. Ikemen GO draws at a fixed rate and skips
--- drawing when late, so a run at its own pace shoots a quarter of the ticks.
+-- With OK_SHOTS set it also films the match (docs/fidelity-videos.md): one
+-- image per tick, that of the first frame drawn at the tick, announced with
+-- "OKSHOT <tick>" (the Nth image of the folder is the Nth line). OK_SHOTS_AT, a
+-- list of ticks, films these only and ends the match after the last. Ikemen GO
+-- skips the drawing of a late frame, but never when the last drawing is more than
+-- 250 ms old (System.await): a pause in each frame drawn makes the next one drawn.
+-- Nothing else changes: the match, its KO slow motion included, runs as it does
+-- without images. Fewer images than lines means that a frame was skipped all the same.
 local replay = os.getenv('OK_REPLAY')
 if replay ~= nil and replay ~= '' then
 	print('okgame: enterReplay ' .. tostring(enterReplay(replay)))
@@ -21,50 +22,52 @@ end
 
 local shots = os.getenv('OK_SHOTS')
 local filming = shots ~= nil and shots ~= ''
-local lastShot, shotFile, shotsAsked = -1, nil, 0
--- Ikemen GO numbers its screenshots 000 to 998 (image.go, requestScreenshot).
+local shotsAsked, lastShot, lastDrawn = 0, 0, -1
+-- Ikemen GO numbers its screenshots 000 to 998 (image.go, captureScreen).
 local maxShots = 999
 if filming then
-	-- Every filtering off, as the game draws.
-	modifyGameOption('Video.RGBSpriteBilinearFilter', false)
-	modifyGameOption('Video.WindowScaleMode', false)
+	-- The debug display is what tells that a frame is drawn: its text has no size.
+	loadDebugFont(gameOption('Debug.Font'), 0)
 end
 
--- imageWritten tells whether the screenshot is whole: Ikemen GO creates the
--- file, then encodes the PNG in the background, and a PNG ends with its IEND
--- chunk and that chunk's CRC.
-local function imageWritten(name)
-	local f = io.open(name, 'rb')
-	if f == nil then return false end
-	local tail = nil
-	if f:seek('end', -8) ~= nil then tail = f:read(8) end
-	f:close()
-	return tail == 'IEND\174B`\130'
+-- The ticks OK_SHOTS_AT names, nil for all of them.
+local wantedTicks, lastWanted = nil, 0
+for tick in string.gmatch(os.getenv('OK_SHOTS_AT') or '', '%d+') do
+	wantedTicks = wantedTicks or {}
+	wantedTicks[tonumber(tick)] = true
+	lastWanted = math.max(lastWanted, tonumber(tick))
 end
 
--- film is called after each simulation tick, and each drawn frame while the
--- match is paused. It reports whether this is a new tick.
+local function isWanted(tick)
+	if shotsAsked >= maxShots or tick <= lastShot then return false end
+	return wantedTicks == nil or wantedTicks[tick] == true
+end
+
+-- film asks for the image of the frame being drawn when it is the first of a
+-- wanted tick, and ends the match when there is nothing left to film.
 local function film()
-	if gameTime() ~= lastShot then
-		if shotsAsked >= maxShots then
-			if not imageWritten(shotFile) then return false end
-			esc(true)
-			return false
-		end
-		lastShot = gameTime()
-		shotFile = string.format('Ikemen_GO%03d.png', shotsAsked)
+	local tick = gameTime()
+	if isWanted(tick) then
 		shotsAsked = shotsAsked + 1
-		togglePause(true)
+		lastShot = tick
 		screenshot()
-		print('OKSHOT ' .. lastShot)
-		return true
+		print('OKSHOT ' .. tick)
+		return
 	end
-	if imageWritten(shotFile) then togglePause(false) end
+	local over = shotsAsked >= maxShots or (wantedTicks ~= nil and tick > lastWanted)
+	if over then esc(true) end
+end
+
+-- The frames before a wanted tick are paused too, so that its own is not skipped:
+-- 15 ticks pass in the longest run of skipped frames (250 ms), 20 with a margin.
+local function shotIsNear()
+	for tick = gameTime(), gameTime() + 20 do
+		if isWanted(tick) then return true end
+	end
 	return false
 end
 
 function __ikemen_debug_dump()
-	if filming and not film() then return nil end
 	if not player(1) or not player(2) then return nil end
 	local out = {
 		t = gameTime(), rs = roundState(), p = {},
@@ -120,6 +123,11 @@ function okgameDrawn(playerNo)
 	if playerNo ~= 1 then return '' end
 	print('OKGAME_DRAWN:' .. gameTime())
 	printFrame()
+	lastDrawn = gameTime()
+	if filming then
+		film()
+		if shotIsNear() then os.execute('sleep 0.26') end
+	end
 	return ''
 end
 
@@ -132,6 +140,9 @@ local function turn()
 	end
 	print('OKGAME_TURN:' .. gameTime())
 	printFrame()
+	-- The first tick, or the one before was skipped (the loading is late): the next
+	-- one is not. Only tick 1 may be without an image.
+	local previousMissed = lastDrawn ~= gameTime() - 1
+	if filming and previousMissed and shotIsNear() then os.execute('sleep 0.26') end
 end
--- The debug display would show on the screenshots.
-if not filming then hook.add('loop', 'okgame', turn) end
+hook.add('loop', 'okgame', turn)

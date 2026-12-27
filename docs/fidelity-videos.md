@@ -30,15 +30,16 @@ differential/video/video.sh -w /tmp/fidelity-work testdata/differential/kfm-mirr
 ```
 
 It writes `kfm-mirror.mp4` (1920x660, 60 fps, H.264 yuv420p, fast start, no
-sound) and `kfm-mirror.captions.txt`. The work folder keeps the downloaded
-nightly, the captured images (about 1 MB a frame
-and side) and the Go caches. A run of 999 frames takes a few minutes: Ikemen
-GO draws about 12 frames a second under software OpenGL.
+sound) and `kfm-mirror.captions.txt`. The left side is Ikemen GO v1.0.0, the reference;
+`-r nightly` films the development build of the day instead. The work folder keeps the
+downloaded release, the captured images (about 1 MB a frame
+and side) and the Go caches. A run of 999 frames takes about ten minutes: Ikemen
+GO films about 2 frames a second.
 
 The characters, the stage and the common states come from
 `native/testdata/reference`; the lifebar is Ikemen GO's own `data/fight.def`
-from the nightly, which the game loads with `-fight`, so both sides draw the
-same HUD. The video is never committed, nor is anything of the nightly.
+from the release, which the game loads with `-fight`, so both sides draw the
+same HUD. The video is never committed, nor is anything of the release.
 
 ## What the video shows
 
@@ -65,15 +66,19 @@ No wall clock on either side.
   advance none). The replay holds the setup `RunGame` plays and the inputs its
   ticks read (a script line is a frame, and the KO slow motion takes several for a
   tick, so the match is played to write the replay); a test checks the replayed match is `RunGame`'s tick by tick.
-- Ikemen GO: it draws at a fixed 60 Hz and skips drawing when late, so at its
-  own pace software OpenGL shoots about a quarter of the ticks. With
-  `OK_SHOTS` set, `okgame.lua` pauses the match after each tick, asks for a
-  screenshot, and resumes once the PNG is whole (ends with its IEND chunk), which lets exactly one tick
-  run (a paused match reads no replay input). It prints `OKSHOT <tick>` for
-  each screenshot; Ikemen GO numbers them in order, so the Nth image is the
-  Nth line. The filmed run's trace was checked equal, tick by tick, to a
-  plain run's of the same nightly. It also turns Ikemen GO's sprite and
-  window filtering off, as the game draws.
+- Ikemen GO: it draws at a fixed 60 Hz and skips the drawing of a frame that is late, so at its
+  own pace software OpenGL shoots about a quarter of the ticks. It never skips one when
+  the last drawing is more than 250 ms old (`System.await`, `system.go:848` @ v1.0.0).
+  With `OK_SHOTS` set, `okgame.lua` waits 260 ms in each frame drawn, in a function
+  Ikemen GO calls there (the debug status, whose text is given no size), so every
+  frame is drawn; it asks for the image of the first frame of each tick and prints `OKSHOT <tick>`.
+  The program numbers the images in order, so the Nth image is the Nth line. Nothing is paused: the match,
+  its KO slow motion included, runs as it does unfilmed. Tick 1 alone may be without an image, when
+  the loading ends late; the video then shows tick 2's. Checked on v1.0.0 (2026-12-27):
+  two runs of `kfm-mirror` and two of `kfm-ko` gave the same image to the byte on every tick both have
+  (998 and 644), and the state they printed is the committed trace on every tick (1015 and 646). Its configuration
+  turns off the smoothing of true colour pictures and of the window, which Ikemen GO does by default,
+  as the game smooths nothing. `OK_SHOTS_AT=265,445` films these ticks only.
 - `game-trace video-frames` links the images as `0001.png...` per side. A tick
   with no image on one side (skipped, or past the end of that side's run)
   shows the previous tick's image; the last image of Ikemen GO is dropped when it is not a whole PNG or is missing, as when
@@ -85,11 +90,6 @@ No wall clock on either side.
 - At most 999 frames: Ikemen GO numbers its screenshots 000 to 998. The
   kfm-mirror script has 1015 ticks, so its video stops at tick 999.
 - No sound.
-- Ikemen GO is the nightly of the day, not v1.0.0, the release of the recorded trace
-  (`ikemen.commit`): when it moved, the left side and `baseline.json` can
-  differ (player 2's velocity differs from tick 234 of kfm-mirror between the
-  recorded nightly and the one of 2026-12-06). The figure shown is the
-  comparison's.
 - The game draws the replayed match with its HUD, announcer texts and round
   transitions; a drawn round is followed by the next one after the game's
   round-end delay, where `RunGame` starts it at once.

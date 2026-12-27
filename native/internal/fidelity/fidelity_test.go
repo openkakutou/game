@@ -63,6 +63,17 @@ func TestFrames_ATickWithNoImageRepeatsThePreviousOne(t *testing.T) {
 	}
 }
 
+func TestFrames_ShowsTheImageOfTick2AtTick1WhenTheFirstWasNotDrawn(t *testing.T) {
+	got, err := Frames([]int{2, 3}, []string{"a", "b"}, 3)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"a", "a", "b"}; !slices.Equal(got, want) {
+		t.Errorf("frames = %v, want %v", got, want)
+	}
+}
+
 func TestFrames_TheLastShotMayBeLostWhenTheProgramExits(t *testing.T) {
 	got, err := Frames([]int{1, 2, 3}, []string{"a", "b"}, 3)
 
@@ -93,7 +104,7 @@ func TestFrames_Errors(t *testing.T) {
 	}{
 		"two images lost":        {[]int{1, 2, 3, 4}, []string{"a", "b"}, 4},
 		"more images than shots": {[]int{1, 2}, []string{"a", "b", "c"}, 2},
-		"no image for tick 1":    {[]int{2, 3}, []string{"a", "b"}, 3},
+		"no image for tick 2":    {[]int{3, 4}, []string{"a", "b"}, 4},
 		"no tick":                {nil, nil, 3},
 		"no frame to make":       {[]int{1}, []string{"a"}, 0},
 	} {
@@ -160,7 +171,7 @@ func TestCaptions_CreditsEachFileWithItsAuthorSourceAndLicence(t *testing.T) {
 Stage
 - stages/stage0.def: author Elecbyte; Ikemen-GO-Screenpack @ c3d5059a; Elecbyte non-commercial terms (see Screenpack README)
 Lifebar
-- Ikemen GO default lifebar: author Ohmga Shironeko; Ikemen GO nightly, data/fight.def; MIT
+- Ikemen GO default lifebar: author Ohmga Shironeko; Ikemen GO, data/fight.def; MIT
 `
 	if got != want {
 		t.Errorf("captions:\n%s\nwant:\n%s", got, want)

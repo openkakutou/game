@@ -24,6 +24,10 @@ import (
 // for: "OKSHOT <tick>".
 const shotPrefix = "OKSHOT "
 
+// maxFirstShot is the latest tick a run's first image may be of: Ikemen GO skips
+// the drawing of tick 1 when the loading ends late (okgame.lua).
+const maxFirstShot = 2
+
 // maxLostShots is how many of the last images a run may fail to write: it
 // exits right after asking for the last one (seen with Ikemen GO).
 const maxLostShots = 1
@@ -78,7 +82,8 @@ func WithoutBrokenLast(files []string) []string {
 
 // Frames is the image of each tick 1 to total, from the run's images: the
 // Nth file is the image asked for at the Nth tick. A tick with no image
-// (skipped, or past the last image) shows the previous tick's. Ticks past
+// (skipped, or past the last image) shows the previous tick's, tick 1 the
+// next one's. Ticks past
 // total are left out.
 func Frames(ticks []int, files []string, total int) ([]string, error) {
 	switch {
@@ -90,10 +95,13 @@ func Frames(ticks []int, files []string, total int) ([]string, error) {
 		return nil, fmt.Errorf("%d images for %d shots", len(files), len(ticks))
 	case len(ticks)-len(files) > maxLostShots:
 		return nil, fmt.Errorf("%d images for %d shots: more than the last %d is missing", len(files), len(ticks), maxLostShots)
-	case ticks[0] != 1:
-		return nil, fmt.Errorf("the first image is of tick %d, not tick 1", ticks[0])
+	case ticks[0] > maxFirstShot:
+		return nil, fmt.Errorf("the first image is of tick %d, later than tick %d", ticks[0], maxFirstShot)
 	}
 	frames := make([]string, 0, total)
+	for len(frames) < min(ticks[0]-1, total) {
+		frames = append(frames, files[0])
+	}
 	for i, file := range files {
 		if ticks[i] > total {
 			break
@@ -216,7 +224,7 @@ func Captions(provenance string, content, ikemen fs.FS, m enginediff.Match) (str
 	if err != nil {
 		return "", err
 	}
-	fmt.Fprintf(&sb, "Lifebar\n- Ikemen GO default lifebar: %s; Ikemen GO nightly, %s; %s\n", authorText(authorOf(src)), ikemenLifebar, licence.licence)
+	fmt.Fprintf(&sb, "Lifebar\n- Ikemen GO default lifebar: %s; Ikemen GO, %s; %s\n", authorText(authorOf(src)), ikemenLifebar, licence.licence)
 	return sb.String(), nil
 }
 

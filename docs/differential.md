@@ -53,7 +53,7 @@ no hold, so the differential run applies the 60 itself.
 
 ## Recording
 
-Needs `gh` (logged in), Docker, Go, `unzip` and `sha256sum`. The nightly is
+Needs `gh` (logged in), Docker, Go, `unzip` and `sha256sum`. Ikemen GO is
 set to a 4:3 fight aspect (`FightAspectWidth`, `FightAspectHeight` of its
 `save/config.ini`), as the game views every stage at 320x240: Ikemen GO's
 default widens its view to the stage's own aspect (426 x 240 on a 16:9 stage),
