@@ -194,6 +194,10 @@ func (v *View) drawExplod(m *game.Match, d game.Drawn, e engine.Explod) {
 	// Its place and its size are in its owner's space.
 	scl := e.LocalScl()
 	at := placed{pos: game.CommonPosition(pos, scl), facing: e.Facing, scale: [2]float64{e.Scale[0] * scl, e.Scale[1] * scl}, trans: e.Trans, alpha: e.Alpha}
+	if e.VFlip {
+		// vfacing = -1: upside down about its axis (Explod.cueDraw, v1.0.0, char.go:2227-2230).
+		at.scale[1] = -at.scale[1]
+	}
 	at.tint = m.ExplodTint(slot, e)
 	at.remaps = m.ExplodRemaps(slot, e)
 	if e.Common {

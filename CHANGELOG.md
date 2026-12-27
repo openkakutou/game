@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The slashes and other effects a character draws stay on the screen while its hit stops the fight, instead of vanishing as they touch.
 - An effect tied to its character for a moment no longer moves a sixtieth of a second late, nor starts too high.
+- An effect a character turns upside down (`vfacing = -1`) is drawn upside down.
 - "Counter hit" comes back on a second counter, also when the other had just begun its attack.
 - The screen shake of a character drawn in high resolution has the right strength.
 

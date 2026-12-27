@@ -35,3 +35,4 @@ Settled on 2026-12-27 (engine decision 064), beside Ikemen GO v1.0.0:
 - **Dark Phoenix's flames and the end of her fight** (it left the real one at tick 788): Ikemen GO draws one random number as the stage's music starts, each round (`music.go:415-417`), and JB Jungle has a music. The game draws it too (`music_draw.go`); her fight is now the real program's on the 1205 ticks to the KO. The differential run did not know either that Ikemen GO's own fightfx lacks some F animations (`LimitCommonAnims`), which the match on screen did.
 - **CLUTCH** is shown: `winClutch`, `winSpecial` and `winHyper` are in the engine, with the lifebar's `clutch.threshold`.
 - **COUNTER HIT** comes back on a second counter.
+- **Her flames**: the ones left wrong once the numbers agreed were those with `vfacing = -1`, which the game drew upright.

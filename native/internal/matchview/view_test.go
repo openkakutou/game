@@ -340,6 +340,42 @@ func TestMatch_TheShakeLeavesAScreenExplodInPlace(t *testing.T) {
 	}
 }
 
+// An explod with vfacing = -1 is drawn upside down about its axis (Explod.cueDraw, v1.0.0, char.go:2227-2230):
+// each corner as far below the explod's place as it was above.
+func TestMatch_AnExplodOfVFacingMinusOneIsUpsideDown(t *testing.T) {
+	v, f, _ := kfmFlow(t, 60)
+	explods := f.Match.Explods(0)
+	if len(explods) == 0 {
+		t.Fatal("the intro's explods are gone at tick 60")
+	}
+	own := func() (quads [][4][2]float32) {
+		var l List
+		v.Match(&l, f)
+		for _, op := range sprites(&l, 0) {
+			if op.Sprite.Group == 191 {
+				quads = append(quads, op.Quad)
+			}
+		}
+		return quads
+	}
+	upright := own()
+	for i := range explods {
+		explods[i].VFlip = true
+	}
+	flipped := own()
+	if len(upright) == 0 || len(flipped) != len(upright) {
+		t.Fatalf("%d explods drawn, then %d", len(upright), len(flipped))
+	}
+	for i, quad := range upright {
+		axis := (quad[0][1] + flipped[i][0][1]) / 2
+		for c := range quad {
+			if quad[c][0] != flipped[i][c][0] || !near(flipped[i][c][1]-axis, axis-quad[c][1]) {
+				t.Errorf("explod %d, corner %d: %v upright, %v flipped, not mirrored about row %v", i, c, quad[c], flipped[i][c], axis)
+			}
+		}
+	}
+}
+
 // What the stage leaves bare is black, not the program's own background: the
 // edge the shake uncovers.
 func TestMatch_WhatTheStageLeavesBareIsBlack(t *testing.T) {
