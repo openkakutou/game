@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A fighter whose blow lands is held on the right picture while both freeze: Kung Fu Man's strong punch showed the swing, not the arm out.
+- The trail of ghosts behind a fighter has its right colours when the character asks for a half addition (`trans = add1`: Demitri's were pink and too bright), and its ghosts are as many, and as far back, as in Ikemen GO v1.0.0.
+- A lifebar that brings a TrueType font shows its names and its timer in it, no longer in the game's pixel font, too large and over their plates.
+- A lifebar that cuts its portraits to a window (`face.window`) shows them cut.
+- The last ten seconds of the timer pulse in step with Ikemen GO.
+
 ## [0.75.0] - 2026-12-27
 
 Fights follow the last stable release of Ikemen GO, v1.0.0, no longer a development version of November 2026 (engine v2.111.0).

@@ -22,16 +22,16 @@ func TestShownTime_IsTheTickBeforeTheStep(t *testing.T) {
 	}
 }
 
-// Each kind is drawn at the time Ikemen GO draws it: a fighter, a helper (Char
-// tick, char.go:13050-13061) and a projectile (UpdateSprite, then Action, in
+// Each kind is drawn at the time Ikemen GO draws it: a fighter and a helper with
+// what the engine says they are drawn with (Context.Drawn) and a projectile (UpdateSprite, then Action, in
 // cueDraw, char.go:3250-3275) at the tick before their step; an explod after its
 // own update has stepped it (UpdateSprite in cueDraw after Explod.update,
 // char.go:2260-2329), so at the time it has.
 func TestDrawOrder_EachKindCarriesTheElementTimeIkemenGODrawsIt(t *testing.T) {
 	m := drawnMatch(t)
-	m.Anim[0] = Anim{No: 0, Time: 17, Owner: 0}
+	m.runtimes[0].Context.Drawn = evaluator.DrawnAnim{No: 0, Time: 16}
 	helper := engine.Helper{}
-	helper.Context.Anim, helper.Context.AnimElapsed = 7, 5
+	helper.Context.Drawn = evaluator.DrawnAnim{No: 7, Time: 4}
 	m.runtimes[0].Helpers = []engine.Helper{helper}
 	m.runtimes[1].Projectiles = []engine.Projectile{{Anim: 9, AnimTime: 2}}
 	m.runtimes[1].Explods = []engine.Explod{{Anim: 11, AnimTime: 6}}

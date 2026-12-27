@@ -1,6 +1,7 @@
 package game
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/openkakutou/engine/v2/evaluator"
@@ -15,42 +16,109 @@ func aiEvent(typ string, params map[string][]float64) evaluator.ControllerEvent 
 	return e
 }
 
-// char.go:1706-1790: with framegap 2 every second record shows, newest
-// first, darker each step (palcontrast * palmul^step, palbright + paladd *
-// step).
-func TestAfterImage_ShowsEveryFrameGapthRecord(t *testing.T) {
-	var a AfterImage
-	a.Start(aiEvent("AfterImage", map[string][]float64{"time": {-1}, "length": {8}, "framegap": {2}}))
-	for x := range 10 {
-		a.Record(Ghost{Position: match.Position{X: float64(x)}})
+// trailOf is a trail of the parameters given after records ticks, the fighter
+// at x = 0, 1, 2...
+func trailOf(records int, params map[string][]float64) *AfterImage {
+	a := &AfterImage{}
+	a.Start(aiEvent("AfterImage", params))
+	for x := range records {
+		a.Record(Ghost{Position: match.Position{X: float64(x)}}, false)
 	}
-	ghosts := a.Ghosts(nil, false)
-	// 10 records, usable min(9, 8) = 8: 4 steps at 2, 4, 6, 8 records back
-	// from the newest slot.
-	if len(ghosts) != 4 {
-		t.Fatalf("ghosts = %d, want 4", len(ghosts))
+	return a
+}
+
+// positions is where each ghost to draw was recorded.
+func positions(a *AfterImage) []float64 {
+	var out []float64
+	for _, g := range a.Ghosts(nil) {
+		out = append(out, g.Position.X)
 	}
-	if ghosts[0].Position.X != 7 || ghosts[1].Position.X != 5 {
-		t.Errorf("ghost positions %v, %v, want 7 then 5", ghosts[0].Position.X, ghosts[1].Position.X)
+	return out
+}
+
+// With framegap 2 every second record shows, newest first, darker each step
+// (recAndCue, v1.0.0, char.go:1547-1586; setup, 1470-1483). The images of a
+// tick are chosen before the tick is recorded: with the fighter at 9, the
+// newest is where it was 2 ticks ago, a MUGEN character's as well.
+func TestAfterImage_ShowsEveryFrameGapthRecordBeforeThePresentOne(t *testing.T) {
+	a := trailOf(10, map[string][]float64{"time": {-1}, "length": {8}, "framegap": {2}})
+	if got := positions(a); !slices.Equal(got, []float64{7, 5, 3, 1}) {
+		t.Fatalf("ghosts recorded at %v, want 7, 5, 3, 1", got)
 	}
+	ghosts := a.Ghosts(nil)
 	if ghosts[0].Mul != [3]float32{120.0 / 256, 120.0 / 256, 220.0 / 256} || ghosts[0].Add[0] != 30.0/255 {
 		t.Errorf("first ghost tint %v %v, want palcontrast and palbright", ghosts[0].Mul, ghosts[0].Add)
 	}
-	if !(ghosts[1].Mul[0] < ghosts[0].Mul[0]) || !(ghosts[1].Add[2] > ghosts[0].Add[2]) {
-		t.Errorf("second ghost %v %v, want darker mul and more add", ghosts[1].Mul, ghosts[1].Add)
+	// 120 * .65 = 78 and 220 * .75 = 165; the next step multiplies what was cut
+	// to a whole number: 78 * .65 = 50.7, 50.
+	if ghosts[1].Mul != [3]float32{78.0 / 256, 78.0 / 256, 165.0 / 256} || ghosts[2].Mul[0] != 50.0/256 {
+		t.Errorf("next ghosts %v %v, want 78, 78, 165 then 50", ghosts[1].Mul, ghosts[2].Mul)
+	}
+	if ghosts[1].Add != [3]float32{40.0 / 255, 40.0 / 255, 55.0 / 255} {
+		t.Errorf("second ghost adds %v, want palbright and paladd", ghosts[1].Add)
 	}
 }
 
-// A MUGEN character samples one record closer (issue 1053).
-func TestAfterImage_MugenCharactersSampleOneCloser(t *testing.T) {
-	var a AfterImage
-	a.Start(aiEvent("AfterImage", map[string][]float64{"time": {-1}, "length": {8}, "framegap": {2}}))
-	for x := range 10 {
-		a.Record(Ghost{Position: match.Position{X: float64(x)}})
+// As many images show as the length holds, as soon as they are recorded
+// (min(reccount, length) / framegap, v1.0.0, char.go:1548).
+func TestAfterImage_ShowsAnImageMoreEachFrameGap(t *testing.T) {
+	for _, c := range []struct{ records, want int }{{1, 0}, {2, 0}, {3, 1}, {4, 1}, {5, 2}, {9, 4}, {30, 4}} {
+		a := trailOf(c.records, map[string][]float64{"time": {-1}, "length": {8}, "framegap": {2}})
+		if got := len(a.Ghosts(nil)); got != c.want {
+			t.Errorf("%d ticks: %d ghosts, want %d", c.records, got, c.want)
+		}
 	}
-	ghosts := a.Ghosts(nil, true)
-	if len(ghosts) != 3 || ghosts[0].Position.X != 8 {
-		t.Errorf("MUGEN ghosts = %d first at %v, want 3 starting at 8", len(ghosts), ghosts[0].Position.X)
+}
+
+// A tick that records nothing (timegap 2) shows the same images as counted from
+// the last one recorded.
+func TestAfterImage_ATimeGapRecordsEverySecondTick(t *testing.T) {
+	params := map[string][]float64{"time": {-1}, "length": {8}, "framegap": {1}, "timegap": {2}}
+	if got := positions(trailOf(5, params)); !slices.Equal(got, []float64{2, 0}) {
+		t.Errorf("a tick that records: %v, want 2, 0", got)
+	}
+	if got := positions(trailOf(6, params)); !slices.Equal(got, []float64{4, 2, 0}) {
+		t.Errorf("a tick that does not: %v, want 4, 2, 0", got)
+	}
+}
+
+// A fighter a pause holds is not recorded (rec is false with acttmp -2, v1.0.0,
+// char.go:12935), and its trail stays.
+func TestAfterImage_APauseHoldsTheTrail(t *testing.T) {
+	a := trailOf(5, map[string][]float64{"time": {-1}, "length": {8}, "framegap": {1}})
+	for range 3 {
+		a.Record(Ghost{Position: match.Position{X: 99}}, true)
+	}
+	if got := positions(a); !slices.Equal(got, []float64{4, 3, 2, 1, 0}) {
+		t.Errorf("after a pause: %v, want 4, 3, 2, 1, 0", got)
+	}
+}
+
+// add1 keeps half of what is behind, add all of it, addalpha none, unless alpha
+// says otherwise (v1.0.0, compiler.go:6430-6480); without trans the frame's own
+// blend decides.
+func TestAfterImage_TransSaysHowTheGhostsMix(t *testing.T) {
+	for _, c := range []struct {
+		trans string
+		alpha []float64
+		want  string
+		pair  [2]int
+	}{
+		{"add", nil, "addalpha", [2]int{255, 255}},
+		{"Add1", nil, "addalpha", [2]int{255, 128}},
+		{"addalpha", nil, "addalpha", [2]int{255, 0}},
+		{"add1", []float64{300, 64}, "addalpha", [2]int{255, 64}},
+		{"sub", nil, "sub", [2]int{255, 0}},
+		{"none", nil, "none", [2]int{255, 0}},
+		{"default", nil, "", [2]int{255, 0}},
+		{"", nil, "", [2]int{255, 0}},
+	} {
+		e := evaluator.ControllerEvent{Type: "AfterImage", Params: []evaluator.EventParam{{Name: "trans", Raw: c.trans}, {Name: "alpha", Values: c.alpha}}}
+		var a AfterImage
+		a.Start(e)
+		if a.Trans != c.want || a.Alpha != c.pair {
+			t.Errorf("trans %q alpha %v = %q %v, want %q %v", c.trans, c.alpha, a.Trans, a.Alpha, c.want, c.pair)
+		}
 	}
 }
 
@@ -58,14 +126,14 @@ func TestAfterImage_MugenCharactersSampleOneCloser(t *testing.T) {
 func TestAfterImage_EndsWithItsTime(t *testing.T) {
 	var a AfterImage
 	a.Start(aiEvent("AfterImage", map[string][]float64{"time": {-1}}))
-	a.Record(Ghost{})
+	a.Record(Ghost{}, false)
 	a.SetTime(aiEvent("AfterImageTime", map[string][]float64{"time": {1}}))
 	if a.Active() {
 		t.Error("AfterImageTime 1 left the trail running")
 	}
 	a.Start(aiEvent("AfterImage", map[string][]float64{"time": {3}, "length": {2}}))
 	for range 10 {
-		a.Record(Ghost{})
+		a.Record(Ghost{}, false)
 	}
 	if a.Active() {
 		t.Error("a time 3 trail still running after 10 ticks")

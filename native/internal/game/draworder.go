@@ -48,8 +48,8 @@ const (
 // explod's and a spark's from the camera and their space.
 //
 // Anim and AnimTime say which element is drawn, at the time Ikemen GO draws it
-// (see ShownTime): a fighter's, a helper's and a projectile's are the tick before
-// their step, an explod's is its own. AnimOwner is the slot whose animations
+// (see DrawnAnim and ShownTime): a fighter's, a helper's and a projectile's are
+// the tick before their step, an explod's is its own. AnimOwner is the slot whose animations
 // give the frames (a thrown fighter's or a helper's ChangeAnim2: the
 // opponent's) where Slot's sprites draw them; OffsetFix is what the frames'
 // AIR offsets are multiplied by then (AnimOffsetFix).
@@ -142,10 +142,8 @@ func (m *Match) DrawOrder(dst []Drawn) []Drawn {
 			ctx := c.ctx
 			d.Kind = DrawHelper
 			d.Pos, d.Facing, d.Scale = m.helperPosition(c.slot, &m.Helpers(c.slot)[c.helper]), ctx.Facing, DrawScale(ctx)
-			d.Anim, d.AnimTime, d.AnimOwner = ctx.Anim, ShownTime(ctx.AnimElapsed), c.slot
-			if ctx.AnimFromOpponent {
-				d.AnimOwner = m.opponentSlot(c.slot)
-			}
+			shown := m.drawnAnim(c.slot, ctx)
+			d.Anim, d.AnimTime, d.AnimOwner = shown.No, shown.Time, shown.Owner
 			d.OffsetFix = AnimOffsetFix(ctx)
 			d.Trans, d.TransAlpha, d.Hidden = ctx.Trans, ctx.TransAlpha, ctx.Asserted.Has("invisible")
 		}
