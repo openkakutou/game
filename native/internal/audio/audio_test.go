@@ -74,7 +74,19 @@ func matchFlow(t *testing.T) *game.Flow {
 		t.Fatal(err)
 	}
 	f.Match = m
+	waitForFight(t, m)
 	return f
+}
+
+// waitForFight plays the round's introduction: the fixture's fighters have no
+// state 5900, so they answer to nothing before the fight.
+func waitForFight(t *testing.T, m *game.Match) {
+	t.Helper()
+	for m.RoundState() < 2 {
+		if err := m.Step([2]input.TickInput{}); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 // tapTicks counts hold calls so the attack button alternates pressed and
@@ -344,6 +356,7 @@ func TestUpdate_RematchWithAnotherSampleBankPlaysTheNewSampleNotTheCachedOne(t *
 	if n := mix.Playing(-1); n != 0 {
 		t.Fatalf("playing channels = %d right after the rematch, want 0", n)
 	}
+	waitForFight(t, f.Match)
 	playUntilCached(t, p, f)
 	if ms := p.chunks[chunkKey{0, 5, 0, false, false, 0}].LengthInMs(); ms < 490 || ms > 510 {
 		t.Errorf("cached chunk = %d ms, want about 500 (the new bank), not the previous match's 1000", ms)
