@@ -94,7 +94,7 @@ func startMatch(m enginediff.Match, content fs.FS) (*game.Match, error) {
 // matchSetup is the setup the match folder is played with: its rounds (one
 // by default), Ikemen GO's round time, the folder's timings, seed and
 // round-1 life, player 2 at home (the recordings start with -loadmotif,
-// main.lua:1025-1027).
+// main.lua:1025-1027), and v1.0.0's rules when it was recorded on it.
 func matchSetup(m enginediff.Match) game.Setup {
 	// The recording plays m.Rounds rounds: a best of 2n-1 does not end before the nth.
 	rounds := 2*max(m.Rounds, 1) - 1
@@ -105,6 +105,7 @@ func matchSetup(m enginediff.Match) game.Setup {
 		Seed:             m.Seed,
 		HomeSide:         1,
 		Start:            [2]game.StartValues{{Life: m.P1Life}, {Life: m.P2Life}},
+		Ikemen100Bugs:    m.RecordedOn == "",
 	}
 }
 

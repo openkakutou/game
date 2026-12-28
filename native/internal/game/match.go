@@ -203,6 +203,9 @@ type Setup struct {
 	// Training refills a fighter's life after a second without a hit and ends
 	// no round (mode rule training).
 	Training bool
+	// Ikemen100Bugs plays the five bugs of Ikemen GO v1.0.0 that the engine corrects (its docs/departures.md):
+	// for the matches recorded on v1.0.0 only, no menu gives it.
+	Ikemen100Bugs bool `json:",omitempty"`
 	// MaxPowerMode starts round 1 with full power and keeps it full (-maxpowermode).
 	MaxPowerMode bool
 	// AILevel is each CPU side's level, 1 to 8 (Ikemen GO's sys.aiLevel),
@@ -789,7 +792,7 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 	}
 	stageFrozen := m.timePaused()
 	held := m.heldByPause()
-	cfg := engine.TickConfig{Bounds: &m.Bounds, Screen: m.Screen(), Camera: m.EngineCamera(), FollowCamera: m.followTargets, ViewLimits: m.cam.viewLimits, Tick: m.tick, ComboWindow: engine.DefaultComboWindow, HomeSide: m.Setup.HomeSide, NoKO: m.Setup.Training}
+	cfg := engine.TickConfig{Bounds: &m.Bounds, Screen: m.Screen(), Camera: m.EngineCamera(), FollowCamera: m.followTargets, ViewLimits: m.cam.viewLimits, Tick: m.tick, ComboWindow: engine.DefaultComboWindow, HomeSide: m.Setup.HomeSide, NoKO: m.Setup.Training, Ikemen100Bugs: m.Setup.Ikemen100Bugs}
 	sounds, err := m.advance(&in, cfg)
 	if err != nil {
 		return err
