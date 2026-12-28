@@ -6,6 +6,8 @@ import (
 
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
+	"github.com/openkakutou/engine/v2/match"
+	"github.com/openkakutou/engine/v2/round"
 	"github.com/openkakutou/game/native/internal/testchar"
 )
 
@@ -129,6 +131,45 @@ func TestTeamMatch_EveryMemberOfAnSFFV1TeamStartsRemappedAndKeepsItAcrossARound(
 	}
 	if got, want := remapsOf(m, 0), kept; !equalRemaps(got, want) {
 		t.Errorf("first member remaps in round 2 = %v, want %v", got, want)
+	}
+}
+
+// The member of a Turns side that comes in starts with its own first palette
+// remapped, as the first one did (v1.0.0, system.go:2527-2535).
+func TestTeamMatch_ATurnsMemberOfAnSFFV1CharacterComesInRemapped(t *testing.T) {
+	a, b := v1KfmPair(t, [2]int{1, 2})
+	c, _ := v1KfmPair(t, [2]int{1, 1})
+	sides := [2]TeamSide{{Team: singleTeam, Fighters: []*Fighter{c}}, {Team: turns2, Fighters: []*Fighter{a, b}}}
+	m, err := NewTeamMatch(sides, wideStage(), Setup{Rounds: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.team.Decided = round.RoundResult{Outcome: round.OutcomeKO, Winner: match.SideP1}
+	if err := m.NextRound(); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := remapsOf(m, 1), remapList(nil, [4]int{1, 1, 1, 2}); !equalRemaps(got, want) {
+		t.Errorf("remaps of the second member = %v, want %v", got, want)
+	}
+}
+
+// A training session put back at its start positions keeps the remaps: they are
+// the match's.
+func TestMatch_ResetPositionsKeepsTheRemaps(t *testing.T) {
+	for name, training := range map[string]bool{"training": true, "versus": false} {
+		p1, p2 := v1KfmPair(t, [2]int{1, 1})
+		m, err := NewMatch(p1, p2, wideStage(), Setup{Rounds: 3, Training: training})
+		if err != nil {
+			t.Fatal(err)
+		}
+		kept := remapList(nil, [4]int{1, 1, 1, 2})
+		m.runtimes[0].Context.PalRemaps = kept
+		if err := m.ResetPositions(); err != nil {
+			t.Fatal(err)
+		}
+		if got := remapsOf(m, 0); !equalRemaps(got, kept) {
+			t.Errorf("%s: remaps = %v, want %v", name, got, kept)
+		}
 	}
 }
 

@@ -183,8 +183,15 @@ func (m *Match) syncState() {
 // resetTeam starts the next round of the team: the next member of a Turns
 // side that lost the round comes in with the power of the one that left.
 func (m *Match) resetTeam() error {
+	left := [2]int{m.team.MemberOnField(match.SideP1), m.team.MemberOnField(match.SideP2)}
 	if err := m.team.NextRound(); err != nil {
 		return err
+	}
+	for side, member := range left {
+		// The first round of the member that comes in (v1.0.0, system.go:2527-2535).
+		if m.team.MemberOnField(match.Side(side)) != member {
+			m.startPalRemapsOf(SlotOf(side, 0))
+		}
 	}
 	m.syncTeam()
 	return nil
