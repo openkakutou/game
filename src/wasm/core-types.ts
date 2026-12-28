@@ -240,6 +240,8 @@ export interface SceneBody {
   placement: readonly number[];
   skin: number;
   skinLength: number;
+  /** What its colours are multiplied by, 1 but in the darkening of a SuperPause. */
+  light: number;
 }
 
 /** The match's picture at a tick. */

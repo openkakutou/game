@@ -442,6 +442,8 @@ type Match struct {
 	tick      int
 	// stageTicks is the round's ticks the stage was not frozen in (see StageTicks).
 	stageTicks int
+	// inSuperPause is that a SuperPause held the tick shown (see Brightness).
+	inSuperPause bool
 	// Training life tracking, per side: the full life, the life seen last
 	// tick, and the ticks it has stayed the same.
 	maxHealth, lastHealth, quiet [2]int
@@ -626,6 +628,7 @@ func (m *Match) startRound() {
 	m.heldFrames = 0
 	m.tick = 0
 	m.stageTicks = 0
+	m.inSuperPause = false
 	// Ikemen GO's Camera.Init puts the camera at its start; the first follow
 	// snaps it (system.go:2543, camera.go:200-216).
 	m.camState, m.camFrames = m.cam.Start(m.camState), nil
@@ -800,6 +803,8 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 	m.camFrames = m.camFrames[:0]
 	stageFrozen := m.timePaused()
 	held := m.heldByPause()
+	inHitPause := m.inHitPause()
+	m.inSuperPause = m.State.SuperTime > 0
 	cfg := engine.TickConfig{Bounds: &m.Bounds, Screen: m.Screen(), Camera: m.EngineCamera(), FollowCamera: m.followTargets, ViewLimits: m.cam.viewLimits, Tick: m.tick, ComboWindow: engine.DefaultComboWindow, HomeSide: m.Setup.HomeSide, NoKO: m.Setup.Training, Ikemen100Bugs: m.Setup.Ikemen100Bugs}
 	sounds, err := m.advance(&in, cfg)
 	if err != nil {
@@ -837,7 +842,10 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 		if m.Present(slot) {
 			st := m.FighterState(slot)
 			ctx := m.FighterContext(slot)
-			m.AfterImages[slot].Record(Ghost{Anim: m.DrawnAnim(slot), Position: movedBy(drawnPosition(ctx), drawingOffset(ctx)), Scale: DrawScale(ctx), OffsetFix: AnimOffsetFix(ctx), Facing: st.Facing, Priority: ctx.SprPriority - 2, Remaps: ctx.PalRemaps}, held[slot])
+			// The last tick of a hit pause is neither played nor in the pause any more as the trail is recorded: it does
+			// not count (v1.0.0, char.go:12641-12642, 12935, 13004).
+			leavesHitPause := inHitPause[slot] && ctx.HitPauseTime == 0
+			m.AfterImages[slot].Record(Ghost{Anim: m.DrawnAnim(slot), Position: movedBy(drawnPosition(ctx), drawingOffset(ctx)), Scale: DrawScale(ctx), OffsetFix: AnimOffsetFix(ctx), Facing: st.Facing, Priority: ctx.SprPriority - 2, Remaps: ctx.PalRemaps, Undarkened: ctx.UndarkenedTime > 0}, held[slot] || leavesHitPause)
 		}
 	}
 	m.Sparks.Add(events, sources)
@@ -919,6 +927,14 @@ func (m *Match) advance(in *[match.MaxPlayers]input.TickInput, cfg engine.TickCo
 	m.settleRound(m.runner.Decided, m.runner.Over)
 	copy(sounds[:], m.runner.Last.Sounds[:])
 	return sounds, nil
+}
+
+// inHitPause is, by slot, whether the fighter begins a tick in a hit pause.
+func (m *Match) inHitPause() (paused [match.MaxPlayers]bool) {
+	for slot := range paused {
+		paused[slot] = m.Present(slot) && m.FighterContext(slot).HitPauseTime > 0
+	}
+	return paused
 }
 
 // timePaused reports a pause or super pause running, before a tick's step.

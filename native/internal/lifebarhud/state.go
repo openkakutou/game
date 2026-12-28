@@ -108,9 +108,9 @@ func TimerText(limitSeconds, ticks int) string {
 
 // hitOf is Ikemen GO's getHit of a fighter (fightscreen.go:558): it has received
 // hits or is in a hit reaction (movetype H), and is not KO'd over. The lifebar's
-// trailing life waits while it holds.
+// trailing life waits while it holds. The hits of the last tick come a tick later (system.go:2879-2889).
 func hitOf(ctx *evaluator.Context) view.HitState {
-	if (ctx.ReceivedHits != 0 || ctx.MoveType == 'H') && !ctx.OverKO {
+	if (ctx.BeforeHits.ReceivedHits != 0 || ctx.BeforeHits.InHitState) && !ctx.OverKO {
 		return view.HitYes
 	}
 	return view.HitNot

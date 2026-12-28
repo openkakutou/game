@@ -172,29 +172,74 @@ func TestMatch_PlacesAFightersSpriteAtItsPositionLessItsAxis(t *testing.T) {
 	}
 }
 
-// A darkening SuperPause draws a half-black fill over the stage's back
-// layers and under the fighters.
-func TestMatch_ASuperPauseDarkensTheStageUnderTheFighters(t *testing.T) {
+// A SuperPause darkens the stage, the fighters, the ghosts and the reflections, not the shadows, the one that asked for
+// it nor its ghost (anim.go:859-860, 1054-1138, 1405-1410, 1781, v1.0.0).
+func TestMatch_ASuperPauseDarkensAllButTheOneThatAskedForIt(t *testing.T) {
 	v, f, _ := kfmFlow(t, 60)
-	f.Match.State.SuperTime, f.Match.State.SuperDarken = 10, true
-	var l List
-	v.Match(&l, f)
-	dark, firstFighter, lastLayer := -1, -1, -1
-	for i, op := range l.Ops {
+	f.Stage.Reflection.Intensity = 128
+	var plain, dark List
+	f.Match.State.SuperTime, f.Match.State.SuperBrightness = 10, 0.25
+	f.Match.FighterContext(0).UndarkenedTime = 5
+	if err := f.Match.Step([2]input.TickInput{}); err != nil {
+		t.Fatal(err)
+	}
+	v.Match(&plain, f)
+	f.Match.State.SuperDarken = true
+	v.Match(&dark, f)
+	if len(plain.Ops) != len(dark.Ops) {
+		t.Fatalf("%d ops in the dark, want the %d of the light", len(dark.Ops), len(plain.Ops))
+	}
+	fighters, layers, shadows := [2]int{}, 0, 0
+	for i, op := range dark.Ops {
+		light := float32(0.25)
 		switch {
-		case op.Kind == OpRect && op.Colour == [4]float32{0, 0, 0, 0.5}:
-			dark = i
-		case op.Kind == OpLayerTiles && dark < 0:
-			lastLayer = i
-		case op.Kind == OpSprite && op.Sprite.Sheet >= 0 && firstFighter < 0:
-			firstFighter = i
+		case op.Kind == OpLayerTiles:
+			layers++
+		case op.Kind == OpSprite && op.Shade == ShadeAddPass:
+			shadows++
+			light = 1
+		case op.Kind == OpSprite && op.Sprite.Sheet == 0 && op.Colour[3] == 1:
+			fighters[0]++
+			light = 1
+		case op.Kind == OpSprite:
+			if op.Sprite.Sheet == 1 {
+				fighters[1]++
+			}
+		default:
+			light = 1
+		}
+		for j, was := range plain.Ops[i].Colour[:3] {
+			if !near(op.Colour[j], was*light) {
+				t.Errorf("op %d %+v: colour %v, want %v times %v", i, op, op.Colour, plain.Ops[i].Colour, light)
+				break
+			}
+		}
+		if op.Colour[3] != plain.Ops[i].Colour[3] {
+			t.Errorf("op %d: opacity %v, want %v", i, op.Colour[3], plain.Ops[i].Colour[3])
 		}
 	}
-	if dark < 0 || lastLayer > dark || dark > firstFighter {
-		t.Errorf("layers end at %d, darkness at %d, fighters start at %d: want that order", lastLayer, dark, firstFighter)
+	if fighters[0] == 0 || fighters[1] == 0 || layers == 0 || shadows == 0 {
+		t.Errorf("drawn: fighters %v, %d layers, %d shadows, want some of each", fighters, layers, shadows)
 	}
-	if got := l.Ops[dark].Quad; got != box(0, 0, 320, 240) {
-		t.Errorf("darkness covers %v, want the whole view", got)
+}
+
+// Under a palette effect the darkness goes in its multiplication, which the shader applies last.
+func TestDarken_APaletteEffectTakesTheLightInItsMultiplication(t *testing.T) {
+	v := New()
+	v.list, v.light = &List{Ops: []Op{
+		{Kind: OpSprite, Shade: ShadePalFX, Tint: game.Tint{On: true, Mul: [3]float32{1, 0.5, 2}}, Colour: [4]float32{1, 1, 1, 1}},
+		{Kind: OpBody},
+		{Kind: OpSprite, Shade: ShadeGrey, Colour: [4]float32{1, 1, 1, 1}},
+	}, Bodies: []Body{{Light: 1}}}, 0.5
+	v.darken(0)
+	if got := v.list.Ops[0]; got.Tint.Mul != [3]float32{0.5, 0.25, 1} || got.Colour != [4]float32{1, 1, 1, 1} {
+		t.Errorf("tint %v colour %v, want 0.5, 0.25, 1 and white", got.Tint.Mul, got.Colour)
+	}
+	if got := v.list.Ops[2].Colour; got != [4]float32{1, 1, 1, 1} {
+		t.Errorf("grey pass at %v, want it bright", got)
+	}
+	if got := v.list.Bodies[0].Light; got != 0.5 {
+		t.Errorf("body at %v, want 0.5", got)
 	}
 }
 

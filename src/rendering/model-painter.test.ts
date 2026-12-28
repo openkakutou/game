@@ -108,7 +108,7 @@ describe("createModelPainter", () => {
       primitives: [primitive(), primitive()],
     });
 
-    for (let frame = 0; frame < 3; frame++) painter.draw(0, 1, ...poseOf(2));
+    for (let frame = 0; frame < 3; frame++) painter.draw(0, 1, ...poseOf(2), 1);
 
     expect(fake.named("bufferData")).toHaveLength(4); // vertices + indices of 2 primitives
     expect(fake.named("texImage2D")).toHaveLength(1); // the white texture only
@@ -119,7 +119,7 @@ describe("createModelPainter", () => {
     const six = primitive({ indices: new Uint32Array([0, 1, 2, 2, 1, 0]) });
     painter.addModel(1, { jointCount: 1, primitives: [primitive(), six] });
 
-    painter.draw(0, 1, ...poseOf(1));
+    painter.draw(0, 1, ...poseOf(1), 1);
 
     const draws = fake.named("drawElements");
     expect(draws.map((d) => d.args[1])).toEqual([3, 6]);
@@ -132,8 +132,8 @@ describe("createModelPainter", () => {
     painter.addModel(1, { jointCount: 1, primitives: [primitive()] });
     painter.addModel(2, { jointCount: 1, primitives: [primitive()] });
 
-    painter.draw(0, 1, ...poseOf(1));
-    painter.draw(1, 2, ...poseOf(1));
+    painter.draw(0, 1, ...poseOf(1), 1);
+    painter.draw(1, 2, ...poseOf(1), 1);
 
     const order = fake.calls
       .map((c) => c.name)
@@ -150,7 +150,7 @@ describe("createModelPainter", () => {
     painter.addModel(1, { jointCount: 2, primitives: [primitive()] });
     const data = pose(2);
 
-    painter.draw(0, 1, data.placement, data.skin);
+    painter.draw(0, 1, data.placement, data.skin, 1);
 
     const skin = fake
       .named("uniform4fv")
@@ -161,11 +161,23 @@ describe("createModelPainter", () => {
     expect(fake.named("uniform4fv").filter((c) => c === skin)).toHaveLength(1);
   });
 
+  it("multiplies the colours of the body by its light, not its opacity", () => {
+    const { fake, painter } = setup();
+    painter.addModel(1, { jointCount: 1, primitives: [primitive()] });
+
+    painter.draw(0, 1, ...poseOf(1), 0.5);
+
+    const colour = fake
+      .named("uniform4f")
+      .find((c) => (c.args[0] as { uniform: string }).uniform === "uBaseColor");
+    expect(colour?.args.slice(1)).toEqual([0.5, 0.25, 0.125, 1]);
+  });
+
   it("projects the placement into a 320x240 view with Y down and nearer fighters in front", () => {
     const { fake, painter } = setup();
     painter.addModel(1, { jointCount: 1, primitives: [primitive()] });
 
-    painter.draw(0, 1, ...poseOf(1));
+    painter.draw(0, 1, ...poseOf(1), 1);
 
     const matrix = fake
       .named("uniformMatrix4fv")
@@ -209,7 +221,7 @@ describe("createModelPainter", () => {
     const uploads = fake.named("texImage2D");
     const own = uploads.find((c) => c.args[8] === pixels);
     expect(own?.args.slice(3, 5)).toEqual([4, 2]);
-    painter.draw(0, 1, ...poseOf(1));
+    painter.draw(0, 1, ...poseOf(1), 1);
     const bound = fake.named("bindTexture").map((c) => c.args[1]);
     // texture of primitive 0 then the white one of primitive 1 (two draws).
     expect(bound.slice(-2)[0]).not.toBe(bound.slice(-2)[1]);
@@ -220,9 +232,9 @@ describe("createModelPainter", () => {
     painter.addModel(1, { jointCount: 1, primitives: [primitive()] });
     painter.addModel(2, { jointCount: 1, primitives: [primitive()] });
 
-    const first = painter.draw(0, 1, ...poseOf(1));
-    const second = painter.draw(1, 2, ...poseOf(1));
-    const again = painter.draw(0, 1, ...poseOf(1));
+    const first = painter.draw(0, 1, ...poseOf(1), 1);
+    const second = painter.draw(1, 2, ...poseOf(1), 1);
+    const again = painter.draw(0, 1, ...poseOf(1), 1);
 
     expect(first?.texture).toBeDefined();
     expect(second?.texture).not.toBe(first?.texture);
@@ -241,7 +253,7 @@ describe("createModelPainter", () => {
     const { fake, painter } = setup({ samples: 2 });
     painter.addModel(1, { jointCount: 1, primitives: [primitive()] });
 
-    painter.draw(0, 1, ...poseOf(1));
+    painter.draw(0, 1, ...poseOf(1), 1);
 
     expect(fake.named("renderbufferStorageMultisample")[0]?.args[1]).toBe(2);
   });
@@ -250,7 +262,7 @@ describe("createModelPainter", () => {
     const { fake, painter } = setup();
     painter.addModel(1, { jointCount: 1, primitives: [primitive()] });
 
-    const picture = painter.draw(0, 1, ...poseOf(1));
+    const picture = painter.draw(0, 1, ...poseOf(1), 1);
 
     // x from 160 + 2*0.25 to 160 + 2*1.25, y from 198 to 200, at 2 canvas pixels each, and 2 around; from the bottom.
     expect(picture?.rect).toEqual([319, 78, 8, 8]);
@@ -263,20 +275,20 @@ describe("createModelPainter", () => {
     const [placement, skin] = poseOf(1);
     placement[12] = -500;
 
-    expect(painter.draw(0, 1, placement, skin)).toBeNull();
+    expect(painter.draw(0, 1, placement, skin, 1)).toBeNull();
     expect(fake.named("drawElements")).toHaveLength(0);
   });
 
   it("uploads the models again when the context comes back", () => {
     const { fake, painter } = setup();
     painter.addModel(1, { jointCount: 1, primitives: [primitive()] });
-    painter.draw(0, 1, ...poseOf(1));
+    painter.draw(0, 1, ...poseOf(1), 1);
     fake.calls.length = 0;
 
     fake.restored();
 
     expect(fake.named("bufferData")).toHaveLength(2);
-    expect(painter.draw(0, 1, ...poseOf(1))).not.toBeNull();
+    expect(painter.draw(0, 1, ...poseOf(1), 1)).not.toBeNull();
     expect(fake.named("renderbufferStorageMultisample")).toHaveLength(2);
   });
 
@@ -289,7 +301,7 @@ describe("createModelPainter", () => {
     expect(painter.hasModel(1)).toBe(false);
     expect(fake.named("deleteVertexArray")).toHaveLength(1);
     expect(fake.named("deleteBuffer")).toHaveLength(2);
-    expect(painter.draw(0, 1, ...poseOf(1))).toBeNull();
+    expect(painter.draw(0, 1, ...poseOf(1), 1)).toBeNull();
   });
 
   it("reports once and accepts no model when WebGL2 is missing", () => {
@@ -336,8 +348,8 @@ describe("createModelPainter", () => {
     const { painter, onProblem } = setup();
     painter.addModel(1, { jointCount: 2, primitives: [primitive()] });
 
-    expect(painter.draw(0, 1, ...poseOf(1))).toBeNull();
-    expect(painter.draw(0, 1, ...poseOf(1))).toBeNull();
+    expect(painter.draw(0, 1, ...poseOf(1), 1)).toBeNull();
+    expect(painter.draw(0, 1, ...poseOf(1), 1)).toBeNull();
 
     expect(onProblem).toHaveBeenCalledTimes(1);
   });

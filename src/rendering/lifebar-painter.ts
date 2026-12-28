@@ -590,18 +590,16 @@ export function createLifebarPainter(
         case FACE: {
           const face = faces.get(faceImageKey(lifebar, op[1]));
           if (face === null || face === undefined) break;
-          placeImage(ctx, face.image, {
-            x: op[2],
-            y: op[3],
-            w: op[4],
-            h: op[5],
-            flip: op[6],
-            top: 0,
-            bottom: 0,
-            turn: null,
-            iw: face.width,
-            ih: face.height,
-          });
+          drawBaked(
+            face,
+            `f${faceImageKey(lifebar, op[1])}`,
+            op,
+            2,
+            op[6],
+            0,
+            0,
+            null,
+          );
           break;
         }
         case GLYPH:
@@ -661,6 +659,8 @@ export function createLifebarPainter(
     }
     if (matchKey !== faceKey) {
       faces.clear();
+      tinted.clear();
+      tintedBytes = 0;
       faceKey = matchKey;
     }
     await Promise.all(loadMissing(lifebar));

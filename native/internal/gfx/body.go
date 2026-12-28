@@ -225,9 +225,9 @@ func (w *Window) bindBatch() {
 
 // Body draws b posed by skin (model3d.Pose.Skin) at placement (see
 // model3d.Model.Placement), over what is already drawn, under the current
-// shift. Its depth is its own: each body is cleared of the previous one's, so
+// shift, its colours times light. Its depth is its own: each body is cleared of the previous one's, so
 // bodies and sprites stack in draw order.
-func (w *Window) Body(b *bodyModel, placement [16]float32, skin []float32) {
+func (w *Window) Body(b *bodyModel, placement [16]float32, skin []float32, light float32) {
 	w.Flush()
 	w.placement = placement
 	gl.Disable(gl.BLEND)
@@ -239,7 +239,7 @@ func (w *Window) Body(b *bodyModel, placement [16]float32, skin []float32) {
 	for i := range b.prims {
 		prim := &b.prims[i]
 		c := &prim.color
-		gl.Uniform4f(w.body.baseColor, c[0], c[1], c[2], c[3])
+		gl.Uniform4f(w.body.baseColor, c[0]*light, c[1]*light, c[2]*light, c[3])
 		if prim.tex != nil {
 			gl.Uniform1i(w.body.textured, 1)
 			gl.BindTexture(gl.TEXTURE_2D, prim.tex.id)

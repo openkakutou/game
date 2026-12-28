@@ -57,6 +57,7 @@ func (v *View) drawPass(f *game.Flow, pass game.DrawPass) {
 			continue
 		}
 		v.standDrawn(m, d)
+		from := len(v.list.Ops)
 		switch d.Kind {
 		case game.DrawFighter:
 			v.drawFighter(f, d)
@@ -83,6 +84,9 @@ func (v *View) drawPass(f *game.Flow, pass game.DrawPass) {
 			v.drawSpark(m, m.Sparks.Live[d.Index])
 		}
 		v.proj.depth = standing{}
+		if !m.Undarkened(d) {
+			v.darken(from)
+		}
 	}
 }
 

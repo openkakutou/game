@@ -473,6 +473,7 @@ export function createMatchRenderer(
       body.sheet,
       Float32Array.from(body.placement),
       skin.subarray(body.skin, body.skin + body.skinLength),
+      body.light,
     );
   }
 

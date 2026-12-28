@@ -29,6 +29,7 @@ type lifebarHUD struct {
 	view  *view.View
 	list  view.List
 	state view.State
+	dark  lifebarhud.Darkener
 	fsys  fs.FS
 	// sheet is the lifebar's sprite file, opened on the first sprite; sprites
 	// and glyphs are uploaded the first time a list asks for them. A nil entry
@@ -94,6 +95,7 @@ func (l *lifebarHUD) build(f *game.Flow, faces *[view.Portraits]faceSprite) {
 	sizes := faceSizes(faces)
 	lifebarhud.Fill(&l.state, f, &sizes)
 	l.view.Draw(&l.list, &l.state, f.Match.Ticks())
+	l.dark.Apply(&l.list, f)
 }
 
 // paintLayer paints the runs of the list on layer, each with a fresh state:
@@ -135,7 +137,7 @@ func (l *lifebarHUD) paintOps(w *Window, ops []view.Op, faces *[view.Portraits]f
 				l.quad(w, l.spriteTexture(op.Group, op.Image), op)
 			}
 		case view.OpFace:
-			w.SpriteSized(faces[op.Face].tex, op.X, op.Y, op.W, op.H, game.Mirror{H: op.FlipX})
+			l.quad(w, faces[op.Face].tex, op)
 		case view.OpGlyph:
 			l.quad(w, l.glyphTexture(op), op)
 		case view.OpText:

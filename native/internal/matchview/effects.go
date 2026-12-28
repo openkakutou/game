@@ -63,7 +63,11 @@ func (v *View) drawCasts(f *game.Flow) {
 		} else {
 			op.Shade, op.Colour = ShadeTexture, [4]float32{colour[0], colour[1], colour[2], weight}
 		}
+		from := len(v.list.Ops)
 		v.sprite(op, corners)
+		// A SuperPause darkens every reflection, that of the one who asked for it too, and no shadow (ShadowDraw,
+		// ReflectionList.draw, v1.0.0, anim.go:1781).
+		v.darken(from)
 	}
 }
 
@@ -84,6 +88,9 @@ func (v *View) stageModel(m *game.Match, front bool) {
 		return
 	}
 	mul, add := stagePalFX(m)
+	for i := range mul {
+		mul[i] *= v.light
+	}
 	// Ikemen GO draws the model with its camera's position as it stands, the height not divided by the zoom the 2D layers take it with.
 	v.list.Stage = StageDraw{
 		Camera: model3d.StageCamera{X: float32(v.camX), Y: float32(m.CameraY() * game.ViewW / game.FighterSpace), Zoom: float32(m.CameraZoom()), Shake: float32(-m.Shake.Offset())},
@@ -99,6 +106,8 @@ func (v *View) stageModel(m *game.Match, front bool) {
 // A pass adds every tile before the next pass starts, so a layer's tiles stay
 // in one batch. Layers are not zoomed, only shaken.
 func (v *View) drawLayers(f *game.Flow, idx []int) {
+	from := len(v.list.Ops)
+	defer func() { v.darken(from) }()
 	mul, add := stagePalFX(f.Match)
 	for _, i := range idx {
 		ref, p, ok := v.layers.Placement(i)

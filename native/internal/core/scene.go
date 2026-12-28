@@ -131,6 +131,7 @@ func appendScene(b []byte, l *matchview.List) []byte {
 		}
 		b = appendCount(b, body.Skin)
 		b = appendCount(b, body.SkinLen)
+		b = appendNum(b, body.Light)
 		b = append(b, ']')
 	}
 	return append(b, `]}`...)

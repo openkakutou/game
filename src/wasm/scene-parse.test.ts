@@ -20,7 +20,7 @@ describe("a scene", () => {
         [5, 1],
         [6, 0],
       ],
-      bodies: [[1, ...Array.from({ length: 16 }, (_, i) => i), 24, 12]],
+      bodies: [[1, ...Array.from({ length: 16 }, (_, i) => i), 24, 12, 0.5]],
     });
     expect(scene).toEqual({
       ops: [
@@ -75,6 +75,7 @@ describe("a scene", () => {
           placement: Array.from({ length: 16 }, (_, i) => i),
           skin: 24,
           skinLength: 12,
+          light: 0.5,
         },
       ],
     });

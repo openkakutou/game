@@ -16,7 +16,6 @@
 package matchview
 
 import (
-	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/game/native/internal/model3d"
 	"github.com/openkakutou/stage"
@@ -141,6 +140,8 @@ type Body struct {
 	Sheet         int
 	Placement     [16]float32
 	Skin, SkinLen int
+	// Light multiplies its colours, 1 but in the darkening of a SuperPause.
+	Light float32
 }
 
 // StageDraw is what the 3D stage's model is drawn with, the same for the
@@ -197,6 +198,8 @@ type View struct {
 	camX, camY   float64
 	groundY      float32
 	screenGround float64
+	// light is what the colours of all a SuperPause darkens are multiplied by (game.Match.Brightness).
+	light float32
 }
 
 // New is a view with nothing loaded.
@@ -224,6 +227,7 @@ func (v *View) Match(l *List, f *game.Flow) {
 	l.reset()
 	v.list = l
 	m := f.Match
+	v.light = float32(m.Brightness())
 	v.screenGround = game.GroundLine(f.Stage, v.stageScale, v.shift, game.DefaultGround)
 	v.camX, v.camY = game.ViewCamX(m), game.ViewCamY(m) // the match's camera, in view pixels, its height not yet zoomed
 	// The layers are placed for this tick's camera: the height already times the zoom.
@@ -296,9 +300,6 @@ func (v *View) drawField(f *game.Flow) {
 	if !noBG {
 		v.drawLayers(f, v.layers.Behind()[len(v.layers.Below()):])
 	}
-	if a := superDarkness(m.State); a > 0 {
-		v.cover([4]float32{0, 0, 0, a})
-	}
 	// What Ikemen GO draws before the shadows is drawn under them
 	// (system.go:3751).
 	v.zoomed(m)
@@ -341,11 +342,31 @@ func (v *View) lifebarAt(f *game.Flow, layers ...int) {
 	}
 }
 
-// superDarkness is how dark the stage is drawn: half during a darkening
-// SuperPause (Ikemen GO's superbrightness 0.5), else not at all.
-func superDarkness(s match.MatchState) float32 {
-	if s.SuperTime > 0 && s.SuperDarken {
-		return 0.5
+// darken multiplies the colours of the ops of the list from the one of index from on by the light a SuperPause leaves
+// (sys.brightness times the source of every blend, v1.0.0, anim.go:859-860).
+func (v *View) darken(from int) {
+	if v.light == 1 {
+		return
 	}
-	return 0
+	ops := v.list.Ops[from:]
+	for i := range ops {
+		op := &ops[i]
+		switch op.Kind {
+		case OpRect, OpSprite, OpLayerTiles:
+			if op.Shade == ShadeGrey {
+				// Weighed by the destination, which stays bright (render.go:877-883).
+				continue
+			}
+			// A palette effect's own multiplication is what its shade reads.
+			colour := op.Colour[:3]
+			if op.Shade == ShadePalFX {
+				colour = op.Tint.Mul[:]
+			}
+			for j := range colour {
+				colour[j] *= v.light
+			}
+		case OpBody:
+			v.list.Bodies[op.Body].Light *= v.light
+		}
+	}
 }

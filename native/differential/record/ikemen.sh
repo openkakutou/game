@@ -68,7 +68,7 @@ fetch_ikemen() {
 	docker build -q -t "$image" "$record_dir" >/dev/null
 }
 
-# ikemen_setup MATCHDIR sets p1, p2, stage and lives (-p<n>.life) as Ikemen GO names them, and
+# ikemen_setup MATCHDIR sets p1, p2, stage, lives (-p<n>.life) and powers (-p<n>.power) as Ikemen GO names them, and
 # fails unless Ikemen GO's stage is the committed one.
 ikemen_setup() {
 	local match="$1" key value
@@ -80,11 +80,13 @@ ikemen_setup() {
 		stage) stage="$value" ;;
 		esac
 	done < <($trace setup -match "$match" -ikemen "$ikemen")
-	# The life a match starts a fighter with, so that the round ends by KO.
-	lives=()
+	# The life a match starts a fighter with, so that the round ends by KO, and its power.
+	lives=() powers=()
 	for key in p1 p2; do
 		value="$(sed -n 's/.*"'"$key"'life": *\([0-9]*\).*/\1/p' "$match/match.json")"
 		[ -z "$value" ] || lives+=("-$key.life" "$value")
+		value="$(sed -n 's/.*"'"$key"'power": *\([0-9]*\).*/\1/p' "$match/match.json")"
+		[ -z "$value" ] || powers+=("-$key.power" "$value")
 	done
 	[ -n "$p1" ] && [ -n "$p2" ] && [ -n "$stage" ] || { echo "$match: ikemen-trace setup gave no p1, p2 and stage" >&2; return 1; }
 	cmp -s "$ikemen/$stage" "$reference/$stage" || { echo "$match: $stage differs from $reference/$stage" >&2; return 1; }
@@ -105,6 +107,6 @@ run_ikemen() {
 		-e DISPLAY=:99 "$@" \
 		"$image" \
 		bash -c 'Xvfb :99 -screen 0 1280x720x24 >/dev/null 2>&1 & sleep 1; exec timeout "$0" ./Ikemen_GO_Linux "$@"' "$seconds" \
-		-p1 "$p1" -p2 "$p2" -p2.color 2 ${lives[@]+"${lives[@]}"} -s "$stage" \
+		-p1 "$p1" -p2 "$p2" -p2.color 2 ${lives[@]+"${lives[@]}"} ${powers[@]+"${powers[@]}"} -s "$stage" \
 		-rounds 1 -debugdump -nosound -windowed -loadmotif 1 >"$stdout"
 }

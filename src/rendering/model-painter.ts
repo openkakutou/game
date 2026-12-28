@@ -99,17 +99,20 @@ export interface ModelPainter {
    * placement matrix, as the core sends them, on the texture `slot` (one a
    * body of the frame, from 0), and returns it; null when nothing could be
    * drawn or the body is out of the view. It changes the context's state: it
-   * is called before the match's picture starts.
+   * is called before the match's picture starts. Its colours are multiplied by `light`.
    */
   draw(
     slot: number,
     sheet: number,
     placement: Float32Array,
     skin: Float32Array,
+    light: number,
   ): BodyPicture | null;
   /** Frees every model: the match is over. */
   clear(): void;
 }
+
+type Rgba = readonly [number, number, number, number];
 
 interface GpuPrimitive {
   vao: WebGLVertexArrayObject;
@@ -288,6 +291,7 @@ export function createModelPainter(options: ModelPainterOptions): ModelPainter {
     sheet: number,
     placement: Float32Array,
     skin: Float32Array,
+    light: number,
   ): BodyPicture | null {
     const model = models.get(sheet);
     if (gpu === undefined || gpu === null || model === undefined) return null;
@@ -321,7 +325,8 @@ export function createModelPainter(options: ModelPainterOptions): ModelPainter {
     gl.uniformMatrix4fv(gpu.uniforms.clip, false, clip);
     gl.activeTexture(gl.TEXTURE0);
     for (const primitive of model.primitives) {
-      gl.uniform4fv(gpu.uniforms.baseColor, primitive.baseColor);
+      const [r, g, b, a] = primitive.baseColor as unknown as Rgba;
+      gl.uniform4f(gpu.uniforms.baseColor, r * light, g * light, b * light, a);
       gl.bindTexture(gl.TEXTURE_2D, primitive.texture);
       gl.bindVertexArray(primitive.vao);
       gl.drawElements(gl.TRIANGLES, primitive.indexCount, gl.UNSIGNED_INT, 0);

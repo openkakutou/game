@@ -105,7 +105,7 @@ func matchSetup(m enginediff.Match) game.Setup {
 		Timings:          timings(m.Timings),
 		Seed:             m.Seed,
 		HomeSide:         1,
-		Start:            [2]game.StartValues{{Life: m.P1Life}, {Life: m.P2Life}},
+		Start:            [2]game.StartValues{{Life: m.P1Life, Power: m.P1Power}, {Life: m.P2Life, Power: m.P2Power}},
 		Ikemen100Bugs:    m.RecordedOn == "",
 	}
 }
@@ -141,7 +141,7 @@ func snapshot(tick int, m *game.Match) Frame {
 	frame.P = make([]enginediff.Fighter, 2)
 	for side := range frame.P {
 		frame.P[side] = enginediff.FighterOf(*m.FighterContext(side))
-		frame.Combo[side] = m.Combo(side).Hits
+		frame.Combo[side] = m.ComboCount(side)
 		frame.Wins[side] = len(m.Wins[side])
 	}
 	return frame

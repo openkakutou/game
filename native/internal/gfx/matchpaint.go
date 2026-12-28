@@ -118,7 +118,7 @@ func (r *Renderer) paintMatch(f *game.Flow, l *matchview.List) {
 			r.lifebar.paintLayer(w, op.Layer, &r.faces)
 		case matchview.OpBody:
 			b := &l.Bodies[op.Body]
-			w.Body(r.bodyOf[b.Sheet], b.Placement, l.Skin[b.Skin:b.Skin+b.SkinLen])
+			w.Body(r.bodyOf[b.Sheet], b.Placement, l.Skin[b.Skin:b.Skin+b.SkinLen], b.Light)
 		}
 	}
 }

@@ -79,3 +79,15 @@ The sizes and the axes a quad was cut from stay in the view (`View.sizes`), load
 
 What the engine does not give, so what is not drawn: a common `F` animation for a fighter or a helper (its `ChangeAnim` ffx) and `spriteplayerno` of an Ikemen GO ChangeAnim; a helper's own afterimages (its events are merged into its player's); a projectile's `projshadow` and `projreflection`, its own afterimages and PalFX (Ikemen GO draws it with its own `palfx` and no Trans, `trans` stays the frame's blend); an explod's shadow and reflection; `ModifyShadow` and `ModifyReflection`.
 
+**Amendment (2026-12-28, the darkening of a SuperPause).** It is no longer an `OpRect` over the stage: as in Ikemen GO v1.0.0 (`sys.brightness`, system.go:3636-3641, anim.go:859-860), each thing drawn is multiplied by the light left, but the one that asked for the SuperPause and what shares its palette. The list carries it: in the colours of each op (`View.darken`), in the multiplication of a palette effect, in `Body.Light` for a 3D body, and in the palette effects of the lifebar's own list (`lifebarhud.Darkener`). Shadows, the flat backdrop, the EnvColor, the calls of the round and TrueType texts keep their colours. The painters know nothing of a SuperPause.
+
+```mermaid
+flowchart LR
+  engine["engine: SuperBrightness, UndarkenedTime"] --> match["game.Match: Brightness, Undarkened"]
+  match --> view["matchview: colours of each op"]
+  match --> bars["lifebarhud.Darkener: palette effects"]
+  view --> native["native painter"]
+  bars --> native
+  view --> web["web painter"]
+  bars --> web
+```

@@ -22,7 +22,8 @@ func ReplayOf(m enginediff.Match, content fs.FS) (*game.Replay, error) {
 	}
 	head := game.Replay{Stage: m.Stage, Setup: matchSetup(m)}
 	for side, def := range [2]string{m.P1, m.P2} {
-		head.Sides[side] = game.ReplaySide{Team: mode.TeamSingle, Characters: []string{def}}
+		// The recordings dress P1 in palette 1 and P2 in palette 2 (record/ikemen.sh, run_ikemen).
+		head.Sides[side] = game.ReplaySide{Team: mode.TeamSingle, Characters: []string{def}, Palettes: []int{side + 1}}
 	}
 	ticks := make([][2]input.TickInput, 0, len(m.Script))
 	err := play(m, content, func(_ int, in [2]input.TickInput, _ *game.Match) {

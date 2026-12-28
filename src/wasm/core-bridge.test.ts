@@ -142,7 +142,7 @@ function sceneObject(
 ): Record<string, unknown> {
   return {
     ops: [[0, 0, 0, 320, 0, 320, 240, 0, 240, 0, 0, 0, 0.5], spriteOp, [6, 0]],
-    bodies: [[0, ...Array.from({ length: 16 }, (_, i) => i), 0, 12]],
+    bodies: [[0, ...Array.from({ length: 16 }, (_, i) => i), 0, 12, 0.5]],
     ...overrides,
   };
 }
@@ -413,6 +413,7 @@ describe("frame", () => {
         placement: Array.from({ length: 16 }, (_, i) => i),
         skin: 0,
         skinLength: 12,
+        light: 0.5,
       },
     ]);
   });
@@ -576,7 +577,7 @@ describe("frame", () => {
       "a body's skin offset is negative",
       {
         scene: sceneObject({
-          bodies: [[0, ...Array.from({ length: 16 }, () => 0), -1, 12]],
+          bodies: [[0, ...Array.from({ length: 16 }, () => 0), -1, 12, 1]],
         }),
       },
     ],

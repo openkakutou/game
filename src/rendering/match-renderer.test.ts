@@ -1002,7 +1002,7 @@ describe("a 3D body", () => {
   };
   const bodyScene: Scene = {
     ops: [spriteOp(1), { kind: SCENE_OP.BODY, body: 0 }],
-    bodies: [{ sheet: 0, placement, skin: 12, skinLength: 24 }],
+    bodies: [{ sheet: 0, placement, skin: 12, skinLength: 24, light: 0.5 }],
   };
 
   function modelHarness(options: { mesh?: unknown; hasModel?: boolean } = {}) {
@@ -1053,8 +1053,15 @@ describe("a 3D body", () => {
     await drawn(h, viewOf({ match: match({ scene: bodyScene }) }));
 
     expect(painter.draw).toHaveBeenCalledTimes(1);
-    const [slot, sheet, placed, joints] = painter.draw.mock
-      .calls[0] as unknown as [number, number, Float32Array, Float32Array];
+    const [slot, sheet, placed, joints, light] = painter.draw.mock
+      .calls[0] as unknown as [
+      number,
+      number,
+      Float32Array,
+      Float32Array,
+      number,
+    ];
+    expect(light).toBe(0.5);
     expect(slot).toBe(0);
     expect(sheet).toBe(0);
     expect(Array.from(placed)).toEqual(placement);

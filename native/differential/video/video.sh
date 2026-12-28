@@ -70,6 +70,7 @@ grep -q '^OKSHOT ' "$work/ikemen.stdout" || { echo "Ikemen GO shot no image, see
 content="$work/content"
 rm -rf "$content" "$work/okshots"
 mkdir -p "$content"
+cp -r "$native/../common" "$content/common" # the sparks and the action messages, which the reference has not
 cp -r "$reference/chars" "$reference/stages" "$reference/common" "$content/"
 cp -r "$ikemen/data" "$ikemen/font" "$content/"
 go run ./cmd/game-trace replay -match "$match" -content "$reference" -out "$work/game.replay"

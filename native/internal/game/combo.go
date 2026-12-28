@@ -21,17 +21,17 @@ type Combo struct {
 	Percent float64
 }
 
-// Combo is the combo of side as the last tick left it, from the engine's counts:
-// the helpers of its opponents count like them.
+// Combo is the combo of side the lifebar shows, from the engine's counts: the helpers of its opponents count like them,
+// and the hits of the last tick itself come a tick later (system.go:2879-2889).
 func (m *Match) Combo(side int) Combo {
-	combo := Combo{Hits: m.comboCount(side)}
+	combo := Combo{Hits: m.comboOf(side).BeforeHits.ComboCount}
 	hit := 0
 	receive := func(ctx *evaluator.Context, lifeMax int) {
 		if !inCombo(ctx) {
 			return
 		}
 		hit++
-		combo.Received += ctx.ReceivedHits
+		combo.Received += ctx.BeforeHits.ReceivedHits
 		combo.Damage += ctx.ReceivedDamage
 		combo.Percent += float64(ctx.ReceivedDamage) / float64(lifeMax) * 100
 	}
@@ -52,20 +52,23 @@ func (m *Match) Combo(side int) Combo {
 	return combo
 }
 
-// comboCount is the engine's count for side, which every fighter of the side has.
-func (m *Match) comboCount(side int) int {
+// ComboCount is the hits of side's running combo, those of the last tick included (the trigger ComboCount).
+func (m *Match) ComboCount(side int) int { return m.comboOf(side).ComboCount }
+
+// comboOf is a fighter of side, each of which has the side's combo count.
+func (m *Match) comboOf(side int) *evaluator.Context {
 	for slot := side; slot < match.MaxPlayers; slot += 2 {
 		if m.Present(slot) {
-			return m.FighterContext(slot).ComboCount
+			return m.FighterContext(slot)
 		}
 	}
-	return 0
+	return &evaluator.Context{}
 }
 
 // inCombo reports one that has received hits and does not lie knocked out
 // (fightscreen.go:5473).
 func inCombo(ctx *evaluator.Context) bool {
-	if ctx.ReceivedHits <= 0 {
+	if ctx.BeforeHits.ReceivedHits <= 0 {
 		return false
 	}
 	return ctx.Health > 0 || !ctx.OverKO

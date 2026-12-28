@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/openkakutou/engine/v2/evaluator"
+	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
 )
 
@@ -159,5 +160,45 @@ func TestAfterImage_ATimeGivenAfterItsEndDoesNotBringItBack(t *testing.T) {
 	a.Record(Ghost{}, false)
 	if a.Active() || len(a.Ghosts(nil)) != 0 {
 		t.Error("AfterImageTime brought the trail back")
+	}
+}
+
+// A trail goes on recording through the hit pause of its fighter, its last tick aside: the fighter is neither acting
+// nor in the pause any more as it is drawn (v1.0.0, char.go:12641-12642, 12935, 13004).
+func TestMatch_TheLastTickOfAHitPauseIsNotInTheTrail(t *testing.T) {
+	a, b := kfmPair(t)
+	m, err := NewMatch(a, b, wideStage(), Setup{Rounds: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	untilFight(t, m)
+	m.State.Fighters[1].Position.X = m.State.Fighters[0].Position.X + 40
+	m.runtimes[1].Context.Position.X = m.State.Fighters[1].Position.X
+	trail := &m.AfterImages[0]
+	trail.Start(aiEvent("AfterImage", map[string][]float64{"time": {-1}}))
+	pauses, skipped := 0, 0
+	for i := range 40 {
+		in := [2]input.TickInput{}
+		if i == 0 {
+			in[0] = input.TickInput{Buttons: map[string]bool{"a": true}}
+		}
+		before, was := trail.count, m.FighterContext(0).HitPauseTime
+		if err := m.Step(in); err != nil {
+			t.Fatal(err)
+		}
+		left := m.FighterContext(0).HitPauseTime
+		if was > 0 {
+			pauses++
+		}
+		recorded := trail.count == before+1
+		if wanted := was == 0 || left > 0; recorded != wanted {
+			t.Errorf("tick %d, hit pause %d then %d: recorded %v, want %v", i, was, left, recorded, wanted)
+		}
+		if !recorded {
+			skipped++
+		}
+	}
+	if pauses < 2 || skipped != 1 {
+		t.Errorf("%d ticks of hit pause, %d not recorded, want several and one", pauses, skipped)
 	}
 }

@@ -191,17 +191,20 @@ function parseOp(raw: unknown): SceneOp | null {
 }
 
 function parseBody(raw: unknown): SceneBody | null {
-  if (!Array.isArray(raw) || raw.length !== PLACEMENT_NUMBERS + 3) return null;
+  if (!Array.isArray(raw) || raw.length !== PLACEMENT_NUMBERS + 4) return null;
   if (!whole(raw[0]) || !numbersAt(raw, 1, PLACEMENT_NUMBERS)) return null;
   const skin = raw[PLACEMENT_NUMBERS + 1];
   const skinLength = raw[PLACEMENT_NUMBERS + 2];
+  const light = raw[PLACEMENT_NUMBERS + 3];
   if (!whole(skin) || !whole(skinLength) || skin < 0 || skinLength < 0)
     return null;
+  if (typeof light !== "number") return null;
   return {
     sheet: raw[0],
     placement: slice(raw, 1, PLACEMENT_NUMBERS),
     skin,
     skinLength,
+    light,
   };
 }
 

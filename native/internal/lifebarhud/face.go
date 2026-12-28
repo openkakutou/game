@@ -131,26 +131,36 @@ func fighterOf(f *game.Flow, sheet int) *game.Fighter {
 }
 
 // faceRef is the sprite of sheet's portrait: the face of the slot the sheet
-// draws in (a Turns side has one slot, whoever is on the field), or the
-// teammate face of the side.
+// draws in, or the teammate face of the side.
 func faceRef(f *game.Flow, sheet int, mate bool) lifebar.SpriteRef {
+	face := faceOf(f, sheet)
+	if mate {
+		face = faceOf(f, game.SideOfSlot(sheet))
+		return face.Teammate.FaceSprite
+	}
+	if face == nil {
+		return lifebar.SpriteRef{Group: -1}
+	}
+	return face.FaceSprite
+}
+
+// faceOf is the face of the lifebar the sheet draws in (a Turns side has one
+// slot, whoever is on the field), nil when the lifebar has none for it.
+func faceOf(f *game.Flow, sheet int) *lifebar.Face {
 	side := game.SideOfSlot(sheet)
 	var team game.Team
 	if f.Match != nil {
 		team = f.Match.Team(side)
 	}
 	faces := f.Lifebar.TeamLayout(team).Face
-	if mate {
-		return faces[side].Teammate.FaceSprite
-	}
 	slot := sheet
 	if team.Mode == mode.TeamTurns {
 		slot = side
 	}
 	if slot >= len(faces) {
-		return lifebar.SpriteRef{Group: -1}
+		return nil
 	}
-	return faces[slot].FaceSprite
+	return &faces[slot]
 }
 
 // spriteAxis is a sprite's axis in its sheet.

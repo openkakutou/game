@@ -61,7 +61,7 @@ func (v *View) addBody(m *game.Match, slot int, body game.Body, camX float32) {
 	l := v.list
 	placement := m.BodyPlacement(slot, body, float64(v.groundY), float64(camX), v.screenGround)
 	placement[13] += v.proj.shiftY
-	l.Bodies = append(l.Bodies, Body{Sheet: m.SheetOf(m.Anim[slot].Owner), Placement: placement, Skin: len(l.Skin), SkinLen: len(body.Skin)})
+	l.Bodies = append(l.Bodies, Body{Sheet: m.SheetOf(m.Anim[slot].Owner), Placement: placement, Skin: len(l.Skin), SkinLen: len(body.Skin), Light: 1})
 	l.Skin = append(l.Skin, body.Skin...)
 	l.Ops = append(l.Ops, Op{Kind: OpBody, Body: len(l.Bodies) - 1})
 }
@@ -135,8 +135,8 @@ func (v *View) drawGhost(m *game.Match, d game.Drawn) {
 }
 
 // drawSpark adds the hit spark sp over the stage: a common one from the
-// fightfx sheet, an own one from its attacker's, at the attacker's ratio times
-// the HitDef's sparkscale.
+// fightfx sheet at its own size, an own one from its attacker's at the
+// attacker's ratio, both times the HitDef's sparkscale.
 func (v *View) drawSpark(m *game.Match, sp game.HitSpark) {
 	anims, sheet := m.CommonAnimations(), SheetCommon
 	if !sp.Own && !m.CommonAnimExists(sp.Anim) {
@@ -162,7 +162,13 @@ func (v *View) drawSpark(m *game.Match, sp game.HitSpark) {
 	at := game.CommonPosition(match.Position{X: sp.X, Y: sp.Y}, sp.Scl)
 	sx := ViewWidth/2 + float32(at.X) - float32(v.camX)
 	sy := fighterScreenY(v.groundY, float32(at.Y))
-	kx, ky := float32(sp.DrawScl*sp.Scale[0]), float32(sp.DrawScl*sp.Scale[1])
+	drawScl := sp.DrawScl
+	if !sp.Own {
+		// A common effect keeps its own size whatever the space of the fighter that shows it (animSpriteSetup,
+		// v1.0.0, char.go:7397-7414).
+		drawScl = 1
+	}
+	kx, ky := float32(drawScl*sp.Scale[0]), float32(drawScl*sp.Scale[1])
 	ox := game.SpriteOffsetX(float32(fr.X), size.W, size.AxisX, sp.Facing, mirror)
 	oy := game.SpriteOffsetY(float32(fr.Y), size.H, size.AxisY, mirror)
 	blend := game.BlendNormal
@@ -215,6 +221,9 @@ func (v *View) drawExplod(m *game.Match, d game.Drawn, e engine.Explod) {
 		at.scale[1] *= fx.Scale / scl
 		v.drawEffect(SheetGoFx, fx.Anims, d.Anim, d.AnimTime, at, groundY, explodX)
 	case e.Common:
+		// At their own size as well.
+		at.scale[0] /= scl
+		at.scale[1] /= scl
 		v.drawEffect(SheetCommon, m.CommonAnimations(), d.Anim, d.AnimTime, at, groundY, explodX)
 	default:
 		v.drawOwnAnim(m, slot, game.Anim{No: d.Anim, Time: d.AnimTime, Owner: slot}, at, groundY, explodX)

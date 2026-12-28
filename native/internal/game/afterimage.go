@@ -33,6 +33,8 @@ type Ghost struct {
 	// Remaps are the palette remaps the fighter had when it was recorded: a ghost
 	// keeps the colours it was drawn with (char.go:1770).
 	Remaps evaluator.PalRemaps
+	// Undarkened is whether the darkening of a SuperPause left the fighter out when it was recorded, which the ghost keeps.
+	Undarkened bool
 }
 
 // GhostDraw is a ghost to draw, tinted as a PalFX: Add added to its colours,

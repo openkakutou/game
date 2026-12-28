@@ -333,9 +333,8 @@ func stepToFight(t *testing.T, m *Match, limit int) {
 	t.Fatalf("no fight after %d ticks", limit)
 }
 
-// A tick that began under a pause or a super pause is not fight time: the
-// tick that starts the fight counts 1, the five paused ticks add nothing and
-// the ten after them add ten.
+// A pause holds the fight time a tick late, as Ikemen GO v1.0.0 counts it before the pauses (system.go:2806, 3318):
+// the tick that starts the fight counts 1, the first of the five paused ticks 1 more, and nine of the ten after them.
 func TestMatch_FightTicksSkipThePauseAndTheSuperPause(t *testing.T) {
 	setPause := map[string]func(m *Match, ticks int){
 		"pause": func(m *Match, ticks int) {
@@ -372,8 +371,8 @@ func TestMatch_FightTicksSkipThePauseAndTheSuperPause(t *testing.T) {
 				}
 				set(m, 5)
 				stepN(t, m, 5)
-				if got := m.FightTicks(); got != 1 {
-					t.Errorf("FightTicks() = %d after 5 paused ticks, want 1", got)
+				if got := m.FightTicks(); got != 2 {
+					t.Errorf("FightTicks() = %d after 5 paused ticks, want 2", got)
 				}
 				stepN(t, m, 10)
 				if got := m.FightTicks(); got != 11 {

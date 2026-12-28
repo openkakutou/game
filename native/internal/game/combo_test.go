@@ -73,7 +73,7 @@ func TestComboCounter_ACombosOpponentsTakingTurnsStartANewOne(t *testing.T) {
 // received leaves the fighter in slot as the engine does once it took hits.
 func received(m *Match, slot, hits, damage int) {
 	ctx := &m.runtime(slot).Context
-	ctx.ReceivedHits, ctx.ReceivedDamage = hits, damage
+	ctx.BeforeHits.ReceivedHits, ctx.ReceivedDamage = hits, damage
 }
 
 // v1.0.0, fightscreen.go:5466-5491: the hits, the damage and its percent are
@@ -81,7 +81,7 @@ func received(m *Match, slot, hits, damage int) {
 func TestMatch_ComboAddsUpTheOpponentsThatReceivedHits(t *testing.T) {
 	m := teamMatchFlow(t, [2]Team{simul2, simul2}, true).Match
 	half, tenth := m.LifeMaxOf(1)/2, m.LifeMaxOf(3)/10
-	m.runtime(0).Context.ComboCount, m.runtime(2).Context.ComboCount = 5, 5
+	m.runtime(0).Context.BeforeHits.ComboCount, m.runtime(2).Context.BeforeHits.ComboCount = 5, 5
 	received(m, 1, 2, half)
 	received(m, 3, 1, tenth)
 	received(m, 0, 4, 40)
@@ -115,7 +115,7 @@ func TestMatch_ComboCountsAHelperHit(t *testing.T) {
 	runtime.Helpers = append(runtime.Helpers, engine.Helper{})
 	helper := &runtime.Helpers[len(runtime.Helpers)-1].Context
 	helper.Health, helper.LifeMax = 150, 200
-	helper.ReceivedHits, helper.ReceivedDamage = 2, 50
+	helper.BeforeHits.ReceivedHits, helper.ReceivedDamage = 2, 50
 	if got, want := m.Combo(0), (Combo{Received: 2, Damage: 50, Percent: 25}); got != want {
 		t.Errorf("combo = %+v, want %+v", got, want)
 	}
@@ -131,7 +131,7 @@ func TestMatch_ComboStartsAgainWithTheRound(t *testing.T) {
 		t.Fatal(err)
 	}
 	received(m, 1, 2, 100)
-	m.runtimes[0].Context.ComboCount = 2
+	m.runtimes[0].Context.BeforeHits.ComboCount = 2
 	if err := m.NextRound(); err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +218,7 @@ func TestFlow_SimulPartnerHitReachesTheCounterOfTheHittingSide(t *testing.T) {
 	f.Lifebar = &HUDLifebar{Lifebar: &sharedlifebar.Lifebar{Combo: [2]sharedlifebar.Combo{comboCfg(), comboCfg()}, Localcoord: [2]int{320, 240}}}
 	received(f.Match, 3, 2, 100)
 	received(f.Match, 1, 1, 20)
-	f.Match.runtime(0).Context.ComboCount = 3
+	f.Match.runtime(0).Context.BeforeHits.ComboCount = 3
 	f.stepCombos()
 	if f.Combos[0].Hits != 3 || f.Combos[0].Damage != 120 {
 		t.Errorf("side 0 counter = %d hits for %d, want 3 hits for 120", f.Combos[0].Hits, f.Combos[0].Damage)
@@ -254,7 +254,12 @@ func TestFlow_RealHitReachesTheComboDamageEqualToTheLifeLost(t *testing.T) {
 	buttons := []string{"x", "y", "z", "a", "b", "c"}
 	for tick := range 3000 {
 		walk := input.TickInput{Right: true, Buttons: map[string]bool{buttons[tick/6%len(buttons)]: true}}
+		before := m.ComboCount(0)
 		f.Tick([2]input.TickInput{walk, {}})
+		// The tick of the hit has neither its count nor its damage: both come with the next one.
+		if before == 0 && m.ComboCount(0) > 0 && m.Combo(0) != (Combo{}) {
+			t.Fatalf("Combo(0) = %+v on the tick of the hit, want none yet", m.Combo(0))
+		}
 		lost := start - m.FighterState(1).Health
 		if lost > 0 {
 			if got := m.Combo(0).Damage; got != lost {

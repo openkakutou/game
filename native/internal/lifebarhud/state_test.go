@@ -156,6 +156,13 @@ func TestFill_HitFollowsTheFightersReceivedHitsAndMoveType(t *testing.T) {
 		}
 	}
 	Fill(&st, f, &faces)
+	if st.Sides[1].Fighters[0].Hit != view.HitNot {
+		t.Error("hit on the tick of the hit itself, want the next one (system.go:2879-2889)")
+	}
+	if err := f.Match.Step([2]input.TickInput{}); err != nil {
+		t.Fatal(err)
+	}
+	Fill(&st, f, &faces)
 	if st.Sides[1].Fighters[0].Hit != view.HitYes || st.Sides[0].Fighters[0].Hit != view.HitNot {
 		t.Errorf("hit after P1 landed one = %v for P1, %v for P2; want HitNot and HitYes", st.Sides[0].Fighters[0].Hit, st.Sides[1].Fighters[0].Hit)
 	}

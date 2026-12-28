@@ -56,6 +56,7 @@ func (s *flowSession) buildLifebar() {
 	}
 	lifebarhud.Fill(&s.lbState, f, &s.faces)
 	s.lifebar.view.Draw(&s.lbList, &s.lbState, f.Match.Ticks())
+	s.dark.Apply(&s.lbList, f)
 	s.shown = f.Lifebar
 }
 

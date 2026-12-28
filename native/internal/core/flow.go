@@ -56,6 +56,7 @@ type flowSession struct {
 	lbState         view.State
 	lbWire          []byte
 	palettes        lifebarhud.PaletteCache
+	dark            lifebarhud.Darkener
 	lbMatch         *game.Match
 	faces           view.Faces
 	shown           *game.HUDLifebar

@@ -639,6 +639,27 @@ describe("the lifebar painter's effects", () => {
     expect(drawn(calls).map(markerOf)).toEqual([99, 12]);
   });
 
+  it("recolours a face under a tint, and again for another match's face of the same number", async () => {
+    const tint = vi.fn(() => ({ marker: 99 }) as unknown as CanvasImageSource);
+    const { deps } = makeDeps({ tint });
+    const { ctx, calls } = fakeContext();
+    const painter = createLifebarPainter(view, deps);
+    const frame = lifebar({
+      ops: [
+        [6, 0, 0, 0, 0, 0, 0, 0.5, 0.5, 0.5],
+        [1, 1, 20, 12, 40, 40, 0],
+        [7],
+        [1, 1, 80, 12, 40, 40, 0],
+      ],
+    });
+
+    await painter.paint(ctx, frame, "m1");
+    await painter.paint(ctx, frame, "m2");
+
+    expect(drawn(calls).map(markerOf)).toEqual([99, 101, 99, 101]);
+    expect(tint).toHaveBeenCalledTimes(2);
+  });
+
   it("adds a sprite under an add blend and returns to plain drawing after it", async () => {
     const { deps } = makeDeps();
     const { ctx, calls } = fakeContext();

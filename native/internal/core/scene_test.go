@@ -26,7 +26,7 @@ func TestAppendScene_WritesEachOpWithOnlyTheFieldsItUses(t *testing.T) {
 			{Kind: matchview.OpStageModel, Front: true},
 			{Kind: matchview.OpBody, Body: 0},
 		},
-		Bodies: []matchview.Body{{Sheet: 1, Placement: [16]float32{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 160, 220, 0, 1}, Skin: 0, SkinLen: 12}},
+		Bodies: []matchview.Body{{Sheet: 1, Placement: [16]float32{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 160, 220, 0, 1}, Skin: 0, SkinLen: 12, Light: 0.5}},
 	}
 	want := `{"ops":[` +
 		`[0,1,2,3,2,3,4,1,4,0,0,0,0.5],` +
@@ -38,7 +38,7 @@ func TestAppendScene_WritesEachOpWithOnlyTheFieldsItUses(t *testing.T) {
 		`[1,-3,2,0,0,7,1,2,3,2,3,4,1,4,1,1,1,1,1,0.5,0.25,0,0.125,0,0.5,0.75,1],` +
 		`[2,-4,0,2,2,10,30,20,0,11,0,0,2,0,1,20,22,40,0,1,1,1,0.5],` +
 		`[3,0,8,320,100],[4],[5,1],[6,0]` +
-		`],"bodies":[[1,1,0,0,0,0,1,0,0,0,0,1,0,160,220,0,1,0,12]]}`
+		`],"bodies":[[1,1,0,0,0,0,1,0,0,0,0,1,0,160,220,0,1,0,12,0.5]]}`
 	if got := string(appendScene(nil, l)); got != want {
 		t.Errorf("scene =\n%s\nwant\n%s", got, want)
 	}

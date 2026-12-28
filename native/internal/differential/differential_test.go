@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -675,7 +676,10 @@ func TestReplayOf_CarriesTheMatchSetupAndEveryScriptTick(t *testing.T) {
 			Seed                     int32
 			Timings                  struct{ StartWaitTime, CtrlTime, OverTime int }
 		}
-		Sides  [2]struct{ Characters []string }
+		Sides [2]struct {
+			Characters []string
+			Palettes   []int
+		}
 		Inputs string
 	}
 	if err := json.Unmarshal(data, &file); err != nil {
@@ -684,6 +688,9 @@ func TestReplayOf_CarriesTheMatchSetupAndEveryScriptTick(t *testing.T) {
 	// The values are those of testdata/differential/kfm-mirror/match.json.
 	if file.Stage != "stages/stage0.def" || file.Sides[0].Characters[0] != "chars/kfm/kfm.def" || file.Sides[1].Characters[0] != "chars/kfm/kfm.def" {
 		t.Errorf("stage %q, sides %+v", file.Stage, file.Sides)
+	}
+	if !slices.Equal(file.Sides[0].Palettes, []int{1}) || !slices.Equal(file.Sides[1].Palettes, []int{2}) {
+		t.Errorf("sides %+v, want palette 1 for P1 and 2 for P2, as the recordings dress them", file.Sides)
 	}
 	if s := file.Setup; s.Rounds != 1 || s.TimeLimitSeconds != 99 || s.Seed != 1234 || s.Timings.StartWaitTime != 30 || s.Timings.CtrlTime != 50 || s.Timings.OverTime != 300 {
 		t.Errorf("setup %+v, want 1 round, 99 s, seed 1234 and the match's timings", s)

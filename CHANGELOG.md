@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.79.2] - 2026-12-28
+
+### Fixed
+
+- When a super stops the time, the opponent, the effects and the lifebar go dark with the stage, and only the one who does the super stays bright, as in Ikemen GO v1.0.0. Before, only the stage went dark. A super that says how dark (`brightness`) is obeyed, and the darkness starts and ends on the same frame as in Ikemen GO.
+- The sparks and the dust every character shares keep their size whatever the size a character is drawn for: they were four times too small with a high resolution character.
+- The trail behind a fighter no longer ends a few frames early after a hit.
+- The hit counter of the lifebar changes on the same frame as in Ikemen GO, with the damage of the hit it counts: it was a frame early, and showed "5 HITS" with the damage of four. The part of the life bar that shows what a hit took waits from the same frame too.
+
+### Changed
+
+- Engine v2.118.0.
+
 ## [0.79.1] - 2026-12-28
 
 ### Fixed
@@ -1001,7 +1014,8 @@ Fights follow the last stable release of Ikemen GO, v1.0.0, no longer a developm
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.79.1...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.79.2...HEAD
+[0.79.2]: https://github.com/openkakutou/game/compare/v0.79.1...v0.79.2
 [0.79.1]: https://github.com/openkakutou/game/compare/v0.79.0...v0.79.1
 [0.79.0]: https://github.com/openkakutou/game/compare/v0.78.0...v0.79.0
 [0.78.0]: https://github.com/openkakutou/game/compare/v0.77.0...v0.78.0

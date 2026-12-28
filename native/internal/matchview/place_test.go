@@ -89,24 +89,6 @@ func TestUnscaled_DrawsWithTheRatioItIsGiven(t *testing.T) {
 	}
 }
 
-// The stage is drawn half dark during a darkening SuperPause (Ikemen GO's
-// superbrightness 0.5), else not at all.
-func TestSuperDarkness(t *testing.T) {
-	cases := []struct {
-		s    match.MatchState
-		want float32
-	}{
-		{match.MatchState{SuperTime: 10, SuperDarken: true}, 0.5},
-		{match.MatchState{SuperTime: 10}, 0},
-		{match.MatchState{SuperDarken: true}, 0},
-	}
-	for _, c := range cases {
-		if got := superDarkness(c.s); got != c.want {
-			t.Errorf("%+v: %v, want %v", c.s, got, c.want)
-		}
-	}
-}
-
 func TestFighterDrawn(t *testing.T) {
 	for _, c := range []struct {
 		blank, hasSprite bool
