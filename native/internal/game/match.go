@@ -816,7 +816,7 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 			continue
 		}
 		ctx := &m.runtime(slot).Context
-		sources[slot] = SparkSource{Facing: m.FighterState(slot).Facing, Scl: ctx.Scl(), DrawScl: ctx.DrawScl(), Offset: ctx.DrawnAt(match.Position{})}
+		sources[slot] = SparkSource{Scl: ctx.Scl(), DrawScl: ctx.DrawScl()}
 		events[slot] = ctx.Events
 		m.startEvents(slot, events[slot])
 	}

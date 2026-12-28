@@ -1,6 +1,7 @@
 package game
 
 import (
+	"os"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -137,15 +138,50 @@ func TestAfterImage_AGhostIsWhereTheFighterWasDrawn(t *testing.T) {
 	}
 }
 
-// Explod.setPos (v1.0.0, char.go:1768-1783): a hit spark is placed on the
-// attacker as it is drawn.
-func TestSparks_AreMovedByTheAttackersDrawingOffset(t *testing.T) {
+// A spark faces as the one that hits does, a helper as well as a fighter: the engine's event says it.
+func TestSparks_FaceTheWayTheEventSays(t *testing.T) {
 	var s Sparks
-	source := SparkSource{Facing: match.FacingRight, Scl: 1, DrawScl: 1, Offset: match.Position{X: -3, Y: -5}}
-	s.Add([match.MaxPlayers][]evaluator.ControllerEvent{{sparkEvent("2", 10, 30)}}, [match.MaxPlayers]SparkSource{source})
-	if got := s.Live[0]; got.X != 7 || got.Y != 25 {
-		t.Errorf("spark at %v,%v, want 7,25", got.X, got.Y)
+	turned := sparkEvent("2", 10, 30)
+	turned.Params[3].Values = []float64{-1}
+	s.Add([match.MaxPlayers][]evaluator.ControllerEvent{{turned, sparkEvent("2", 10, 30)}}, [match.MaxPlayers]SparkSource{})
+	if s.Live[0].Facing != match.FacingLeft || s.Live[1].Facing != match.FacingRight {
+		t.Errorf("sparks face %v and %v, want left and right", s.Live[0].Facing, s.Live[1].Facing)
 	}
+}
+
+// The engine gives the place of a spark with the drawing offset of the one that hits (Explod.setPos, v1.0.0,
+// char.go:1768-1777): the match shows it there, and adds nothing of the fighter's own.
+func TestMatch_ASparkIsShownAtThePlaceOfItsEvent(t *testing.T) {
+	m, err := NewMatch(kfmWith(t, "-3,5", ""), kfmWith(t, "", ""), wideStage(), Setup{Rounds: 1, Effects: LoadCommonEffects(os.DirFS("../../.."), nil)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	untilFight(t, m)
+	m.State.Fighters[1].Position.X = m.State.Fighters[0].Position.X + 40
+	m.runtimes[1].Context.Position.X = m.State.Fighters[1].Position.X
+	for i := range 40 {
+		in := [2]input.TickInput{}
+		if i == 0 {
+			in[0] = input.TickInput{Buttons: map[string]bool{"a": true}}
+		}
+		if err := m.Step(in); err != nil {
+			t.Fatal(err)
+		}
+		if len(m.Sparks.Live) == 0 {
+			continue
+		}
+		for _, e := range m.FighterContext(0).Events {
+			if e.Type != "HitSpark" {
+				continue
+			}
+			got := m.Sparks.Live[0]
+			if x, y := e.Param("x").Values[0], e.Param("y").Values[0]; got.X != x || got.Y != y {
+				t.Errorf("spark at %v, %v, want %v, %v", got.X, got.Y, x, y)
+			}
+			return
+		}
+	}
+	t.Fatal("the light kick never showed a spark")
 }
 
 // What the engine places on a fighter is right on its sprite: an explod bound at

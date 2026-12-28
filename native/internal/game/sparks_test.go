@@ -13,7 +13,7 @@ import (
 
 func sparkEvent(anim string, x, y float64) evaluator.ControllerEvent {
 	return evaluator.ControllerEvent{Type: "HitSpark", Params: []evaluator.EventParam{
-		{Name: "anim", Raw: anim}, {Name: "x", Values: []float64{x}}, {Name: "y", Values: []float64{y}},
+		{Name: "anim", Raw: anim}, {Name: "x", Values: []float64{x}}, {Name: "y", Values: []float64{y}}, {Name: "facing", Values: []float64{1}},
 	}}
 }
 
@@ -22,7 +22,7 @@ var shortSpark = []air.Animation{{Number: 2, Frames: []air.Frame{{Time: 3}, {Tim
 
 func TestSparks_AHitSparkIsShownUntilItsAnimationEnds(t *testing.T) {
 	var s Sparks
-	s.Add([match.MaxPlayers][]evaluator.ControllerEvent{{sparkEvent("2", 10, 30)}, nil}, [match.MaxPlayers]SparkSource{{Facing: match.FacingRight, Scl: 0.5, DrawScl: 0.25}, {Facing: match.FacingLeft}})
+	s.Add([match.MaxPlayers][]evaluator.ControllerEvent{{sparkEvent("2", 10, 30)}, nil}, [match.MaxPlayers]SparkSource{{Scl: 0.5, DrawScl: 0.25}})
 	if len(s.Live) != 1 {
 		t.Fatalf("sparks = %+v, want one", s.Live)
 	}
@@ -144,17 +144,16 @@ func TestMatch_AnimOwnerFollowsChangeAnim2(t *testing.T) {
 	}
 }
 
-func TestSparks_ATeammatesHitSparkCarriesItsSlotAndFacing(t *testing.T) {
+func TestSparks_ATeammatesHitSparkCarriesItsSlot(t *testing.T) {
 	var s Sparks
 	var events [match.MaxPlayers][]evaluator.ControllerEvent
 	events[3] = []evaluator.ControllerEvent{sparkEvent("S2", 7, 9)}
-	sources := [match.MaxPlayers]SparkSource{{Facing: match.FacingRight}, {Facing: match.FacingLeft}, {Facing: match.FacingRight}, {Facing: match.FacingLeft}}
-	s.Add(events, sources)
+	s.Add(events, [match.MaxPlayers]SparkSource{})
 	if len(s.Live) != 1 {
 		t.Fatalf("sparks = %+v, want one", s.Live)
 	}
-	if sp := s.Live[0]; sp.Slot != 3 || !sp.Own || sp.Facing != match.FacingLeft {
-		t.Errorf("spark = %+v, want slot 3, own, facing left", sp)
+	if sp := s.Live[0]; sp.Slot != 3 || !sp.Own {
+		t.Errorf("spark = %+v, want slot 3, own", sp)
 	}
 	var own [match.MaxPlayers][]air.Animation
 	own[3] = shortSpark

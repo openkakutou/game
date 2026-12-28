@@ -28,14 +28,8 @@ type HitSpark struct {
 	Age          int
 }
 
-// SparkSource is what an attacker gives its sparks: the way it faces, the
-// ratios of its localcoord, and how far from its position it is drawn, in its own
-// space, which moves them too (Explod.setPos, v1.0.0, char.go:1768-1783).
-type SparkSource struct {
-	Facing       match.Facing
-	Scl, DrawScl float64
-	Offset       match.Position
-}
+// SparkSource is what an attacker gives its sparks: the ratios of its localcoord.
+type SparkSource struct{ Scl, DrawScl float64 }
 
 // Sparks are the hit sparks being shown.
 type Sparks struct {
@@ -54,9 +48,19 @@ func (s *Sparks) Add(events [match.MaxPlayers][]evaluator.ControllerEvent, sourc
 			if !ok || len(x) != 1 || len(y) != 1 {
 				continue
 			}
-			s.Live = append(s.Live, HitSpark{Anim: anim, Own: own, Slot: slot, X: x[0] + sources[slot].Offset.X, Y: y[0] + sources[slot].Offset.Y, Scl: sources[slot].Scl, DrawScl: sources[slot].DrawScl, Scale: sparkScale(e), Facing: sources[slot].Facing})
+			s.Live = append(s.Live, HitSpark{Anim: anim, Own: own, Slot: slot, X: x[0], Y: y[0], Scl: sources[slot].Scl, DrawScl: sources[slot].DrawScl, Scale: sparkScale(e), Facing: sparkFacing(e)})
 		}
 	}
+}
+
+// sparkFacing is the event's facing, that of the one that hits, a helper included (Explod.setPos, v1.0.0,
+// char.go:1768-1777).
+func sparkFacing(e evaluator.ControllerEvent) match.Facing {
+	values := e.Param("facing").Values
+	if len(values) == 1 && values[0] < 0 {
+		return match.FacingLeft
+	}
+	return match.FacingRight
 }
 
 // sparkScale is the event's sparkscale, 1 by 1 when it has none.
