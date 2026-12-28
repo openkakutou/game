@@ -127,13 +127,14 @@ type listPainter struct {
 	win       *Window
 	pack      *ui.Pack
 	portraits *portraitCache
+	pictures  *pictureCache
 	textures  map[ui.Asset]*Texture
 	atlases   map[atlasKey]*glyphAtlas
 }
 
-func newListPainter(win *Window, pack *ui.Pack, portraits *portraitCache) *listPainter {
+func newListPainter(win *Window, pack *ui.Pack, portraits *portraitCache, pictures *pictureCache) *listPainter {
 	return &listPainter{
-		win: win, pack: pack, portraits: portraits,
+		win: win, pack: pack, portraits: portraits, pictures: pictures,
 		textures: map[ui.Asset]*Texture{},
 		atlases:  map[atlasKey]*glyphAtlas{},
 	}
@@ -169,6 +170,10 @@ func (p *listPainter) draw(list *ui.DrawList) {
 			}
 		case ui.OpPortrait:
 			if tex := p.portraits.texture(op.Portrait); tex != nil {
+				p.quad(tex, [2]bool{}, op.X, op.Y, op.X+op.W, op.Y+op.H, op.U0, op.V0, op.U1, op.V1, op.Color)
+			}
+		case ui.OpPicture:
+			if tex := p.pictures.texture(op.Picture); tex != nil {
 				p.quad(tex, [2]bool{}, op.X, op.Y, op.X+op.W, op.Y+op.H, op.U0, op.V0, op.U1, op.V1, op.Color)
 			}
 		case ui.OpText:

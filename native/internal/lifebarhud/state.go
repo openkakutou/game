@@ -28,6 +28,7 @@ func Fill(st *view.State, f *game.Flow, faces *view.Faces) {
 	// The ticks of the round drive the lifebar's fade in (the first drawn tick, 1,
 	// is the darkest), the engine's count its fade out.
 	st.RoundTicks, st.FadeOutTicks = m.Ticks(), m.FadeOutFrames()
+	st.BarsHidden = m.BarsHidden()
 	f.FillCalls(st)
 	for side := range st.Messages {
 		st.Messages[side] = m.Messages(side)

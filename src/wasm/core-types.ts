@@ -364,7 +364,25 @@ export interface PortraitOp {
   large: boolean;
 }
 
-export type DrawOp = RectOp | ImageOp | TextOp | PortraitOp;
+/** A region of a portrait of a character dialogue, which `dialoguePicture(number)` gives. */
+export interface PictureOp {
+  kind: "picture";
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  r: number;
+  g: number;
+  b: number;
+  a: number;
+  u0: number;
+  v0: number;
+  u1: number;
+  v1: number;
+  number: number;
+}
+
+export type DrawOp = RectOp | ImageOp | TextOp | PortraitOp | PictureOp;
 
 /** A menu sound the player should hear, and the screen it happened on. */
 export interface MenuCue {

@@ -2,7 +2,10 @@ package game
 
 import (
 	"fmt"
+	"maps"
 
+	"github.com/openkakutou/engine/v2/input"
+	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/game/native/internal/mode"
 	"github.com/openkakutou/lifebar/view"
 )
@@ -138,4 +141,44 @@ func (f *Flow) choosePause(item PauseItem) {
 		}
 		f.toMenu()
 	}
+}
+
+// withoutMenuButtons takes out of the fighters' inputs the buttons held since the pause menu, while a character dialogue
+// plays: the one that closed the menu does not skip a line (Ikemen GO reads the keys under its menu, v1.0.0,
+// motif.go:2984-2987, and a key counts on its first frame).
+func (f *Flow) withoutMenuButtons(slots *[match.MaxPlayers]input.TickInput) {
+	resumed := f.resumed
+	f.resumed = false
+	talking := f.Match.Dialogue() != nil
+	for slot := range slots {
+		if resumed && talking {
+			f.menuButtons[slot] = maps.Clone(slots[slot].Buttons)
+		}
+		if len(f.menuButtons[slot]) == 0 {
+			continue
+		}
+		if !talking {
+			f.menuButtons[slot] = nil
+			continue
+		}
+		slots[slot].Buttons = f.stillFree(slot, slots[slot].Buttons)
+	}
+}
+
+// stillFree is buttons without those the slot has held since the menu; one it let go of counts again.
+func (f *Flow) stillFree(slot int, buttons map[string]bool) map[string]bool {
+	free := map[string]bool{}
+	for name, down := range buttons {
+		if !down {
+			delete(f.menuButtons[slot], name)
+			continue
+		}
+		free[name] = !f.menuButtons[slot][name]
+	}
+	for name := range f.menuButtons[slot] {
+		if !buttons[name] {
+			delete(f.menuButtons[slot], name)
+		}
+	}
+	return free
 }

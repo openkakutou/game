@@ -45,6 +45,7 @@ type (
 
 const (
 	OpImage         = view.OpImage
+	OpPicture       = view.OpPicture
 	OpPortrait      = view.OpPortrait
 	OpRect          = view.OpRect
 	OpText          = view.OpText

@@ -197,6 +197,12 @@ function harness(bitmaps: Record<string, FakeBitmap> = {}): Harness {
       width: 1,
       height: 1,
     })),
+    dialoguePicture: vi.fn(async () => ({
+      ok: true as const,
+      pixels: new Uint8Array(4),
+      width: 1,
+      height: 1,
+    })),
     decodeImage: vi.fn(async (data: Uint8Array) => {
       const path = new TextDecoder().decode(data);
       return (bitmaps[path] ?? bitmap(path, 128, 64)) as unknown as ImageBitmap;
@@ -638,6 +644,29 @@ describe("portrait ops", () => {
     const drawn = ctx.calls("drawImage");
     expect(drawn).toHaveLength(1);
     expect(drawn[0].args.slice(1)).toEqual([0, 0, 1, 1, 5, 6, 40, 40]);
+  });
+
+  it("asks for a picture of a dialogue once by its number and mirrors it", async () => {
+    const { deps } = harness();
+    const painter = createDrawListPainter(deps);
+    const box = portraitOp({ u0: 1, u1: 0 });
+    const op = frameOf([{ ...box, kind: "picture", number: 7 }]);
+
+    painter.paint(asContext(ctx), op);
+    await settle();
+    painter.paint(asContext(ctx), op);
+
+    expect(deps.dialoguePicture.mock.calls).toEqual([[7]]);
+    expect(deps.portrait).not.toHaveBeenCalled();
+    expect(ctx.calls("scale")[0].args).toEqual([-1, 1]);
+    expect(ctx.calls("drawImage")).toHaveLength(1);
+
+    const [[shown]] = ctx.calls("drawImage").map((d) => d.args);
+    const close = vi.fn();
+    Object.assign(shown as object, { close });
+    painter.paint(asContext(ctx), frameOf([]));
+    painter.paint(asContext(ctx), frameOf([]));
+    expect(close).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the large and the small portrait of a character apart", async () => {

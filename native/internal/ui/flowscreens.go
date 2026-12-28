@@ -61,6 +61,8 @@ type Screens struct {
 	setup   setupRows
 	result  resultTexts
 	count   countdownText
+	// pictures are the portraits of the character dialogues.
+	pictures dialoguePictures
 }
 
 // Track follows the screen f shows at nowMs (a monotonic clock in
@@ -73,6 +75,9 @@ func (s *Screens) Track(f *game.Flow, nowMs int) PackScreen {
 	if kind != s.kind {
 		s.kind, s.sinceMs = kind, nowMs
 	}
+	if !ShowsDialogue(f) {
+		s.pictures.forget()
+	}
 	return kind
 }
 
@@ -80,12 +85,15 @@ func (s *Screens) Track(f *game.Flow, nowMs int) PackScreen {
 func (s *Screens) ElapsedMs() int { return s.nowMs - s.sinceMs }
 
 // Fill replaces dst with the draw list of the screen f shows at nowMs, laid
-// out by l over view; portraits sizes the characters' portraits. A screen the
-// renderer draws itself leaves dst empty.
+// out by l over view; portraits sizes the characters' portraits. A match has the character
+// dialogue that plays, under its pause menu; any other screen the renderer draws itself leaves dst empty.
 func (s *Screens) Fill(dst *DrawList, l *Layout, f *game.Flow, view View, portraits PortraitSizes, nowMs int) {
 	kind := s.Track(f, nowMs)
 	ms := s.ElapsedMs()
 	dst.Reset()
+	if ShowsDialogue(f) {
+		s.dialogue(dst, l, f, view)
+	}
 	switch kind {
 	case PackTitle:
 		s.title(dst, l, f, view, ms)

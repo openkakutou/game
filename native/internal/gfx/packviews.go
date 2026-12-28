@@ -14,15 +14,15 @@ type packView struct {
 	painter *listPainter
 }
 
-func newPackView(win *Window, pack *ui.Pack, portraits *portraitCache) *packView {
-	return &packView{pack: pack, layout: ui.NewLayout(pack), painter: newListPainter(win, pack, portraits)}
+func newPackView(win *Window, pack *ui.Pack, portraits *portraitCache, pictures *pictureCache) *packView {
+	return &packView{pack: pack, layout: ui.NewLayout(pack), painter: newListPainter(win, pack, portraits, pictures)}
 }
 
 // view is the loaded pack named name, loaded now when it is not.
 func (r *Renderer) view(name string) *packView {
 	v := r.views[name]
 	if v == nil {
-		v = newPackView(r.win, r.load(name), r.portraits)
+		v = newPackView(r.win, r.load(name), r.portraits, &r.pictures)
 		r.views[name] = v
 	}
 	return v

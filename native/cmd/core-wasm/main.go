@@ -27,6 +27,8 @@
 //	packSound(screen, sound)  {data: Uint8Array|null, error}: the file of a menu sound (a frame's cue) on a
 //	                      screen; null data and error when no file names it
 //	portrait(character, large)  {pixels: Uint8Array|null, width, height, error}: a portrait's RGBA
+//	dialoguePicture(number)  {pixels: Uint8Array|null, width, height, error}: the RGBA of a portrait of a
+//	                      character dialogue, by the number a frame's op gives it
 //	lifebarFace(portrait)  {pixels: Uint8Array|null, width, height, error}: the RGBA of lifebar portrait
 //	                      number portrait (the face op's), in the fighter's palette
 //	lifebarGlyph(font, bank, codepoint)  {pixels: Uint8Array|null, width, height, error}: the RGBA of a
@@ -51,7 +53,7 @@
 //
 // Every function returns a JSON string, {"ok":true,...} or
 // {"ok":false,"error":{"reason"}}, and never throws, except resolveSprites, matchSprites, sceneSkin,
-// packFile, packSound, portrait, lifebarFace, lifebarGlyph, storyboardSprite, storyboardGlyph, storyboardMusic and modelMesh: their bytes are not JSON, so they return the objects
+// packFile, packSound, portrait, dialoguePicture, lifebarFace, lifebarGlyph, storyboardSprite, storyboardGlyph, storyboardMusic and modelMesh: their bytes are not JSON, so they return the objects
 // above (a bad call is an error string, or one entry with an error). See package core.
 package main
 
@@ -457,6 +459,13 @@ func portrait(_ js.Value, args []js.Value) any {
 	return spriteToJS(c.Portrait(args[0].Int(), args[1].Bool()))
 }
 
+func dialoguePicture(_ js.Value, args []js.Value) any {
+	if len(args) != 1 || args[0].Type() != js.TypeNumber {
+		return spriteToJS(core.SpritePixels{Err: "dialoguePicture(number) takes a number"})
+	}
+	return spriteToJS(c.DialoguePicture(args[0].Int()))
+}
+
 func lifebarFace(_ js.Value, args []js.Value) any {
 	if len(args) != 1 || args[0].Type() != js.TypeNumber {
 		return spriteToJS(core.SpritePixels{Err: "lifebarFace(portrait) takes a number"})
@@ -590,6 +599,7 @@ func main() {
 		"packFile":         js.FuncOf(packFile),
 		"packSound":        js.FuncOf(packSound),
 		"portrait":         js.FuncOf(portrait),
+		"dialoguePicture":  js.FuncOf(dialoguePicture),
 		"lifebarFace":      js.FuncOf(lifebarFace),
 		"lifebarGlyph":     js.FuncOf(lifebarGlyph),
 		"storyboardSprite": js.FuncOf(storyboardSprite),

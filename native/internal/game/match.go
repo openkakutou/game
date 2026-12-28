@@ -446,6 +446,7 @@ type Match struct {
 	messages                     [2][]view.Message // the lifebar's action messages of the round, by side
 	effects                      CommonEffects     // the common fightfx and the GO effects
 	fighterAnims                 [match.MaxPlayers][]air.Animation
+	dialogue                     *Dialogue
 }
 
 // newMatch is a match of setup on st, its camera and screen edges taken, no
@@ -801,6 +802,7 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 		m.stageTicks++
 	}
 	m.warmSounds()
+	m.stepDialogue()
 	m.syncAnim()
 	m.queueCues(sounds)
 	m.Sparks.Step(m.effects.Anims, m.fighterAnims)

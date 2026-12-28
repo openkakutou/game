@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   characterName,
   coreName,
+  dialoguePicture,
   frame,
   lifebarFace,
   lifebarGlyph,
@@ -53,6 +54,7 @@ interface FakeCore {
   packFile: ReturnType<typeof vi.fn>;
   packSound: ReturnType<typeof vi.fn>;
   portrait: ReturnType<typeof vi.fn>;
+  dialoguePicture: ReturnType<typeof vi.fn>;
   lifebarFace: ReturnType<typeof vi.fn>;
   modelMesh: ReturnType<typeof vi.fn>;
   matchSprites: ReturnType<typeof vi.fn>;
@@ -87,6 +89,7 @@ function installFakeCore(): FakeCore {
     packFile: vi.fn(),
     packSound: vi.fn(),
     portrait: vi.fn(),
+    dialoguePicture: vi.fn(),
     lifebarFace: vi.fn(),
     modelMesh: vi.fn(),
     matchSprites: vi.fn(),
@@ -800,6 +803,10 @@ describe("frame", () => {
     [
       "a portrait op is not told whether it is large",
       { ops: [[3, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 0, 2]] },
+    ],
+    [
+      "a picture op has no number",
+      { ops: [[4, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1]] },
     ],
     ["an op is not a list", { ops: ["rect"] }],
     ["the storyboard key is missing", { storyboard: undefined }],
@@ -1847,6 +1854,36 @@ describe("packSound", () => {
     expect(result).toEqual({
       ok: false,
       error: "game core packSound failed: runtime exited",
+    });
+  });
+});
+
+describe("dialoguePicture", () => {
+  it("returns the RGBA pixels of a portrait of a character dialogue", async () => {
+    const pixels = new Uint8Array(4 * 2 * 3);
+    core.dialoguePicture.mockReturnValue({
+      pixels,
+      width: 2,
+      height: 3,
+      error: null,
+    });
+
+    const result = await dialoguePicture(4, loadOptions);
+
+    expect(core.dialoguePicture).toHaveBeenCalledWith(4);
+    expect(result).toEqual({ ok: true, pixels, width: 2, height: 3 });
+  });
+
+  it("returns an error instead of throwing when the core call throws", async () => {
+    core.dialoguePicture.mockImplementation(() => {
+      throw new Error("runtime exited");
+    });
+
+    const result = await dialoguePicture(0, loadOptions);
+
+    expect(result).toEqual({
+      ok: false,
+      error: "game core dialoguePicture failed: runtime exited",
     });
   });
 });

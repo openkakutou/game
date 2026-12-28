@@ -5,10 +5,10 @@ go 1.26.7
 require (
 	github.com/go-gl/gl v0.0.0-20260331235117-4566fea9a276
 	github.com/openkakutou/character v0.43.0
-	github.com/openkakutou/engine/v2 v2.114.0
+	github.com/openkakutou/engine/v2 v2.115.0
 	github.com/openkakutou/fnt v0.6.0
-	github.com/openkakutou/lifebar v0.27.0
-	github.com/openkakutou/screenpack v0.18.0
+	github.com/openkakutou/lifebar v0.28.0
+	github.com/openkakutou/screenpack v0.19.0
 	github.com/openkakutou/sff v0.12.1
 	github.com/openkakutou/snd v0.8.0
 	github.com/openkakutou/stage v0.42.0

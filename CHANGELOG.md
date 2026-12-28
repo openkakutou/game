@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.79.0] - 2026-12-28
+
+### Added
+
+- What characters say to each other before a fight is shown (Ikemen GO's `Dialogue`): their portraits, which move while they talk, their names and their words, typed letter by letter, natively and on the web. The bars are hidden meanwhile, as in Ikemen GO. The button a shows a line whole, then goes to the next one; b, c, x, y, z and the keyboard's start key go straight to the fight; a pad's Start opens the pause menu, as in any match. Before, "ROUND 1" stood alone, 17 seconds with Kung Fu Man ZSS against Kung Fu Man.
+- A screenpack may draw it its own way (`screens/dialogue.json`, screenpack v0.19.0).
+
+### Changed
+
+- Engine v2.115.0, lifebar v0.28.0. Replays saved by an earlier version are refused (`ReplayFormat` 24).
+
+### Fixed
+
+- A dialogue lasts as long as in Ikemen GO v1.0.0 when it writes a character's name, and what it asks of the fighters (a state, an animation, a variable) is done.
+
 ## [0.78.0] - 2026-12-28
 
 ### Added
@@ -978,7 +993,8 @@ Fights follow the last stable release of Ikemen GO, v1.0.0, no longer a developm
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.78.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.79.0...HEAD
+[0.79.0]: https://github.com/openkakutou/game/compare/v0.78.0...v0.79.0
 [0.78.0]: https://github.com/openkakutou/game/compare/v0.77.0...v0.78.0
 [0.77.0]: https://github.com/openkakutou/game/compare/v0.76.0...v0.77.0
 [0.76.0]: https://github.com/openkakutou/game/compare/v0.75.0...v0.76.0

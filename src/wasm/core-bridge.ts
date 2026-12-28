@@ -3,7 +3,7 @@ import type { PixelFont } from "../rendering/pixel-font.ts";
 // `core-wasm_exec.js`, instantiates `core.wasm` and wraps the global
 // `OpenKakutouCore` calls in typed, never-throwing functions. Injectable
 // fetch, `Function`-executed glue, unawaited `go.run`.
-// Every core call but `resolveSprites`, `packFile`, `packSound`, `portrait`, `lifebarFace`, `lifebarGlyph`, `storyboardSprite`, `storyboardGlyph`, `storyboardMusic`, `modelMesh`, `matchSprites` and `sceneSkin` returns a
+// Every core call but `resolveSprites`, `packFile`, `packSound`, `portrait`, `dialoguePicture`, `lifebarFace`, `lifebarGlyph`, `storyboardSprite`, `storyboardGlyph`, `storyboardMusic`, `modelMesh`, `matchSprites` and `sceneSkin` returns a
 // JSON string, either `{"ok":true,...}` or `{"ok":false,"error":{"reason"}}`;
 // this bridge parses it and validates the frame, so what reaches the UI is
 // always well formed.
@@ -73,6 +73,7 @@ interface OpenKakutouCoreGlobal {
     sound: string,
   ): { data: Uint8Array | null; error: string | null };
   portrait(character: number, large: boolean): RawSpritePixelResult;
+  dialoguePicture(number: number): RawSpritePixelResult;
   lifebarFace(portrait: number): RawSpritePixelResult;
   modelMesh(sheet: number): {
     jointCount: number;
@@ -506,7 +507,7 @@ function parseSnapshot(
   };
 }
 
-const OP_LENGTHS = { 0: 10, 1: 15, 2: 12, 3: 15 } as const;
+const OP_LENGTHS = { 0: 10, 1: 15, 2: 12, 3: 15, 4: 14 } as const;
 
 function isSource(value: unknown): value is PackSource {
   return value === 0 || value === 1;
@@ -523,7 +524,7 @@ function numbersAt(op: unknown[], from: number, to: number): boolean {
 function parseOp(raw: unknown, index: number): DrawOp | string {
   if (!Array.isArray(raw)) return `op ${index} is not a list`;
   const code: unknown = raw[0];
-  if (code !== 0 && code !== 1 && code !== 2 && code !== 3) {
+  if (code !== 0 && code !== 1 && code !== 2 && code !== 3 && code !== 4) {
     return `op ${index} has an unknown code`;
   }
   if (raw.length !== OP_LENGTHS[code]) {
@@ -582,10 +583,28 @@ function parseOp(raw: unknown, index: number): DrawOp | string {
     };
   }
   if (!numbersAt(raw, 1, 13)) return `op ${index} has a non-numeric field`;
+  const [, x, y, w, h, r, g, b, a, u0, v0, u1, v1, number] = raw as number[];
+  if (code === 4) {
+    return {
+      kind: "picture",
+      x,
+      y,
+      w,
+      h,
+      r,
+      g,
+      b,
+      a,
+      u0,
+      v0,
+      u1,
+      v1,
+      number,
+    };
+  }
   if (raw[14] !== 0 && raw[14] !== 1) {
     return `op ${index} is not told whether the portrait is large`;
   }
-  const [, x, y, w, h, r, g, b, a, u0, v0, u1, v1, character] = raw as number[];
   return {
     kind: "portrait",
     x,
@@ -600,7 +619,7 @@ function parseOp(raw: unknown, index: number): DrawOp | string {
     v0,
     u1,
     v1,
-    character,
+    character: number,
     large: raw[14] === 1,
   };
 }
@@ -1384,6 +1403,24 @@ export async function sceneSkin(
   if (!ready.ok) return new Float32Array(0);
   const skin: unknown = getCore().sceneSkin();
   return skin instanceof Float32Array ? skin : new Float32Array(0);
+}
+
+/** The RGBA pixels of a portrait of a character dialogue, by the number a frame's op gives it. */
+export async function dialoguePicture(
+  number: number,
+  options: CoreWasmBridgeOptions = {},
+): Promise<SpritePixelResult> {
+  const ready = await ensureGoRuntimeReadyOrError(options);
+  if (!ready.ok) return ready;
+  try {
+    return spritePixelResult(
+      getCore().dialoguePicture(number),
+      "dialoguePicture",
+    );
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { ok: false, error: `game core dialoguePicture failed: ${message}` };
+  }
 }
 
 /** The RGBA pixels of lifebar portrait number `portrait` (a face op's first number: a sheet, plus 8 for a Turns teammate's face) in the lifebar shown by the last frame (a new match has new faces). */

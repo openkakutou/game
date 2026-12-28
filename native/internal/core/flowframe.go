@@ -18,6 +18,7 @@ const (
 	opImage    = 1 // [1,x,y,w,h,r,g,b,a,u0,v0,u1,v1,source,"path"]; u/v beyond 1 repeat
 	opText     = 2 // [2,x,y,r,g,b,a,source,"fontPath",px,first,n]: glyphs first..first+n of "glyphs"
 	opPortrait = 3 // [3,x,y,w,h,r,g,b,a,u0,v0,u1,v1,character,large]: large is 0 or 1
+	opPicture  = 4 // [4,x,y,w,h,r,g,b,a,u0,v0,u1,v1,number]: a portrait of a character dialogue (see DialoguePicture)
 )
 
 // appendFrame appends the frame's reply to b:
@@ -179,7 +180,7 @@ func (s *flowSession) followMatch() *session {
 	m.view.Match(&m.list, f)
 	m.paused = f.Paused
 	m.demo = f.DemoMatch() != nil
-	m.barsHidden = f.BarsHidden()
+	m.barsHidden = f.BarsHidden() || f.Match.BarsHidden()
 	m.roundTimerTicks = f.Match.Setup.RoundTimerTicks()
 	m.roundsToWin = [2]int{f.Match.WinsNeeded(0), f.Match.WinsNeeded(1)}
 	return m
@@ -223,6 +224,12 @@ func appendOp(b []byte, pack *ui.Pack, op *ui.Op) []byte {
 			large = 1
 		}
 		b = appendCount(b, large)
+	case ui.OpPicture:
+		b = append(b, "[4"...)
+		b = appendBox(b, op)
+		b = appendColor(b, op.Color)
+		b = appendRegion(b, op)
+		b = appendCount(b, op.Picture)
 	}
 	return append(b, ']')
 }

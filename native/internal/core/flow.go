@@ -378,6 +378,20 @@ func (c *Core) Portrait(character int, large bool) SpritePixels {
 	return SpritePixels{Pixels: rgbaBytes(pixels), Width: w, Height: h}
 }
 
+// DialoguePicture is the straight-alpha RGBA pixels of the picture of that number, a portrait of a character
+// dialogue, as the flow's frames name it. A number always names the same picture.
+func (c *Core) DialoguePicture(number int) SpritePixels {
+	s := c.flow
+	if s == nil {
+		return SpritePixels{Err: "no flow started"}
+	}
+	pixels, w, h, err := s.screens.Picture(s.flow.FS, number)
+	if err != nil {
+		return SpritePixels{Err: err.Error()}
+	}
+	return SpritePixels{Pixels: rgbaBytes(pixels), Width: w, Height: h}
+}
+
 // portraitSizes tells the layout the size of the characters' portraits,
 // decoding at most ui.PortraitsPerFrame a frame (the rest show up on later
 // frames, a portrait not decoded yet being drawn as missing). It implements

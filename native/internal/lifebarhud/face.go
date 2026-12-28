@@ -98,9 +98,15 @@ func (c *PaletteCache) FaceRemap(f *game.Flow, portrait int) game.Remap {
 	if !f.Match.Present(sheet) {
 		return game.Remap{}
 	}
+	return c.SpriteRemap(f.Match, sheet, fighter, f.FS, ref.Group, ref.Image)
+}
+
+// SpriteRemap is the palette a sprite of fighter, which fights in slot, is drawn with under its last remap (RemapPal),
+// the zero Remap for its own.
+func (c *PaletteCache) SpriteRemap(m *game.Match, slot int, fighter *game.Fighter, fsys fs.FS, group, image int) game.Remap {
 	palettes := c.sheets[fighter]
 	if palettes == nil {
-		data, err := fs.ReadFile(f.FS, fighter.SffPath)
+		data, err := fs.ReadFile(fsys, fighter.SffPath)
 		if err != nil {
 			return game.Remap{}
 		}
@@ -110,7 +116,7 @@ func (c *PaletteCache) FaceRemap(f *game.Flow, portrait int) game.Remap {
 		}
 		c.sheets[fighter] = palettes
 	}
-	return palettes.Drawn(f.Match.FighterContext(sheet).PalRemaps, ref.Group, ref.Image)
+	return palettes.Drawn(m.FighterContext(slot).PalRemaps, group, image)
 }
 
 // fighterOf is the character of sheet: a side's first, else the match's.

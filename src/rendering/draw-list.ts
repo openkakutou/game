@@ -4,20 +4,23 @@
 // through the core once, decoded asynchronously, and an op whose asset is not
 // ready yet is skipped for that frame. The loop is allocation-light: caches
 // are looked up without building keys, colors and font strings are cached.
-import { packFile, portrait } from "../wasm/core-bridge.ts";
+import { dialoguePicture, packFile, portrait } from "../wasm/core-bridge.ts";
 import type {
   DrawOp,
   FlowFrame,
   ImageOp,
   PackSource,
+  PictureOp,
   PortraitOp,
   RectOp,
   TextOp,
 } from "../wasm/core-types.ts";
+import type { SpritePixelResult } from "../wasm/types.ts";
 
 export interface DrawListDeps {
   packFile: typeof packFile;
   portrait: typeof portrait;
+  dialoguePicture: typeof dialoguePicture;
   decodeImage(data: Uint8Array): Promise<ImageBitmap>;
   decodePixels(
     pixels: Uint8Array,
@@ -60,6 +63,8 @@ interface PackAssets {
   fonts: [Map<string, Slot<FontAsset>>, Map<string, Slot<FontAsset>>];
   /** By roster index, for the small and the large portraits. */
   portraits: [Map<number, Slot<ImageAsset>>, Map<number, Slot<ImageAsset>>];
+  /** The portraits of the character dialogues, by number. */
+  pictures: Map<number, Slot<ImageAsset>>;
 }
 
 // shortcut: a flashing tint makes one copy per color it passes through; the
@@ -72,6 +77,7 @@ function newPackAssets(): PackAssets {
     images: [new Map(), new Map()],
     fonts: [new Map(), new Map()],
     portraits: [new Map(), new Map()],
+    pictures: new Map(),
   };
 }
 
@@ -87,6 +93,7 @@ function defaultDeps(): DrawListDeps {
   return {
     packFile,
     portrait,
+    dialoguePicture,
     decodeImage: (data) => createImageBitmap(new Blob([data as BlobPart])),
     decodePixels: (pixels, width, height) =>
       createImageBitmap(
@@ -201,13 +208,12 @@ export function createDrawListPainter(
     }
   }
 
-  async function loadPortrait(
+  async function loadPixels(
     slot: Slot<ImageAsset>,
-    character: number,
-    large: boolean,
+    what: string,
+    asked: Promise<SpritePixelResult>,
   ): Promise<void> {
-    const what = `portrait ${character}`;
-    const pixels = await deps.portrait(character, large);
+    const pixels = await asked;
     if (!pixels.ok) {
       fail(what, pixels.error);
       return;
@@ -291,7 +297,7 @@ export function createDrawListPainter(
    */
   function paintRegion(
     ctx: CanvasRenderingContext2D,
-    op: ImageOp | PortraitOp,
+    op: ImageOp | PortraitOp | PictureOp,
     asset: ImageAsset,
   ): void {
     const source = tintedSource(asset, op);
@@ -399,7 +405,26 @@ export function createDrawListPainter(
     assets: PackAssets,
   ): void {
     const slot = slotOf(assets.portraits[op.large ? 1 : 0], op.character, (s) =>
-      loadPortrait(s, op.character, op.large),
+      loadPixels(
+        s,
+        `portrait ${op.character}`,
+        deps.portrait(op.character, op.large),
+      ),
+    );
+    if (slot.value !== null) paintRegion(ctx, op, slot.value);
+  }
+
+  function paintPicture(
+    ctx: CanvasRenderingContext2D,
+    op: PictureOp,
+    assets: PackAssets,
+  ): void {
+    const slot = slotOf(assets.pictures, op.number, (s) =>
+      loadPixels(
+        s,
+        `dialogue picture ${op.number}`,
+        deps.dialoguePicture(op.number),
+      ),
     );
     if (slot.value !== null) paintRegion(ctx, op, slot.value);
   }
@@ -432,6 +457,14 @@ export function createDrawListPainter(
     }
   }
 
+  /** Frees the pictures of a dialogue that is over: a number never comes back. */
+  function releasePictures(assets: PackAssets, frame: FlowFrame): void {
+    if (assets.pictures.size === 0) return;
+    if (frame.ops.some((op) => op.kind === "picture")) return;
+    for (const slot of assets.pictures.values()) slot.value?.bitmap.close();
+    assets.pictures.clear();
+  }
+
   function paintOp(
     ctx: CanvasRenderingContext2D,
     op: DrawOp,
@@ -441,6 +474,7 @@ export function createDrawListPainter(
     if (op.kind === "rect") paintRect(ctx, op);
     else if (op.kind === "image") paintImage(ctx, op, assets);
     else if (op.kind === "text") paintText(ctx, op, assets, pairs);
+    else if (op.kind === "picture") paintPicture(ctx, op, assets);
     else paintPortrait(ctx, op, assets);
   }
 
@@ -451,6 +485,7 @@ export function createDrawListPainter(
         packs.clear();
       }
       const assets = assetsOf(frame.pack);
+      releasePictures(assets, frame);
       ctx.textBaseline = "alphabetic";
       ctx.textAlign = "left"; // the loading indicator leaves its label centred
       for (const op of frame.ops) {

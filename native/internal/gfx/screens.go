@@ -76,6 +76,8 @@ type Renderer struct {
 	painter *listPainter
 	// portraits are the characters' portrait textures, loaded on first use.
 	portraits *portraitCache
+	// pictures are those of the character dialogue shown.
+	pictures pictureCache
 	// screens lays the flow's screenpack screens out; start is the zero of
 	// its clock.
 	screens ui.Screens
@@ -93,7 +95,8 @@ func NewRenderer(win *Window, pack *ui.Pack, load func(name string) *ui.Pack) *R
 		win: win, sprites: map[matchview.Key]*Texture{}, bodies: map[bodyKey]*bodyModel{}, matchView: matchview.New(),
 		portraits: portraits, start: time.Now(), views: map[string]*packView{}, active: pack.Name(), load: load,
 	}
-	r.views[r.active] = newPackView(win, pack, portraits)
+	r.pictures.screens = &r.screens
+	r.views[r.active] = newPackView(win, pack, portraits, &r.pictures)
 	return r
 }
 
@@ -101,6 +104,7 @@ func NewRenderer(win *Window, pack *ui.Pack, load func(name string) *ui.Pack) *R
 func (r *Renderer) Draw(f *game.Flow) {
 	w := r.win
 	r.portraits.bind(f)
+	r.pictures.bind(f)
 	kind := r.screens.Track(f, r.nowMs())
 	preview, sample := f.PreviewPack(), f.PreviewLifebar()
 	if preview == "" {
@@ -126,7 +130,7 @@ func (r *Renderer) Draw(f *game.Flow) {
 	w.Rect(0, 0, VW, VH, darkBg)
 	if f.Screen == game.ScreenMatch {
 		r.drawMatch(f)
-		if kind == ui.PackPause || kind == ui.PackMoveList {
+		if kind == ui.PackPause || kind == ui.PackMoveList || ui.ShowsDialogue(f) {
 			r.drawPack(f)
 		}
 	}
@@ -201,7 +205,9 @@ func (r *Renderer) drawHUD(f *game.Flow) {
 	switch {
 	case f.BarsHidden():
 	case f.Lifebar == nil:
-		r.drawBuiltInBars(f)
+		if !f.Match.BarsHidden() {
+			r.drawBuiltInBars(f)
+		}
 	default:
 		// The lifebar's layers were painted among the match's ops
 		// (prepareLifebar and the OpLifebar markers).

@@ -135,6 +135,9 @@ type Flow struct {
 	ClsnDisplay bool
 	// HideLifebars is -togglelifebars: matches show no life or power bars.
 	HideLifebars bool
+	// resumed is set until the match's first tick after a pause, menuButtons are the buttons held then.
+	resumed     bool
+	menuButtons [match.MaxPlayers]map[string]bool
 	// RunAILevel is -ailevel: the CPU level of this run, 0 for the
 	// Difficulty setting.
 	RunAILevel int
@@ -1346,6 +1349,7 @@ func (f *Flow) Tick(in [2]input.TickInput) {
 		return
 	}
 	if f.Screen != ScreenMatch || f.Match == nil || f.Paused {
+		f.resumed = true
 		return
 	}
 	if f.inDemo {
@@ -1371,6 +1375,7 @@ func (f *Flow) Tick(in [2]input.TickInput) {
 	var slots [match.MaxPlayers]input.TickInput
 	if f.replay == nil {
 		slots = f.slotInputs(in)
+		f.withoutMenuButtons(&slots)
 	}
 	advances := f.Match.Advances()
 	f.stepRoundCalls(advances)

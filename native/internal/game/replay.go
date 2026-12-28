@@ -58,8 +58,9 @@ const MaxReplays = 10
 // of the characters' own commands showed: GameMakeAnim's explods counted by NumExplod,
 // GameTime and the kept variables from round to round, the ids of helpers, no key once
 // the time is over; the power that -maxpowermode keeps full, the power a team starts with,
-// and the GO effects of the content).
-const ReplayFormat = 23
+// and the GO effects of the content), 24 for v2.115.0 (the names in a character
+// dialogue and what its tags do to the fighters, which move the start of the fight).
+const ReplayFormat = 24
 
 // replayStemLayout is the UTC date-time a replay's name starts with, which
 // sorts in time order whatever the time zone.
