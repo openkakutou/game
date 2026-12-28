@@ -203,7 +203,7 @@ type Setup struct {
 	// Training refills a fighter's life after a second without a hit and ends
 	// no round (mode rule training).
 	Training bool
-	// MaxPowerMode starts round 1 with full power (-maxpowermode).
+	// MaxPowerMode starts round 1 with full power and keeps it full (-maxpowermode).
 	MaxPowerMode bool
 	// AILevel is each CPU side's level, 1 to 8 (Ikemen GO's sys.aiLevel),
 	// given to its state machine for the AILevel trigger; 0 for a human side.
@@ -730,21 +730,43 @@ func (m *Match) applyStart() {
 			m.fighterState(i).Health = life
 			m.runtime(i).Context.Health = life
 		}
-		// Clamp(ocd.power, 0, powerMax), system.go:4426-4432.
-		power := min(start.Power, m.PowerMax[i])
-		if m.Setup.MaxPowerMode {
-			power = m.PowerMax[i]
+		if start.Power > 0 {
+			m.setStartPower(i, start.Power)
 		}
-		if power > 0 {
-			m.fighterState(i).Power = power
-			m.runtime(i).Context.Power = power
-		}
+	}
+	if m.Setup.MaxPowerMode {
+		m.fillPower()
 	}
 	for slot := 2; slot < match.MaxPlayers; slot++ {
 		if m.Setup.MateLife[slot] > 0 && m.Present(slot) {
 			life := min(m.Setup.MateLife[slot], m.LifeMaxOf(slot))
 			m.fighterState(slot).Health = life
 			m.runtime(slot).Context.Health = life
+		}
+	}
+}
+
+// setStartPower gives the fighter of slot its power at the start of the match,
+// within its cap (v1.0.0, system.go:4332-4337); in a team, whose members share
+// it, that of its first member is the team's.
+func (m *Match) setStartPower(slot, power int) {
+	ctx := &m.runtime(slot).Context
+	ctx.Power = ctx.ClampPower(power)
+	m.fighterState(slot).Power = ctx.Power
+	if m.team != nil && MemberOfSlot(slot) == 0 {
+		m.team.Match.State.TeamPower[SideOfSlot(slot)] = ctx.Power
+	}
+}
+
+// fillPower is the max power mode: every fighter starts at its cap, and its power
+// goes there whenever it changes (setPower, v1.0.0, char.go:8796-8807). The engine
+// keeps the mode from round to round, for the members that come in too.
+func (m *Match) fillPower() {
+	for slot := range match.MaxPlayers {
+		if m.Present(slot) {
+			ctx := &m.runtime(slot).Context
+			ctx.MaxPowerMode = true
+			m.setStartPower(slot, ctx.PowerMax())
 		}
 	}
 }
