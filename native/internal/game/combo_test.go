@@ -3,6 +3,7 @@ package game
 import (
 	"testing"
 
+	engine "github.com/openkakutou/engine/v2"
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/game/native/internal/mode"
 	sharedlifebar "github.com/openkakutou/lifebar"
@@ -104,6 +105,22 @@ func TestMatch_ComboLeavesOutAnOpponentLyingKnockedOut(t *testing.T) {
 	m.runtime(1).Context.OverKO = true
 	if got := m.Combo(0); got.Damage != 0 || got.Received != 0 {
 		t.Errorf("lying: combo = %+v, want no damage and no received hit", got)
+	}
+}
+
+// fightscreen.go:5469-5479: every char of the side counts, its helpers too.
+func TestMatch_ComboCountsAHelperHit(t *testing.T) {
+	m := teamMatchFlow(t, [2]Team{simul2, simul2}, true).Match
+	runtime := m.runtime(1)
+	runtime.Helpers = append(runtime.Helpers, engine.Helper{})
+	helper := &runtime.Helpers[len(runtime.Helpers)-1].Context
+	helper.Health, helper.LifeMax = 150, 200
+	helper.ReceivedHits, helper.ReceivedDamage = 2, 50
+	if got, want := m.Combo(0), (Combo{Received: 2, Damage: 50, Percent: 25}); got != want {
+		t.Errorf("combo = %+v, want %+v", got, want)
+	}
+	if got := m.Combo(1); got != (Combo{}) {
+		t.Errorf("its own side has a combo: %+v", got)
 	}
 }
 

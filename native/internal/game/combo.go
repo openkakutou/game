@@ -1,6 +1,7 @@
 package game
 
 import (
+	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
 	sharedlifebar "github.com/openkakutou/lifebar"
 )
@@ -20,21 +21,30 @@ type Combo struct {
 	Percent float64
 }
 
-// Combo is the combo of side as the last tick left it, from the engine's counts.
-// shortcut: the helpers hit are left out, where Ikemen GO counts them; upgrade
-// when the engine ends the received hits of a helper.
+// Combo is the combo of side as the last tick left it, from the engine's counts:
+// the helpers of its opponents count like them.
 func (m *Match) Combo(side int) Combo {
 	combo := Combo{Hits: m.comboCount(side)}
 	hit := 0
-	for slot := 1 - side; slot < match.MaxPlayers; slot += 2 {
-		if !m.inCombo(slot) {
-			continue
+	receive := func(ctx *evaluator.Context, lifeMax int) {
+		if !inCombo(ctx) {
+			return
 		}
-		ctx := m.FighterContext(slot)
 		hit++
 		combo.Received += ctx.ReceivedHits
 		combo.Damage += ctx.ReceivedDamage
-		combo.Percent += float64(ctx.ReceivedDamage) / float64(m.LifeMaxOf(slot)) * 100
+		combo.Percent += float64(ctx.ReceivedDamage) / float64(lifeMax) * 100
+	}
+	for slot := 1 - side; slot < match.MaxPlayers; slot += 2 {
+		if !m.Present(slot) {
+			continue
+		}
+		receive(m.FighterContext(slot), m.LifeMaxOf(slot))
+		helpers := m.Helpers(slot)
+		for i := range helpers {
+			helper := &helpers[i].Context
+			receive(helper, helper.MaxLife())
+		}
 	}
 	if hit > 0 {
 		combo.Percent /= float64(hit)
@@ -52,13 +62,9 @@ func (m *Match) comboCount(side int) int {
 	return 0
 }
 
-// inCombo reports a fighter that has received hits and does not lie knocked out
+// inCombo reports one that has received hits and does not lie knocked out
 // (fightscreen.go:5473).
-func (m *Match) inCombo(slot int) bool {
-	if !m.Present(slot) {
-		return false
-	}
-	ctx := m.FighterContext(slot)
+func inCombo(ctx *evaluator.Context) bool {
 	if ctx.ReceivedHits <= 0 {
 		return false
 	}
