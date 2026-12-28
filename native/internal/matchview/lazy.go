@@ -32,8 +32,8 @@ type lazyLoad struct {
 	sheets      [match.MaxPlayers]*fighterSheet
 	palettes    [match.MaxPlayers]*game.SheetPalettes
 	opened      [match.MaxPlayers]bool
-	common      *commonSheet
-	commonOpen  bool
+	// effects are the effects' sheets opened, by sheet; nil for one that cannot be.
+	effects map[int]*effectsSheet
 	// missing are the sprites that could not be decoded, tried once.
 	missing map[Key]struct{}
 	// stageFile and stageAxes are the stage's sprite sheet and the axis of each
@@ -75,7 +75,7 @@ func (v *View) LoadLazy(f *game.Flow, upload Upload, uploadRemap UploadRemap) {
 // the remaps too when it has somewhere to hand them (uploadRemap), else the
 // painter does.
 func newLazyLoad(f *game.Flow, upload Upload, uploadRemap UploadRemap) *lazyLoad {
-	return &lazyLoad{flow: f, upload: upload, uploadRemap: uploadRemap, missing: map[Key]struct{}{}, remaps: map[remapKey]bool{}}
+	return &lazyLoad{flow: f, upload: upload, uploadRemap: uploadRemap, effects: map[int]*effectsSheet{}, missing: map[Key]struct{}{}, remaps: map[remapKey]bool{}}
 }
 
 // size is the size of the sprite k: the one loaded, or, for a lazy view, the
@@ -101,6 +101,16 @@ func (l *lazyLoad) fighterSheet(sheet int) *fighterSheet {
 		l.opened[sheet] = true
 	}
 	return l.sheets[sheet]
+}
+
+// effectsSheet is a sheet of effects, opened the first time it is asked for.
+func (l *lazyLoad) effectsSheet(sheet int) *effectsSheet {
+	opened, tried := l.effects[sheet]
+	if !tried {
+		opened = openEffectsSheet(l.flow, sheet)
+		l.effects[sheet] = opened
+	}
+	return opened
 }
 
 // paletteOf is the palette of its sheet the fighter sprite k is drawn with
@@ -268,12 +278,9 @@ func (l *lazyLoad) fetch(v *View, k Key) bool {
 	switch {
 	case k.Sheet == SheetStage || k.Sheet == SheetStageOpaque:
 		loaded = l.loadStageSprite(v, k)
-	case k.Sheet == SheetCommon:
-		if !l.commonOpen {
-			l.common = openCommonSheet(l.flow)
-			l.commonOpen = true
-		}
-		loaded = l.common != nil && l.common.load(v, k, l.upload)
+	case k.Sheet == SheetCommon || k.Sheet == SheetGoFx:
+		sheet := l.effectsSheet(k.Sheet)
+		loaded = sheet != nil && sheet.load(v, k, l.upload)
 	default:
 		sheet := l.fighterSheet(k.Sheet)
 		loaded = sheet != nil && sheet.load(v, k, l.upload)

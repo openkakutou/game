@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/openkakutou/character/air"
+	"github.com/openkakutou/engine/v2"
 )
 
 // stockFightFx are the actions of the data/fightfx.air of the Ikemen GO build
@@ -24,15 +25,12 @@ var stockFightFx = []int{0, 1, 2, 3, 10, 11, 12, 40, 60, 61, 62, 70, 71, 72, 100
 func FightFxNumbers(fsys fs.FS, hud *HUDLifebar) map[int]bool {
 	set := map[int]bool{}
 	if hud != nil && hud.FightFxAir != "" {
-		raw, err := fs.ReadFile(fsys, hud.FightFxAir)
+		anims, err := readAnimations(fsys, hud.FightFxAir)
 		if err == nil {
-			anims, err := air.Parse(bytes.NewReader(raw))
-			if err == nil {
-				for _, a := range anims {
-					set[a.Number] = true
-				}
-				return set
+			for _, a := range anims {
+				set[a.Number] = true
 			}
+			return set
 		}
 	}
 	for _, n := range stockFightFx {
@@ -41,51 +39,72 @@ func FightFxNumbers(fsys fs.FS, hud *HUDLifebar) map[int]bool {
 	return set
 }
 
-// commonAnimLengths are the ticks each common animation of the game lasts, for
-// the explods that go at its end; one that holds a frame forever has none.
-func (m *Match) commonAnimLengths() map[int]int {
+// CommonEffects are the effects any fighter of a match may show, whoever drew
+// them.
+type CommonEffects struct {
+	// Anims are the animations of the common fightfx, for the hit sparks and the F
+	// animations.
+	Anims []air.Animation
+	// Numbers are the F animations that exist (FightFxNumbers); nil: every one.
+	Numbers map[int]bool
+	// GoFx are those a character names with GO; nil when the content has none.
+	GoFx *GoFx
+}
+
+// LoadCommonEffects reads the common effects of a match drawn with the lifebar
+// hud. Without common/fightfx.air, or with one that cannot be read, a hit shows
+// no common spark.
+func LoadCommonEffects(fsys fs.FS, hud *HUDLifebar) *CommonEffects {
+	effects := &CommonEffects{Numbers: FightFxNumbers(fsys, hud)}
+	if fsys == nil {
+		return effects
+	}
+	anims, err := readAnimations(fsys, path.Join(CommonFolder(fsys), "fightfx.air"))
+	if err == nil {
+		effects.Anims = anims
+	}
+	effects.GoFx = LoadGoFx(fsys, hud)
+	return effects
+}
+
+// readAnimations reads the .air file name of fsys.
+func readAnimations(fsys fs.FS, name string) ([]air.Animation, error) {
+	raw, err := fs.ReadFile(fsys, name)
+	if err != nil {
+		return nil, err
+	}
+	return air.Parse(bytes.NewReader(raw))
+}
+
+// playedWith is program told which common effects exist and how long each
+// lasts, which the engine starts every round and every member of a team from.
+func (c *CommonEffects) playedWith(program engine.FighterProgram) engine.FighterProgram {
+	if c == nil {
+		return program
+	}
+	program.CommonAnims = c.Numbers
+	program.CommonAnimLengths = animLengths(c.Anims)
+	if c.GoFx != nil {
+		program.GoFxAnimLengths = animLengths(c.GoFx.Anims)
+	}
+	return program
+}
+
+// animLengths are the ticks each animation lasts, for the explods that go at its
+// end; 0 for one that holds a frame for ever.
+func animLengths(anims []air.Animation) map[int]int {
 	lengths := map[int]int{}
-	for _, a := range m.commonAnims {
+	for _, a := range anims {
 		holds := func(f air.Frame) bool { return f.Time < 0 }
-		if slices.ContainsFunc(a.Frames, holds) {
-			continue
-		}
 		length := 0
-		for _, f := range a.Frames {
-			length += f.Time
+		if !slices.ContainsFunc(a.Frames, holds) {
+			for _, f := range a.Frames {
+				length += f.Time
+			}
 		}
 		lengths[a.Number] = length
 	}
 	return lengths
-}
-
-// LimitCommonAnims tells every fighter of the match which F animations exist
-// and how long each lasts, now and in the rounds to come. The match has its
-// common animations already (SetCommonAnimations).
-func (m *Match) LimitCommonAnims(numbers map[int]bool) {
-	m.fightFx = numbers
-	lengths := m.commonAnimLengths()
-	for i := range m.programs {
-		m.programs[i].CommonAnims = numbers
-		m.programs[i].CommonAnimLengths = lengths
-	}
-	for i := range m.runtimes {
-		m.runtimes[i].Context.CommonAnims = numbers
-	}
-	if m.runner != nil {
-		// It plays with its own copy of the programs.
-		m.runner.Programs = m.programs
-	}
-	if m.team == nil {
-		return
-	}
-	for i := range m.team.Match.Programs {
-		m.team.Match.Programs[i].CommonAnims = numbers
-		m.team.Match.Programs[i].CommonAnimLengths = lengths
-	}
-	for i := range m.team.Match.Runtimes {
-		m.team.Match.Runtimes[i].Context.CommonAnims = numbers
-	}
 }
 
 // fightFxFile is the lifebar's own fightfx.air, "" when [Files] names none or
@@ -104,5 +123,5 @@ func fightFxFile(fsys fs.FS, def, name string) string {
 // CommonAnimExists tells if the common fightfx has animation n, for a hit
 // spark: every number does until the match's numbers are given.
 func (m *Match) CommonAnimExists(n int) bool {
-	return m.fightFx == nil || m.fightFx[n]
+	return m.effects.Numbers == nil || m.effects.Numbers[n]
 }

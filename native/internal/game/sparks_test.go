@@ -69,15 +69,8 @@ func TestSparks_OwnSparksUseTheCharactersAnimationsAndUnknownOnesAreDropped(t *t
 // End to end: kfm's light kick on kfm makes the match show a spark.
 func TestMatch_ALandedHitShowsItsSpark(t *testing.T) {
 	a, b := kfmPair(t)
-	m, err := NewMatch(a, b, wideStage(), Setup{Rounds: 1})
+	m, err := NewMatch(a, b, wideStage(), Setup{Rounds: 1, Effects: LoadCommonEffects(os.DirFS("../../.."), nil)})
 	if err != nil {
-		t.Fatal(err)
-	}
-	raw, err := os.ReadFile("../../../common/fightfx.air")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := m.SetCommonAnimations(raw); err != nil {
 		t.Fatal(err)
 	}
 	untilFight(t, m) // the fight puts the fighters back at their start places

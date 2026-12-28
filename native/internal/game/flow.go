@@ -1139,6 +1139,7 @@ func (f *Flow) start(chars [2]Entry, se Entry) {
 	f.Stage, f.StageDefPath = st, se.DefPath
 	team := teams[0] != singleTeam || teams[1] != singleTeam
 	setup := f.matchSetup(teams, team)
+	setup.Effects = LoadCommonEffects(f.FS, f.Lifebar)
 	var m *Match
 	if team {
 		m, err = NewTeamMatch(sides, st, setup)
@@ -1149,14 +1150,6 @@ func (f *Flow) start(chars [2]Entry, se Entry) {
 		f.fail(fmt.Sprintf("Could not start the match: %v", err))
 		return
 	}
-	// The common hit sparks (common/fightfx.air); without it a hit shows no
-	// spark.
-	if f.FS != nil {
-		if raw, err := fs.ReadFile(f.FS, path.Join(CommonFolder(f.FS), "fightfx.air")); err == nil {
-			_ = m.SetCommonAnimations(raw) // an unreadable file shows no common spark
-		}
-	}
-	m.LimitCommonAnims(FightFxNumbers(f.FS, f.Lifebar))
 	if f.Lifebar != nil {
 		m.ClutchThreshold = f.Lifebar.Round.ClutchThreshold
 	}

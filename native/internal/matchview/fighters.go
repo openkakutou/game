@@ -173,7 +173,8 @@ func (v *View) drawSpark(m *game.Match, sp game.HitSpark) {
 	v.sprite(Op{Sprite: k, Mirror: mirror, Shade: ShadeTexture, Blend: blend, Colour: [4]float32{1, 1, 1, 1}}, box(x, y, x+float32(size.W)*kx, y+float32(size.H)*ky))
 }
 
-// drawExplod adds the explod e of slot: a common one from the fightfx sheet,
+// drawExplod adds the explod e of slot: a common one from the fightfx sheet or
+// the one of the GO effects,
 // the others with its side's sprites, over the ground (camera at 0) moved by
 // the camera's height as its space asks.
 // shortcut: vfacing (upside down) is not drawn.
@@ -206,9 +207,16 @@ func (v *View) drawExplod(m *game.Match, d game.Drawn, e engine.Explod) {
 	}
 	at.tint = m.ExplodTint(slot, e)
 	at.remaps = m.ExplodRemaps(slot, e)
-	if e.Common {
-		v.drawCommonAnim(m, d.Anim, d.AnimTime, at, groundY, explodX)
-	} else {
+	switch {
+	case e.GoFx:
+		// At the effects' own size, whatever space its fighter is written in (animSpriteSetup, v1.0.0, char.go:7397-7414).
+		fx := m.GoFx()
+		at.scale[0] *= fx.Scale / scl
+		at.scale[1] *= fx.Scale / scl
+		v.drawEffect(SheetGoFx, fx.Anims, d.Anim, d.AnimTime, at, groundY, explodX)
+	case e.Common:
+		v.drawEffect(SheetCommon, m.CommonAnimations(), d.Anim, d.AnimTime, at, groundY, explodX)
+	default:
 		v.drawOwnAnim(m, slot, game.Anim{No: d.Anim, Time: d.AnimTime, Owner: slot}, at, groundY, explodX)
 	}
 	v.proj = kept

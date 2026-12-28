@@ -1,7 +1,6 @@
 package game
 
 import (
-	"bytes"
 	"strconv"
 	"strings"
 
@@ -125,19 +124,11 @@ func animationLength(anims []air.Animation, number int) (int, bool) {
 	return 0, false
 }
 
-// SetCommonAnimations reads the common fightfx animations (common/
-// fightfx.air) the match's common sparks play.
-func (m *Match) SetCommonAnimations(raw []byte) error {
-	anims, err := air.Parse(bytes.NewReader(raw))
-	if err != nil {
-		return err
-	}
-	m.commonAnims = anims
-	return nil
-}
-
 // CommonAnimations are the common fightfx animations the sparks play.
-func (m *Match) CommonAnimations() []air.Animation { return m.commonAnims }
+func (m *Match) CommonAnimations() []air.Animation { return m.effects.Anims }
+
+// GoFx are the effects of the prefix GO, nil when the match has none.
+func (m *Match) GoFx() *GoFx { return m.effects.GoFx }
 
 // Projectiles are slot's live projectiles, playing its own animations.
 func (m *Match) Projectiles(slot int) []engine.Projectile {

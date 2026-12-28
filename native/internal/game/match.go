@@ -229,6 +229,10 @@ type Setup struct {
 	// Seed is the match's random seed, Ikemen GO's sys.randseed; the flow
 	// gives each match its own (Flow.SeedRandom), a replay holds it.
 	Seed int32
+	// Effects are the common effects the fighters show; nil: none is known, every F
+	// animation is taken to exist. They are the content's, not a choice: a replay
+	// does not hold them.
+	Effects *CommonEffects `json:"-"`
 	// HomeSide is the side at home, 0 for player 1's and 1 for player 2's
 	// (mode.Rules.HomeSide): the fighters read it with IsHomeTeam.
 	HomeSide int
@@ -439,8 +443,7 @@ type Match struct {
 	maxHealth, lastHealth, quiet [2]int
 	cues                         []Cue             // PlaySnd events not yet drained
 	messages                     [2][]view.Message // the lifebar's action messages of the round, by side
-	commonAnims                  []air.Animation   // common fightfx, for the sparks
-	fightFx                      map[int]bool      // the numbers Ikemen GO's fightfx has; nil: every one
+	effects                      CommonEffects     // the common fightfx and the GO effects
 	fighterAnims                 [match.MaxPlayers][]air.Animation
 }
 
@@ -465,6 +468,9 @@ func newMatch(st *stage.Stage, setup Setup) (*Match, error) {
 	m.depths = StageDepths(st)
 	m.winsNeeded = [2]int{progress.RoundsToWin(), progress.RoundsToWin()}
 	m.State.RandSeed = setup.Seed
+	if setup.Effects != nil {
+		m.effects = *setup.Effects
+	}
 	m.cam = NewStageCamera(st, CameraTension(st), k, mugenLocalWidth)
 	m.camState = m.cam.Start(CameraState{})
 	return m, nil
@@ -493,7 +499,7 @@ func NewMatch(p1, p2 *Fighter, st *stage.Stage, setup Setup) (*Match, error) {
 	for i, f := range []*Fighter{p1, p2} {
 		m.starting[i] = startedBy(m.starting[i], f.Program)
 		m.members[i] = []*Fighter{f}
-		m.programs[i] = f.Program
+		m.programs[i] = setup.Effects.playedWith(f.Program)
 		m.missing[i] = f.Missing
 		m.fighterAnims[i] = animationsOf(f)
 		m.LifeMax[i] = lifeOf(f)
@@ -796,7 +802,7 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 	m.warmSounds()
 	m.syncAnim()
 	m.queueCues(sounds)
-	m.Sparks.Step(m.commonAnims, m.fighterAnims)
+	m.Sparks.Step(m.effects.Anims, m.fighterAnims)
 	m.Env.Step()
 	m.StagePalFX.Step()
 	if !m.StagePalFX.Active() {

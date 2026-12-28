@@ -29,6 +29,9 @@ const (
 	// SheetStageOpaque is the stage's sprite sheet decoded opaque, for the
 	// layers drawn with mask -1.
 	SheetStageOpaque = -4
+	// SheetGoFx is the sheet of the effects of the prefix GO (game.GoFx), in its
+	// own palette.
+	SheetGoFx = -5
 )
 
 // Key names a sprite: its sheet, then its group and image in that sheet.
@@ -59,7 +62,8 @@ func (v *View) Load(f *game.Flow, upload Upload) {
 	v.shift = game.StageGroundShift(f.Stage, v.stageScale, ViewHeight)
 	v.loadStageSprites(f, upload)
 	v.loadStageModel(f)
-	v.loadCommonSprites(f, upload)
+	v.loadEffectsSprites(f, SheetCommon, upload)
+	v.loadEffectsSprites(f, SheetGoFx, upload)
 	v.loadFighterSprites(f, upload)
 	// A sprite no animation of the fighter names (the frame of a thrower's
 	// animation its own sheet has too) is decoded when it is first drawn.
@@ -135,20 +139,34 @@ func (v *View) loadFighterSprites(f *game.Flow, upload Upload) {
 	}
 }
 
-// commonSheet is the common fightfx sheet: its file and the axes of its
-// sprites.
-type commonSheet struct {
+// effectsSheet is a sheet of effects any fighter may show, SheetCommon or
+// SheetGoFx: its file and the axes of its sprites.
+type effectsSheet struct {
 	file *bytes.Reader
 	axes map[Key][2]int
 }
 
-// openCommonSheet opens the common fightfx sheet, nil when the match has none
-// or it cannot be read.
-func openCommonSheet(f *game.Flow) *commonSheet {
-	if len(f.Match.CommonAnimations()) == 0 {
+// effectsOf are the animations of the effects of sheet and its sprite file; none
+// when the match has no such effects.
+func effectsOf(f *game.Flow, sheet int) (anims []air.Animation, sprites string) {
+	if sheet == SheetGoFx {
+		fx := f.Match.GoFx()
+		if fx == nil {
+			return nil, ""
+		}
+		return fx.Anims, fx.Sprites
+	}
+	return f.Match.CommonAnimations(), path.Join(game.CommonFolder(f.FS), "fightfx.sff")
+}
+
+// openEffectsSheet opens the effects of sheet, nil when the match has none or
+// they cannot be read.
+func openEffectsSheet(f *game.Flow, sheet int) *effectsSheet {
+	anims, sprites := effectsOf(f, sheet)
+	if len(anims) == 0 {
 		return nil
 	}
-	file, err := openSprites(f.FS, path.Join(game.CommonFolder(f.FS), "fightfx.sff"))
+	file, err := openSprites(f.FS, sprites)
 	if err != nil {
 		return nil
 	}
@@ -159,15 +177,15 @@ func openCommonSheet(f *game.Flow) *commonSheet {
 	axes := map[Key][2]int{}
 	for _, g := range groups {
 		for _, sp := range g.Sprites {
-			axes[Key{SheetCommon, sp.Group, sp.Image}] = [2]int{sp.AxisX, sp.AxisY}
+			axes[Key{sheet, sp.Group, sp.Image}] = [2]int{sp.AxisX, sp.AxisY}
 		}
 	}
-	return &commonSheet{file: file, axes: axes}
+	return &effectsSheet{file: file, axes: axes}
 }
 
-// load decodes the common sprite k and records its size and axis; false when
-// it cannot be decoded.
-func (c *commonSheet) load(v *View, k Key, upload Upload) bool {
+// load decodes the sprite k of the effects and records its size and axis; false
+// when it cannot be decoded.
+func (c *effectsSheet) load(v *View, k Key, upload Upload) bool {
 	px, wd, ht, err := sff.ResolveSpritePixels(c.file, k.Group, k.Image, nil)
 	if err != nil || wd == 0 || ht == 0 {
 		return false
@@ -178,16 +196,17 @@ func (c *commonSheet) load(v *View, k Key, upload Upload) bool {
 	return true
 }
 
-// loadCommonSprites uploads the sprites of the common fightfx animations, with
-// their axes, for the hit sparks.
-func (v *View) loadCommonSprites(f *game.Flow, upload Upload) {
-	c := openCommonSheet(f)
+// loadEffectsSprites uploads the sprites the effects of sheet show, with their
+// axes.
+func (v *View) loadEffectsSprites(f *game.Flow, sheet int, upload Upload) {
+	c := openEffectsSheet(f, sheet)
 	if c == nil {
 		return
 	}
-	for _, a := range f.Match.CommonAnimations() {
+	anims, _ := effectsOf(f, sheet)
+	for _, a := range anims {
 		for _, fr := range a.Frames {
-			k := Key{SheetCommon, fr.Group, fr.Image}
+			k := Key{sheet, fr.Group, fr.Image}
 			_, known := v.sizes[k]
 			if fr.IsBlank() || known {
 				continue

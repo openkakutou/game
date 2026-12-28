@@ -100,7 +100,7 @@ func (m *Match) teamSetup(side int, ts TeamSide) (engine.TeamSetup, error) {
 			return setup, fmt.Errorf("side %d: member %d has no fighter", side+1, member+1)
 		}
 		m.missing[SlotOf(side, member)] = f.Missing
-		tm := engine.TeamMember{Program: f.Program, Start: m.memberStart(side, member, f)}
+		tm := engine.TeamMember{Program: m.Setup.Effects.playedWith(f.Program), Start: m.memberStart(side, member, f)}
 		tm.LoseOnKO = ts.Team.Mode == mode.TeamSimul && m.playedByPerson(side, member)
 		if ts.Team.Mode == mode.TeamTurns && member > 0 {
 			setup.Queue = append(setup.Queue, tm)

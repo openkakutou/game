@@ -171,7 +171,7 @@ export type SceneOp =
   | { kind: typeof SCENE_OP.RECT; quad: Quad; colour: readonly number[] }
   | {
       kind: typeof SCENE_OP.SPRITE;
-      /** The sprite: its sheet (a fighter's `FighterSnapshot.sheet`, -1 the stage's, -4 the stage's opaque, -3 the common effects), group and image. */
+      /** The sprite: its sheet (a fighter's `FighterSnapshot.sheet`, -1 the stage's, -4 the stage's opaque, -3 the common effects, -5 the effects of the prefix GO), group and image. */
       sheet: number;
       group: number;
       image: number;

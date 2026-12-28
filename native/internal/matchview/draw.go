@@ -129,14 +129,14 @@ func (v *View) drawOwnAnim(m *game.Match, slot int, anim game.Anim, at placed, g
 	v.blit(k, size, fr, at, groundY, camX)
 }
 
-// drawCommonAnim adds the common fightfx animation anim, animTime ticks in, at
-// a world position and facing.
-func (v *View) drawCommonAnim(m *game.Match, anim, animTime int, at placed, groundY, camX float32) {
-	fr, ok := game.CurrentFrame(m.CommonAnimations(), anim, animTime)
+// drawEffect adds the animation anim of anims, animTime ticks in, at a world
+// position and facing, with the sprites of the effects' sheet.
+func (v *View) drawEffect(sheet int, anims []air.Animation, anim, animTime int, at placed, groundY, camX float32) {
+	fr, ok := game.CurrentFrame(anims, anim, animTime)
 	if !ok || fr.IsBlank() {
 		return
 	}
-	k := Key{SheetCommon, fr.Group, fr.Image}
+	k := Key{sheet, fr.Group, fr.Image}
 	size, found := v.size(k)
 	if !found || !size.HasAxis {
 		return
