@@ -333,3 +333,62 @@ func TestWarmSounds_GoesOverEverySoundAFewAtATimeAndChangesNoSound(t *testing.T)
 		t.Error("a fighter with no character has sounds left")
 	}
 }
+
+// v1.0.0, char.go:12221-12231 and bytecode.go:10521-10529, 7214-7271: the engine
+// asks for the sound of a KO and of a SuperPause, and makes the explod of a
+// GameMakeAnim. The match plays each once.
+func TestMatch_PlaysOnceWhatTheEngineAsksForAtAKOAndASuperPause(t *testing.T) {
+	const shows = `
+[Statedef -2]
+[State -2, pause]
+type = SuperPause
+trigger1 = roundstate = 2 && var(5) = 0
+time = 5
+sound = 77, 3
+anim = -1
+
+[State -2, spark]
+type = GameMakeAnim
+trigger1 = roundstate = 2 && var(5) = 0
+value = 2
+
+[State -2, once]
+type = VarSet
+trigger1 = roundstate = 2
+var(5) = 1
+`
+	effects := LoadCommonEffects(os.DirFS("../../.."), nil)
+	m, err := NewMatch(kfmWith(t, "", shows), kfmWith(t, "", ""), wideStage(), Setup{Rounds: 1, Effects: effects})
+	if err != nil {
+		t.Fatal(err)
+	}
+	played := map[[3]int]int{}
+	explods := 0
+	var cues []Cue
+	for tick := 0; tick < 1200 && !m.Over; tick++ {
+		if tick == 400 {
+			m.fighterState(1).Health, m.runtime(1).Context.Health = 0, 0
+		}
+		if err := m.Step([2]input.TickInput{}); err != nil {
+			t.Fatal(err)
+		}
+		cues = m.DrainCues(cues)
+		for _, c := range cues {
+			played[[3]int{c.Slot, c.Group, c.Sample}]++
+		}
+		for _, d := range m.DrawOrder(nil) {
+			if d.Kind == DrawExplod && d.Anim == 2 && m.Explods(d.Slot)[d.Index].Common {
+				explods++
+			}
+		}
+	}
+	if played[[3]int{1, 11, 0}] != 1 || played[[3]int{0, 11, 0}] != 0 {
+		t.Errorf("sounds = %v, want 11,0 once, from the one knocked out", played)
+	}
+	if played[[3]int{0, 77, 3}] != 1 {
+		t.Errorf("sounds = %v, want 77,3 of the SuperPause once", played)
+	}
+	if explods == 0 {
+		t.Error("the animation of the GameMakeAnim is never drawn")
+	}
+}

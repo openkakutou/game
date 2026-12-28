@@ -54,8 +54,12 @@ const MaxReplays = 10
 // action after a hit, the pushes, HitOverride against throws), 21 for the number the choice of the
 // stage's music draws at the start of each round (drawForMusic), 22 for v2.113.0 (the
 // rest of the rules of v1.0.0: who hits first, reversals, projectiles that meet, moves
-// in a pause, the end of the time, the KO flag).
-const ReplayFormat = 22
+// in a pause, the end of the time, the KO flag), 23 for v2.114.0 (what the matches made
+// of the characters' own commands showed: GameMakeAnim's explods counted by NumExplod,
+// GameTime and the kept variables from round to round, the ids of helpers, no key once
+// the time is over; the power that -maxpowermode keeps full, the power a team starts with,
+// and the GO effects of the content).
+const ReplayFormat = 23
 
 // replayStemLayout is the UTC date-time a replay's name starts with, which
 // sorts in time order whatever the time zone.
