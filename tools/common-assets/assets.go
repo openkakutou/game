@@ -7,9 +7,9 @@ import (
 
 // requiredActions are the fightfx numbers the sources name even before the
 // census: Ikemen GO's default spark numbers (char.go:341 sparkno 2, char.go:342
-// guard.sparkno 40) and the ground-bounce dust the common states play
-// (common1.cns:1523, anim = F(60 + 0..2)).
-var requiredActions = []int{2, 40, 60, 61, 62}
+// guard.sparkno 40), the ground-bounce dust the common states play
+// (common1.cns:1523, anim = F(60 + 0..2)) and the dust of a MakeDust (v1.0.0, char.go:9331).
+var requiredActions = []int{2, 40, 60, 61, 62, 120}
 
 // requiredSounds are the common sounds the sources name: the MUGEN docs'
 // hitsound 5,0 to 5,4 and guardsound 6,0, and the ground-bounce sounds of the
@@ -25,25 +25,32 @@ type effect struct {
 	ticks  int // game ticks each frame is shown
 	color  [3]uint8
 	draw   func(x, y, t float64) float64
+	// solid is drawn over what is behind it, not added to its light.
+	solid bool
 }
 
 const frameCount = 5
 
 // effects is indexed by sprite group.
 var effects = []effect{
-	{"hit spark, light", 48, frameCount, 2, [3]uint8{255, 190, 60}, burst(6, 0)},
-	{"hit spark, medium", 64, frameCount, 2, [3]uint8{255, 170, 50}, burst(8, 0)},
-	{"hit spark, heavy", 80, frameCount, 3, [3]uint8{255, 140, 40}, burst(10, 0.5)},
-	{"hit spark, big", 96, frameCount, 3, [3]uint8{255, 110, 40}, burst(12, 1)},
-	{"guard spark, light", 48, frameCount, 2, [3]uint8{70, 150, 255}, shield(0.7)},
-	{"guard spark, medium", 64, frameCount, 2, [3]uint8{60, 140, 255}, shield(0.85)},
-	{"guard spark, heavy", 80, frameCount, 3, [3]uint8{80, 170, 255}, shield(1)},
-	{"dust, small", 48, frameCount, 3, [3]uint8{200, 190, 170}, dust(0.7)},
-	{"dust, medium", 64, frameCount, 3, [3]uint8{200, 190, 170}, dust(0.85)},
-	{"dust, large", 80, frameCount, 3, [3]uint8{200, 190, 170}, dust(1)},
-	{"shock ring", 96, frameCount, 3, [3]uint8{150, 230, 255}, ring},
-	{"flash", 112, frameCount, 3, [3]uint8{255, 220, 120}, flash},
+	{name: "hit spark, light", size: 48, frames: frameCount, ticks: 2, color: [3]uint8{255, 190, 60}, draw: burst(6, 0)},
+	{name: "hit spark, medium", size: 64, frames: frameCount, ticks: 2, color: [3]uint8{255, 170, 50}, draw: burst(8, 0)},
+	{name: "hit spark, heavy", size: 80, frames: frameCount, ticks: 3, color: [3]uint8{255, 140, 40}, draw: burst(10, 0.5)},
+	{name: "hit spark, big", size: 96, frames: frameCount, ticks: 3, color: [3]uint8{255, 110, 40}, draw: burst(12, 1)},
+	{name: "guard spark, light", size: 48, frames: frameCount, ticks: 2, color: [3]uint8{70, 150, 255}, draw: shield(0.7)},
+	{name: "guard spark, medium", size: 64, frames: frameCount, ticks: 2, color: [3]uint8{60, 140, 255}, draw: shield(0.85)},
+	{name: "guard spark, heavy", size: 80, frames: frameCount, ticks: 3, color: [3]uint8{80, 170, 255}, draw: shield(1)},
+	{name: "dust, small", size: 48, frames: frameCount, ticks: 3, color: [3]uint8{200, 190, 170}, draw: dust(0.7)},
+	{name: "dust, medium", size: 64, frames: frameCount, ticks: 3, color: [3]uint8{200, 190, 170}, draw: dust(0.85)},
+	{name: "dust, large", size: 80, frames: frameCount, ticks: 3, color: [3]uint8{200, 190, 170}, draw: dust(1)},
+	{name: "shock ring", size: 96, frames: frameCount, ticks: 3, color: [3]uint8{150, 230, 255}, draw: ring},
+	{name: "flash", size: 112, frames: frameCount, ticks: 3, color: [3]uint8{255, 220, 120}, draw: flash},
+	// It lasts the 27 ticks of Ikemen GO's.
+	{name: "ground dust", size: 24, frames: 9, ticks: 3, color: [3]uint8{170, 165, 160}, draw: puff, solid: true},
 }
+
+// pickedEffects are the first effects, those a number the sources do not describe can play.
+const pickedEffects = 12
 
 // Sprite groups of the effects the sources give a meaning to.
 const (
@@ -57,16 +64,20 @@ const (
 	groupDustSmall
 	groupDustMedium
 	groupDustLarge
+	groupRing
+	groupFlash
+	groupGroundDust
 )
 
 // namedActions gives the action numbers the sources describe their effect:
 // the engine's default spark (2) and guard spark (40), the hit sparks 0 to 3
 // and guard sparks 40 to 42 real characters use most (CENSUS.md), and the
-// ground-bounce dust 60 to 62 (common1.cns:1523).
+// ground-bounce dust 60 to 62 (common1.cns:1523) and the dust of a slide, 120.
 var namedActions = map[int]int{
 	0: groupHitLight, 1: groupHitMedium, 2: groupHitHeavy, 3: groupHitBig,
 	40: groupGuardLight, 41: groupGuardMedium, 42: groupGuardHeavy,
 	60: groupDustSmall, 61: groupDustMedium, 62: groupDustLarge,
+	120: groupGroundDust,
 }
 
 // groupOf returns the sprite group an action plays. A number the sources do
@@ -76,7 +87,7 @@ func groupOf(action int) int {
 	if ok {
 		return group
 	}
-	return action % len(effects)
+	return action % pickedEffects
 }
 
 // airText writes fightfx.air: one action per number, playing the frames of
@@ -88,8 +99,12 @@ func airText(actions []int) string {
 		group := groupOf(action)
 		e := effects[group]
 		fmt.Fprintf(&b, "\n[Begin Action %d]\n", action)
+		blending := ", , A"
+		if e.solid {
+			blending = ""
+		}
 		for frame := 0; frame < e.frames; frame++ {
-			fmt.Fprintf(&b, "%d,%d, 0,0, %d, , A\n", group, frame, e.ticks)
+			fmt.Fprintf(&b, "%d,%d, 0,0, %d%s\n", group, frame, e.ticks, blending)
 		}
 	}
 	return b.String()

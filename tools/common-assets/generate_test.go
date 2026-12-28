@@ -150,3 +150,20 @@ func TestCommittedFightFxIsReadAsGenerated(t *testing.T) {
 		}
 	}
 }
+
+// A dust lasts what Ikemen GO v1.0.0's does (data/fightfx.air, action 120).
+func TestGroundDustLastsAsInIkemenGo(t *testing.T) {
+	_, files := buildFromCensus(t)
+	animations, err := air.Parse(bytes.NewReader(files.Air))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dust := slices.IndexFunc(animations, func(a air.Animation) bool { return a.Number == 120 })
+	ticks := 0
+	for _, frame := range animations[dust].Frames {
+		ticks += frame.Time
+	}
+	if ticks != 27 {
+		t.Errorf("the dust lasts %d ticks, want 27", ticks)
+	}
+}

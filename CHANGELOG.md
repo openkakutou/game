@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.80.0] - 2026-12-28
+
+### Added
+
+- Small clouds of dust under a fighter pushed back on the ground or landing from a jump, as in Ikemen GO v1.0.0, and those a character asks for itself (`MakeDust`). The drawing is our own.
+
+### Changed
+
+- Engine v2.119.0.
+
 ## [0.79.2] - 2026-12-28
 
 ### Fixed
@@ -1014,7 +1024,8 @@ Fights follow the last stable release of Ikemen GO, v1.0.0, no longer a developm
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.79.2...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.80.0...HEAD
+[0.80.0]: https://github.com/openkakutou/game/compare/v0.79.2...v0.80.0
 [0.79.2]: https://github.com/openkakutou/game/compare/v0.79.1...v0.79.2
 [0.79.1]: https://github.com/openkakutou/game/compare/v0.79.0...v0.79.1
 [0.79.0]: https://github.com/openkakutou/game/compare/v0.78.0...v0.79.0

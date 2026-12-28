@@ -62,6 +62,26 @@ func dust(scale float64) func(x, y, t float64) float64 {
 	}
 }
 
+// puff is a small cloud on the ground, lit from above, that swells, then breaks up as it rises. It is 0 out of the
+// cloud, and at least the shade of its underside in it.
+func puff(x, y, t float64) float64 {
+	const shade = 0.72
+	lobes := [][3]float64{{-0.3, 0.02, 0.26}, {0.3, 0.04, 0.24}, {0, -0.12, 0.32}}
+	swell := math.Min(1, 0.55+1.5*t)
+	fade := clamp((t - 0.4) / 0.6)
+	best := 0.0
+	for i, lobe := range lobes {
+		cx := lobe[0] * (0.7 + 0.8*t)
+		cy := lobe[1] - 0.25*fade
+		size := lobe[2] * swell * (1 - fade*(0.75+0.12*float64(i)))
+		d := math.Hypot(x-cx, y-cy) / size
+		if d < 1 {
+			best = math.Max(best, shade+(1-shade)*clamp(0.6-(y-cy)/size))
+		}
+	}
+	return best
+}
+
 // flash is a large radial flash with many rays, for the heavy effects.
 func flash(x, y, t float64) float64 {
 	r := radius(x, y)
