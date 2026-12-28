@@ -30,6 +30,21 @@ type Cue struct {
 	Stop bool
 }
 
+// queueStops queues the StopSnd of the tick, before its sounds: the engine leaves out those a later StopSnd stopped, so
+// the ones it tells all play (a voice that is cut for another one, in one tick).
+func (m *Match) queueStops() {
+	for slot := range match.MaxPlayers {
+		if !m.Present(slot) {
+			continue
+		}
+		for _, e := range m.runtime(slot).Context.Events {
+			if e.Type == "StopSnd" {
+				m.queueStop(slot, e)
+			}
+		}
+	}
+}
+
 // queueStop queues a StopSnd of slot (channel, -1 for every fighter sound).
 func (m *Match) queueStop(slot int, e evaluator.ControllerEvent) {
 	channel := -1

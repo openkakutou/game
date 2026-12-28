@@ -549,6 +549,31 @@ func TestMatch_AHeldFrameStillMovesTheCamera(t *testing.T) {
 	}
 }
 
+// The engine moves the camera once for each frame of a slowed tick as it plays the tick; each frame
+// shows its own place, and the next tick starts from the last one, shown or not.
+func TestMatch_EachFrameOfASlowedTickShowsItsOwnCamera(t *testing.T) {
+	m := heightMatch(verticalStage(nil, 0, -150, 0), [2]float64{100, 0})
+	var targets [match.MaxPlayers]engine.CameraTarget
+	targets[0] = engine.CameraTarget{Present: true, InterPos: match.Position{Y: 100}, MoveCamera: [2]bool{true, true}}
+	var places []float64
+	for range 3 {
+		m.followTargets(targets)
+		places = append(places, m.CameraY())
+	}
+	if places[0] == places[1] || places[1] == places[2] {
+		t.Fatalf("the camera did not move on every frame: %v", places)
+	}
+	m.nextCameraFrame()
+	for i, want := range places {
+		if got := m.CameraY(); got != want {
+			t.Errorf("frame %d: camera y %v, want %v", i+1, got, want)
+		}
+		if i < len(places)-1 {
+			m.HoldFrame()
+		}
+	}
+}
+
 // subwayStage carries the [Camera] and [StageInfo] values of Dengeki_Subway.def
 // (quick-versus collection, localcoord 320x240): it zooms out to 0.8 and
 // follows the height by tensionlow 20 and tensionhigh 90.

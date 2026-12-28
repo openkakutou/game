@@ -392,3 +392,15 @@ var(5) = 1
 		t.Error("the animation of the GameMakeAnim is never drawn")
 	}
 }
+
+// The voice a fighter cuts and the one it starts in the same tick: the stop comes first, or the new one would be cut.
+func TestMatch_QueuesTheStopsOfATickBeforeItsSounds(t *testing.T) {
+	m := zssAgainstKfm(t)
+	m.cues = nil
+	m.runtime(1).Context.Events = []evaluator.ControllerEvent{{Type: "StopSnd", Params: []evaluator.EventParam{{Name: "channel", Values: []float64{0}}}}}
+	m.queueStops()
+	m.queueCues([match.MaxPlayers][]evaluator.SoundEvent{1: {{Group: 300, Sample: 4}}})
+	if len(m.cues) != 2 || !m.cues[0].Stop || m.cues[0].Slot != 1 || m.cues[1].Stop || m.cues[1].Group != 300 {
+		t.Errorf("cues %+v, want the stop of channel 0 then the sound", m.cues)
+	}
+}

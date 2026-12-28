@@ -432,11 +432,14 @@ type Match struct {
 	// between (system.go:2871-2881). camState is where it stands.
 	cam      StageCamera
 	camState CameraState
-	camSnap  bool
-	programs [2]engine.FighterProgram
-	missing  [match.MaxPlayers][]string // state files each character could not find
-	runtimes [2]engine.FighterRuntime
-	tick     int
+	// camFrames are where the camera stands on the frames of the last tick still to draw: in the
+	// KO slow motion the engine moves it once for each frame of a tick, as it plays the tick.
+	camFrames []CameraState
+	camSnap   bool
+	programs  [2]engine.FighterProgram
+	missing   [match.MaxPlayers][]string // state files each character could not find
+	runtimes  [2]engine.FighterRuntime
+	tick      int
 	// stageTicks is the round's ticks the stage was not frozen in (see StageTicks).
 	stageTicks int
 	// Training life tracking, per side: the full life, the life seen last
@@ -625,7 +628,7 @@ func (m *Match) startRound() {
 	m.stageTicks = 0
 	// Ikemen GO's Camera.Init puts the camera at its start; the first follow
 	// snaps it (system.go:2543, camera.go:200-216).
-	m.camState = m.cam.Start(m.camState)
+	m.camState, m.camFrames = m.cam.Start(m.camState), nil
 	m.camSnap = true
 	m.cues = m.cues[:0]
 	m.Sparks.Live = m.Sparks.Live[:0]
@@ -791,6 +794,10 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 	if m.tick == 1 {
 		m.drawForMusic()
 	}
+	if left := len(m.camFrames); left > 0 {
+		m.camState = m.camFrames[left-1]
+	}
+	m.camFrames = m.camFrames[:0]
 	stageFrozen := m.timePaused()
 	held := m.heldByPause()
 	cfg := engine.TickConfig{Bounds: &m.Bounds, Screen: m.Screen(), Camera: m.EngineCamera(), FollowCamera: m.followTargets, ViewLimits: m.cam.viewLimits, Tick: m.tick, ComboWindow: engine.DefaultComboWindow, HomeSide: m.Setup.HomeSide, NoKO: m.Setup.Training, Ikemen100Bugs: m.Setup.Ikemen100Bugs}
@@ -798,12 +805,14 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 	if err != nil {
 		return err
 	}
+	m.nextCameraFrame()
 	if !stageFrozen {
 		m.stageTicks++
 	}
 	m.warmSounds()
 	m.stepDialogue()
 	m.syncAnim()
+	m.queueStops()
 	m.queueCues(sounds)
 	m.Sparks.Step(m.effects.Anims, m.fighterAnims)
 	m.Env.Step()
@@ -860,8 +869,6 @@ func (m *Match) startEvents(slot int, events []evaluator.ControllerEvent) {
 		case "AllPalFX":
 			m.StagePalFX.Start(e)
 			m.AllPalFX = true
-		case "StopSnd":
-			m.queueStop(slot, e)
 		case "LifebarAction":
 			m.addMessage(e)
 		}
@@ -1132,11 +1139,26 @@ func (m *Match) Ghosts(slot int, dst []GhostDraw) []GhostDraw {
 }
 
 // HoldFrame is a frame the KO slow motion holds: nothing steps, but Ikemen GO's
-// camera acts on every displayed frame (system.go:2950, 4174).
-// shortcut: the fighters are not interpolated between two ticks as Ikemen GO's
-// interPos is (char.go:13004-13016), the camera keeps following the position
-// the engine gave at the last tick.
-func (m *Match) HoldFrame() { m.followCamera() }
+// camera acts on every displayed frame (system.go:2950, 4174), as the engine made it do when it
+// played the tick.
+// shortcut: the fighters are not drawn between two ticks as Ikemen GO's interPos is
+// (char.go:13004-13016).
+func (m *Match) HoldFrame() {
+	if len(m.camFrames) == 0 {
+		m.followCamera()
+		return
+	}
+	m.nextCameraFrame()
+}
+
+// nextCameraFrame puts the camera where it stands on the next frame of the tick.
+func (m *Match) nextCameraFrame() {
+	if len(m.camFrames) == 0 {
+		return
+	}
+	m.camState = m.camFrames[0]
+	m.camFrames = append(m.camFrames[:0], m.camFrames[1:]...)
+}
 
 // EngineCamera is the camera the fighters see this tick, as Ikemen GO's sys.cam
 // holds it after the last action: its position and zoom, the screen row of the
@@ -1167,6 +1189,7 @@ func (m *Match) followCamera() { m.moveCamera(m.cameraTargets()) }
 // camera before it clamps, system.go:2958-2972).
 func (m *Match) followTargets(targets [match.MaxPlayers]engine.CameraTarget) [2]float64 {
 	m.moveCamera(m.targetsOf(targets))
+	m.camFrames = append(m.camFrames, m.camState)
 	return m.Screen()
 }
 

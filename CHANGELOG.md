@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.79.1] - 2026-12-28
+
+### Fixed
+
+- A character that stops its voice and starts another at the same moment is heard: the new voice was cut (Blanka, Bison, Sagat, Honda, Seiya, Homer, Ice Ryu and others).
+- In the slow motion of a KO the camera follows the fighters on every frame, as in Ikemen GO, instead of waiting for the next step of the fight.
+- Engine v2.116.0: the moves of twenty more characters, 80 matches recorded on Ikemen GO v1.0.0, play the same on every tick. Among what changed: the damage of a projectile is that of the moment it is thrown, a super that stops the time no longer strengthens the enemy its own first moment hits, and a helper made as a player stands on the screen as one.
+
 ## [0.79.0] - 2026-12-28
 
 ### Added
@@ -993,7 +1001,8 @@ Fights follow the last stable release of Ikemen GO, v1.0.0, no longer a developm
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.79.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.79.1...HEAD
+[0.79.1]: https://github.com/openkakutou/game/compare/v0.79.0...v0.79.1
 [0.79.0]: https://github.com/openkakutou/game/compare/v0.78.0...v0.79.0
 [0.78.0]: https://github.com/openkakutou/game/compare/v0.77.0...v0.78.0
 [0.77.0]: https://github.com/openkakutou/game/compare/v0.76.0...v0.77.0

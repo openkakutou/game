@@ -50,12 +50,13 @@ func play(m enginediff.Match, content fs.FS, after func(tick int, in [2]input.Ti
 		if err := match.Step(in); err != nil {
 			return fmt.Errorf("tick %d: %w", tick, err)
 		}
-		after(tick, in, match)
 		line++
 		for !match.Advances() {
 			match.HoldFrame() // the camera follows on the frames the slow motion holds
 			line++
 		}
+		// The recording of a tick holds the camera of its last frame (match kfm-ko, ticks 282 to 315).
+		after(tick, in, match)
 		// A round that decides nothing (a draw) is followed by another, as
 		// Ikemen GO plays it until a side wins.
 		if match.RoundEnded() && !match.Over {
