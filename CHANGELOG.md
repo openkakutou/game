@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.78.0] - 2026-12-28
+
 ### Added
 
 - The effects a character names with `GO` before their number, as the number over a fighter that a Tag change brings in, are drawn when the game folder has them: those the lifebar names (`fx1` to `fx3`), else `common/gofx/gofx.def`, where the files of Ikemen GO's `data/gofx` go. OpenKakutou ships none: without them nothing is drawn, as before.
@@ -976,7 +978,8 @@ Fights follow the last stable release of Ikemen GO, v1.0.0, no longer a developm
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.77.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.78.0...HEAD
+[0.78.0]: https://github.com/openkakutou/game/compare/v0.77.0...v0.78.0
 [0.77.0]: https://github.com/openkakutou/game/compare/v0.76.0...v0.77.0
 [0.76.0]: https://github.com/openkakutou/game/compare/v0.75.0...v0.76.0
 [0.75.0]: https://github.com/openkakutou/game/compare/v0.74.0...v0.75.0
