@@ -1,13 +1,10 @@
 package game
 
 import (
-	"strings"
 	"testing"
-	"testing/fstest"
 
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/game/native/internal/mode"
-	"github.com/openkakutou/game/native/internal/testchar"
 	sharedlifebar "github.com/openkakutou/lifebar"
 )
 
@@ -161,16 +158,7 @@ trigger1 = animtime = 0
 value = 0
 ctrl = 1
 `
-	fsys := testchar.V1Kfm(t, reference)
-	cmd := string(fsys["chars/kfm/kfm.def"].Data)
-	cmd = strings.Replace(cmd, "[Files]", "[Files]\nst = add.cns\n", 1)
-	fsys["chars/kfm/kfm.def"].Data = []byte(cmd)
-	fsys["chars/kfm/add.cns"] = &fstest.MapFile{Data: []byte(addsTwo)}
-	f, err := LoadFighter(fsys, testchar.Def, "common")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return f
+	return kfmWith(t, "", addsTwo)
 }
 
 // v1.0.0, char.go:7521-7553: a HitAdd adds to the hits the target received and

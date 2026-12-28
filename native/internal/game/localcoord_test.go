@@ -165,32 +165,3 @@ func TestFighterSpot_IsThePositionAPushedFighterHeld(t *testing.T) {
 		t.Errorf("drawn at %v, want the held position %v", pos, ctx.HeldPos)
 	}
 }
-
-// A helper held on its root (Dark Phoenix's wings, bound again on every tick) is drawn
-// with it: at the position its bind gave, moved with a root drawn where it was held. One
-// the bind has let go is drawn where it stands, one never bound where it was held.
-func TestHelperPosition_FollowsTheOneThatHoldsIt(t *testing.T) {
-	m := drawnMatch(t)
-	root := m.FighterContext(0)
-	root.Position, m.State.Fighters[0].Position = match.Position{X: 40}, match.Position{X: 40}
-	bind := evaluator.HelperBind{Root: true, Pos: [2]float64{-5, -30}, Facing: 1}
-	never := evaluator.HelperBind{}
-	for name, c := range map[string]struct {
-		rootHeld, x float64
-		bind        evaluator.HelperBind
-		wantX       float64
-	}{
-		"bound":                           {40, 35, bind, 35},
-		"bound to a root that was pushed": {32, 35, bind, 27},
-		"let go":                          {32, 90, bind, 90},
-		"never bound":                     {40, 35, never, 28},
-	} {
-		root.HeldPos.X = c.rootHeld
-		h := engine.Helper{}
-		h.Context.Position, h.Context.Bind = match.Position{X: c.x, Y: 30}, c.bind
-		h.Context.HeldPos = match.Position{X: c.x - 7, Y: 30} // as the engine leaves it: a tick behind
-		if got, want := m.helperPosition(0, &h), (match.Position{X: c.wantX, Y: 30}); got != want {
-			t.Errorf("%s: drawn at %v, want %v", name, got, want)
-		}
-	}
-}

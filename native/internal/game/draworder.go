@@ -43,7 +43,8 @@ const (
 // sprites and animations draw it (a spark's attacker, an explod's owner) and
 // Index its place in Match.Helpers(Slot), Match.Projectiles(Slot),
 // Match.Explods(Slot) or Match.Sparks.Live. A helper and a projectile also
-// carry what draws them: the place in the common space, the way they face,
+// carry what draws them: the place in the common space (a helper's with its
+// drawing offset), the way they face,
 // the size and the animation; a fighter's are read from its context, an
 // explod's and a spark's from the camera and their space.
 //
@@ -141,7 +142,7 @@ func (m *Match) DrawOrder(dst []Drawn) []Drawn {
 		} else {
 			ctx := c.ctx
 			d.Kind = DrawHelper
-			d.Pos, d.Facing, d.Scale = m.helperPosition(c.slot, &m.Helpers(c.slot)[c.helper]), ctx.Facing, DrawScale(ctx)
+			d.Pos, d.Facing, d.Scale = movedBy(drawnPosition(ctx), shakenOffset(ctx)), ctx.Facing, DrawScale(ctx)
 			shown := m.drawnAnim(c.slot, ctx)
 			d.Anim, d.AnimTime, d.AnimOwner = shown.No, shown.Time, shown.Owner
 			d.OffsetFix = AnimOffsetFix(ctx)

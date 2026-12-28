@@ -29,11 +29,13 @@ type HitSpark struct {
 	Age          int
 }
 
-// SparkSource is what an attacker gives its sparks: the way it faces and the
-// ratios of its localcoord.
+// SparkSource is what an attacker gives its sparks: the way it faces, the
+// ratios of its localcoord, and how far from its position it is drawn, in its own
+// space, which moves them too (Explod.setPos, v1.0.0, char.go:1768-1783).
 type SparkSource struct {
 	Facing       match.Facing
 	Scl, DrawScl float64
+	Offset       match.Position
 }
 
 // Sparks are the hit sparks being shown.
@@ -53,7 +55,7 @@ func (s *Sparks) Add(events [match.MaxPlayers][]evaluator.ControllerEvent, sourc
 			if !ok || len(x) != 1 || len(y) != 1 {
 				continue
 			}
-			s.Live = append(s.Live, HitSpark{Anim: anim, Own: own, Slot: slot, X: x[0], Y: y[0], Scl: sources[slot].Scl, DrawScl: sources[slot].DrawScl, Scale: sparkScale(e), Facing: sources[slot].Facing})
+			s.Live = append(s.Live, HitSpark{Anim: anim, Own: own, Slot: slot, X: x[0] + sources[slot].Offset.X, Y: y[0] + sources[slot].Offset.Y, Scl: sources[slot].Scl, DrawScl: sources[slot].DrawScl, Scale: sparkScale(e), Facing: sources[slot].Facing})
 		}
 	}
 }

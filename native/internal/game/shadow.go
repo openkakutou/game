@@ -206,10 +206,13 @@ type caster struct {
 	slot int // the slot whose sprites draw it
 	// ctx is the state machine of a fighter or a helper; an explod or a
 	// projectile has none.
-	ctx        *evaluator.Context
-	anim       Anim
-	pos        match.Position // in the common space, y up
-	off        [2]float64     // its drawing offset, y down
+	ctx  *evaluator.Context
+	anim Anim
+	pos  match.Position // in the common space, y up
+	off  [2]float64     // its drawing offset, y down
+	// ground is the row its height is counted from, y down: the offset of a
+	// fighter or a helper in its own space (groundLevel, v1.0.0, char.go:13064).
+	ground     float64
 	facing     match.Facing
 	helper     bool
 	tint       Tint
@@ -287,8 +290,7 @@ func (m *Match) casters(slot int) []caster {
 	m.casterBuf = m.casterBuf[:0]
 	ctx := m.FighterContext(slot)
 	if m.BodyOf(slot).Kind == BodySprite {
-		pos, off, _ := m.FighterSpot(slot)
-		c := caster{slot: slot, ctx: ctx, anim: m.DrawnAnim(slot), pos: pos, off: off, facing: m.FighterState(slot).Facing}
+		c := caster{slot: slot, ctx: ctx, anim: m.DrawnAnim(slot), pos: drawnPosition(ctx), facing: m.FighterState(slot).Facing}
 		c.tint, c.remaps = m.FighterTint(slot), m.FighterRemaps(slot)
 		c.shadowDrop = match.ToCommon(m.program(slot).Constants.Lookup("size.shadowoffset").Float(), ctx.Scl())
 		c.fillFrom(ctx)
@@ -297,7 +299,7 @@ func (m *Match) casters(slot int) []caster {
 	helpers := m.Helpers(slot)
 	for i := range helpers {
 		hc := &helpers[i].Context
-		c := caster{slot: slot, ctx: hc, anim: m.drawnAnim(slot, hc), pos: m.helperPosition(slot, &helpers[i]), facing: hc.Facing, helper: true}
+		c := caster{slot: slot, ctx: hc, anim: m.drawnAnim(slot, hc), pos: drawnPosition(hc), facing: hc.Facing, helper: true}
 		c.tint, c.remaps = m.HelperTint(slot, i), m.HelperRemaps(slot, i)
 		// The helper's own size.shadowoffset, its player's unless the Helper
 		// controller gave one.
@@ -309,10 +311,11 @@ func (m *Match) casters(slot int) []caster {
 }
 
 // fillFrom sets what a fighter or a helper casts from its state machine: its
-// size and angle, its sprite priority and its Trans controller.
+// size and angle, its drawing offset, its sprite priority and its Trans controller.
 func (c *caster) fillFrom(ctx *evaluator.Context) {
 	c.scale, c.angle = AngleDrawn(ctx, c.facing)
 	c.offsetFix = AnimOffsetFix(ctx)
+	c.off, c.ground = shakenOffset(ctx), -ctx.DrawnAt(match.Position{}).Y
 	c.priority = ctx.SprPriority
 	c.trans, c.transAlpha = ctx.Trans, 255-ctx.TransAlpha[1]
 	c.shadow, c.reflection = true, true
@@ -393,7 +396,7 @@ func (m *Match) castOf(dst []Cast, c caster) []Cast {
 	bx, by := c.pos.X+c.off[0], -c.pos.Y+c.off[1]
 	body := SpriteCorners(fr, sp.Width, sp.Height, sp.AxisX, sp.AxisY, c.facing, c.scale, c.angle, bx, by, c.offsetFix)
 	unit := StageScale(m.stage, FighterSpace)
-	above := c.pos.Y // the height over the ground: the draw offset is not part of it
+	above := c.ground - by // the height over the ground: the draw offset is not part of it
 	base := Cast{Owner: c.slot, Group: fr.Group, Image: fr.Image, Helper: c.helper, Effect: c.explod, priority: c.priority}
 
 	if img := m.stage.Reflection; img.Intensity > 0 && c.reflection {
@@ -487,16 +490,15 @@ func (m *Match) imageSpot(img stage.FighterImage, c caster, mod evaluator.Shadow
 	if c.ctx != nil {
 		scl = c.ctx.Scl()
 	}
-	ground := c.off[1]
 	height := by
 	if img.YDelta != 1 {
-		height = ground + (by-ground)*img.YDelta
+		height = c.ground + (by-c.ground)*img.YDelta
 	}
 	return imageSpot{
 		ax:     bx + img.OffsetX + match.ToCommon(mod.Offset[0], scl),
 		ay:     -height*yscale + c.shadowDrop + match.ToCommon(mod.Offset[1], scl) + img.OffsetY,
 		xscale: xscale, yscale: yscale,
-		shear: img.XShear, above: c.pos.Y,
+		shear: img.XShear, above: c.ground - by,
 	}
 }
 
