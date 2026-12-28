@@ -142,7 +142,7 @@ func snapshot(tick int, m *game.Match) Frame {
 	frame.P = make([]enginediff.Fighter, 2)
 	for side := range frame.P {
 		frame.P[side] = enginediff.FighterOf(*m.FighterContext(side))
-		frame.Combo[side] = m.ComboHits(side)
+		frame.Combo[side] = m.Combo(side).Hits
 		frame.Wins[side] = len(m.Wins[side])
 	}
 	return frame

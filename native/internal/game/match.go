@@ -374,14 +374,6 @@ type Match struct {
 	// (Ikemen GO powerMax, engine Context.PowerMax): the power bars' full
 	// length.
 	PowerMax [2]int
-	// receivedHits and receivedDmg are the hits and the life each fighter
-	// took in the combo it is in, healthBefore its life and hitCountBefore its
-	// hit count (0 outside the hit state) at the last tick (see trackDamage).
-	// comboCount is each side's combo count (see ComboHits).
-	receivedHits, receivedDmg, healthBefore, hitCountBefore [match.MaxPlayers]int
-	// guardedBefore is whether the hit each fighter was in was guarded, then.
-	guardedBefore [match.MaxPlayers]bool
-	comboCount    [2]int
 	// Sparks are the hit sparks being shown.
 	Sparks Sparks
 	// Shake is the screen shake (EnvShake, FallEnvShake, a HitDef's envshake).
@@ -642,7 +634,6 @@ func (m *Match) startPalRemaps() {
 // the start.
 func (m *Match) startRound() {
 	m.roundOver, m.winNoted = false, false
-	m.receivedHits, m.comboCount = [match.MaxPlayers]int{}, [2]int{}
 	m.heldFrames = 0
 	m.tick = 0
 	m.stageTicks = 0
@@ -802,7 +793,6 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 	if !stageFrozen {
 		m.stageTicks++
 	}
-	m.trackDamage()
 	m.warmSounds()
 	m.syncAnim()
 	m.queueCues(sounds)
