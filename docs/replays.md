@@ -20,7 +20,7 @@ flowchart LR
 
 ## The file
 
-A JSON file, `formatVersion` 20:
+A JSON file, `formatVersion` 23:
 
 | Key | Content |
 |---|---|

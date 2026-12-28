@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The effects a character names with `GO` before their number, as the number over a fighter that a Tag change brings in, are drawn when the game folder has them: those the lifebar names (`fx1` to `fx3`), else `common/gofx/gofx.def`, where the files of Ikemen GO's `data/gofx` go. OpenKakutou ships none: without them nothing is drawn, as before.
+
+### Changed
+
+- Replays saved by an earlier version are refused (`ReplayFormat` 23): the fights are no longer the same.
+- `-maxpowermode` keeps the power full for the whole match, in every round, as Ikemen GO does: it only filled it at the start of the first one.
+
+### Fixed
+
+- The combo counter shows the hits, the damage and the percentage of Ikemen GO v1.0.0: the hits a move adds (`HitAdd`), and a blow that counts for several (`numhits`), are in it.
+- A character with a drawing offset of its own (`size.draw.offset`: Bowser, Donkey Kong, Megaman, Mai, Lee Rekka...) is drawn where Ikemen GO draws it, up to 5 pixels from before, with its helpers, shadow, reflection, afterimages and hit sparks. The effects bound to it are on it.
+- The afterimages of a character that moves its drawing (`Offset`), and the helpers that do, follow it.
+- A helper bound to a fighter that another pushed is drawn at the place Ikemen GO gives it.
+- From the second round of a team match on, and for every fighter of a Turns team after the first, the common effects end when they should and those Ikemen GO does not have are not made.
+- A team starts with the power it is given; it started with none.
+- The second fighter of a Turns team wears its own palette from the start when its sprites are of the old format (SFF v1).
+- The sound of a KO and of a super move's pause are heard.
+
 ## [0.77.0] - 2026-12-27
 
 ### Fixed
