@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Engine v2.114.0. 264 matches recorded on Ikemen GO v1.0.0 are played as there on every tick, with moves, teams and situations that no match showed before.
+- Five bugs of Ikemen GO v1.0.0 are corrected, as in its development version (the engine's `docs/departures.md`, roadmap decision 058). The one a player meets: a guard holds as long as the attack says, most often longer than before. A hit that throws into a state and a plain hit both land, a reversed attack hits nobody else, a second attacker is not held back a tick, and the nearest enemy is the right one for a high-resolution character.
 - Replays saved by an earlier version are refused (`ReplayFormat` 23): the fights are no longer the same.
 - `-maxpowermode` keeps the power full for the whole match, in every round, as Ikemen GO does: it only filled it at the start of the first one.
 
