@@ -6,6 +6,19 @@ reference="$native/testdata/reference"
 image="ikemen-record"
 trace="go run github.com/openkakutou/engine/v2/cmd/ikemen-trace"
 
+# The version of Kakou in $reference, whose sprite file there has no picture (PROVENANCE.md).
+kakou_version="0.6.1"
+kakou_zip_sha="875f420814d75ba843451e47c88317c960919101608250e7af0328fb535b4a60"
+
+# fetch_kakou_pictures CHARS puts Kakou's real sprite file in the characters folder CHARS.
+fetch_kakou_pictures() {
+	local chars="$1" zip="$work/download/kakou-$kakou_version.zip"
+	mkdir -p "$work/download"
+	[ -f "$zip" ] || gh release download "v$kakou_version" -R openkakutou/character-kakou -p "kakou-$kakou_version.zip" -O "$zip"
+	echo "$kakou_zip_sha  $zip" | sha256sum --quiet --check -
+	unzip -qoj "$zip" kakou/kakou.sff -d "$chars/kakou"
+}
+
 # fetch_ikemen RELEASE downloads a release of Ikemen GO by its tag ("v1.0.0", or
 # "nightly") into $work/ikemen, checks its SHA-256, puts the reference content
 # and okgame.lua in it, sets how it draws, and builds the container image. It
@@ -39,6 +52,7 @@ fetch_ikemen() {
 	# one the game plays (its sprites aside, the .def is what matters).
 	mkdir -p "$ikemen/chars"
 	cp -r "$reference/chars/." "$ikemen/chars/"
+	fetch_kakou_pictures "$ikemen/chars"
 	cp "$reference/common/common1.cns" "$ikemen/data/common1.cns"
 	cp "$reference/common/common1.cns.zss" "$ikemen/data/common1.cns.zss"
 	# The stages written for the matches (Ikemen GO's own are kept, so that

@@ -1,0 +1,27 @@
+# Kakou against Kung Fu Man, whose space is four times smaller: Kakou throws, is thrown, counters, then has the super guarded. The fight starts at tick 208.
+212 - -
+52 R -
+3 - -
+3 Ry -
+170 - -
+76 R -
+4 - -
+4 - Ly
+190 - -
+60 R -
+6 - -
+3 D -
+3 DL -
+3 La -
+5 - -
+3 - y
+150 - -
+40 R -
+6 - -
+3 D -
+3 DR -
+3 R -
+3 D -
+3 DR -
+3 Rx -
+170 - R

@@ -1,0 +1,17 @@
+# Kakou in blue throws Kakou out of the shield, then calls the drone in blue. One line per run: <frames> <p1> <p2>. The fight starts at tick 208.
+212 - -
+52 R -
+6 - -
+3 D -
+3 DR -
+3 Ra -
+8 - -
+4 - L
+3 - Ly
+190 - -
+3 - D
+3 - DR
+3 - Rz
+120 - -
+60 L -
+90 - -

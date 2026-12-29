@@ -73,6 +73,7 @@ mkdir -p "$content"
 cp -r "$native/../common" "$content/common" # the sparks and the action messages, which the reference has not
 cp -r "$reference/chars" "$reference/stages" "$reference/common" "$content/"
 cp -r "$ikemen/data" "$ikemen/font" "$content/"
+fetch_kakou_pictures "$content/chars"
 go run ./cmd/game-trace replay -match "$match" -content "$reference" -out "$work/game.replay"
 docker run --rm --user "$(id -u):$(id -g)" \
 	-e HOME=/tmp -e GOMODCACHE=/w/gocache/go-mod -e GOCACHE=/w/gocache/go-build \

@@ -1,0 +1,17 @@
+{
+  "p1": "chars/kakou/kakou.def",
+  "p2": "chars/kakou/kakou.def",
+  "stage": "stages/stage0.def",
+  "seed": 4321,
+  "p1x": -70,
+  "p2x": 70,
+  "leftbound": -1000,
+  "rightbound": 1000,
+  "timings": {
+    "startWaitTime": 30,
+    "ctrlTime": 50,
+    "overTime": 300
+  },
+  "p1power": 3000,
+  "p2power": 3000
+}

@@ -51,6 +51,24 @@ the stage and the common state files are read from `native/testdata/reference`
 60, as in the engine's own matches; the game's setup reads a call time of 0 as
 no hold, so the differential run applies the 60 itself.
 
+## Kakou's matches
+
+Kakou is the project's own character ([`character-kakou`](https://github.com/openkakutou/character-kakou)), made to
+play what the other matches do not. Each match shows one thing:
+
+| match | what it shows |
+|---|---|
+| `kakou-normals`, `kakou-crouching`, `kakou-air` | the eighteen normal moves, from the fast to the slow |
+| `kakou-chain` | light blows repeated in the corner: the chain must end |
+| `kakou-specials`, `kakou-blue` | ball, counter and super, by player 1 then by player 2 |
+| `kakou-throws` | the throw, forward and backward |
+| `kakou-gadgets`, `kakou-gadgets2` | the drone (a helper and its projectiles, `ModifyProjectile`), the shield, the diving kick; a throw through the shield |
+| `kakou-kfm` | against Kung Fu Man, whose space is four times smaller: throws both ways, a counter, a guarded super |
+
+The version of Kakou is fixed: `testdata/reference/chars/kakou` and `kakou_version` in `differential/record/ikemen.sh`.
+A new version means recording these matches again. Its sprite file is replaced by one with no picture; the recorder
+and the videos download the real one from the release.
+
 ## Recording
 
 Needs `gh` (logged in), Docker, Go, `unzip` and `sha256sum`. Ikemen GO is
