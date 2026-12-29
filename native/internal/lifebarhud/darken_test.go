@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/lifebar"
 	"github.com/openkakutou/lifebar/view"
 )
@@ -25,7 +26,7 @@ func TestDarken_MultipliesWhatIsDrawnAndKeepsTheCallsAndTheAskersPortrait(t *tes
 		Owners: []view.OwnerSpan{{Section: view.SectionLife, From: 0, To: 6}, {Section: view.SectionFace, From: 6, To: 8}, {Section: view.SectionRound, From: 8, To: 13}},
 	}
 	var d Darkener
-	d.darken(l, 0.5, func(op *view.Op) bool {
+	d.recolour(l, times(0.5), true, func(op *view.Op) bool {
 		return op.Kind == view.OpFace && op.Face == 0 || op.Kind == view.OpGlyph && op.Font == 7
 	})
 
@@ -78,6 +79,40 @@ func TestDarken_MultipliesWhatIsDrawnAndKeepsTheCallsAndTheAskersPortrait(t *tes
 	}
 	if last := l.Layers[1].To; last != len(l.Ops) {
 		t.Errorf("the last layer ends at %d, want the end, %d", last, len(l.Ops))
+	}
+}
+
+// An AllPalFX is over the round's calls as over the rest: their own effect under it.
+func TestRecolour_AnAllPalFXIsOverEverythingTheRoundsCallsIncluded(t *testing.T) {
+	l := &view.List{
+		Tints:  []lifebar.Tint{{Mul: [3]float32{1, 0.5, 0.5}, Add: [3]float32{0.1, 0, 0}}},
+		Ops:    []view.Op{{Kind: view.OpSprite}, {Kind: view.OpTint}, {Kind: view.OpSprite}},
+		Owners: []view.OwnerSpan{{Section: view.SectionRound, From: 0, To: 3}},
+	}
+	var d Darkener
+	all := game.Tint{On: true, Mul: [3]float32{0.5, 0.5, 0.5}, Add: [3]float32{0.2, 0.2, 0.2}}
+	d.recolour(l, over(all), false, func(*view.Op) bool { return false })
+	var got []lifebar.Tint
+	for _, op := range l.Ops {
+		if op.Kind == view.OpTint {
+			got = append(got, l.Tints[op.Effect])
+		}
+	}
+	want := []lifebar.Tint{
+		{Mul: [3]float32{0.5, 0.5, 0.5}, Add: [3]float32{0.2, 0.2, 0.2}},
+		{Mul: [3]float32{0.5, 0.25, 0.25}, Add: [3]float32{0.1 + float32(0.2), 0.2, 0.2}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("effects = %+v, want %+v", got, want)
+	}
+}
+
+// A fade that runs under an AllPalFX has its colours.
+func TestRecolourFills_AFadeTakesTheAllPalFX(t *testing.T) {
+	l := &view.List{Ops: []view.Op{{Kind: view.OpFill, Color: [3]int{0, 0, 255}}}}
+	recolourFills(l, game.Tint{On: true, Mul: [3]float32{0.5, 1, 1}, Add: [3]float32{1, 0.2, 0}})
+	if got := l.Ops[0].Color; got != [3]int{128, 51, 255} {
+		t.Errorf("fill = %v, want 128, 51, 255", got)
 	}
 }
 

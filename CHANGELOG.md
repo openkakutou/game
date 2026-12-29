@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.82.0] - 2026-12-29
+
+### Added
+
+- `ModifyProjectile`: a character can change its projectiles in flight, their speed, their angle, their hit.
+- A projectile is drawn at its angle (`projangle`).
+
+### Fixed
+
+- `BGPalFX` and `AllPalFX` running together combine, on the stage, instead of the last one replacing the other. `AllPalFX` is over a fighter's own `PalFX` too, and over the lifebar, the hit sparks, the afterimages, an `EnvColor` and what the stage leaves bare; its `color`, `hue` and `invertall` are drawn on the sprites.
+- A palette effect that lightens and darkens the stage at once does both: the addition was not multiplied.
+- The trail of a fighter that leans, or that `AngleDraw` resizes, leans and has the size of the fighter.
+- When a fighter starts to attack while another already attacks, the one that attacked first stays in front for that tick, as in Ikemen GO v1.0.0.
+
 ## [0.81.0] - 2026-12-29
 
 ### Added
@@ -1039,7 +1053,9 @@ Fights follow the last stable release of Ikemen GO, v1.0.0, no longer a developm
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.80.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.82.0...HEAD
+[0.82.0]: https://github.com/openkakutou/game/compare/v0.81.0...v0.82.0
+[0.81.0]: https://github.com/openkakutou/game/compare/v0.80.0...v0.81.0
 [0.80.0]: https://github.com/openkakutou/game/compare/v0.79.2...v0.80.0
 [0.79.2]: https://github.com/openkakutou/game/compare/v0.79.1...v0.79.2
 [0.79.1]: https://github.com/openkakutou/game/compare/v0.79.0...v0.79.1

@@ -26,6 +26,8 @@ type Ghost struct {
 	Anim     Anim
 	Position match.Position
 	Scale    [2]float64
+	// Angle is the turn of its sprite, in degrees counter-clockwise (AngleDrawn).
+	Angle float64
 	// OffsetFix is what the frames' AIR offsets are multiplied by (AnimOffsetFix).
 	OffsetFix [2]float64
 	Facing    match.Facing

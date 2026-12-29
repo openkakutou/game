@@ -75,10 +75,11 @@ func (v *View) drawCasts(f *game.Flow) {
 
 // stagePalFX is the stage's PalFX multiplication and addition: white and
 // nothing when it is not showing.
+// shortcut: its hue, its share of colour and its inversion are not drawn on the stage.
 func stagePalFX(m *game.Match) (mul, add [3]float32) {
 	mul, add = [3]float32{1, 1, 1}, [3]float32{}
-	if m.StagePalFX.Active() {
-		mul, add = m.StagePalFX.Tint()
+	if tint := m.StageTint(); tint.On {
+		mul, add = tint.Mul, tint.Add
 	}
 	return mul, add
 }
@@ -111,6 +112,9 @@ func (v *View) drawLayers(f *game.Flow, idx []int) {
 	from := len(v.list.Ops)
 	defer func() { v.darken(from) }()
 	mul, add := stagePalFX(f.Match)
+	for i := range add {
+		add[i] *= mul[i] // (colour + add) * mul (v1.0.0, sprite.frag.glsl:120-123)
+	}
 	for _, i := range idx {
 		ref, p, ok := v.layers.Placement(i)
 		if !ok {

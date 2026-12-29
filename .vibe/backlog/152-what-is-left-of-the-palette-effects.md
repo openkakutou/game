@@ -7,8 +7,8 @@ depends_on: []
 ## Description
 Left by item 149 (decision 058, "Known limits"):
 - the web draws no PalFX at all, on fighters either (its explods are item 098);
-- a sprite's own PalFX does not stack with AllPalFX; `invertblend` and the interpolation are not read;
-- the stage's own `color`, `hue` and `invertall` (BGPalFX) are not drawn;
+- `invertblend` and the interpolation are not read; a subtractive sprite stacks with AllPalFX as the others do; a ghost takes only its add and mul;
+- the stage's own `color`, `hue` and `invertall` (BGPalFX, AllPalFX) are not drawn, and a BGPalFX with an `id` or an `index` is on the whole stage;
 - a projectile takes its player's PalFX, never its helper's; a hit spark takes none;
 - the ghosts of an afterimage and the reflections still multiply, then add, where Ikemen GO adds first;
 - 10% of a fighter's pixels differ under `color = 64`, cause unknown; RemapPal and the place of the afterimages were not compared with the real program.

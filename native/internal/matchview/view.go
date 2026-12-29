@@ -256,7 +256,7 @@ func (v *View) zoomed(m *game.Match) {
 // under; the sprites on top are drawn over it anyway (system.go:3708-3849).
 func (v *View) drawEnvColor(f *game.Flow) {
 	c := f.Match.Env.Color
-	v.cover([4]float32{float32(c[0]) / 255, float32(c[1]) / 255, float32(c[2]) / 255, 1})
+	v.cover(f.Match.FillTint().Fill([4]float32{float32(c[0]) / 255, float32(c[1]) / 255, float32(c[2]) / 255, 1}))
 	if f.Match.Env.Under {
 		v.zoomed(f.Match)
 		v.drawPass(f, game.PassMain)
@@ -270,7 +270,7 @@ func (v *View) drawField(f *game.Flow) {
 	noBG := m.AssertedByAny("nobg")
 	if len(f.Stage.Elements) > 0 || v.model != nil {
 		// What the stage leaves bare, the edge a shake uncovers among it.
-		v.cover(bareColour(f.Stage.BGdef, noBG))
+		v.cover(m.FillTint().Fill(bareColour(f.Stage.BGdef, noBG)))
 	}
 	if !noBG {
 		v.stageModel(m, false)

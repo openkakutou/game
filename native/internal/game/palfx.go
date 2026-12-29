@@ -7,66 +7,28 @@ import (
 	"github.com/openkakutou/engine/v2/evaluator"
 )
 
-// PalFX is the stage's palette effect (BGPalFX and AllPalFX events, Ikemen GO
-// PalFX): for Time ticks (-1 for ever) its colours are multiplied by Mul/256
-// and Add is added, SinAdd adding a sine of period SinPeriod ticks on top. The
-// fighters, helpers, explods and projectiles are tinted by Tint, from the
-// engine's own effect (evaluator.PalFX).
-// shortcut: the stage's color (desaturation), hue and invertall are not drawn.
-type PalFX struct {
-	Time      int
-	Add, Mul  [3]float64
-	SinAdd    [3]float64
-	SinPeriod int
-	elapsed   int
-}
-
-// Start begins the effect a PalFX event asks for: time, add (0,0,0), mul
-// (256,256,256), sinadd (r, g, b, period).
-func (p *PalFX) Start(e evaluator.ControllerEvent) {
-	*p = PalFX{Time: 0, Mul: [3]float64{256, 256, 256}}
-	if v := e.Param("time").Values; len(v) > 0 {
-		p.Time = int(v[0])
-	}
-	copy(p.Add[:], e.Param("add").Values)
-	if v := e.Param("mul").Values; len(v) > 0 {
-		copy(p.Mul[:], v)
-	}
-	if v := e.Param("sinadd").Values; len(v) > 0 {
-		copy(p.SinAdd[:], v)
-		if len(v) > 3 {
-			p.SinPeriod = int(v[3])
+// stagePalFX is the effect a BGPalFX or an AllPalFX event asks for, running from now (allPalFX.Run,
+// bgPalFX.Run, v1.0.0, bytecode.go:6052-6105).
+// shortcut: a BGPalFX for some elements of the stage (id, index) is given to all of it.
+func stagePalFX(e evaluator.ControllerEvent) evaluator.PalFX {
+	effect := evaluator.NewPalFX(0)
+	for _, key := range [...]string{"time", "color", "hue", "invertall", "invertblend"} {
+		if v := e.Param(key).Values; len(v) > 0 {
+			evaluator.ApplyPalFXOp(&effect, evaluator.PalFXOp{Key: key, Scalar: v[0]})
 		}
 	}
-}
-
-// Step counts the effect down one tick.
-func (p *PalFX) Step() {
-	if p.Time > 0 {
-		p.Time--
-		p.elapsed++
+	for key, least := range map[string]int{"add": 3, "mul": 3, "sinadd": 3, "sinmul": 3, "sincolor": 1, "sinhue": 1} {
+		values := e.Param(key).Values
+		if len(values) < least {
+			continue
+		}
+		list := make([]int, len(values))
+		for i, v := range values {
+			list[i] = int(v)
+		}
+		evaluator.ApplyPalFXOp(&effect, evaluator.PalFXOp{Key: key, List: list})
 	}
-}
-
-// Active reports the effect showing.
-func (p *PalFX) Active() bool { return p.Time != 0 }
-
-// Tint is the effect now, as multipliers (0..1+) and additions (0..1) of
-// red, green and blue; the identity when it is not active.
-func (p *PalFX) Tint() (mul, add [3]float32) {
-	mul = [3]float32{1, 1, 1}
-	if !p.Active() {
-		return mul, add
-	}
-	sin := 0.0
-	if p.SinPeriod > 0 {
-		sin = math.Sin(2 * math.Pi * float64(p.elapsed) / float64(p.SinPeriod))
-	}
-	for i := range 3 {
-		mul[i] = float32(p.Mul[i] / 256)
-		add[i] = float32((p.Add[i] + p.SinAdd[i]*sin) / 255)
-	}
-	return mul, add
+	return effect
 }
 
 // Tint is how a sprite's colours are changed: Ikemen GO's ShaderPalFX
@@ -141,20 +103,59 @@ type Remap struct {
 	Group, Item int
 }
 
-// tintOf is the tint a sprite with the effect p is drawn with: its own while
-// it shows, else the stage's AllPalFX when one runs (getFinalPalFx,
-// image.go:167-190).
-// shortcut: the two do not stack as Ikemen GO stacks them (image.go:268-330).
-func (m *Match) tintOf(p evaluator.PalFX) Tint {
-	if t := TintOf(p); t.On {
+// Stacked is t with over on top of it: the additions and the turns of the hue summed, the
+// multiplications and the shares of colour multiplied, an inversion undoing the other
+// (synthesize, v1.0.0, image.go:351-372); the one that is on when only one is.
+// shortcut: a subtractive sprite stacks as the others, where Ikemen GO takes the addition away from it.
+func (t Tint) Stacked(over Tint) Tint {
+	if !t.On {
+		return over
+	}
+	if !over.On {
 		return t
 	}
-	if !m.AllPalFX || !m.StagePalFX.Active() {
-		return Tint{}
+	for i := range 3 {
+		t.Add[i] += over.Add[i]
+		t.Mul[i] *= over.Mul[i]
 	}
-	mul, add := m.StagePalFX.Tint()
-	return Tint{On: true, Mul: mul, Add: add}
+	t.Hue += over.Hue
+	t.Gray = 1 - (1-t.Gray)*(1-over.Gray)
+	t.Invert = t.Invert != over.Invert
+	return t
 }
+
+// Fill is a flat colour, red, green, blue and alpha, under t.
+// shortcut: its hue is not turned.
+func (t Tint) Fill(colour [4]float32) [4]float32 {
+	if !t.On {
+		return colour
+	}
+	if t.Invert {
+		for i := range 3 {
+			colour[i] = 1 - colour[i]
+		}
+	}
+	grey := (colour[0] + colour[1] + colour[2]) / 3
+	for i := range 3 {
+		c := colour[i] + (grey-colour[i])*t.Gray
+		colour[i] = min(max((c+t.Add[i])*t.Mul[i], 0), 1)
+	}
+	return colour
+}
+
+// tintOf is the tint a sprite with the effect p is drawn with: the AllPalFX over its own
+// (getSynFx, v1.0.0, image.go:95-121).
+func (m *Match) tintOf(p evaluator.PalFX) Tint {
+	return TintOf(p).Stacked(TintOf(m.AllPalFX))
+}
+
+// StageTint is the tint the stage is drawn with: the AllPalFX over the BGPalFX
+// (withStacked, v1.0.0, stage.go:744).
+func (m *Match) StageTint() Tint { return m.tintOf(m.BGPalFX) }
+
+// FillTint is the tint of what fills the screen, under the stage or instead of it: the
+// AllPalFX alone (FillRect, v1.0.0, render.go:957).
+func (m *Match) FillTint() Tint { return TintOf(m.AllPalFX) }
 
 // FighterTint is the tint the fighter in slot is drawn with.
 func (m *Match) FighterTint(slot int) Tint {
@@ -246,5 +247,5 @@ func (m *Match) heldTint(slot, holder int) Tint {
 			return m.tintOf(helpers[i].Context.PalFX)
 		}
 	}
-	return Tint{}
+	return m.FillTint()
 }

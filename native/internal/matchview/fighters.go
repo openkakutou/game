@@ -93,6 +93,9 @@ func (v *View) drawGhost(m *game.Match, d game.Drawn) {
 	x, y := sx+ox*kx, sy+oy*ky
 	wd, ht := float32(size.W)*kx, float32(size.H)*ky
 	quad := box(x, y, x+wd, y+ht)
+	if g.Angle != 0 {
+		quad = turned(quad, sx, sy, float32(g.Angle))
+	}
 	remap := v.usableRemap(k, v.paletteOf(k, g.Remaps))
 	trail := &m.AfterImages[d.Slot]
 	l := lookOf(trail.Trans, trail.Alpha, string(fr.Blend), game.Tint{})
@@ -153,7 +156,7 @@ func (v *View) drawSpark(m *game.Match, sp game.HitSpark) {
 		blend = game.BlendAdd
 	}
 	x, y := sx+ox*kx, sy+oy*ky
-	v.sprite(Op{Sprite: k, Mirror: mirror, Shade: ShadeTexture, Blend: blend, Colour: [4]float32{1, 1, 1, 1}}, box(x, y, x+float32(size.W)*kx, y+float32(size.H)*ky))
+	v.looked(k, nil, x, y, float32(size.W)*kx, float32(size.H)*ky, mirror, look{blend: blend, alpha: 1, tint: m.FillTint()}, 0, 0, 0)
 }
 
 // drawExplod adds the explod e of slot: a common one from the fightfx sheet or

@@ -1147,3 +1147,54 @@ func TestAddTiles_ATurnedLayerIsOneSpriteACopy(t *testing.T) {
 		}
 	}
 }
+
+// A ghost leans as the fighter did when it was recorded: it is the fighter's own sprite data
+// (recAfterImg, v1.0.0, char.go:1488).
+func TestMatch_AGhostLeansAsTheFighterItCopies(t *testing.T) {
+	topEdge := func(angle float64) [4][2]float32 {
+		v, f, _ := kfmFlow(t, 60)
+		trail := &f.Match.AfterImages[0]
+		trail.Start(evaluator.ControllerEvent{Type: "AfterImage", Params: []evaluator.EventParam{
+			{Name: "time", Values: []float64{-1}}, {Name: "framegap", Values: []float64{1}}, {Name: "length", Values: []float64{1}}, {Name: "trans", Raw: "add1"}}})
+		ghost := game.Ghost{Anim: game.Anim{No: 0, Time: 0}, Scale: [2]float64{1, 1}, Angle: angle, Facing: match.FacingRight, Priority: -2}
+		trail.Record(ghost, false)
+		trail.Record(ghost, false)
+		var l List
+		v.Match(&l, f)
+		for _, op := range l.Ops {
+			if op.Kind == OpSprite && op.Blend == game.BlendAdd {
+				return op.Quad
+			}
+		}
+		t.Fatal("no ghost drawn")
+		return [4][2]float32{}
+	}
+	if q := topEdge(0); q[0][1] != q[1][1] {
+		t.Errorf("upright ghost = %v, want a level top edge", q)
+	}
+	// Turned a quarter, its top edge goes straight up the view.
+	q := topEdge(90)
+	if dx, dy := q[1][0]-q[0][0], q[1][1]-q[0][1]; dx > 0.01 || dx < -0.01 || dy >= 0 {
+		t.Errorf("ghost turned by 90 = %v, want its top edge going up", q)
+	}
+}
+
+// What fills the screen takes the AllPalFX (FillRect, v1.0.0, render.go:957): the colour of an
+// EnvColor, and what the stage leaves bare.
+func TestMatch_AnAllPalFXIsOnWhatFillsTheScreen(t *testing.T) {
+	v, f, _ := kfmFlow(t, 60)
+	f.Match.Env = game.EnvColor{Color: [3]int{51, 102, 255}, Time: 5}
+	f.Match.AllPalFX = evaluator.NewPalFX(0)
+	f.Match.AllPalFX.Time, f.Match.AllPalFX.Add, f.Match.AllPalFX.Mul = -1, [3]int{51, 0, 0}, [3]int{128, 128, 128}
+	var l List
+	v.Match(&l, f)
+	for _, op := range l.Ops {
+		if op.Kind == OpRect {
+			if op.Colour != [4]float32{0.2, 0.2, 0.5, 1} {
+				t.Errorf("fill = %v, want (51+51, 102, 255) / 2", op.Colour)
+			}
+			return
+		}
+	}
+	t.Fatal("no fill")
+}

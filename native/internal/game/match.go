@@ -387,11 +387,10 @@ type Match struct {
 	Shake Shake
 	// AfterImages are each fighter's afterimage trail.
 	AfterImages [match.MaxPlayers]AfterImage
-	// Env is the EnvColor screen fill; StagePalFX tints the stage (BGPalFX,
-	// AllPalFX), and AllPalFX what has no effect of its own too.
-	Env        EnvColor
-	StagePalFX PalFX
-	AllPalFX   bool
+	// Env is the EnvColor screen fill; BGPalFX is the effect on the stage, AllPalFX
+	// the one on everything the match draws, over the effect each thing has.
+	Env               EnvColor
+	BGPalFX, AllPalFX evaluator.PalFX
 	// Over/Winner report that the match is decided.
 	Over   bool
 	Winner match.Side
@@ -637,7 +636,7 @@ func (m *Match) startRound() {
 	m.Sparks.Live = m.Sparks.Live[:0]
 	m.Shake = Shake{}
 	m.AfterImages = [match.MaxPlayers]AfterImage{}
-	m.Env, m.StagePalFX, m.AllPalFX = EnvColor{}, PalFX{}, false
+	m.Env, m.BGPalFX, m.AllPalFX = EnvColor{}, evaluator.PalFX{}, evaluator.PalFX{}
 	m.LastRound = round.RoundResult{}
 	m.knockedOut, m.roundWin = [match.MaxPlayers]bool{}, [2]view.Win{}
 	m.syncAnim()
@@ -821,10 +820,8 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 	m.queueCues(sounds)
 	m.Sparks.Step(m.effects.Anims, m.fighterAnims)
 	m.Env.Step()
-	m.StagePalFX.Step()
-	if !m.StagePalFX.Active() {
-		m.AllPalFX = false
-	}
+	m.BGPalFX.Age++
+	m.AllPalFX.Age++
 	var sources [match.MaxPlayers]SparkSource
 	var events [match.MaxPlayers][]evaluator.ControllerEvent
 	for slot := range match.MaxPlayers {
@@ -845,7 +842,8 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 			// The last tick of a hit pause is neither played nor in the pause any more as the trail is recorded: it does
 			// not count (v1.0.0, char.go:12641-12642, 12935, 13004).
 			leavesHitPause := inHitPause[slot] && ctx.HitPauseTime == 0
-			m.AfterImages[slot].Record(Ghost{Anim: m.DrawnAnim(slot), Position: movedBy(drawnPosition(ctx), drawingOffset(ctx)), Scale: DrawScale(ctx), OffsetFix: AnimOffsetFix(ctx), Facing: st.Facing, Priority: ctx.SprPriority - 2, Remaps: ctx.PalRemaps, Undarkened: ctx.UndarkenedTime > 0}, held[slot] || leavesHitPause)
+			scale, angle := AngleDrawn(ctx, st.Facing)
+			m.AfterImages[slot].Record(Ghost{Anim: m.DrawnAnim(slot), Position: movedBy(drawnPosition(ctx), drawingOffset(ctx)), Scale: scale, Angle: angle, OffsetFix: AnimOffsetFix(ctx), Facing: st.Facing, Priority: ctx.SprPriority - 2, Remaps: ctx.PalRemaps, Undarkened: ctx.UndarkenedTime > 0}, held[slot] || leavesHitPause)
 		}
 	}
 	m.Sparks.Add(events, sources)
@@ -872,11 +870,9 @@ func (m *Match) startEvents(slot int, events []evaluator.ControllerEvent) {
 		case "EnvColor":
 			m.Env.Start(e)
 		case "BGPalFX":
-			m.StagePalFX.Start(e)
-			m.AllPalFX = false
+			m.BGPalFX = stagePalFX(e)
 		case "AllPalFX":
-			m.StagePalFX.Start(e)
-			m.AllPalFX = true
+			m.AllPalFX = stagePalFX(e)
 		case "LifebarAction":
 			m.addMessage(e)
 		}

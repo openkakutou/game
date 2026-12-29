@@ -65,6 +65,8 @@ type Drawn struct {
 	AnimTime    int
 	AnimOwner   int
 	OffsetFix   [2]float64
+	// Angle is the turn of a projectile's sprite, in degrees counter-clockwise.
+	Angle float64
 	// Trans and TransAlpha are the fighter's or helper's Trans controller: the
 	// type ("" for its frame's own blend) and alpha it is drawn with. Hidden is
 	// set while it asserts invisible: it casts no sprite (char.go:13590-13617).
@@ -109,9 +111,7 @@ func passOf(layer int, under bool) DrawPass {
 // fighter's priority less 2 and a step (recAndCue, char.go:1747-1773), in its
 // fighter's pass, added just before it.
 // shortcut: no depth (the z axis); a ghost takes its fighter's layer as it is
-// now, where Ikemen GO records it; a helper's place in the run order among
-// another player's helpers is its slot's then its own number (Ikemen GO takes
-// its creation order); upgrade as the engine gives them.
+// now, where Ikemen GO records it; upgrade as the engine gives it.
 func (m *Match) DrawOrder(dst []Drawn) []Drawn {
 	dst = dst[:0]
 	rank := 0
@@ -125,7 +125,11 @@ func (m *Match) DrawOrder(dst []Drawn) []Drawn {
 			continue
 		}
 		for i, p := range m.Projectiles(slot) {
-			add(Drawn{Kind: DrawProjectile, Pass: passOf(p.LayerNo, false), Slot: slot, Index: i, priority: p.SprPriority,
+			angle := p.Angle
+			if p.Facing == match.FacingLeft {
+				angle = -angle
+			}
+			add(Drawn{Kind: DrawProjectile, Angle: angle, Pass: passOf(p.LayerNo, false), Slot: slot, Index: i, priority: p.SprPriority,
 				Pos: CommonPosition(p.Position, p.LocalScl()), Facing: p.Facing, Scale: p.DrawScale(), Anim: p.Anim, AnimTime: ShownTime(p.AnimTime), AnimOwner: slot, OffsetFix: [2]float64{1, 1}})
 		}
 	}
@@ -177,19 +181,17 @@ func (m *Match) DrawOrder(dst []Drawn) []Drawn {
 type runChar struct {
 	slot, helper int
 	ctx          *evaluator.Context
-	class        int
 }
 
-// charsInRunOrder lists the fighters and helpers on the field the way Ikemen GO
-// runs them: runfirst, the attacking ones, the idle players, the other
-// players, the idle helpers, the other helpers, runlast; a tie going to the
-// first made (updateRunOrder, char.go:14012-14063).
+// charsInRunOrder lists the fighters and helpers on the field in the order they ran in
+// the tick shown, which was decided before any of them acted: a fighter that starts to
+// attack in the tick keeps its place until the next (CharList.action, v1.0.0, char.go:13376-13379).
 func (m *Match) charsInRunOrder() []runChar {
 	m.runBuf = m.runBuf[:0]
 	for slot := range match.MaxPlayers {
 		if m.OnField(slot) {
 			ctx := m.FighterContext(slot)
-			m.runBuf = append(m.runBuf, runChar{slot: slot, helper: -1, ctx: ctx, class: runClass(ctx, false)})
+			m.runBuf = append(m.runBuf, runChar{slot: slot, helper: -1, ctx: ctx})
 		}
 	}
 	for slot := range match.MaxPlayers {
@@ -199,34 +201,11 @@ func (m *Match) charsInRunOrder() []runChar {
 		helpers := m.Helpers(slot)
 		for i := range helpers {
 			ctx := &helpers[i].Context
-			m.runBuf = append(m.runBuf, runChar{slot: slot, helper: i, ctx: ctx, class: runClass(ctx, true)})
+			m.runBuf = append(m.runBuf, runChar{slot: slot, helper: i, ctx: ctx})
 		}
 	}
-	slices.SortStableFunc(m.runBuf, func(a, b runChar) int { return b.class - a.class })
+	slices.SortStableFunc(m.runBuf, func(a, b runChar) int { return a.ctx.RunOrder - b.ctx.RunOrder })
 	return m.runBuf
-}
-
-// runClass is the priority Ikemen GO gives a character to run (getPriority,
-// char.go:14014-14040).
-func runClass(ctx *evaluator.Context, helper bool) int {
-	first, last := ctx.Asserted.Has("runfirst"), ctx.Asserted.Has("runlast")
-	if first && !last {
-		return 100
-	}
-	if last && !first {
-		return -100
-	}
-	switch {
-	case ctx.MoveType == 'A':
-		return 5
-	case helper && ctx.MoveType == 'I':
-		return 2
-	case helper:
-		return 1
-	case ctx.MoveType == 'I':
-		return 4
-	}
-	return 3
 }
 
 // drawnExplod is an explod or a spark waiting to be put in order.
@@ -287,6 +266,15 @@ func (m *Match) explodsInDrawOrder() []drawnExplod {
 func (m *Match) addGhosts(slot int, d Drawn, add func(Drawn)) {
 	m.ghostBuf[slot] = m.Ghosts(slot, m.ghostBuf[slot])
 	ghosts := m.ghostBuf[slot]
+	// shortcut: the hue, the share of colour and the inversion of an AllPalFX are not given to a ghost.
+	if all := m.FillTint(); all.On {
+		for i := range ghosts {
+			for j := range 3 {
+				ghosts[i].Mul[j] *= all.Mul[j]
+				ghosts[i].Add[j] += all.Add[j]
+			}
+		}
+	}
 	for k := len(ghosts) - 1; k >= 0; k-- {
 		priority := ghosts[k].Priority
 		if priority >= d.priority {

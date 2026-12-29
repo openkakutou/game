@@ -117,14 +117,6 @@ func TestDrawOrder_AFighterAssertingDrawunderIsInThePassBeforeTheShadows(t *test
 	}
 }
 
-// The characters are in their run order: the attacking ones first (over),
-// then the idle players, then the others.
-func TestDrawOrder_AnAttackingFighterIsOverAnIdleOne(t *testing.T) {
-	m := drawnMatch(t)
-	m.runtimes[1].Context.MoveType = 'A'
-	sameNames(t, m.DrawOrder(nil), "f0", "f1")
-}
-
 // What the web draws without computing: a helper's place and size, a
 // projectile's size with its projscale, both in the common space.
 func TestDrawOrder_HelpersAndProjectilesComeWithTheirPlaceAndSize(t *testing.T) {
@@ -136,6 +128,7 @@ func TestDrawOrder_HelpersAndProjectilesComeWithTheirPlaceAndSize(t *testing.T) 
 	helper.Context.Consts = sizeScales(t, "xscale = 0.6\nyscale = 0.7\n")
 	m.runtimes[0].Helpers = []engine.Helper{helper}
 	m.runtimes[1].Projectiles = []engine.Projectile{{Scl: 0.5, Scale: [2]float64{2, 3}, Position: match.Position{X: 10, Y: 4}, Facing: match.FacingRight, Anim: 9, AnimTime: 2}}
+	m.runtimes[1].Projectiles[0].Angle = 30
 	var h, p Drawn
 	for _, d := range m.DrawOrder(nil) {
 		switch d.Kind {
@@ -148,8 +141,8 @@ func TestDrawOrder_HelpersAndProjectilesComeWithTheirPlaceAndSize(t *testing.T) 
 	if h.Pos != (match.Position{X: 40, Y: 10}) || h.Facing != match.FacingLeft || h.Anim != 7 || h.AnimTime != 2 || math.Abs(h.Scale[0]-0.6) > 1e-6 || math.Abs(h.Scale[1]-0.7) > 1e-6 {
 		t.Errorf("helper = %+v, want place 40,10 facing left, anim 7 drawn at 2 (3 less the tick's step), size 0.6 by 0.7", h)
 	}
-	if p.Pos != (match.Position{X: 5, Y: 2}) || p.Scale != [2]float64{1, 1.5} || p.Anim != 9 || p.AnimTime != 1 {
-		t.Errorf("projectile = %+v, want place 5,2 (its ratio 0.5), size 1 by 1.5, anim 9 drawn at 1 (2 less the tick's step)", p)
+	if p.Pos != (match.Position{X: 5, Y: 2}) || p.Scale != [2]float64{1, 1.5} || p.Anim != 9 || p.AnimTime != 1 || p.Angle != 30 {
+		t.Errorf("projectile = %+v, want place 5,2 (its ratio 0.5), size 1 by 1.5, anim 9 drawn at 1 (2 less the tick's step), turned by 30", p)
 	}
 }
 
@@ -254,17 +247,56 @@ func TestTints_AnExplodIsRemappedByItsOwnListOrByTheOneItsHolderKeeps(t *testing
 	}
 }
 
-// The AllPalFX of the stage tints what has no effect of its own.
-func TestTints_AnAllPalFXTintsASpriteWithoutAnEffectOfItsOwn(t *testing.T) {
+// An AllPalFX is on everything, over the effect a thing has of its own, which stays under it
+// (getSynFx, v1.0.0, image.go:95-121).
+func TestTints_AnAllPalFXIsOverTheEffectOfEachThing(t *testing.T) {
 	m := drawnMatch(t)
-	m.AllPalFX = true
-	m.StagePalFX = PalFX{Time: -1, Mul: [3]float64{256, 256, 256}, Add: [3]float64{51, 0, 0}}
-	if got := m.FighterTint(1); !got.On || got.Add[0] != 0.2 {
-		t.Errorf("fighter tint = %+v, want the stage's add 51/255", got)
+	m.AllPalFX = stagePalFX(evaluator.ControllerEvent{Params: []evaluator.EventParam{
+		{Name: "time", Values: []float64{-1}}, {Name: "add", Values: []float64{51, 0, 0}}, {Name: "mul", Values: []float64{128, 256, 256}}, {Name: "color", Values: []float64{128}}}})
+	if got := m.FighterTint(1); !got.On || got.Add[0] != 0.2 || got.Mul[0] != 0.5 || got.Gray != 0.5 {
+		t.Errorf("fighter tint = %+v, want add 51/255, mul 1/2 and half its colour", got)
 	}
 	m.runtimes[1].Context.PalFX = palFXOf(10)
-	if got := m.FighterTint(1); addOf(got) != 10 {
-		t.Errorf("fighter tint = %+v, want its own add 10", got)
+	if got := m.FighterTint(1); addOf(got) != 61 || got.Mul[0] != 0.5 {
+		t.Errorf("fighter tint = %+v, want its own add 10 and the 51, and mul 1/2", got)
+	}
+}
+
+// A BGPalFX is on the stage alone, with the AllPalFX over it (withStacked, v1.0.0, stage.go:744).
+func TestStageTint_IsTheBGPalFXWithTheAllPalFXOverIt(t *testing.T) {
+	m := drawnMatch(t)
+	m.BGPalFX = evaluator.NewPalFX(0)
+	m.BGPalFX.Time, m.BGPalFX.Mul = 3, [3]int{64, 64, 64}
+	if m.FighterTint(0).On || m.FillTint().On {
+		t.Error("a BGPalFX is on a fighter or on what fills the screen")
+	}
+	m.AllPalFX = evaluator.NewPalFX(0)
+	m.AllPalFX.Time, m.AllPalFX.Mul = 5, [3]int{128, 128, 128}
+	if got := m.StageTint(); got.Mul[0] != 0.125 {
+		t.Errorf("stage tint = %+v, want mul 1/8", got)
+	}
+	m.BGPalFX.Age, m.AllPalFX.Age = 3, 3
+	if got := m.StageTint(); got.Mul[0] != 0.5 {
+		t.Errorf("stage tint = %+v, want mul 1/2 once the BGPalFX is over", got)
+	}
+}
+
+// The order the fighters ran in, not what they do once they have (match kakou-gadgets, tick 499:
+// a fighter that starts to attack in the tick is drawn under the one that attacked before).
+func TestDrawOrder_AFighterThatStartsToAttackKeepsItsPlaceForTheTick(t *testing.T) {
+	m := drawnMatch(t)
+	for slot := range 2 {
+		m.runtimes[slot].Context.MoveType = 'A'
+		m.runtimes[slot].Context.RunOrder = 2 - slot
+	}
+	var fighters []int
+	for _, d := range m.DrawOrder(nil) {
+		if d.Kind == DrawFighter {
+			fighters = append(fighters, d.Slot)
+		}
+	}
+	if len(fighters) != 2 || fighters[1] != 1 {
+		t.Errorf("fighters drawn = %v, want player 2, who ran first, over player 1", fighters)
 	}
 }
 

@@ -75,6 +75,7 @@ func (v *View) drawPass(f *game.Flow, pass game.DrawPass) {
 			}
 		case game.DrawProjectile:
 			at := unscaled(d.Pos, d.Facing, d.Scale)
+			at.angle = d.Angle
 			at.tint = m.ProjectileTint(d.Slot)
 			at.remaps = m.FighterRemaps(d.Slot)
 			v.drawOwnAnim(m, d.Slot, game.Anim{No: d.Anim, Time: d.AnimTime, Owner: d.Slot}, at, v.groundY, camX)
