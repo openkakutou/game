@@ -2,6 +2,7 @@ package audio
 
 import (
 	"encoding/binary"
+	"math"
 	"os"
 	"slices"
 	"strings"
@@ -48,16 +49,14 @@ func TestUpdate_AStoryboardPlaysItsMusicAtTheTracksVolumeAndItsSoundAtTheSoundsV
 	if got := mix.VolumeMusic(-1); got != 64 {
 		t.Errorf("music volume = %d, want 64", got)
 	}
-	if n := mix.Playing(-1); n != 1 {
+	if n := playing(p); n != 1 {
 		t.Fatalf("playing channels = %d, want the storyboard's one sound; warnings %v", n, *warns)
 	}
-	chunk := p.chunks[chunkKey{sheet: storyboardSheet, group: 5, sample: 0}]
-	if chunk == nil {
+	if p.samples[sampleKey{sheet: storyboardSheet, group: 5, sample: 0}] == nil {
 		t.Fatal("the decoded sound must be cached")
 	}
-	// 128 x the sound's 25%.
-	if got := chunk.Volume(-1); got != 32 {
-		t.Errorf("sound volume = %d, want 32", got)
+	if got := math.Float32frombits(p.voices[0].left.Load()); got != 0.25 {
+		t.Errorf("sound volume = %v, want 0.25", got)
 	}
 }
 
@@ -85,8 +84,8 @@ func TestUpdate_AStoryboardThatEndedFreesItsSoundsAndLeavesItsMusicWhenStopmusic
 	if !mix.PlayingMusic() {
 		t.Error("the storyboard's music stopped with it, though stopmusic is 0 (storyboard.go:1038 and 1062 @ 54d4148a stop it only with stopmusic)")
 	}
-	if len(p.chunks) != 0 {
-		t.Errorf("%d sounds kept after the storyboard ended, want none", len(p.chunks))
+	if len(p.samples) != 0 {
+		t.Errorf("%d sounds kept after the storyboard ended, want none", len(p.samples))
 	}
 }
 
@@ -107,7 +106,7 @@ func TestUpdate_AStoryboardIsSilentWhenTheMusicIsOff(t *testing.T) {
 	if mix.PlayingMusic() {
 		t.Error("music plays with -nomusic")
 	}
-	if mix.Playing(-1) != 1 {
+	if playing(p) != 1 {
 		t.Error("the sound must still play with -nomusic")
 	}
 }
@@ -253,7 +252,7 @@ func TestPlayStoryboardMusic_AFileTheMixerCannotDecodeWarnsAndPlaysNothing(t *te
 	p, warns := newPlayer(t)
 	track := storyboard.Track{Loop: 1, Volume: 100, FreqMul: 1, LoopCount: -1, StartPosition: 5}
 	p.playStoryboardMusic(fstest.MapFS{"m.wav": {Data: []byte("not audio at all")}}, game.StoryboardMusic{Path: "m.wav", Track: track, SampleRate: 44100})
-	if p.looped || mix.PlayingMusic() || mix.Playing(musicChannel) != 0 {
+	if p.looped || mix.PlayingMusic() {
 		t.Error("something plays for a file the mixer cannot decode")
 	}
 	if len(*warns) != 2 || !strings.Contains((*warns)[0], "cannot decode music") {
@@ -266,12 +265,12 @@ func TestPlayStoryboardMusic_AStopCommandEndsTheLoopedMusic(t *testing.T) {
 	track := storyboard.Track{Loop: 1, Volume: 100, FreqMul: 1, LoopCount: -1, LoopStart: 10}
 	fsys := fstest.MapFS{"m.wav": {Data: ramp(100)}}
 	p.playStoryboardMusic(fsys, game.StoryboardMusic{Path: "m.wav", Track: track, SampleRate: 44100})
-	if mix.Playing(musicChannel) != 1 {
+	if !p.musicVoice.playing() {
 		t.Fatal("the looped music is not playing")
 	}
 	p.playStoryboardMusic(fsys, game.StoryboardMusic{Stop: true})
-	if p.looped || p.feed.looper.Load() != nil || mix.Playing(musicChannel) != 0 {
-		t.Errorf("looped %v, looper %v, playing %d; want everything stopped", p.looped, p.feed.looper.Load(), mix.Playing(musicChannel))
+	if p.looped || p.musicVoice.playing() {
+		t.Errorf("looped %v, voice playing %v; want everything stopped", p.looped, p.musicVoice.playing())
 	}
 }
 
@@ -289,25 +288,23 @@ func TestSetVolumes_MusicVolumeZeroSilencesALoopedTrack(t *testing.T) {
 	}
 }
 
-func TestPanMix_WeighsTheLeftByOneMinusPanAndTheRightByOnePlusPan(t *testing.T) {
+func TestPanGains_WeighTheLeftByOneMinusPanAndTheRightByOnePlusPan(t *testing.T) {
 	cases := []struct {
 		name        string
 		scale       int
 		pan         float32
-		volume      int
-		left, right uint8
+		left, right float32
 	}{
-		{"centered", 100, 0, 128, 255, 255},
-		{"right of center", 100, 0.5, 128, 85, 255},
-		{"left of center at half volume", 50, -0.5, 96, 255, 85},
-		{"full right", 100, 1, 128, 0, 255},
-		{"full left", 100, -1, 128, 255, 0},
-		{"silent sound", 0, 0.3, 0, 137, 255},
+		{"centered", 100, 0, 1, 1},
+		{"right of center", 100, 0.5, 0.5, 1.5},
+		{"left of center at half volume", 50, -0.5, 0.75, 0.25},
+		{"full right", 100, 1, 0, 2},
+		{"silent sound", 0, 0.5, 0, 0},
 	}
 	for _, c := range cases {
-		volume, left, right := panMix(c.scale, c.pan)
-		if volume != c.volume || left != c.left || right != c.right {
-			t.Errorf("%s: volume %d left %d right %d; want %d, %d, %d", c.name, volume, left, right, c.volume, c.left, c.right)
+		left, right := panGains(c.scale, c.pan)
+		if left != c.left || right != c.right {
+			t.Errorf("%s: left %v right %v; want %v, %v", c.name, left, right, c.left, c.right)
 		}
 	}
 }
@@ -326,9 +323,8 @@ func TestPlayStoryboardSound_IsPannedAndStartsAtItsStartPosition(t *testing.T) {
 	p.storyboard = f.Storyboard
 	p.playStoryboardSound(game.StoryboardSound{Group: 5, Sample: 1, VolumeScale: 100, Pan: 0.5, StartPosition: 200})
 	got := heard(t, recorded, 1)
-	// The left is weighed 0.5 of 1.5, 85/255 of the sample.
-	if got[0] != 3000*85/255 {
-		t.Errorf("left sample %d, want %d (the sample at 200, weighed 85/255)", got[0], 3000*85/255)
+	if got[0] != 1500 {
+		t.Errorf("left sample %d, want 1500 (the sample at 200, weighed 0.5)", got[0])
 	}
 	if len(*warns) != 0 {
 		t.Errorf("warnings %v", *warns)

@@ -1410,6 +1410,7 @@ func (f *Flow) Tick(in [2]input.TickInput) {
 // demo, the replays menu after a replay, the end of the program after a quick
 // versus, else what the mode says.
 func (f *Flow) leaveMatch() {
+	f.Match.silence()
 	switch {
 	case f.inDemo:
 		f.endDemo()

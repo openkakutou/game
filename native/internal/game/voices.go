@@ -1,0 +1,240 @@
+package game
+
+import (
+	"slices"
+
+	"github.com/openkakutou/engine/v2/evaluator"
+	"github.com/openkakutou/engine/v2/match"
+)
+
+// voice is a fighter's sound that may still play: the match does not know when one ends, only what cuts it.
+type voice struct {
+	id    int64
+	owner int // soundOwner of the char whose channel it plays on
+	// channel is its PlaySnd channel, -1 for none.
+	channel int
+	mix     evaluator.SoundMix
+	// place is the char its side follows, x where it was last, in the common space: it may be gone.
+	place evaluator.TargetRef
+	x     float64
+	// asked is how it was asked for: a SndPan changes mix and place.
+	asked askedSound
+}
+
+type askedSound struct {
+	mix   evaluator.SoundMix
+	place evaluator.TargetRef
+}
+
+// VoiceGain is how loud the sound of the cue ID is now on each side: 1 as it is in its file, 0 to 2.
+type VoiceGain struct {
+	ID          int64
+	Left, Right float32
+}
+
+// soundOwner tells apart the chars whose sounds have channels of their own: the player of a slot (helper 0) and each of
+// its helpers.
+func soundOwner(slot, helper int) int { return slot + match.MaxPlayers*helper }
+
+// startVoice follows the sound e of the fighter in slot, and returns its cue.
+func (m *Match) startVoice(slot int, e evaluator.SoundEvent) Cue {
+	channel := e.Channel
+	if channel < 0 || channel >= WavChannels {
+		channel = -1
+	}
+	v := voice{owner: soundOwner(slot, e.From), channel: channel, mix: e.Mix, place: evaluator.TargetRef{Slot: slot, Serial: e.From}}
+	if e.AtOther {
+		v.place = e.At
+	}
+	v.asked = askedSound{v.mix, v.place}
+	v = m.follow(v, e)
+	gain := m.gainOf(&v)
+	return Cue{
+		ID: v.id, Slot: slot, Owner: v.owner, Group: e.Group, Sample: e.Sample, Common: e.Common, Channel: channel, LowPriority: e.LowPriority,
+		Priority: e.Mix.Priority, FreqMul: e.Mix.FreqMul, Plays: e.Mix.Plays, LoopStart: e.Mix.LoopStart, LoopEnd: e.Mix.LoopEnd, StartPosition: e.Mix.StartPosition,
+		Left: gain.Left, Right: gain.Right,
+	}
+}
+
+// follow gives v its id and adds it to the voices. The match does not know what the player still plays, so a sound asked
+// for on a channel whose sound it may not cut is followed beside it; asked for again and again, as a state does at each
+// tick, it is the same voice.
+func (m *Match) follow(v voice, e evaluator.SoundEvent) voice {
+	if v.channel >= 0 && e.LowPriority {
+		same := slices.IndexFunc(m.voices, func(o voice) bool {
+			return o.owner == v.owner && o.channel == v.channel && o.asked == v.asked
+		})
+		if same >= 0 {
+			return m.voices[same]
+		}
+	}
+	m.lastVoice++
+	v.id = m.lastVoice
+	if !m.hasSound(e, v) {
+		return v
+	}
+	if v.channel >= 0 && !e.LowPriority {
+		m.voices = slices.DeleteFunc(m.voices, func(o voice) bool {
+			return o.owner == v.owner && o.channel == v.channel && v.mix.Priority >= o.mix.Priority
+		})
+	}
+	if len(m.voices) >= WavChannels {
+		m.forgetOne()
+	}
+	m.voices = append(m.voices, v)
+	return v
+}
+
+// hasSound is whether the character has the sound e: one it has not cuts nothing.
+// shortcut: a sound of the common file is taken to be there, the match does not hold that file.
+func (m *Match) hasSound(e evaluator.SoundEvent, v voice) bool {
+	if e.Common {
+		return true
+	}
+	fighter := m.Fighter(v.owner % match.MaxPlayers)
+	if fighter == nil {
+		return false
+	}
+	_, found := fighter.FindSound(e.Group, e.Sample)
+	return found
+}
+
+// forgetOne forgets the oldest sound that ends by itself, or the oldest of all.
+func (m *Match) forgetOne() {
+	oldest := slices.IndexFunc(m.voices, func(v voice) bool { return v.mix.Plays >= 0 })
+	if oldest < 0 {
+		oldest = 0
+	}
+	m.voices = slices.Delete(m.voices, oldest, oldest+1)
+}
+
+// silence ends every sound, as Ikemen GO does when a round is over (clearAllSound, v1.0.0, system.go:4362).
+func (m *Match) silence() {
+	m.voices, m.voiceGains = m.voices[:0], m.voiceGains[:0]
+	m.cues = m.cues[:0]
+	if m.tick > 0 {
+		m.cues = append(m.cues, Cue{Owner: noFighter, Channel: -1, Stop: true})
+	}
+}
+
+// VoiceGains is how loud each sound that may still play is on each side, after the last tick. The slice is the match's.
+func (m *Match) VoiceGains() []VoiceGain { return m.voiceGains }
+
+// stepVoices finds the gains again: the fighters and the camera have moved.
+func (m *Match) stepVoices() {
+	m.voiceGains = m.voiceGains[:0]
+	for i := range m.voices {
+		m.voiceGains = append(m.voiceGains, m.gainOf(&m.voices[i]))
+	}
+}
+
+// gainOf is SoundEffect.Stream's volumes (v1.0.0, sound.go:930-965): a sound's place on the screen, or its distance to
+// the middle with an abspan, gives a side more of it.
+func (m *Match) gainOf(v *voice) VoiceGain {
+	if x, there := m.soundPlace(v.place); there {
+		v.x = x
+	}
+	width := 2 * m.cam.halfWidth / (m.camState.Scale * m.cam.field)
+	fromRight := 0.5
+	if width > 0 {
+		if v.mix.AbsPan {
+			fromRight = 0.5 - v.mix.Pan/width
+		} else {
+			fromRight = 0.5 + (m.camState.X-v.x-v.mix.Pan)/width
+		}
+	}
+	volume := float64(v.mix.Volume) / 256
+	side := func(share float64) float32 {
+		panned := (share*panningRange + (100-panningRange)/2.0) / 100
+		gain := volume * 2 * panned
+		return float32(min(max(gain, 0), 2))
+	}
+	return VoiceGain{ID: v.id, Left: side(fromRight), Right: side(1 - fromRight)}
+}
+
+// soundPlace is where the char at stands, in the common space; false once it is gone.
+func (m *Match) soundPlace(at evaluator.TargetRef) (float64, bool) {
+	if !m.Present(at.Slot) {
+		return 0, false
+	}
+	rt := m.runtime(at.Slot)
+	if at.Serial == 0 {
+		return match.ToCommon(rt.Context.Position.X, rt.Context.Scl()), true
+	}
+	for i := range rt.Helpers {
+		if h := &rt.Helpers[i]; h.Serial == at.Serial {
+			return match.ToCommon(h.Context.Position.X, h.Context.Scl()), true
+		}
+	}
+	return 0, false
+}
+
+// queueStops queues what ends or moves the sounds that play, before the sounds of the tick: the engine has already told
+// those of the tick what a later StopSnd or SndPan does to them.
+func (m *Match) queueStops() {
+	for slot := range match.MaxPlayers {
+		if !m.Present(slot) {
+			continue
+		}
+		rt := m.runtime(slot)
+		rt.EachSoundCuts(func(serial int, cuts evaluator.SoundCuts) { m.cutVoices(soundOwner(slot, serial), cuts) })
+		for _, e := range rt.Context.Events {
+			switch e.Type {
+			case "StopSnd":
+				m.queueStop(slot, e)
+			case "SndPan":
+				m.panVoices(soundOwner(slot, e.From), e)
+			}
+		}
+	}
+}
+
+// cutVoices stops the owner's sounds that end when it is hit or changes state.
+func (m *Match) cutVoices(owner int, cuts evaluator.SoundCuts) {
+	if !cuts.GotHit && !cuts.ChangedState {
+		return
+	}
+	m.voices = slices.DeleteFunc(m.voices, func(v voice) bool {
+		cut := v.owner == owner && (cuts.GotHit && v.mix.StopOnGetHit || cuts.ChangedState && v.mix.StopOnChangeState)
+		if cut {
+			m.cues = append(m.cues, Cue{ID: v.id, Owner: owner, Channel: v.channel, Stop: true})
+		}
+		return cut
+	})
+}
+
+// queueStop queues a StopSnd of slot.
+func (m *Match) queueStop(slot int, e evaluator.ControllerEvent) {
+	channel, owner := eventChannel(e), soundOwner(slot, e.From)
+	stop := Cue{Slot: slot, Owner: owner, Channel: channel, Stop: true}
+	m.voices = slices.DeleteFunc(m.voices, func(v voice) bool { return stop.Stops(v.id, SoundSlot{Owner: v.owner, ChannelNo: v.channel}) })
+	m.cues = append(m.cues, stop)
+}
+
+// panVoices is a SndPan: the owner's sounds on its channel, all of them for -1, go to another side, from its own
+// place whoever they were heard from.
+func (m *Match) panVoices(owner int, e evaluator.ControllerEvent) {
+	channel := eventChannel(e)
+	pan, abs := e.Param("pan").Values, false
+	if v := e.Param("abspan").Values; len(v) > 0 {
+		pan, abs = v, true
+	}
+	if len(pan) == 0 {
+		return
+	}
+	for i := range m.voices {
+		v := &m.voices[i]
+		if v.owner == owner && (channel < 0 || v.channel == channel) {
+			v.mix.Pan, v.mix.AbsPan = pan[0], abs
+			v.place = evaluator.TargetRef{Slot: owner % match.MaxPlayers, Serial: e.From}
+		}
+	}
+}
+
+// eventChannel is the channel a StopSnd or a SndPan names, -1 without one.
+func eventChannel(e evaluator.ControllerEvent) int {
+	if v := e.Param("channel").Values; len(v) > 0 {
+		return int(v[0])
+	}
+	return -1
+}

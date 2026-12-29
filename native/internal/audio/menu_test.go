@@ -180,8 +180,8 @@ func TestUpdate_AMenuCuePlaysThePacksSoundOnceLoadedAndNotReloaded(t *testing.T)
 	*infos = nil
 	f.Navigate(game.NavConfirm) // title -> main menu: confirm
 	p.Update(f)
-	if mix.Playing(-1) != 1 {
-		t.Fatalf("playing channels = %d, want the confirm sound on one (warnings %v)", mix.Playing(-1), *warns)
+	if playing(p) != 1 {
+		t.Fatalf("playing channels = %d, want the confirm sound on one (warnings %v)", playing(p), *warns)
 	}
 	if len(*infos) != 1 || !strings.HasSuffix((*infos)[0], "sounds/confirm.ogg") {
 		t.Errorf("infos = %q, want sounds/confirm.ogg loaded", *infos)
@@ -229,7 +229,7 @@ func TestUpdate_WithoutAPackTheMenuCuesAreDrainedAndNothingPlays(t *testing.T) {
 	if got := f.DrainMenuCues(nil); len(got) != 0 {
 		t.Errorf("cues left: %+v", got)
 	}
-	if mix.Playing(-1) != 0 || mix.PlayingMusic() {
+	if playing(p) != 0 || mix.PlayingMusic() {
 		t.Errorf("something plays without a pack")
 	}
 }
@@ -249,22 +249,24 @@ func TestUpdate_AMenuSoundThatStartsOrLeavesAMatchIsStillPlayingAfterTheOwnerCha
 	p.Update(f)
 	tickUntil(t, f, func() bool { return f.Screen == game.ScreenResult })
 	p.Update(f)
-	mix.HaltChannel(-1)         // the sounds of the walk to the match are over
+	p.endVoices()
+	mix.HaltGroup(menuGroup)    // the sounds of the walk to the match are over
 	f.Navigate(game.NavConfirm) // Rematch: a new match takes the music over
 	p.Update(f)
-	if p.owner != f.Match || mix.Playing(-1) != 1 {
-		t.Errorf("rematch: owner ok=%v playing=%d, want the confirm sound on one channel (warnings %v)", p.owner == f.Match, mix.Playing(-1), *warns)
+	if p.owner != f.Match || playing(p) != 1 {
+		t.Errorf("rematch: owner ok=%v playing=%d, want the confirm sound on one channel (warnings %v)", p.owner == f.Match, playing(p), *warns)
 	}
 
-	mix.HaltChannel(-1)
+	p.endVoices()
+	mix.HaltGroup(menuGroup)
 	f.Navigate(game.NavPause)
 	p.Update(f)
 	f.Navigate(game.NavDown)
 	f.Navigate(game.NavDown)
 	f.Navigate(game.NavConfirm) // Character Change: leaves the match
 	p.Update(f)
-	if p.owner != nil || mix.Playing(-1) < 1 {
-		t.Errorf("leaving the match: owner=%v playing=%d, want the confirm sound still playing", p.owner, mix.Playing(-1))
+	if p.owner != nil || playing(p) < 1 {
+		t.Errorf("leaving the match: owner=%v playing=%d, want the confirm sound still playing", p.owner, playing(p))
 	}
 }
 

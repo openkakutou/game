@@ -19,13 +19,15 @@ func TestRequestSlot(t *testing.T) {
 	var cases []struct {
 		Name  string
 		Slots []struct {
-			Fighter, Channel int
-			Playing          bool
-			Started          int64
+			Owner, Channel int
+			Playing        bool
+			Priority       int
+			Started        int64
 		}
-		Fighter, Channel int
-		LowPriority      bool
-		Want             int
+		Owner, Channel int
+		LowPriority    bool
+		Priority       int
+		Want           int
 	}
 	if err := json.Unmarshal(raw, &cases); err != nil {
 		t.Fatal(err)
@@ -37,9 +39,9 @@ func TestRequestSlot(t *testing.T) {
 		t.Run(c.Name, func(t *testing.T) {
 			var slots []SoundSlot
 			for _, s := range c.Slots {
-				slots = append(slots, SoundSlot{Fighter: s.Fighter, ChannelNo: s.Channel, Playing: s.Playing, Started: s.Started})
+				slots = append(slots, SoundSlot{Owner: s.Owner, Priority: s.Priority, ChannelNo: s.Channel, Playing: s.Playing, Started: s.Started})
 			}
-			if got := RequestSlot(slots, c.Fighter, c.Channel, c.LowPriority); got != c.Want {
+			if got := RequestSlot(slots, c.Owner, c.Channel, c.Priority, c.LowPriority); got != c.Want {
 				t.Errorf("slot = %d, want %d", got, c.Want)
 			}
 		})

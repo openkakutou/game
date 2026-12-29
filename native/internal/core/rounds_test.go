@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openkakutou/character"
 	sharedlifebar "github.com/openkakutou/lifebar"
 )
 
@@ -287,6 +288,8 @@ func TestLoadCharacter_TakesACharacterTheMatchLoadedWithoutLoadingItAgain(t *tes
 
 func TestRounds_SoundCuesCarryTheFlagsThatTellWhichSoundTheyPlay(t *testing.T) {
 	c := shortMatch(t)
+	beep := character.Sound{Group: 5, SampleRate: 22050, Channels: 1, PCM: []int16{1}}
+	c.flow.flow.Match.Member(0).Char.Sounds = []character.SoundGroup{{Index: 5, Sounds: []character.Sound{beep}}}
 	f := attack(t, c, func(f frameOf) bool { return len(f.Match["cues"].([]any)) > 0 })
 	fighterCue := f.Match["cues"].([]any)[0].(map[string]any)
 	for _, flag := range []string{"common", "stop", "lowPriority", "lifebar"} {
@@ -296,6 +299,11 @@ func TestRounds_SoundCuesCarryTheFlagsThatTellWhichSoundTheyPlay(t *testing.T) {
 	}
 	if _, ok := fighterCue["channel"].(float64); !ok {
 		t.Errorf("fighter cue %v has no numeric channel", fighterCue)
+	}
+	gains := f.Match["soundGains"].([]any)
+	last := gains[len(gains)-1].([]any)
+	if last[0] != fighterCue["id"] || last[1] != fighterCue["left"] || last[2] != fighterCue["right"] {
+		t.Errorf("gains %v, want those of the cue that just started: %v", gains, fighterCue)
 	}
 
 	c.flow.flow.Match.QueueLifebarSound(sharedlifebar.SoundRef{Group: 7, Number: 3})

@@ -16,6 +16,15 @@ import (
 
 func ev(g, s int) evaluator.SoundEvent { return evaluator.SoundEvent{Group: g, Sample: s} }
 
+// whichCues are the cues with only what they play: how is voices_test.go's.
+func whichCues(cues []Cue) []Cue {
+	var which []Cue
+	for _, c := range cues {
+		which = append(which, Cue{Slot: c.Slot, Group: c.Group, Sample: c.Sample, Common: c.Common, Channel: c.Channel, LowPriority: c.LowPriority, Lifebar: c.Lifebar, Stop: c.Stop})
+	}
+	return which
+}
+
 func TestDrainCues_ReturnsQueuedSoundsOnceInSideOrderAcrossTicks(t *testing.T) {
 	a, b := loadPair(t)
 	m, err := NewMatch(a, b, closeStage(), Setup{Rounds: 1})
@@ -25,11 +34,8 @@ func TestDrainCues_ReturnsQueuedSoundsOnceInSideOrderAcrossTicks(t *testing.T) {
 	m.queueCues([match.MaxPlayers][]evaluator.SoundEvent{{ev(5, 0), ev(5, 1)}, {ev(20, 3)}})
 	m.queueCues([match.MaxPlayers][]evaluator.SoundEvent{nil, {ev(0, 0)}})
 	got := m.DrainCues(nil)
-	want := []Cue{
-		{0, 5, 0, false, 0, false, false, false}, {0, 5, 1, false, 0, false, false, false}, {1, 20, 3, false, 0, false, false, false},
-		{1, 0, 0, false, 0, false, false, false},
-	}
-	if !reflect.DeepEqual(got, want) {
+	want := []Cue{{Slot: 0, Group: 5}, {Slot: 0, Group: 5, Sample: 1}, {Slot: 1, Group: 20, Sample: 3}, {Slot: 1}}
+	if !reflect.DeepEqual(whichCues(got), want) {
 		t.Fatalf("cues = %v, want %v", got, want)
 	}
 	if again := m.DrainCues(nil); len(again) != 0 {
@@ -45,7 +51,7 @@ func TestDrainCues_TruncatesDstAndReusesItsCapacity(t *testing.T) {
 		dst[i] = Cue{Group: 99}
 	}
 	got := m.DrainCues(dst)
-	if len(got) != 1 || got[0] != (Cue{0, 1, 2, false, 0, false, false, false}) {
+	if len(got) != 1 || whichCues(got)[0] != (Cue{Group: 1, Sample: 2}) {
 		t.Fatalf("got %v, want only the pending cue", got)
 	}
 	if &got[0] != &dst[0] {
@@ -276,7 +282,7 @@ func TestMatch_AttackStatePlaySndQueuesCueForTheAttackingSideOnly(t *testing.T) 
 		}
 	}
 	want := []Cue{{Slot: 0, Group: 5, Sample: 0, Channel: -1}}
-	if !reflect.DeepEqual(got, want) {
+	if !reflect.DeepEqual(whichCues(got), want) {
 		t.Fatalf("cues = %v, want %v", got, want)
 	}
 }
@@ -291,7 +297,7 @@ func TestMatch_ATeammatesSoundCarriesItsSlot(t *testing.T) {
 	sounds[2] = []evaluator.SoundEvent{{Group: 7, Sample: 1, Channel: 4}}
 	m.queueCues(sounds)
 	want := []Cue{{Slot: 2, Group: 7, Sample: 1, Channel: 4}}
-	if got := m.DrainCues(nil); !reflect.DeepEqual(got, want) {
+	if got := whichCues(m.DrainCues(nil)); !reflect.DeepEqual(got, want) {
 		t.Fatalf("cues = %v, want %v", got, want)
 	}
 }

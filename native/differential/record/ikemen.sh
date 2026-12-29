@@ -7,8 +7,8 @@ image="ikemen-record"
 trace="go run github.com/openkakutou/engine/v2/cmd/ikemen-trace"
 
 # The version of Kakou in $reference, whose sprite file there has no picture (PROVENANCE.md).
-kakou_version="0.6.1"
-kakou_zip_sha="875f420814d75ba843451e47c88317c960919101608250e7af0328fb535b4a60"
+kakou_version="0.7.0"
+kakou_zip_sha="025728d2f3321977e3434eb1763d478c3e0dfa77c2abe748b51b42bec9ed76d0"
 
 # fetch_kakou_pictures CHARS puts Kakou's real sprite file in the characters folder CHARS.
 fetch_kakou_pictures() {
@@ -110,7 +110,8 @@ ikemen_setup() {
 # setup of ikemen_setup, writing Ikemen GO's standard output to STDOUT. Xvfb is
 # started by hand (xvfb-run hung in this image), and the run is capped inside
 # the container, where the timeout reaches it. Ikemen GO's working folder is
-# $ikemen, where its screenshots go.
+# $ikemen, where its screenshots go. It is silent unless the array mute is empty.
+mute=(-nosound)
 run_ikemen() {
 	local stdout="$1" seconds="$2"
 	shift 2
@@ -122,5 +123,5 @@ run_ikemen() {
 		"$image" \
 		bash -c 'Xvfb :99 -screen 0 1280x720x24 >/dev/null 2>&1 & sleep 1; exec timeout "$0" ./Ikemen_GO_Linux "$@"' "$seconds" \
 		-p1 "$p1" -p2 "$p2" -p2.color 2 ${lives[@]+"${lives[@]}"} ${powers[@]+"${powers[@]}"} -s "$stage" \
-		-rounds 1 -debugdump -nosound -windowed -loadmotif 1 >"$stdout"
+		-rounds 1 -debugdump ${mute[@]+"${mute[@]}"} -windowed -loadmotif 1 >"$stdout"
 }

@@ -3,6 +3,7 @@
 //
 //	game-trace extract -in STDOUT -out FILE [-frames N]
 //	game-trace compare [-content DIR] [-update-baseline [-allow-lower]] MATCHDIR...
+//	game-trace sound -match MATCHDIR [-content DIR] -raw FILE -stdout FILE < STDOUT
 //
 // and, for the side-by-side videos (docs/fidelity-videos.md):
 //
@@ -29,12 +30,13 @@ var errUsage = errors.New("usage")
 const usage = `usage:
   game-trace extract -in STDOUT -out FILE [-frames N]
   game-trace compare [-content DIR] [-update-baseline [-allow-lower]] MATCHDIR...
+  game-trace sound -match MATCHDIR [-content DIR] -raw FILE -stdout FILE < STDOUT
   game-trace replay -match MATCHDIR -out FILE
   game-trace video-frames -ikemen-out F -ikemen-shots GLOB -game-out F -game-shots GLOB -max N -dir DIR
   game-trace video-text -match MATCHDIR [-content DIR] -ikemen DIR -frames N -dir DIR`
 
 func main() {
-	err := run(os.Args[1:], os.Stdout)
+	err := run(os.Args[1:], os.Stdin, os.Stdout)
 	if err == nil {
 		return
 	}
@@ -46,7 +48,7 @@ func main() {
 	os.Exit(1)
 }
 
-func run(args []string, stdout io.Writer) error {
+func run(args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) == 0 {
 		return fmt.Errorf("%w: no command", errUsage)
 	}
@@ -55,6 +57,8 @@ func run(args []string, stdout io.Writer) error {
 		return runExtract(args[1:])
 	case "compare":
 		return runCompare(args[1:], stdout)
+	case "sound":
+		return runSound(args[1:], stdin)
 	case "replay":
 		return runReplay(args[1:])
 	case "video-frames":

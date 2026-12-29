@@ -89,6 +89,7 @@ function matchOf(overrides: Partial<FlowMatch> = {}): FlowMatch {
     wins: [0, 0],
     fighters: [] as never,
     cues: [],
+    soundGains: [],
     scene: { ops: [], bodies: [] },
     ...overrides,
   };

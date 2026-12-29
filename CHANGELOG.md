@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.84.0] - 2026-12-29
+
+### Added
+
+- A sound of a move plays as in Ikemen GO v1.0.0: its volume, its speed, its repeats, its priority, and the side of the screen it comes from, which follows the fighter. A hit is heard from the fighter hit.
+- `SndPan`: a move can send its sound from one side to the other while it plays.
+- The echo of a K.O. for the characters that ask for one.
+
+### Changed
+
+- A sound that must stop when its fighter is hit or changes its move does. A round that ends stops every sound, as in Ikemen GO.
+- On the web, the sounds and the music wait with the match while the tab is hidden.
+
+### Fixed
+
+- A helper's sounds have channels of their own: they no longer cut those of its player.
+- The volume a dialogue names for its sound is used, and the sound comes from its fighter.
+
 ## [0.83.0] - 2026-12-29
 
 ### Added
@@ -1070,7 +1088,8 @@ Fights follow the last stable release of Ikemen GO, v1.0.0, no longer a developm
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.83.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.84.0...HEAD
+[0.84.0]: https://github.com/openkakutou/game/compare/v0.83.0...v0.84.0
 [0.83.0]: https://github.com/openkakutou/game/compare/v0.82.0...v0.83.0
 [0.82.0]: https://github.com/openkakutou/game/compare/v0.81.0...v0.82.0
 [0.81.0]: https://github.com/openkakutou/game/compare/v0.80.0...v0.81.0

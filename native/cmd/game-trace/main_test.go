@@ -62,7 +62,7 @@ func copyMatch(t *testing.T) string {
 func TestCompare_PrintsTheReportLine(t *testing.T) {
 	var out strings.Builder
 
-	err := run([]string{"compare", "-content", referenceDir, copyMatch(t)}, &out)
+	err := run([]string{"compare", "-content", referenceDir, copyMatch(t)}, nil, &out)
 
 	if err != nil {
 		t.Fatal(err)
@@ -80,7 +80,7 @@ func TestCompare_RefusesToLowerABaselineUnlessAllowed(t *testing.T) {
 	}
 	var out strings.Builder
 
-	err := run([]string{"compare", "-content", referenceDir, "-update-baseline", dir}, &out)
+	err := run([]string{"compare", "-content", referenceDir, "-update-baseline", dir}, nil, &out)
 
 	if err == nil || !strings.Contains(err.Error(), "-allow-lower") {
 		t.Fatalf("error %v, want a refusal naming -allow-lower", err)
@@ -89,7 +89,7 @@ func TestCompare_RefusesToLowerABaselineUnlessAllowed(t *testing.T) {
 		t.Fatalf("baseline %+v changed after a refusal", b)
 	}
 
-	err = run([]string{"compare", "-content", referenceDir, "-update-baseline", "-allow-lower", dir}, &out)
+	err = run([]string{"compare", "-content", referenceDir, "-update-baseline", "-allow-lower", dir}, nil, &out)
 
 	if err != nil {
 		t.Fatal(err)
@@ -108,7 +108,7 @@ func TestExtract_WritesTheTrace(t *testing.T) {
 	}
 	out := filepath.Join(dir, "ikemen.jsonl")
 
-	if err := run([]string{"extract", "-in", in, "-out", out, "-frames", "2"}, nil); err != nil {
+	if err := run([]string{"extract", "-in", in, "-out", out, "-frames", "2"}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(out)
@@ -119,7 +119,7 @@ func TestExtract_WritesTheTrace(t *testing.T) {
 		t.Fatalf("trace has %d lines, want 2", lines)
 	}
 
-	err = run([]string{"extract", "-in", in, "-out", out, "-frames", "3"}, nil)
+	err = run([]string{"extract", "-in", in, "-out", out, "-frames", "3"}, nil, nil)
 
 	if err == nil || !strings.Contains(err.Error(), "holds 2 frames, the script has 3") {
 		t.Fatalf("error %v, want a frame count mismatch", err)
@@ -135,7 +135,7 @@ func TestRun_UsageErrors(t *testing.T) {
 		"unknown flag":     {"compare", "-nope", "x"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if err := run(args, nil); !errors.Is(err, errUsage) {
+			if err := run(args, nil, nil); !errors.Is(err, errUsage) {
 				t.Fatalf("error %v, want a usage error", err)
 			}
 		})
@@ -145,7 +145,7 @@ func TestRun_UsageErrors(t *testing.T) {
 func TestReplay_WritesTheGamesReplayOfTheMatch(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "match.replay")
 
-	err := run([]string{"replay", "-match", matchDir, "-content", referenceDir, "-out", out}, io.Discard)
+	err := run([]string{"replay", "-match", matchDir, "-content", referenceDir, "-out", out}, nil, io.Discard)
 
 	if err != nil {
 		t.Fatal(err)
@@ -202,7 +202,7 @@ func TestVideoFrames_NumbersEachSidesImagesByTick(t *testing.T) {
 	gameOut, gameGlob := shotsOf(t, gameDir, "tick-%03d.png", 1, 2, 3, 4, 5)
 	var stdout strings.Builder
 
-	err := run([]string{"video-frames", "-ikemen-out", ikemenOut, "-ikemen-shots", ikemenGlob, "-game-out", gameOut, "-game-shots", gameGlob, "-max", "999", "-dir", out}, &stdout)
+	err := run([]string{"video-frames", "-ikemen-out", ikemenOut, "-ikemen-shots", ikemenGlob, "-game-out", gameOut, "-game-shots", gameGlob, "-max", "999", "-dir", out}, nil, &stdout)
 
 	if err != nil {
 		t.Fatal(err)
@@ -229,7 +229,7 @@ func TestVideoFrames_StopsAtTheMaximum(t *testing.T) {
 	gameOut, gameGlob := shotsOf(t, gameDir, "tick-%03d.png", 1, 2, 3)
 	var stdout strings.Builder
 
-	err := run([]string{"video-frames", "-ikemen-out", ikemenOut, "-ikemen-shots", ikemenGlob, "-game-out", gameOut, "-game-shots", gameGlob, "-max", "2", "-dir", out}, &stdout)
+	err := run([]string{"video-frames", "-ikemen-out", ikemenOut, "-ikemen-shots", ikemenGlob, "-game-out", gameOut, "-game-shots", gameGlob, "-max", "2", "-dir", out}, nil, &stdout)
 
 	if err != nil || stdout.String() != "frames=2\n" {
 		t.Fatalf("(%q, %v), want frames=2", stdout.String(), err)
@@ -244,7 +244,7 @@ func TestVideoFrames_FailsWhenImagesAreMissing(t *testing.T) {
 	ikemenOut, _ := shotsOf(t, ikemenDir, "Ikemen_GO%03d.png", 1, 2, 3)
 	gameOut, gameGlob := shotsOf(t, gameDir, "tick-%03d.png", 1, 2, 3)
 
-	err := run([]string{"video-frames", "-ikemen-out", ikemenOut, "-ikemen-shots", filepath.Join(ikemenDir, "none*.png"), "-game-out", gameOut, "-game-shots", gameGlob, "-max", "999", "-dir", out}, io.Discard)
+	err := run([]string{"video-frames", "-ikemen-out", ikemenOut, "-ikemen-shots", filepath.Join(ikemenDir, "none*.png"), "-game-out", gameOut, "-game-shots", gameGlob, "-max", "999", "-dir", out}, nil, io.Discard)
 
 	if err == nil || !strings.Contains(err.Error(), "no image") {
 		t.Errorf("error %v, want one saying there is no image", err)
@@ -262,7 +262,7 @@ func TestVideoText_WritesTheFrameTextsAndTheCaptions(t *testing.T) {
 
 	var stdout strings.Builder
 
-	err := run([]string{"video-text", "-match", copyMatch(t), "-content", referenceDir, "-ikemen", ikemen, "-frames", "999", "-dir", out}, &stdout)
+	err := run([]string{"video-text", "-match", copyMatch(t), "-content", referenceDir, "-ikemen", ikemen, "-frames", "999", "-dir", out}, nil, &stdout)
 
 	if err != nil {
 		t.Fatal(err)
@@ -288,7 +288,7 @@ func TestVideoText_NeedsABaseline(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err := run([]string{"video-text", "-match", dir, "-content", referenceDir, "-ikemen", t.TempDir(), "-frames", "9", "-dir", t.TempDir()}, io.Discard)
+	err := run([]string{"video-text", "-match", dir, "-content", referenceDir, "-ikemen", t.TempDir(), "-frames", "9", "-dir", t.TempDir()}, nil, io.Discard)
 
 	if err == nil || !strings.Contains(err.Error(), "baseline") {
 		t.Errorf("error %v, want one naming the baseline", err)
@@ -305,7 +305,7 @@ func TestVideoText_AVideoShorterThanTheIdenticalRunIsIdenticalThroughout(t *test
 	}
 	var stdout strings.Builder
 
-	err := run([]string{"video-text", "-match", matchDir, "-content", referenceDir, "-ikemen", ikemen, "-frames", "50", "-dir", out}, &stdout)
+	err := run([]string{"video-text", "-match", matchDir, "-content", referenceDir, "-ikemen", ikemen, "-frames", "50", "-dir", out}, nil, &stdout)
 
 	if err != nil || stdout.String() != "identical=50\n" {
 		t.Fatalf("(%q, %v), want identical=50", stdout.String(), err)

@@ -13,6 +13,7 @@ import (
 
 	"github.com/openkakutou/character"
 	"github.com/openkakutou/game/native/internal/game"
+	"github.com/openkakutou/game/native/internal/musicloop"
 	"github.com/openkakutou/game/native/internal/ui"
 	"github.com/veandco/go-sdl2/mix"
 	"github.com/veandco/go-sdl2/sdl"
@@ -22,29 +23,24 @@ const (
 	sampleRate   = 44100
 	mixChannels  = game.WavChannels // maximum simultaneous fighter effects, Ikemen GO's default
 	menuChannels = 4                // maximum simultaneous menu sounds
-	// The two channel groups: a match ending or starting halts the fighters'
-	// effects only, so the menu sound that caused it is heard.
-	fighterGroup = 1
-	menuGroup    = 2
-	// storyboardSheet is the chunkKey sheet of a storyboard's sounds, and
+	menuGroup    = 1                // the mixer's group of the menu channels
+	// storyboardSheet is the sampleKey sheet of a storyboard's sounds, and
 	// storyboardSlot the fighter a storyboard's sound plays for on the
 	// fighters' channels: no match has either.
 	storyboardSheet = -1
 	storyboardSlot  = -1
-	// musicChannel is the channel after the others, which plays the music a
-	// looper feeds (see playLooped).
+	// musicChannel is the channel after the others, which plays the music the
+	// mixer's own player cannot (see playLooped).
 	musicChannel = mixChannels + menuChannels
 )
 
-// chunkKey identifies one character sample, or one common sample when
+// sampleKey identifies one character sample, or one common sample when
 // common is true (sheet is then ignored); sheet is the member of the match
 // the sample is from (see game.Match.SheetOf).
-type chunkKey struct {
+type sampleKey struct {
 	sheet           int
 	group, sample   int
 	common, lifebar bool
-	// start is the first sample of a storyboard sound that starts later.
-	start int
 }
 
 // Player owns the mixer. The zero value and a nil *Player are silent no-ops,
@@ -82,19 +78,20 @@ type Player struct {
 	// demo is the title's demo match whose effects play, owner of no music.
 	demo  *game.Match
 	music *mix.Music
-	// looped is whether the music playing is a looper's, on musicChannel,
-	// which plays silence under feed's looper; silence is that chunk.
-	looped  bool
-	feed    musicFeed
-	silence *mix.Chunk
+	// looped is whether the music playing is musicVoice's.
+	looped     bool
+	musicVoice voice
+	silence    *mix.Chunk // what the mixer plays under the voices
 	// musicData is the music file's bytes, which the mixer streams from.
 	musicData []byte
-	chunks    map[chunkKey]*mix.Chunk // a nil chunk records a failed load (warned once)
+	samples   map[sampleKey]*sample // a nil sample records a failed load (warned once)
 	cues      []game.Cue
 	dropped   int // cues refused for lack of a free channel
 	// slots mirrors the fighter channels 0..mixChannels-1 for RequestSlot;
 	// started numbers the effects in play order.
-	slots   []game.SoundSlot
+	slots []game.SoundSlot
+	// voices are what the fighter channels play, by channel.
+	voices  [mixChannels]voice
 	started int64
 	// loopRestarts counts the menu track's restarts from its loopStartMs.
 	loopRestarts int
@@ -109,7 +106,7 @@ var openAudio = mix.OpenAudio
 
 // New opens the mixer. On failure it logs one warning and returns a silent Player.
 func New() *Player {
-	p := &Player{warnf: log.Printf, infof: log.Printf, chunks: map[chunkKey]*mix.Chunk{}, menuChunks: map[ui.Asset]*mix.Chunk{}}
+	p := &Player{warnf: log.Printf, infof: log.Printf, samples: map[sampleKey]*sample{}, menuChunks: map[ui.Asset]*mix.Chunk{}}
 	if err := mix.Init(mix.INIT_OGG | mix.INIT_MP3 | mix.INIT_FLAC); err != nil {
 		p.warnf("audio: some music decoders are unavailable: %v", err)
 	}
@@ -119,8 +116,13 @@ func New() *Player {
 		return p
 	}
 	mix.AllocateChannels(musicChannel + 1)
-	mix.GroupChannels(0, mixChannels-1, fighterGroup)
 	mix.GroupChannels(mixChannels, mixChannels+menuChannels-1, menuGroup)
+	if err := p.openVoices(); err != nil {
+		p.warnf("audio: cannot play through the mixer, playing without sound: %v", err)
+		mix.CloseAudio()
+		mix.Quit()
+		return p
+	}
 	p.open = true
 	return p
 }
@@ -210,8 +212,8 @@ func (p *Player) Update(f *game.Flow) {
 	if demo := f.DemoMatch(); demo != p.demo {
 		// Another demo, or none: like a match of its own, it leaves no effect
 		// playing nor sound cached for the next one's fighters.
-		mix.HaltGroup(fighterGroup)
-		p.freeChunks()
+		p.endVoices()
+		p.freeSamples()
 		p.demo = demo
 	}
 	if p.owner == nil {
@@ -242,6 +244,7 @@ func (p *Player) playCues(f *game.Flow, m *game.Match) {
 		}
 		p.playCue(f, c)
 	}
+	p.stepVoices(m)
 }
 
 // holdForPause pauses the music and every playing effect when the pause menu
@@ -263,8 +266,8 @@ func (p *Player) holdForPause(paused bool) {
 func (p *Player) stopAll() {
 	p.holdForPause(false)
 	p.stopMusic()
-	mix.HaltGroup(fighterGroup)
-	p.freeChunks()
+	p.endVoices()
+	p.freeSamples()
 }
 
 // stopMusic halts and frees the music, whoever owns it; effects play on.
@@ -272,10 +275,9 @@ func (p *Player) stopMusic() {
 	p.menuPlaying = false
 	p.storyboardMusic = false
 	p.looped = false
-	p.feed.looper.Store(nil)
+	p.musicVoice.stop()
 	p.applyMusicVolume()
 	mix.HaltMusic()
-	mix.HaltChannel(musicChannel)
 	if p.music != nil {
 		p.music.Free()
 		p.music = nil
@@ -283,14 +285,7 @@ func (p *Player) stopMusic() {
 	}
 }
 
-func (p *Player) freeChunks() {
-	for k, c := range p.chunks {
-		if c != nil {
-			c.Free()
-		}
-		delete(p.chunks, k)
-	}
-}
+func (p *Player) freeSamples() { clear(p.samples) }
 
 func (p *Player) startMusic(fsys fs.FS, path string) {
 	data, err := fs.ReadFile(fsys, path)
@@ -447,20 +442,20 @@ func (p *Player) loadMenuChunk(asset ui.Asset) *mix.Chunk {
 }
 
 func (p *Player) playCue(f *game.Flow, c game.Cue) {
-	key := chunkKey{sheet: f.CueSheet(c), group: c.Group, sample: c.Sample, common: c.Common, lifebar: c.Lifebar}
+	key := sampleKey{sheet: f.CueSheet(c), group: c.Group, sample: c.Sample, common: c.Common, lifebar: c.Lifebar}
 	if c.Common {
 		key.sheet = 0
 	}
-	chunk, seen := p.chunks[key]
+	found, seen := p.samples[key]
 	if !seen {
 		var err error
-		if chunk, err = loadChunk(f, c); err != nil {
+		found, err = loadSample(f, c)
+		if err != nil {
 			p.warnf("audio: skipping sound %d,%d of player %d: %v", c.Group, c.Sample, c.Slot+1, err)
-			chunk = nil
 		}
-		p.chunks[key] = chunk
+		p.samples[key] = found
 	}
-	if chunk == nil {
+	if found == nil {
 		return
 	}
 	channel := p.requestChannel(c)
@@ -468,31 +463,26 @@ func (p *Player) playCue(f *game.Flow, c game.Cue) {
 		p.dropped++ // lowpriority on a busy channel, or nothing to cut
 		return
 	}
-	mix.HaltChannel(channel)
-	if _, err := chunk.Play(channel, 0); err != nil {
-		p.dropped++
-		return
-	}
+	looper := musicloop.New(found.pcm, sampleRate, musicloop.Options{
+		Loop: c.Plays != 1, LoopCount: c.Plays, LoopStart: c.LoopStart, LoopEnd: c.LoopEnd,
+		StartPosition: c.StartPosition, SourceRate: found.rate, FreqMul: float32(c.FreqMul),
+	})
+	p.voices[channel].play(c.ID, looper, c.Left, c.Right)
 	p.started++
-	p.slots[channel] = game.SoundSlot{Fighter: c.Slot, ChannelNo: c.Channel, Playing: true, Started: p.started}
+	p.slots[channel] = game.SoundSlot{Owner: c.Owner, ChannelNo: c.Channel, Playing: true, Priority: c.Priority, Started: p.started}
 }
 
-// stopCue is a StopSnd (stopSnd.Run): every fighter sound for channel -1,
-// else the fighter's sound on that channel.
+// stopCue ends the sounds the cue stops.
 func (p *Player) stopCue(c game.Cue) {
-	if c.Channel < 0 {
-		mix.HaltGroup(fighterGroup)
-		return
-	}
 	for i, s := range p.slots {
-		if s.Fighter == c.Slot && s.ChannelNo == c.Channel {
-			mix.HaltChannel(i)
+		if c.Stops(p.voices[i].id, s) {
+			p.voices[i].stop()
 		}
 	}
 }
 
 // requestChannel returns the fighter channel the cue plays on, -1 to drop it
-// (game.RequestSlot), reading which channels still play from the mixer.
+// (game.RequestSlot).
 func (p *Player) requestChannel(c game.Cue) int {
 	if p.slots == nil {
 		p.slots = make([]game.SoundSlot, mixChannels)
@@ -501,17 +491,17 @@ func (p *Player) requestChannel(c game.Cue) int {
 		}
 	}
 	for i := range p.slots {
-		p.slots[i].Playing = mix.Playing(i) != 0
+		p.slots[i].Playing = p.voices[i].playing()
 	}
-	return game.RequestSlot(p.slots, c.Slot, c.Channel, c.LowPriority)
+	return game.RequestSlot(p.slots, c.Owner, c.Channel, c.Priority, c.LowPriority)
 }
 
-func loadChunk(f *game.Flow, c game.Cue) (*mix.Chunk, error) {
+func loadSample(f *game.Flow, c game.Cue) (*sample, error) {
 	snd, err := f.FindCueSound(c)
 	if err != nil {
 		return nil, err
 	}
-	return chunkOf(snd)
+	return sampleOf(snd)
 }
 
 // chunkOf is the mixer chunk of a decoded sound.

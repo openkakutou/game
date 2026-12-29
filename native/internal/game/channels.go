@@ -7,30 +7,33 @@ const WavChannels = 32
 
 // SoundSlot is one mixer channel of the fighters' effect pool.
 type SoundSlot struct {
-	Fighter int // the slot of the fighter that plays it
+	Owner int // the Cue.Owner that plays it
 	// ChannelNo is the PlaySnd channel the slot plays, -1 for none.
 	ChannelNo int
 	Playing   bool
+	// Priority is the sound's, which one of a lower priority does not cut if it has a channel.
+	Priority int
 	// Started orders the sounds by start, oldest lowest.
 	Started int64
 }
 
 // RequestSlot returns the slot a fighter's sound plays on, -1 when it is
-// dropped, after Ikemen GO's SoundChannels.Request (src/sound.go:1234-1330,
-// commit 54d4148a, without per-sound priority, which the engine does not
-// report): the fighter's own slot on that channel is reused, cutting its
-// sound unless lowPriority; else a free slot; else, unless lowPriority, the
-// oldest unnumbered sound is cut, then the oldest numbered one.
-func RequestSlot(slots []SoundSlot, slot, channelNo int, lowPriority bool) int {
+// dropped, after Ikemen GO's SoundChannels.Request (v1.0.0, sound.go:1142-1250):
+// the owner's own slot on that channel is reused, cutting its sound unless
+// lowPriority or a higher priority; else a free slot; else, unless lowPriority,
+// the oldest unnumbered sound is cut, then the oldest numbered one, those of a
+// higher priority left out.
+// shortcut: Ikemen GO has WavChannels slots for each player, here they are shared.
+func RequestSlot(slots []SoundSlot, owner, channelNo, priority int, lowPriority bool) int {
 	if channelNo < 0 || channelNo >= WavChannels {
 		channelNo = -1
 	}
 	if channelNo >= 0 {
 		for i, s := range slots {
-			if s.Fighter != slot || s.ChannelNo != channelNo {
+			if s.Owner != owner || s.ChannelNo != channelNo {
 				continue
 			}
-			if s.Playing && lowPriority {
+			if s.Playing && (lowPriority || priority < s.Priority) {
 				return -1
 			}
 			return i
@@ -46,6 +49,9 @@ func RequestSlot(slots []SoundSlot, slot, channelNo int, lowPriority bool) int {
 	}
 	oldest, oldestNumbered := -1, -1
 	for i, s := range slots {
+		if s.ChannelNo >= 0 && priority < s.Priority {
+			continue
+		}
 		if s.ChannelNo < 0 {
 			if oldest < 0 || s.Started < slots[oldest].Started {
 				oldest = i

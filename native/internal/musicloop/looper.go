@@ -1,5 +1,5 @@
-// Package musicloop plays a decoded music track the way Ikemen GO's background
-// music does: from a start position, looping between two points a number of
+// Package musicloop plays a decoded sound the way Ikemen GO's sounds and background
+// music do: from a start position, looping between two points a number of
 // times, at a speed. SDL_mixer's own music player has none of these, so the
 // native build decodes the track and feeds the mixer through this looper. The
 // package depends on nothing of SDL, so it is tested without a sound device.
@@ -68,7 +68,10 @@ func New(pcm []byte, deviceRate int, o Options) *Looper {
 	if end := toFrames(o.LoopEnd); end > l.start && end < frames {
 		l.end = end
 	}
-	l.pos = float64(min(max(toFrames(o.StartPosition), 0), frames))
+	// A start outside the track is refused, and it plays from 0 (Seek of beep's decoders).
+	if from := toFrames(o.StartPosition); from > 0 && from <= frames {
+		l.pos = float64(from)
+	}
 	return l
 }
 

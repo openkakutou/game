@@ -26,6 +26,7 @@ import type {
   RoundOutcome,
   SavedFile,
   SoundCue,
+  SoundGain,
   StoryboardFrame,
   StoryboardMusicCommand,
   StoryboardSoundCue,
@@ -404,14 +405,34 @@ function parseFighter(value: unknown, index: number): FighterSnapshot | string {
   return value as unknown as FighterSnapshot;
 }
 
+const CUE_NUMBERS = [
+  "id",
+  "owner",
+  "group",
+  "sample",
+  "channel",
+  "priority",
+  "freqMul",
+  "plays",
+  "loopStart",
+  "loopEnd",
+  "startPosition",
+  "left",
+  "right",
+] as const;
+
+function isSoundGain(value: unknown): value is SoundGain {
+  return (
+    Array.isArray(value) && value.length === 3 && value.every(isFiniteNumber)
+  );
+}
+
 function parseCue(value: unknown): SoundCue | string {
   if (!isRecord(value)) return "a sound cue is not an object";
   if (!isSlot(value.slot)) return "a sound cue has no fighter slot";
-  if (!isFiniteNumber(value.group) || !isFiniteNumber(value.sample)) {
-    return "a sound cue has no numeric group and sample";
+  for (const key of CUE_NUMBERS) {
+    if (!isFiniteNumber(value[key])) return `a sound cue has no numeric ${key}`;
   }
-  if (!isFiniteNumber(value.channel))
-    return "a sound cue has no numeric channel";
   for (const flag of ["common", "stop", "lowPriority", "lifebar"] as const) {
     if (typeof value[flag] !== "boolean") {
       return `a sound cue has no boolean ${flag}`;
@@ -490,6 +511,10 @@ function parseSnapshot(
     if (typeof cue === "string") return { ok: false, error: cue };
     cues.push(cue);
   }
+  const { soundGains } = reply;
+  if (!Array.isArray(soundGains) || !soundGains.every(isSoundGain)) {
+    return { ok: false, error: "match snapshot has no sound gains" };
+  }
   const scene = parseScene(reply.scene);
   if (typeof scene === "string") return { ok: false, error: scene };
   return {
@@ -506,6 +531,7 @@ function parseSnapshot(
       wins: [wins[0], wins[1]],
       fighters,
       cues,
+      soundGains,
       scene,
     },
   };

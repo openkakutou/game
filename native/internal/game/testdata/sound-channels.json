@@ -2,123 +2,437 @@
   {
     "name": "a sound with no channel takes the first free slot",
     "slots": [
-      { "fighter": 0, "channel": -1, "playing": true, "started": 0 },
-      { "fighter": 0, "channel": -1, "playing": false, "started": 0 },
-      { "fighter": 0, "channel": -1, "playing": false, "started": 0 },
-      { "fighter": 0, "channel": -1, "playing": false, "started": 0 }
+      {
+        "owner": 0,
+        "channel": -1,
+        "playing": true,
+        "started": 0,
+        "priority": 0
+      },
+      {
+        "owner": 0,
+        "channel": -1,
+        "playing": false,
+        "started": 0,
+        "priority": 0
+      },
+      {
+        "owner": 0,
+        "channel": -1,
+        "playing": false,
+        "started": 0,
+        "priority": 0
+      },
+      {
+        "owner": 0,
+        "channel": -1,
+        "playing": false,
+        "started": 0,
+        "priority": 0
+      }
     ],
-    "fighter": 0,
+    "owner": 0,
     "channel": -1,
     "lowPriority": false,
-    "want": 1
+    "want": 1,
+    "priority": 0
   },
   {
     "name": "the fighter's own slot on the channel is reused, its sound cut",
     "slots": [
-      { "fighter": 0, "channel": -1, "playing": false, "started": 0 },
-      { "fighter": 0, "channel": -1, "playing": false, "started": 0 },
-      { "fighter": 0, "channel": 0, "playing": true, "started": 0 },
-      { "fighter": 0, "channel": -1, "playing": false, "started": 0 }
+      {
+        "owner": 0,
+        "channel": -1,
+        "playing": false,
+        "started": 0,
+        "priority": 0
+      },
+      {
+        "owner": 0,
+        "channel": -1,
+        "playing": false,
+        "started": 0,
+        "priority": 0
+      },
+      {
+        "owner": 0,
+        "channel": 0,
+        "playing": true,
+        "started": 0,
+        "priority": 0
+      },
+      {
+        "owner": 0,
+        "channel": -1,
+        "playing": false,
+        "started": 0,
+        "priority": 0
+      }
     ],
-    "fighter": 0,
+    "owner": 0,
     "channel": 0,
     "lowPriority": false,
-    "want": 2
+    "want": 2,
+    "priority": 0
   },
   {
     "name": "a channel belongs to one fighter: another's is not touched",
     "slots": [
-      { "fighter": 1, "channel": 0, "playing": true, "started": 0 },
-      { "fighter": 0, "channel": -1, "playing": false, "started": 0 },
-      { "fighter": 0, "channel": -1, "playing": false, "started": 0 },
-      { "fighter": 0, "channel": -1, "playing": false, "started": 0 }
+      {
+        "owner": 1,
+        "channel": 0,
+        "playing": true,
+        "started": 0,
+        "priority": 0
+      },
+      {
+        "owner": 0,
+        "channel": -1,
+        "playing": false,
+        "started": 0,
+        "priority": 0
+      },
+      {
+        "owner": 0,
+        "channel": -1,
+        "playing": false,
+        "started": 0,
+        "priority": 0
+      },
+      {
+        "owner": 0,
+        "channel": -1,
+        "playing": false,
+        "started": 0,
+        "priority": 0
+      }
     ],
-    "fighter": 0,
+    "owner": 0,
     "channel": 0,
     "lowPriority": false,
-    "want": 1
+    "want": 1,
+    "priority": 0
   },
   {
     "name": "a low priority sound is dropped while its channel plays",
     "slots": [
-      { "fighter": 0, "channel": -1, "playing": false, "started": 0 },
-      { "fighter": 0, "channel": 3, "playing": true, "started": 0 },
-      { "fighter": 0, "channel": -1, "playing": false, "started": 0 },
-      { "fighter": 0, "channel": -1, "playing": false, "started": 0 }
+      {
+        "owner": 0,
+        "channel": -1,
+        "playing": false,
+        "started": 0,
+        "priority": 0
+      },
+      {
+        "owner": 0,
+        "channel": 3,
+        "playing": true,
+        "started": 0,
+        "priority": 0
+      },
+      {
+        "owner": 0,
+        "channel": -1,
+        "playing": false,
+        "started": 0,
+        "priority": 0
+      },
+      {
+        "owner": 0,
+        "channel": -1,
+        "playing": false,
+        "started": 0,
+        "priority": 0
+      }
     ],
-    "fighter": 0,
+    "owner": 0,
     "channel": 3,
     "lowPriority": true,
-    "want": -1
+    "want": -1,
+    "priority": 0
   },
   {
     "name": "a low priority sound plays once its channel is silent",
     "slots": [
-      { "fighter": 0, "channel": -1, "playing": false, "started": 0 },
-      { "fighter": 0, "channel": 3, "playing": false, "started": 0 },
-      { "fighter": 0, "channel": -1, "playing": false, "started": 0 },
-      { "fighter": 0, "channel": -1, "playing": false, "started": 0 }
+      {
+        "owner": 0,
+        "channel": -1,
+        "playing": false,
+        "started": 0,
+        "priority": 0
+      },
+      {
+        "owner": 0,
+        "channel": 3,
+        "playing": false,
+        "started": 0,
+        "priority": 0
+      },
+      {
+        "owner": 0,
+        "channel": -1,
+        "playing": false,
+        "started": 0,
+        "priority": 0
+      },
+      {
+        "owner": 0,
+        "channel": -1,
+        "playing": false,
+        "started": 0,
+        "priority": 0
+      }
     ],
-    "fighter": 0,
+    "owner": 0,
     "channel": 3,
     "lowPriority": true,
-    "want": 1
+    "want": 1,
+    "priority": 0
   },
   {
     "name": "a channel out of range is no channel",
     "slots": [
-      { "fighter": 0, "channel": 32, "playing": true, "started": 1 },
-      { "fighter": 0, "channel": -1, "playing": true, "started": 2 },
-      { "fighter": 0, "channel": -1, "playing": true, "started": 3 },
-      { "fighter": 0, "channel": -1, "playing": false, "started": 0 }
+      {
+        "owner": 0,
+        "channel": 32,
+        "playing": true,
+        "started": 1,
+        "priority": 0
+      },
+      {
+        "owner": 0,
+        "channel": -1,
+        "playing": true,
+        "started": 2,
+        "priority": 0
+      },
+      {
+        "owner": 0,
+        "channel": -1,
+        "playing": true,
+        "started": 3,
+        "priority": 0
+      },
+      {
+        "owner": 0,
+        "channel": -1,
+        "playing": false,
+        "started": 0,
+        "priority": 0
+      }
     ],
-    "fighter": 0,
+    "owner": 0,
     "channel": 32,
     "lowPriority": false,
-    "want": 3
+    "want": 3,
+    "priority": 0
   },
   {
     "name": "all busy: the oldest sound with no channel is cut first",
     "slots": [
-      { "fighter": 0, "channel": 5, "playing": true, "started": 1 },
-      { "fighter": 0, "channel": -1, "playing": true, "started": 2 },
-      { "fighter": 0, "channel": -1, "playing": true, "started": 3 }
+      {
+        "owner": 0,
+        "channel": 5,
+        "playing": true,
+        "started": 1,
+        "priority": 0
+      },
+      {
+        "owner": 0,
+        "channel": -1,
+        "playing": true,
+        "started": 2,
+        "priority": 0
+      },
+      {
+        "owner": 0,
+        "channel": -1,
+        "playing": true,
+        "started": 3,
+        "priority": 0
+      }
     ],
-    "fighter": 1,
+    "owner": 1,
     "channel": -1,
     "lowPriority": false,
-    "want": 1
+    "want": 1,
+    "priority": 0
   },
   {
     "name": "all busy on a channel: the oldest is cut",
     "slots": [
-      { "fighter": 0, "channel": 4, "playing": true, "started": 1 },
-      { "fighter": 0, "channel": 5, "playing": true, "started": 2 },
-      { "fighter": 0, "channel": 6, "playing": true, "started": 0 }
+      {
+        "owner": 0,
+        "channel": 4,
+        "playing": true,
+        "started": 1,
+        "priority": 0
+      },
+      {
+        "owner": 0,
+        "channel": 5,
+        "playing": true,
+        "started": 2,
+        "priority": 0
+      },
+      {
+        "owner": 0,
+        "channel": 6,
+        "playing": true,
+        "started": 0,
+        "priority": 0
+      }
     ],
-    "fighter": 1,
+    "owner": 1,
     "channel": -1,
     "lowPriority": false,
-    "want": 2
+    "want": 2,
+    "priority": 0
   },
   {
     "name": "all busy: a low priority sound is dropped",
     "slots": [
-      { "fighter": 0, "channel": -1, "playing": true, "started": 1 },
-      { "fighter": 0, "channel": -1, "playing": true, "started": 2 },
-      { "fighter": 0, "channel": -1, "playing": true, "started": 3 }
+      {
+        "owner": 0,
+        "channel": -1,
+        "playing": true,
+        "started": 1,
+        "priority": 0
+      },
+      {
+        "owner": 0,
+        "channel": -1,
+        "playing": true,
+        "started": 2,
+        "priority": 0
+      },
+      {
+        "owner": 0,
+        "channel": -1,
+        "playing": true,
+        "started": 3,
+        "priority": 0
+      }
     ],
-    "fighter": 1,
+    "owner": 1,
     "channel": -1,
     "lowPriority": true,
-    "want": -1
+    "want": -1,
+    "priority": 0
   },
   {
     "name": "no slot at all: dropped",
     "slots": [],
-    "fighter": 0,
+    "owner": 0,
     "channel": -1,
     "lowPriority": false,
-    "want": -1
+    "want": -1,
+    "priority": 0
+  },
+  {
+    "name": "a sound of a higher priority on the channel is not cut",
+    "slots": [
+      {
+        "owner": 0,
+        "channel": 1,
+        "playing": true,
+        "started": 0,
+        "priority": 2
+      }
+    ],
+    "owner": 0,
+    "channel": 1,
+    "lowPriority": false,
+    "want": -1,
+    "priority": 1
+  },
+  {
+    "name": "one of the same priority is",
+    "slots": [
+      {
+        "owner": 0,
+        "channel": 1,
+        "playing": true,
+        "started": 0,
+        "priority": 2
+      }
+    ],
+    "owner": 0,
+    "channel": 1,
+    "lowPriority": false,
+    "want": 0,
+    "priority": 2
+  },
+  {
+    "name": "all busy: a sound of a higher priority is left out of the ones to cut",
+    "slots": [
+      {
+        "owner": 0,
+        "channel": 1,
+        "playing": true,
+        "started": 0,
+        "priority": 3
+      },
+      {
+        "owner": 0,
+        "channel": 2,
+        "playing": true,
+        "started": 1,
+        "priority": 0
+      }
+    ],
+    "owner": 1,
+    "channel": -1,
+    "lowPriority": false,
+    "want": 1,
+    "priority": 0
+  },
+  {
+    "name": "all of a higher priority: dropped",
+    "slots": [
+      {
+        "owner": 0,
+        "channel": 1,
+        "playing": true,
+        "started": 0,
+        "priority": 3
+      },
+      {
+        "owner": 0,
+        "channel": 2,
+        "playing": true,
+        "started": 1,
+        "priority": 1
+      }
+    ],
+    "owner": 1,
+    "channel": -1,
+    "lowPriority": false,
+    "want": -1,
+    "priority": 0
+  },
+  {
+    "name": "a priority protects no sound without a channel",
+    "slots": [
+      {
+        "owner": 0,
+        "channel": -1,
+        "playing": true,
+        "started": 0,
+        "priority": 3
+      },
+      {
+        "owner": 0,
+        "channel": 1,
+        "playing": true,
+        "started": 1,
+        "priority": 0
+      }
+    ],
+    "owner": 1,
+    "channel": -1,
+    "lowPriority": false,
+    "want": 0,
+    "priority": 0
   }
 ]

@@ -62,6 +62,7 @@ play what the other matches do not. Each match shows one thing:
 | `kakou-chain` | light blows repeated in the corner: the chain must end |
 | `kakou-specials`, `kakou-blue` | ball, counter and super, by player 1 then by player 2 |
 | `kakou-zoom` | the super in the middle of the stage, then at its edge: `Zoom` leaves the recorded camera alone |
+| `kakou-sounds` | the moves whose sounds have a side, a speed, repeats, a priority or an end of their own; its sound is recorded too (see Sound) |
 | `kakou-throws` | the throw, forward and backward |
 | `kakou-gadgets`, `kakou-gadgets2` | the drone (a helper and its projectiles, `ModifyProjectile`), the shield, the diving kick; a throw through the shield |
 | `kakou-kfm` | against Kung Fu Man, whose space is four times smaller: throws both ways, a counter, a guarded super |
@@ -96,6 +97,31 @@ skips a frame is played again, as in the engine's recorder. `game-trace compare`
 `-update-baseline` only prints the report lines; it refuses to lower a
 baseline unless `-allow-lower` is given.
 
+## Sound
+
+`ikemen-sound.txt` of a match folder holds how loud each tick is in Ikemen GO v1.0.0, left then right (the root mean
+square of its samples, 1 the loudest a file holds, `NaN` for a tick that was not heard as it should).
+`TestSoundLevels_AreIkemenGOs` plays the match, mixes the fighters' own sounds with the rules of the game (channels,
+volume, side, speed, repeats, stops) and compares both sides, 12 ticks at a time, within 10 %. From `native/`, on a
+machine that does nothing else:
+
+```
+differential/record/sound.sh -w /tmp/ikemen-work testdata/differential/kakou-sounds
+```
+
+```mermaid
+flowchart LR
+  match["match folder"] --> ikemen["Ikemen GO v1.0.0, its sound written to a file by SDL"]
+  ikemen --> samples["samples"] --> levels["game-trace sound: the samples of each tick"]
+  ikemen --> times["the time each tick is printed"] --> levels
+  levels --> file["ikemen-sound.txt"] --> test["TestSoundLevels_AreIkemenGOs"]
+  match --> game["the game's own cues and gains, mixed without a sound device"] --> test
+```
+
+It shows how a sound of Ikemen GO becomes numbers a test compares. A second after each sound of the common file and
+before the fight, when the lifebar speaks, is left out: the game and Ikemen GO have other files there. The second that follows a late tick is left out too, as the sound
+plays on while the match waits.
+
 ## Video
 
 `differential/video/video.sh` turns a match folder into a side-by-side video
@@ -122,7 +148,7 @@ of Ikemen GO and the game, frame by frame: see `docs/fidelity-videos.md`.
   rounds won), not the state of what it draws (bar animations, round
   indicators): the screenshots (item 105) are where that shows.
 - Not compared yet: the stage elements (position, animation element, BGCtrl;
-  Ikemen GO does not expose their visibility), sounds, helpers, projectiles
+  Ikemen GO does not expose their visibility), helpers, projectiles
   and explods, and screenshots (backlog items 105 and 108).
 - The recorded traces (v1.0.0) match on every frame of kfm-mirror
   and kfm_zss-mirror (1015 each). The camera follows the position the engine gives each fighter

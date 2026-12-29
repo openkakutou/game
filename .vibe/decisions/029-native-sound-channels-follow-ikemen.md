@@ -1,6 +1,6 @@
 ---
 date: 2026-11-20
-status: accepted
+status: superseded by 209
 ---
 # Native sound effects: Ikemen GO's channel rules and 32-channel pool
 

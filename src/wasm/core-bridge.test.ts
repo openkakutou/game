@@ -131,6 +131,16 @@ const plainCue = {
   stop: false,
   lowPriority: false,
   lifebar: false,
+  id: 1,
+  owner: 0,
+  priority: 0,
+  freqMul: 1,
+  plays: 1,
+  loopStart: 0,
+  loopEnd: 0,
+  startPosition: 0,
+  left: 1,
+  right: 1,
 };
 
 /** A sprite op as the core writes it: sheet 1, group 5, image 2, a quad, white. */
@@ -186,6 +196,7 @@ function snapshotObject(
       },
     ],
     cues: [{ slot: 1, group: 5, sample: 0, ...plainCue }],
+    soundGains: [[1, 0.7, 1.3]],
     scene: sceneObject(),
     ...overrides,
   };
@@ -493,6 +504,16 @@ describe("frame", () => {
         ],
       },
     ],
+    [
+      "a cue has no speed",
+      {
+        cues: [
+          { slot: 0, group: 0, sample: 0, ...plainCue, freqMul: undefined },
+        ],
+      },
+    ],
+    ["the sound gains are missing", { soundGains: undefined }],
+    ["a sound gain has no right side", { soundGains: [[1, 1]] }],
     ["the pause flag is missing", { paused: undefined }],
     ["the demo flag is missing", { demo: undefined }],
     ["the demo flag is not a boolean", { demo: 1 }],

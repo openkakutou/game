@@ -8,9 +8,10 @@ import { type SoundSlot, requestSlot } from "./sound-channels.ts";
 interface Case {
   name: string;
   slots: SoundSlot[];
-  fighter: number;
+  owner: number;
   channel: number;
   lowPriority: boolean;
+  priority: number;
   want: number;
 }
 

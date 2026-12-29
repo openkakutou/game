@@ -448,11 +448,15 @@ type Match struct {
 	// Training life tracking, per side: the full life, the life seen last
 	// tick, and the ticks it has stayed the same.
 	maxHealth, lastHealth, quiet [2]int
-	cues                         []Cue             // PlaySnd events not yet drained
-	messages                     [2][]view.Message // the lifebar's action messages of the round, by side
-	effects                      CommonEffects     // the common fightfx and the GO effects
-	fighterAnims                 [match.MaxPlayers][]air.Animation
-	dialogue                     *Dialogue
+	cues                         []Cue // PlaySnd events not yet drained
+	// voices are the fighters' sounds that may still play, voiceGains how loud each is, lastVoice the ID of the last.
+	voices       []voice
+	voiceGains   []VoiceGain
+	lastVoice    int64
+	messages     [2][]view.Message // the lifebar's action messages of the round, by side
+	effects      CommonEffects     // the common fightfx and the GO effects
+	fighterAnims [match.MaxPlayers][]air.Animation
+	dialogue     *Dialogue
 }
 
 // newMatch is a match of setup on st, its camera and screen edges taken, no
@@ -625,6 +629,7 @@ func (m *Match) startPalRemapsOf(slot int) {
 // startRound clears what the last round left on show and puts the camera at
 // the start.
 func (m *Match) startRound() {
+	m.silence()
 	m.roundOver, m.winNoted = false, false
 	m.heldFrames = 0
 	m.tick = 0
@@ -634,7 +639,6 @@ func (m *Match) startRound() {
 	// snaps it (system.go:2543, camera.go:200-216).
 	m.camState, m.camFrames = m.cam.Start(m.camState), nil
 	m.camSnap = true
-	m.cues = m.cues[:0]
 	m.Sparks.Live = m.Sparks.Live[:0]
 	m.endScreenEffects()
 	m.AfterImages = [match.MaxPlayers]AfterImage{}
@@ -834,6 +838,7 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 	m.syncAnim()
 	m.queueStops()
 	m.queueCues(sounds)
+	m.stepVoices()
 	m.Sparks.Step(m.effects.Anims, m.fighterAnims)
 	m.Env.Step()
 	m.BGPalFX.Age++

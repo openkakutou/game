@@ -400,17 +400,14 @@ export function createMatchRenderer(
   function playCues(prepared: PreparedMatch, match: FlowMatch): void {
     for (const cue of match.cues) {
       if (cue.stop) {
-        prepared.audio.stopSound(cue.slot, cue.channel);
+        prepared.audio.stopSound(cue);
         continue;
       }
       const sound = soundOf(prepared, match, cue);
       if (sound === undefined) continue;
-      prepared.audio.playSound(sound, {
-        fighter: cue.slot,
-        channel: cue.channel,
-        lowPriority: cue.lowPriority,
-      });
+      prepared.audio.playSound(sound, cue);
     }
+    prepared.audio.setSoundGains(match.soundGains);
   }
 
   /** The sound a cue plays, from the file it names (as the native `FindCueSound`): the lifebar's, the common one, else its fighter's; undefined when the fighter has none. */

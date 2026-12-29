@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Sound } from "../wasm/types.ts";
-import { createMatchAudio } from "./match-audio.ts";
-import type { Voice } from "./sound-channels.ts";
+import { type SoundVoice, createMatchAudio } from "./match-audio.ts";
 
 function sound(overrides: Partial<Sound> = {}): Sound {
   return {
@@ -16,8 +15,22 @@ function sound(overrides: Partial<Sound> = {}): Sound {
 }
 
 /** The first fighter's sound with no channel. */
-function voice(overrides: Partial<Voice> = {}): Voice {
-  return { fighter: 0, channel: -1, lowPriority: false, ...overrides };
+function voice(overrides: Partial<SoundVoice> = {}): SoundVoice {
+  return {
+    id: 1,
+    owner: 0,
+    channel: -1,
+    lowPriority: false,
+    priority: 0,
+    freqMul: 1,
+    plays: 1,
+    loopStart: 0,
+    loopEnd: 0,
+    startPosition: 0,
+    left: 1,
+    right: 1,
+    ...overrides,
+  };
 }
 
 /** A minimal fake `AudioContext`/`AudioBuffer`/`AudioBufferSourceNode` structurally compatible with what `match-audio.ts` actually calls -- there is no real `AudioContext` under jsdom. */
@@ -26,6 +39,9 @@ function fakeAudioContext() {
   const createdSources: {
     buffer: unknown;
     loop: boolean;
+    loopStart: number;
+    loopEnd: number;
+    playbackRate: { value: number };
     connect: ReturnType<typeof vi.fn>;
     start: ReturnType<typeof vi.fn>;
     stop: ReturnType<typeof vi.fn>;
@@ -49,6 +65,8 @@ function fakeAudioContext() {
       createdGains.push(node);
       return node;
     }),
+    createChannelSplitter: vi.fn(() => ({ connect: vi.fn() })),
+    createChannelMerger: vi.fn(() => ({ connect: vi.fn() })),
     get state() {
       return state;
     },
@@ -68,6 +86,9 @@ function fakeAudioContext() {
       const source = {
         buffer: null as unknown,
         loop: false,
+        loopStart: 0,
+        loopEnd: 0,
+        playbackRate: { value: 1 },
         connect: vi.fn(),
         start: vi.fn(),
         stop: vi.fn(),
@@ -294,10 +315,13 @@ describe("createMatchAudio", () => {
       expect(createdBuffers[0].copyToChannel).toHaveBeenCalledTimes(1);
       expect(createdSources).toHaveLength(1);
       expect(createdSources[0].buffer).toBe(createdBuffers[0]);
-      // Through the effects' volume, the second of the two the audio made.
-      expect(createdSources[0].connect).toHaveBeenCalledWith(createdGains[1]);
+      // Through the volume of its two sides, then the effects' one, the second the audio creates.
+      expect(createdSources[0].connect).toHaveBeenCalledWith(createdGains[2]);
+      expect(createdSources[0].connect).toHaveBeenCalledWith(createdGains[3]);
+      const [sides] = ctx.createChannelMerger.mock.results;
+      expect(sides.value.connect).toHaveBeenCalledWith(createdGains[1]);
       expect(createdGains[1].connect).toHaveBeenCalledWith(ctx.destination);
-      expect(createdSources[0].start).toHaveBeenCalledWith(0);
+      expect(createdSources[0].start).toHaveBeenCalledWith(0, 0);
     });
 
     it("reuses the same decoded buffer for the same Sound played twice, building it only once", () => {
@@ -352,7 +376,7 @@ describe("createMatchAudio", () => {
       });
 
       audio.playSound(sound(), voice({ channel: 2 }));
-      audio.playSound(sound(), voice({ channel: 2, fighter: 1 }));
+      audio.playSound(sound(), voice({ channel: 2, owner: 1 }));
       expect(createdSources[0].stop).not.toHaveBeenCalled();
       audio.playSound(sound(), voice({ channel: 2 }));
       expect(createdSources[0].stop).toHaveBeenCalledTimes(1);
@@ -369,7 +393,97 @@ describe("createMatchAudio", () => {
     });
   });
 
+  describe("how a sound plays", () => {
+    function started(cue: Partial<SoundVoice>) {
+      const fake = fakeAudioContext();
+      const audio = createMatchAudio({
+        createAudioContext: () => fake.ctx as never,
+        document: fakeDocument() as never,
+      });
+      const pcm = new Int16Array([0, 8192, 16384, -16384]);
+      audio.playSound(sound({ sampleRate: 4, pcm }), voice(cue));
+      return { ...fake, audio, source: fake.createdSources[0] };
+    }
+
+    it("plays at its speed, from its start position", () => {
+      const { source } = started({ freqMul: 1.5, startPosition: 2 });
+      expect(source.playbackRate.value).toBe(1.5);
+      expect(source.loop).toBe(false);
+      expect(source.start).toHaveBeenCalledWith(0, 0.5);
+    });
+
+    it("loops for ever between its points, to its end without one", () => {
+      const between = started({ plays: -1, loopStart: 1, loopEnd: 3 }).source;
+      expect(between).toMatchObject({
+        loop: true,
+        loopStart: 0.25,
+        loopEnd: 0.75,
+      });
+      expect(started({ plays: -1 }).source).toMatchObject({
+        loop: true,
+        loopStart: 0,
+        loopEnd: 1,
+      });
+    });
+
+    it("repeats a number of times, the last to its end", () => {
+      const { source, createdBuffers } = started({
+        plays: 3,
+        loopStart: 1,
+        loopEnd: 3,
+        startPosition: 2,
+      });
+      const [written] = createdBuffers[0].copyToChannel.mock.calls[0];
+      expect([...written]).toEqual([0.5, 0.25, 0.5, 0.25, 0.5, -0.5]);
+      expect(source.loop).toBe(false);
+      expect(source.start).toHaveBeenCalledWith(0, 0);
+    });
+
+    it("counts its repeats without writing them when each plays to its end", () => {
+      const { source, createdBuffers } = started({
+        plays: 3,
+        loopStart: 1,
+        startPosition: 2,
+      });
+      const [written] = createdBuffers[0].copyToChannel.mock.calls[0];
+      expect(written).toHaveLength(4);
+      expect(source).toMatchObject({ loop: true, loopStart: 0.25, loopEnd: 1 });
+      // 2 samples, then twice the 3 from the loop's start, at 4 a second.
+      expect(source.start).toHaveBeenCalledWith(0, 0.5, 2);
+    });
+
+    it("starts from the beginning when its start is past its end", () => {
+      const { source } = started({ startPosition: 5 });
+      expect(source.start).toHaveBeenCalledWith(0, 0);
+    });
+
+    it("has a volume for each side, which follow the gains of its id", () => {
+      const { audio, createdGains } = started({ id: 7, left: 0.7, right: 1.3 });
+      const sides = () => createdGains.slice(2).map(({ gain }) => gain.value);
+      expect(sides()).toEqual([0.7, 1.3]);
+      audio.setSoundGains([
+        [6, 0, 0],
+        [7, 1.2, 0.8],
+      ]);
+      expect(sides()).toEqual([1.2, 0.8]);
+    });
+  });
+
   describe("stopSound", () => {
+    it("stops the sound of an id alone", () => {
+      const { ctx, createdSources } = fakeAudioContext();
+      const audio = createMatchAudio({
+        createAudioContext: () => ctx as never,
+        document: fakeDocument() as never,
+      });
+      audio.playSound(sound(), voice({ id: 1 }));
+      audio.playSound(sound(), voice({ id: 2 }));
+      audio.stopSound({ id: 2, owner: 0, channel: -1 });
+      expect(createdSources.map((s) => s.stop.mock.calls.length)).toEqual([
+        0, 1,
+      ]);
+    });
+
     it("stops the fighter's sound on a channel, or every sound for channel -1", () => {
       const { ctx, createdSources } = fakeAudioContext();
       const audio = createMatchAudio({
@@ -377,18 +491,33 @@ describe("createMatchAudio", () => {
         document: fakeDocument() as never,
       });
       audio.playSound(sound(), voice({ channel: 1 }));
-      audio.playSound(sound(), voice({ channel: 1, fighter: 1 }));
+      audio.playSound(sound(), voice({ channel: 1, owner: 1 }));
       audio.playSound(sound(), voice());
       const stops = () =>
         createdSources.map((source) => source.stop.mock.calls.length);
 
-      audio.stopSound(0, 5);
+      audio.stopSound({ id: 0, owner: 0, channel: 5 });
       expect(stops()).toEqual([0, 0, 0]);
-      audio.stopSound(0, 1);
+      audio.stopSound({ id: 0, owner: 0, channel: 1 });
       expect(stops()).toEqual([1, 0, 0]);
-      audio.stopSound(0, -1);
+      audio.stopSound({ id: 0, owner: 0, channel: -2 });
+      expect(stops()).toEqual([1, 0, 1]);
+      audio.stopSound({ id: 0, owner: 0, channel: -1 });
       expect(stops()).toEqual([1, 1, 1]);
     });
+  });
+
+  it("leaves the announcer to the end of the round", () => {
+    const { ctx, createdSources } = fakeAudioContext();
+    const audio = createMatchAudio({
+      createAudioContext: () => ctx as never,
+      document: fakeDocument() as never,
+    });
+    audio.playSound(sound(), voice({ id: 0, owner: -1 }));
+    audio.stopSound({ id: 0, owner: 0, channel: -1 });
+    expect(createdSources[0].stop).not.toHaveBeenCalled();
+    audio.stopSound({ id: 0, owner: -1, channel: -1 });
+    expect(createdSources[0].stop).toHaveBeenCalled();
   });
 
   describe("environment without AudioContext support", () => {
@@ -423,17 +552,24 @@ describe("createMatchAudio", () => {
       expect(ctx.resume).toHaveBeenCalled();
     });
 
-    it("does not resume an already-running audio context on visibility change", () => {
+    it("holds the sounds while the tab is hidden, as the match waits", () => {
       const { ctx } = fakeAudioContext();
-      const doc = fakeDocument("hidden");
+      const doc = fakeDocument();
       createMatchAudio({
         createAudioContext: () => ctx as never,
         document: doc as never,
       });
+      doc.trigger("hidden");
+      expect(ctx.suspend).toHaveBeenCalled();
+    });
 
-      doc.trigger("visible");
-
-      expect(ctx.resume).not.toHaveBeenCalled();
+    it("starts held when the tab is already hidden", () => {
+      const { ctx } = fakeAudioContext();
+      createMatchAudio({
+        createAudioContext: () => ctx as never,
+        document: fakeDocument("hidden") as never,
+      });
+      expect(ctx.suspend).toHaveBeenCalled();
     });
   });
 

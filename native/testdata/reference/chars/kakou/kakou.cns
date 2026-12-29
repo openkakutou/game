@@ -114,10 +114,11 @@ ctrl = 0
 velset = 0,0
 anim = 195
 
-[State 195, sound]
+[State 195, sound: one ear, then the other]
 type = PlaySnd
 trigger1 = Time = 8 || Time = 24
 value = S195, 0
+abspan = ifelse(Time = 8, -320, 320)
 
 [State 195, end]
 type = ChangeState
@@ -1163,12 +1164,14 @@ type = PlaySnd
 trigger1 = AnimElem = 2
 value = S20, 0
 channel = 1
+volumescale = 70
 
 [State 1000, fire sound]
 type = PlaySnd
 trigger1 = AnimElem = 5
 value = S20, 1
 channel = 1
+freqmul = .85 + .2 * var(1)
 
 [State 1000, flash of the hand]
 type = Explod
@@ -1243,6 +1246,21 @@ p1stateno = 1210
 p2stateno = 1220
 numhits = 0
 unhittabletime = 15
+
+[State 1200, the energy waits]
+type = PlaySnd
+trigger1 = Time = 0
+value = S70, 0
+channel = 2
+volumescale = 60
+freqmul = 1.5
+stoponchangestate = 1
+
+[State 1200, it turns around Kakou]
+type = SndPan
+trigger1 = 1
+channel = 2
+pan = floor(700 * sin(Time / 8.0))
 
 [State 1200, end]
 type = ChangeState
@@ -1400,6 +1418,7 @@ trigger1 = Time = 0
 value = S60, 0
 channel = 0
 loop = 1
+volumescale = 80
 
 [State 1450, a blow brings it down]
 type = HitOverride
@@ -1610,6 +1629,15 @@ trigger1 = 1
 trans = addalpha
 alpha = 256 - 6 * Time, 6 * Time
 
+[State 1454, the engine races]
+type = PlaySnd
+trigger1 = Time = 0
+value = S60, 0
+channel = 0
+loopcount = 2
+freqmul = 1.6
+volume = -192
+
 [State 1454, no more engine]
 type = StopSnd
 trigger1 = Time = 30
@@ -1634,6 +1662,22 @@ sprpriority = 1
 type = PlaySnd
 trigger1 = Time = 0
 value = S20, 0
+
+[State 1500, sound of the dome]
+type = PlaySnd
+trigger1 = Time = 0
+value = S70, 0
+channel = 2
+loop = 1
+loopstart = 4410
+loopend = 26460
+volumescale = 90
+stopongethit = 1
+
+[State 1500, the dome is silent]
+type = StopSnd
+trigger1 = Time = 44
+channel = 2
 
 [State 1500, dome]
 type = Explod
@@ -1732,10 +1776,12 @@ removetime = -2
 sprpriority = 4
 scale = 1.5, 1.5
 
-[State 1510, sound]
+[State 1510, sound: the ball that follows does not cut it]
 type = PlaySnd
 trigger1 = Time = 0
 value = S40, 1
+channel = 1
+priority = 1
 
 [State 1510, the ground shakes]
 type = EnvShake
@@ -1830,6 +1876,7 @@ trans = add1
 type = PlaySnd
 trigger1 = AnimElem = 2
 value = S10, 1
+startposition = 1100
 
 [State 1600, foot]
 type = HitDef

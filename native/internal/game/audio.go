@@ -12,58 +12,66 @@ import (
 
 // Cue is one sound effect the engine asked a fighter to play (PlaySnd).
 type Cue struct {
+	// ID names the sound for VoiceGains, and for a Stop that ends it alone. 0 for a lifebar call, and for a StopSnd or
+	// the end of a round.
+	ID int64
 	// Slot is the fighter that plays it: its side in a
 	// one-on-one match, else 2*member+side.
-	Slot          int
+	Slot int
+	// Owner is who the channels are of: the fighter in Slot or one of its helpers (soundOwner), noFighter for a lifebar
+	// call.
+	Owner         int
 	Group, Sample int
 	// Common is true for an F-prefixed PlaySnd: the sample is read from
 	// common/common.snd, not from the character's own sounds.
 	Common bool
 	// Channel is PlaySnd's channel, -1 when absent; LowPriority keeps a busy
-	// channel playing instead of cutting it (see RequestSlot).
+	// channel playing instead of cutting it, and so does a Priority under that of its sound (see RequestSlot).
 	Channel     int
 	LowPriority bool
+	Priority    int
+	// FreqMul multiplies the sound's speed. Plays is how many times it plays, -1 for ever, from the second time between
+	// the samples LoopStart and LoopEnd (0: the end), the first time from StartPosition.
+	FreqMul                           float64
+	Plays                             int
+	LoopStart, LoopEnd, StartPosition int
+	// Left and Right are how loud it starts on each side (VoiceGain).
+	Left, Right float32
 	// Lifebar is a lifebar call's sound, read from its fight.snd.
 	Lifebar bool
-	// Stop is a StopSnd: halt Slot's sound on Channel, every fighter sound
-	// for a Channel of -1, instead of playing one.
+	// Stop halts sounds instead of playing one (see Stops).
 	Stop bool
 }
 
-// queueStops queues the StopSnd of the tick, before its sounds: the engine leaves out those a later StopSnd stopped, so
-// the ones it tells all play (a voice that is cut for another one, in one tick).
-func (m *Match) queueStops() {
-	for slot := range match.MaxPlayers {
-		if !m.Present(slot) {
-			continue
-		}
-		for _, e := range m.runtime(slot).Context.Events {
-			if e.Type == "StopSnd" {
-				m.queueStop(slot, e)
-			}
-		}
-	}
-}
+// noFighter owns the sounds of the lifebar, which no StopSnd ends, and the Stop of a round's end, which ends them too.
+const noFighter = -1
 
-// queueStop queues a StopSnd of slot (channel, -1 for every fighter sound).
-func (m *Match) queueStop(slot int, e evaluator.ControllerEvent) {
-	channel := -1
-	if v := e.Param("channel").Values; len(v) > 0 {
-		channel = int(v[0])
+// Stops is whether a Stop ends the sound id that plays on the slot s: its own ID's or, without one, its owner's on its
+// channel, those of every fighter for a channel of -1 and all the owner's under it (stopSnd.Run, v1.0.0,
+// bytecode.go:11302-11325). A Stop of noFighter ends everything.
+func (c Cue) Stops(id int64, s SoundSlot) bool {
+	if c.ID != 0 {
+		return c.ID == id
 	}
-	m.cues = append(m.cues, Cue{Slot: slot, Channel: channel, Stop: true})
+	if c.Owner == noFighter {
+		return true
+	}
+	if c.Channel == -1 {
+		return s.Owner != noFighter
+	}
+	return s.Owner == c.Owner && (c.Channel < -1 || s.ChannelNo == c.Channel)
 }
 
 // QueueLifebarSound queues a lifebar call's sound (group, sample).
 func (m *Match) QueueLifebarSound(ref sharedlifebar.SoundRef) {
-	m.cues = append(m.cues, Cue{Group: ref.Group, Sample: ref.Number, Channel: -1, Lifebar: true})
+	m.cues = append(m.cues, Cue{Owner: noFighter, Group: ref.Group, Sample: ref.Number, Channel: -1, Lifebar: true, FreqMul: 1, Plays: 1, Left: 1, Right: 1})
 }
 
 // queueCues appends one tick's PlaySnd events, slot 0 first.
 func (m *Match) queueCues(sounds [match.MaxPlayers][]evaluator.SoundEvent) {
 	for slot, evs := range sounds {
 		for _, e := range evs {
-			m.cues = append(m.cues, Cue{Slot: slot, Group: e.Group, Sample: e.Sample, Common: e.Common, Channel: e.Channel, LowPriority: e.LowPriority})
+			m.cues = append(m.cues, m.startVoice(slot, e))
 		}
 	}
 }

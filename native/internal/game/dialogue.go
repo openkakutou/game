@@ -5,7 +5,9 @@ import (
 
 	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/engine/v2"
+	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/round"
+	"github.com/openkakutou/engine/v2/statemachine"
 	"github.com/openkakutou/sff"
 )
 
@@ -174,7 +176,12 @@ func (m *Match) queueDialogueSound(tag engine.DialogueTag) {
 	if tag.Slot < 0 || !hasGroup || !hasSample {
 		return
 	}
-	m.cues = append(m.cues, Cue{Slot: tag.Slot, Group: int(group), Sample: int(sample), Channel: -1})
+	percent := 100.0
+	if volume, ok := tag.NumberAt(2); ok {
+		percent = float64(volume)
+	}
+	mix := statemachine.OwnMix(&m.runtime(tag.Slot).Context, int(percent))
+	m.cues = append(m.cues, m.startVoice(tag.Slot, evaluator.SoundEvent{Group: int(group), Sample: int(sample), Channel: -1, Mix: mix}))
 }
 
 // dialogueName is the display name of the player a name tag names, else the text written in it, else shown.

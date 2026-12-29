@@ -3,7 +3,7 @@
 [Info]
 name = "Kakou"
 displayname = "Kakou"
-versiondate = 12,28,2026
+versiondate = 12,29,2026
 mugenversion = 1.0
 author = "OpenKakutou"
 pal.defaults = 1,2

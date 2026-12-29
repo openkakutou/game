@@ -79,19 +79,40 @@ export interface FighterSnapshot {
 export interface SoundCue {
   /** The slot of the fighter that plays it. */
   slot: number;
+  /** Names the sound in `soundGains`, and for a stop that ends it alone; 0 for a lifebar call and a StopSnd. */
+  id: number;
+  /** Who the channels are of: the fighter or one of its helpers. */
+  owner: number;
   group: number;
   sample: number;
   /** The PlaySnd channel, -1 for none. */
   channel: number;
   /** An F-prefixed PlaySnd: the sample is from common/common.snd, not the fighter's own. */
   common: boolean;
-  /** A StopSnd: halt the fighter's sound on `channel` instead of playing one. */
+  /** Halt a sound instead of playing one: the one of `id` or, for an `id` of 0 (StopSnd), the owner's on `channel`. */
   stop: boolean;
   /** A low-priority PlaySnd, which keeps a busy channel playing. */
   lowPriority: boolean;
   /** An announcer sound of the lifebar, from its own fight.snd. */
   lifebar: boolean;
+  /** A sound of a lower priority does not cut this one. */
+  priority: number;
+  /** Multiplies its speed. */
+  freqMul: number;
+  /** How many times it plays, -1 for ever. */
+  plays: number;
+  /** What the repeats play, in samples of the sound; an end of 0 is the sound's. */
+  loopStart: number;
+  loopEnd: number;
+  /** The sample the first time starts from. */
+  startPosition: number;
+  /** How loud it starts on each side, 1 as in its file. */
+  left: number;
+  right: number;
 }
+
+/** How loud a sound that plays is now on each side: the cue's id, left, right. */
+export type SoundGain = [id: number, left: number, right: number];
 
 /** The match state to draw. */
 export interface MatchSnapshot {
@@ -111,6 +132,8 @@ export interface MatchSnapshot {
   /** Every fighter on the field, by slot: 2 to 8, the first two being slots 0 and 1 (the sides' first members, which the HUD reads). */
   fighters: FighterSnapshot[];
   cues: SoundCue[];
+  /** The sounds that may still play. */
+  soundGains: SoundGain[];
   /** The match's picture at this tick, composed by the game core for both builds (`native/internal/matchview`). */
   scene: Scene;
 }

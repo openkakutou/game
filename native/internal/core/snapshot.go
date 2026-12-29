@@ -79,6 +79,8 @@ func (s *session) appendSnapshot(b []byte, id int, hud bool) []byte {
 		b = append(b, '{')
 		b = appendKey(b, "slot")
 		b = strconv.AppendInt(b, int64(cue.Slot), 10)
+		b = appendInt(b, "id", int(cue.ID))
+		b = appendInt(b, "owner", cue.Owner)
 		b = appendInt(b, "group", cue.Group)
 		b = appendInt(b, "sample", cue.Sample)
 		b = appendInt(b, "channel", cue.Channel)
@@ -86,7 +88,29 @@ func (s *session) appendSnapshot(b []byte, id int, hud bool) []byte {
 		b = appendBool(b, "stop", cue.Stop)
 		b = appendBool(b, "lowPriority", cue.LowPriority)
 		b = appendBool(b, "lifebar", cue.Lifebar)
+		b = appendInt(b, "priority", cue.Priority)
+		b = append(b, `,"freqMul":`...)
+		b = appendFloat32(b, float32(cue.FreqMul))
+		b = appendInt(b, "plays", cue.Plays)
+		b = appendInt(b, "loopStart", cue.LoopStart)
+		b = appendInt(b, "loopEnd", cue.LoopEnd)
+		b = appendInt(b, "startPosition", cue.StartPosition)
+		b = append(b, `,"left":`...)
+		b = appendFloat32(b, cue.Left)
+		b = append(b, `,"right":`...)
+		b = appendFloat32(b, cue.Right)
 		b = append(b, '}')
+	}
+	b = append(b, `],"soundGains":[`...)
+	for i, gain := range m.VoiceGains() {
+		if i > 0 {
+			b = append(b, ',')
+		}
+		b = append(b, '[')
+		b = strconv.AppendInt(b, gain.ID, 10)
+		b = appendNum(b, gain.Left)
+		b = appendNum(b, gain.Right)
+		b = append(b, ']')
 	}
 	b = append(b, `],"scene":`...)
 	b = appendScene(b, &s.list)
