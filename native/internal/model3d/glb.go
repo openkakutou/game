@@ -101,6 +101,10 @@ type gltfCharacter struct {
 	Scale        *float32  `json:"scale"`
 	GroundOrigin []float32 `json:"groundOrigin"`
 	RootBone     string    `json:"rootBone"`
+	// Cartoon asks for flat tones and a black line around the body.
+	Cartoon *struct {
+		Outline float32 `json:"outline"`
+	} `json:"cartoon"`
 }
 
 type gltfBuffer struct {

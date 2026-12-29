@@ -259,60 +259,6 @@ func TestSampleOfRestPoseGivesIdentitySkin(t *testing.T) {
 	}
 }
 
-// project applies a column-major matrix to a point.
-func project(m [16]float32, x, y, z float32) [3]float32 {
-	var out [3]float32
-	for r := 0; r < 3; r++ {
-		out[r] = m[r]*x + m[4+r]*y + m[8+r]*z + m[12+r]
-	}
-	return out
-}
-
-func det3(m [16]float32) float32 {
-	return m[0]*(m[5]*m[10]-m[9]*m[6]) - m[4]*(m[1]*m[10]-m[9]*m[2]) + m[8]*(m[1]*m[6]-m[5]*m[2])
-}
-
-func closeTo(got [3]float32, want [3]float32) bool {
-	return near(got[:], want[:]...)
-}
-
-func TestPlacementLandsGroundOriginOnTheCharacter(t *testing.T) {
-	m := synthModel(t) // scale 10, groundOrigin (1,2,3)
-	for _, facing := range []int{1, -1} {
-		pl := m.Placement(facing, 100, 200)
-		if got := project(pl, 1, 2, 3); !closeTo(got, [3]float32{100, 200, 0}) {
-			t.Errorf("facing %d: groundOrigin lands at %v, want (100, 200, 0)", facing, got)
-		}
-	}
-}
-
-func TestPlacementScalesAndFlipsY(t *testing.T) {
-	m := synthModel(t)
-	pl := m.Placement(1, 100, 200)
-	// 1 glTF unit up and 1 along facing: 10 view pixels each, Y points down.
-	if got := project(pl, 2, 3, 3); !closeTo(got, [3]float32{110, 190, 0}) {
-		t.Errorf("point lands at %v, want (110, 190, 0)", got)
-	}
-}
-
-func TestPlacementTurnsAroundWithARotation(t *testing.T) {
-	m := synthModel(t)
-	front := m.Placement(1, 0, 0)
-	back := m.Placement(-1, 0, 0)
-	if got := project(back, 2, 2, 3); !closeTo(got, [3]float32{-10, 0, 0}) {
-		t.Errorf("+X lands at %v, want (-10, 0, 0)", got)
-	}
-	if got := project(back, 1, 2, 4); !closeTo(got, [3]float32{0, 0, -10}) {
-		t.Errorf("+Z lands at %v, want (0, 0, -10)", got)
-	}
-	if det3(back) != det3(front) {
-		t.Errorf("determinant %v for facing -1, %v for facing 1: a mirror changes its sign", det3(back), det3(front))
-	}
-	if det3(back)*det3(front) <= 0 {
-		t.Error("facing -1 flipped the handedness")
-	}
-}
-
 func TestSampleAllocatesNothing(t *testing.T) {
 	m := loadMannequin(t)
 	p := m.NewPose()

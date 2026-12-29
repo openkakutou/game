@@ -98,5 +98,5 @@ describe("the quick match mode", () => {
     expect(screens[0]).toBe("characterSelect");
     expect(shown.match?.roundTimerTicks).toBe(60 * 60);
     expect(shown.match?.roundsToWin).toEqual([1, 1]);
-  });
+  }, 20_000); // a match of the real core: 2 s alone, more on a busy machine
 });

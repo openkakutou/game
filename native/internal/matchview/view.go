@@ -56,8 +56,6 @@ const (
 	// OpStageModel draws the 3D stage's model as List.Stage says: the groups
 	// behind the fighters, or with Front the ones in front of them.
 	OpStageModel
-	// OpBody draws the 3D body List.Bodies[Body].
-	OpBody
 	// OpLifebar is where the lifebar's runs of layer Layer (-1 to 2) are drawn
 	// among the match's ops, as Ikemen GO's passes over the fight screen
 	// (system.go:3731-3843). The lifebar is not in this list: its own list's
@@ -101,8 +99,6 @@ type Op struct {
 	Clip   [4]float32
 	// Front is an OpStageModel's: the groups in front of the fighters.
 	Front bool
-	// Body is an OpBody's index in List.Bodies.
-	Body int
 	// Layer is an OpLifebar's layer.
 	Layer int
 }
@@ -130,18 +126,6 @@ func (r *TileRun) Shape(tx, ty int) [6]float32 {
 	y := r.Y + float64(ty)*r.StepY
 	bottomX := r.BottomX + float64(tx)*r.BottomStepX
 	return [6]float32{float32(x), r.Width, float32(bottomX), r.BottomWidth, float32(y) + r.Shift, r.Height}
-}
-
-// Body is a fighter's 3D model drawn at a place: Sheet names the fighter whose
-// model it is (the sheet of game.Match.SheetOf), Placement the matrix that puts
-// it on the view (the shake and the zoom in it), Skin and SkinLen the joint
-// matrices in List.Skin it is posed with.
-type Body struct {
-	Sheet         int
-	Placement     [16]float32
-	Skin, SkinLen int
-	// Light multiplies its colours, 1 but in the darkening of a SuperPause.
-	Light float32
 }
 
 // StageDraw is what the 3D stage's model is drawn with, the same for the
@@ -365,8 +349,6 @@ func (v *View) darken(from int) {
 			for j := range colour {
 				colour[j] *= v.light
 			}
-		case OpBody:
-			v.list.Bodies[op.Body].Light *= v.light
 		}
 	}
 }

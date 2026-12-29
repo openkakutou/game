@@ -21,6 +21,12 @@ const (
 	FALSE                 = gl.FALSE
 	FLOAT                 = gl.FLOAT
 	FRAGMENT_SHADER       = gl.FRAGMENT_SHADER
+	FRAMEBUFFER           = gl.FRAMEBUFFER
+	FRAMEBUFFER_COMPLETE  = gl.FRAMEBUFFER_COMPLETE
+	RENDERBUFFER          = gl.RENDERBUFFER
+	COLOR_ATTACHMENT0     = gl.COLOR_ATTACHMENT0
+	DEPTH_ATTACHMENT      = gl.DEPTH_ATTACHMENT
+	DEPTH_COMPONENT24     = gl.DEPTH_COMPONENT24
 	FUNC_ADD              = gl.FUNC_ADD
 	FUNC_REVERSE_SUBTRACT = gl.FUNC_REVERSE_SUBTRACT
 	INFO_LOG_LENGTH       = gl.INFO_LOG_LENGTH
@@ -63,6 +69,14 @@ var (
 	ActiveTexture                 = gl.ActiveTexture
 	AttachShader                  = gl.AttachShader
 	BindBuffer                    = gl.BindBuffer
+	BindFramebuffer               = gl.BindFramebuffer
+	BindRenderbuffer              = gl.BindRenderbuffer
+	CheckFramebufferStatus        = gl.CheckFramebufferStatus
+	FramebufferRenderbuffer       = gl.FramebufferRenderbuffer
+	FramebufferTexture2D          = gl.FramebufferTexture2D
+	GenFramebuffers               = gl.GenFramebuffers
+	GenRenderbuffers              = gl.GenRenderbuffers
+	RenderbufferStorage           = gl.RenderbufferStorage
 	BindTexture                   = gl.BindTexture
 	BindVertexArray               = gl.BindVertexArray
 	BlendEquation                 = gl.BlendEquation

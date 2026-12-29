@@ -62,6 +62,7 @@ func Parse(glb []byte) (*Model, error) {
 	if err != nil {
 		return nil, err
 	}
+	m.picture = m.measure()
 	return m, nil
 }
 
@@ -85,6 +86,12 @@ func (m *Model) readCharacter(doc *gltf) error {
 		if math.IsInf(float64(v), 0) || math.IsNaN(float64(v)) {
 			return errors.New("model3d: OPENKAKUTOU_character groundOrigin must be finite")
 		}
+	}
+	if ext.Cartoon != nil {
+		if !(ext.Cartoon.Outline >= 0) || math.IsInf(float64(ext.Cartoon.Outline), 0) {
+			return errors.New("model3d: OPENKAKUTOU_character cartoon outline must be a finite number of 0 or more")
+		}
+		m.Cartoon, m.Outline = true, ext.Cartoon.Outline
 	}
 	for i, n := range doc.Nodes {
 		if n.Name == ext.RootBone {

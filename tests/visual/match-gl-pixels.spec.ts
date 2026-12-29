@@ -32,7 +32,9 @@ const moduleCode = `${[
       .outputText.replace(/^import[\s\S]*?from\s+"[^"]+";\n/gm, "")
       .replace(/^export /gm, ""),
   )
-  .join("\n")}\nwindow.matchGl = { createMatchGl, SCENE_OP, SHADE, BLEND };`;
+  .join(
+    "\n",
+  )}\nwindow.matchGl = { createMatchGl, SCENE_OP, SHADE, SHEET_BODY, BLEND };`;
 
 type Rgb = [number, number, number];
 const BACKDROP: Rgb = [18, 20, 32];
@@ -235,18 +237,32 @@ const cases: Case[] = [
     ],
   },
   {
-    name: "a 3D body's picture is laid over the view where the scene puts it, in order with the sprites",
-    build: `${prelude} return { ops: [sprite({ sheet: 1, quad: quadAt(70, 70, 4, 4) }), { kind: m.SCENE_OP.BODY, body: 0 }, sprite({ sheet: 1, quad: quadAt(76, 70, 4, 4), colour: [0, 0, 1, 1] })], bodies: [{ sheet: 0, placement: [], skin: 0, skinLength: 0 }] };`,
+    name: "a 3D body's picture is drawn as a sprite, its colours premultiplied, in order with the others",
+    build: `${prelude}
+      const body = (over) => sprite({ sheet: m.SHEET_BODY, quad: quadAt(70, 70, 11, 10), ...over });
+      return { ops: [
+        sprite({ sheet: 1, quad: quadAt(70, 70, 4, 4) }),
+        body(),
+        sprite({ sheet: 1, quad: quadAt(76, 70, 4, 4), colour: [0, 0, 1, 1] }),
+        body({ quad: quadAt(100, 70, 11, 10), mirrorH: true }),
+        body({ quad: quadAt(130, 70, 11, 10), shade: m.SHADE.ADD_PASS, colour: [0, 0, 1, 1] }),
+      ], bodies: [{ sheet: 0, matrix: [], width: 11, height: 10, skin: 0, skinLength: 0 }] };`,
     pixels: [
       [65, 65, BACKDROP],
       // The body's green square is over the first sprite.
       [71, 71, GREEN],
       [75, 75, GREEN],
-      // Half of the green over the backdrop; and nothing out of its rectangle.
+      // Half of the green over the backdrop, in the first row only.
       [80, 70, [9, 138, 16]],
-      [90, 70, BACKDROP],
+      [80, 71, BACKDROP],
       // The sprite after the body is over the body (red times blue is black).
       [77, 71, [0, 0, 0]],
+      // Mirrored, the half-covered pixel is on the left.
+      [100, 70, [9, 138, 16]],
+      [101, 70, GREEN],
+      // Its shape alone, as a shadow is.
+      [131, 71, BLUE],
+      [140, 70, [9, 10, 144]],
     ],
     tolerance: 1,
   },
@@ -274,6 +290,7 @@ for (const c of cases) {
           };
           SCENE_OP: unknown;
           SHADE: unknown;
+          SHEET_BODY: unknown;
           BLEND: unknown;
         };
         const problems: string[] = [];
@@ -307,32 +324,34 @@ for (const c of cases) {
           pixels: new Uint8Array([255, 0, 0, 255]),
         });
         const scene = new Function("m", `${build}`)(m);
-        // A green square at (70, 70), and next to it a half-covered pixel of
-        // premultiplied colour and one out of the picture's rectangle.
+        // A green square of 10 x 10, and right of its first row a half-covered pixel of premultiplied colour.
         const body = () => {
           const context = gl.context() as WebGL2RenderingContext;
-          const texels = new Uint8Array(4 * 320 * 240);
-          const put = (x: number, y: number, rgba: number[]) =>
-            texels.set(rgba, 4 * (320 * (239 - y) + x));
-          for (let y = 70; y < 80; y++)
-            for (let x = 70; x < 80; x++) put(x, y, [0, 255, 0, 255]);
-          put(80, 70, [0, 128, 0, 128]);
-          put(90, 70, [0, 255, 0, 255]);
+          const texels = new Uint8Array(4 * 11 * 10);
+          for (let y = 0; y < 10; y++)
+            for (let x = 0; x < 10; x++)
+              texels.set([0, 255, 0, 255], 4 * (11 * y + x));
+          texels.set([0, 128, 0, 128], 4 * 10);
           const texture = context.createTexture();
           context.bindTexture(context.TEXTURE_2D, texture);
-          context.texStorage2D(context.TEXTURE_2D, 1, context.RGBA8, 320, 240);
+          context.texStorage2D(context.TEXTURE_2D, 1, context.RGBA8, 11, 10);
+          for (const filter of [
+            context.TEXTURE_MIN_FILTER,
+            context.TEXTURE_MAG_FILTER,
+          ])
+            context.texParameteri(context.TEXTURE_2D, filter, context.NEAREST);
           context.texSubImage2D(
             context.TEXTURE_2D,
             0,
             0,
             0,
-            320,
-            240,
+            11,
+            10,
             context.RGBA,
             context.UNSIGNED_BYTE,
             texels,
           );
-          return { texture, rect: [70, 160, 11, 10] };
+          return texture;
         };
         const read = document.createElement("canvas");
         read.width = 320;

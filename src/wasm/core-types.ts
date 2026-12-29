@@ -43,10 +43,13 @@ export interface MeshPrimitive {
 export interface ModelMesh {
   jointCount: number;
   primitives: MeshPrimitive[];
+  /** Drawn in flat tones, with a line `outline` wide (in the model's own units) around it. */
+  cartoon: boolean;
+  outline: number;
+  /** The shaders the native game draws it with, without their version line. */
+  vertexShader: string;
+  fragmentShader: string;
 }
-
-/** Floats of a fighter's placement matrix (column-major 4x4, in view pixels) at the start of its pose. */
-export const POSE_PLACEMENT_FLOATS = 16;
 
 /** Floats per joint of a pose's skin matrices: the first 3 rows of a 4x4 matrix, row by row. */
 export const POSE_JOINT_FLOATS = 12;
@@ -120,9 +123,8 @@ export const SCENE_OP = {
   CLIP: 3,
   NO_CLIP: 4,
   STAGE_MODEL: 5,
-  BODY: 6,
-  /** `[7, layer]`: where the lifebar's runs of layer -1 to 2 are painted among the scene's ops. */
-  LIFEBAR: 7,
+  /** `[6, layer]`: where the lifebar's runs of layer -1 to 2 are painted among the scene's ops. */
+  LIFEBAR: 6,
 } as const;
 
 /** How a sprite's texture makes its colour (the Go side's `matchview.Shade`). */
@@ -171,7 +173,7 @@ export type SceneOp =
   | { kind: typeof SCENE_OP.RECT; quad: Quad; colour: readonly number[] }
   | {
       kind: typeof SCENE_OP.SPRITE;
-      /** The sprite: its sheet (a fighter's `FighterSnapshot.sheet`, -1 the stage's, -4 the stage's opaque, -3 the common effects, -5 the effects of the prefix GO), group and image. */
+      /** The sprite: its sheet (a fighter's `FighterSnapshot.sheet`, -1 the stage's, -4 the stage's opaque, -3 the common effects, -5 the effects of the prefix GO, `SHEET_BODY` the pictures of the 3D bodies), group and image. */
       sheet: number;
       group: number;
       image: number;
@@ -206,7 +208,6 @@ export type SceneOp =
     }
   | { kind: typeof SCENE_OP.NO_CLIP }
   | { kind: typeof SCENE_OP.STAGE_MODEL; front: boolean }
-  | { kind: typeof SCENE_OP.BODY; body: number }
   | { kind: typeof SCENE_OP.LIFEBAR; layer: number };
 
 /**
@@ -234,14 +235,17 @@ export interface TileRun {
   shift: number;
 }
 
-/** A fighter's 3D body: the sheet of its model, the 16 floats of the matrix that places it in the view, and where its joint matrices are in `sceneSkin()` (12 floats a joint). */
+/** The sheet of the pictures of the 3D bodies (the Go side's `matchview.SheetBody`): the image of a sprite of this sheet is the body's place in `Scene.bodies`. */
+export const SHEET_BODY = -6;
+
+/** A 3D model in a pose, to draw on a picture of its own that the ops then use as a sprite: the sheet of its model, the 16 floats (column-major) of the matrix that puts it on the picture in clip coordinates (the first row of the picture is y = -1), the picture's size in pixels of the 320 x 240 view, and where its joint matrices are in `sceneSkin()` (12 floats a joint). */
 export interface SceneBody {
   sheet: number;
-  placement: readonly number[];
+  matrix: readonly number[];
+  width: number;
+  height: number;
   skin: number;
   skinLength: number;
-  /** What its colours are multiplied by, 1 but in the darkening of a SuperPause. */
-  light: number;
 }
 
 /** The match's picture at a tick. */

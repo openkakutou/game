@@ -47,8 +47,9 @@ func (r *Renderer) loadMatch(f *game.Flow) {
 }
 
 // loadBodies uploads the model of every fighter of the match, once, and frees
-// those of the previous match.
+// those of the previous match with their pictures.
 func (r *Renderer) loadBodies(f *game.Flow) {
+	r.win.body.deletePictures()
 	for _, b := range r.bodies {
 		deleteBody(b)
 	}
@@ -81,9 +82,10 @@ func (r *Renderer) loadStageModel() {
 }
 
 // paintMatch executes the list of the match view: every op's corners are on
-// the view already, so each is one quad, or a clip, or a 3D model.
+// the view already, so each is one quad, or a clip, or a 3D stage. The pictures of the 3D bodies are drawn first.
 func (r *Renderer) paintMatch(f *game.Flow, l *matchview.List) {
 	w := r.win
+	w.drawBodies(l, func(sheet int) *bodyModel { return r.bodyOf[sheet] })
 	for i := range l.Ops {
 		op := &l.Ops[i]
 		switch op.Kind {
@@ -116,9 +118,6 @@ func (r *Renderer) paintMatch(f *game.Flow, l *matchview.List) {
 			w.StageModel(r.stage, s.Camera, s.Mul, s.Add, op.Front, s.Ticks)
 		case matchview.OpLifebar:
 			r.lifebar.paintLayer(w, op.Layer, &r.faces)
-		case matchview.OpBody:
-			b := &l.Bodies[op.Body]
-			w.Body(r.bodyOf[b.Sheet], b.Placement, l.Skin[b.Skin:b.Skin+b.SkinLen], b.Light)
 		}
 	}
 }
@@ -139,6 +138,13 @@ func shadeOf(s matchview.Shade) shade {
 // texture is the texture op draws: its sprite's, or the same sprite in the
 // palette it is remapped to when that sheet has one.
 func (r *Renderer) texture(f *game.Flow, op *matchview.Op) *Texture {
+	if op.Sprite.Sheet == matchview.SheetBody {
+		pictures := r.win.body.pictures
+		if op.Sprite.Image >= len(pictures) {
+			return nil
+		}
+		return pictures[op.Sprite.Image]
+	}
 	t := r.sprites[op.Sprite]
 	if t == nil || !op.Remap.On {
 		return t

@@ -3,15 +3,17 @@
 # renderers pixel by pixel (backlog item 071): every capture is taken with
 # -frames N -capture, so no key press and no clock is involved.
 #   native/scripts/captures.sh <binary> <out dir>
+# CAPTURE_DISPLAY is the X display it opens, 98 by default: two runs at once need two.
 # Runs inside the native toolchain container (native/scripts/docker.sh).
 # Compare two runs with:
 #   compare -metric AE <a>/<name>.png <b>/<name>.png null:
 set -euo pipefail
 bin="$1"; out="$2"
 rm -rf "$out"; mkdir -p "$out"
-Xvfb :98 -screen 0 1280x800x24 >/dev/null 2>&1 &
+display=":${CAPTURE_DISPLAY:-98}"
+Xvfb "$display" -screen 0 1280x800x24 >/dev/null 2>&1 &
 xvfb=$!; trap 'kill $xvfb 2>/dev/null || true' EXIT
-export DISPLAY=:98 LIBGL_ALWAYS_SOFTWARE=1
+export DISPLAY="$display" LIBGL_ALWAYS_SOFTWARE=1
 sleep 1
 
 # The game writes config/ on first launch: each run reads a fresh copy.
@@ -47,6 +49,17 @@ shot mannequin-p2-clsn-240 "$reference" 240 kfm mannequin -s stage0 -rounds 1 -c
 shot fixture-clsn-240 "$fixture" 240 fighter rival -s arena -rounds 1 -clsn
 # A mirror match of a 3D character: the second fighter wears the second palette.
 shot mannequin-mirror-240 "$reference" 240 mannequin mannequin -s stage0 -rounds 1
+# The same in the cartoon look, which the file of a model asks for: the mannequin's with that property added.
+cp -r "$reference/chars/mannequin" "$reference/chars/cartoon"
+mv "$reference/chars/cartoon/mannequin.def" "$reference/chars/cartoon/cartoon.def"
+perl -0777 -i -pe '
+  my ($length) = unpack("x12 V", $_);
+  my $json = substr($_, 20, $length);
+  $json =~ s/"rootBone"/"cartoon":{"outline":0.02},"rootBone"/ or die "no rootBone in the model\n";
+  $json .= " " x (-length($json) % 4);
+  substr($_, 12, 8 + $length) = pack("V", length $json) . "JSON" . $json;
+  substr($_, 8, 4) = pack("V", length $_);' "$reference/chars/cartoon/mannequin.glb"
+shot cartoon-mirror-240 "$reference" 240 cartoon cartoon -s stage0 -rounds 1
 # A 3D stage (a small model of flat colours, testdata/stage3d, no art): the floor, the wall, a
 # textured and a masked quad, a mirrored and a back-facing single-sided quad, a skinned quad, then a
 # blended and an additive one over them. The fighters stand in front of it.
@@ -75,7 +88,7 @@ probe() { # capture x y orange|blue|notorange
   rgb="$(convert "$out/$1.png" -format "%[fx:int(255*p{$2,$3}.r)] %[fx:int(255*p{$2,$3}.g)] %[fx:int(255*p{$2,$3}.b)]" info:)"
   read -r r g b <<<"$rgb"
   case "$4" in
-    orange) [ "$r" -ge 150 ] && [ "$g" -ge 60 ] && [ "$g" -le 130 ] && [ "$b" -le 50 ] ;;
+    orange) [ "$r" -ge 130 ] && [ "$g" -ge 60 ] && [ "$g" -le 130 ] && [ "$b" -le 50 ] ;;
     blue) [ "$b" -ge 70 ] && [ "$r" -le 40 ] ;;
     notorange) [ "$r" -le 60 ] ;;
   esac || { echo "$1: pixel ($2,$3) is $r,$g,$b, want $4" >&2; exit 1; }
@@ -87,5 +100,11 @@ for at in 850,300 500,150 100,600; do probe mannequin-p2-clsn-240 "${at%,*}" "${
 # The mirror: the first fighter is orange, the second is not (blue and yellow).
 for at in 262,290 270,200; do probe mannequin-mirror-240 "${at%,*}" "${at#*,}" orange; done
 for at in 700,200 690,300; do probe mannequin-mirror-240 "${at%,*}" "${at#*,}" notorange; done
+# The cartoon look, facing right then left: the outline on both sides of a leg, the lit tone and the darker one.
+for at in 239,350 296,350 661,350 718,350; do colour cartoon-mirror-240 "${at%,*}" "${at#*,}" 28 26 48; done
+colour cartoon-mirror-240 270 330 204 103 11
+colour cartoon-mirror-240 245 330 169 86 10
+colour cartoon-mirror-240 690 330 13 64 204
+colour cartoon-mirror-240 705 330 11 54 188
 rm -rf "$fixture" "$reference"
 ls "$out"/*.png

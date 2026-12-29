@@ -3,12 +3,12 @@
 // fields its kind uses. The whole scene is refused on any invalid field, never
 // half-trusted: a painter then draws what it is given with no check of its own.
 import type { Scene, SceneBody, SceneOp, SceneTint } from "./core-types.ts";
-import { SCENE_OP, SHADE } from "./core-types.ts";
+import { SCENE_OP, SHADE, SHEET_BODY } from "./core-types.ts";
 
 const QUAD_NUMBERS = 8;
 const COLOUR_NUMBERS = 4;
 const TINT_NUMBERS = 9;
-const PLACEMENT_NUMBERS = 16;
+const MATRIX_NUMBERS = 16;
 const FLAG_MIRROR_H = 1;
 const FLAG_MIRROR_V = 2;
 const FLAG_REMAP = 4;
@@ -178,9 +178,6 @@ function parseOp(raw: unknown): SceneOp | null {
     case SCENE_OP.STAGE_MODEL:
       if (raw.length !== 2 || (raw[1] !== 0 && raw[1] !== 1)) return null;
       return { kind: SCENE_OP.STAGE_MODEL, front: raw[1] === 1 };
-    case SCENE_OP.BODY:
-      if (raw.length !== 2 || !whole(raw[1]) || raw[1] < 0) return null;
-      return { kind: SCENE_OP.BODY, body: raw[1] };
     case SCENE_OP.LIFEBAR:
       if (raw.length !== 2 || !whole(raw[1]) || raw[1] < -1 || raw[1] > 2)
         return null;
@@ -191,20 +188,18 @@ function parseOp(raw: unknown): SceneOp | null {
 }
 
 function parseBody(raw: unknown): SceneBody | null {
-  if (!Array.isArray(raw) || raw.length !== PLACEMENT_NUMBERS + 4) return null;
-  if (!whole(raw[0]) || !numbersAt(raw, 1, PLACEMENT_NUMBERS)) return null;
-  const skin = raw[PLACEMENT_NUMBERS + 1];
-  const skinLength = raw[PLACEMENT_NUMBERS + 2];
-  const light = raw[PLACEMENT_NUMBERS + 3];
+  if (!Array.isArray(raw) || raw.length !== MATRIX_NUMBERS + 5) return null;
+  if (!whole(raw[0]) || !numbersAt(raw, 1, MATRIX_NUMBERS + 2)) return null;
+  const [width, height, skin, skinLength] = raw.slice(MATRIX_NUMBERS + 1);
   if (!whole(skin) || !whole(skinLength) || skin < 0 || skinLength < 0)
     return null;
-  if (typeof light !== "number") return null;
   return {
     sheet: raw[0],
-    placement: slice(raw, 1, PLACEMENT_NUMBERS),
+    matrix: slice(raw, 1, MATRIX_NUMBERS),
+    width,
+    height,
     skin,
     skinLength,
-    light,
   };
 }
 
@@ -226,7 +221,11 @@ export function parseScene(value: unknown): Scene | string {
   for (const [index, raw] of ops.entries()) {
     const op = parseOp(raw);
     if (op === null) return `scene op ${index} is not valid`;
-    if (op.kind === SCENE_OP.BODY && op.body >= parsedBodies.length) {
+    if (
+      op.kind === SCENE_OP.SPRITE &&
+      op.sheet === SHEET_BODY &&
+      parsedBodies[op.image] === undefined
+    ) {
       return `scene op ${index} draws a body the scene does not have`;
     }
     parsedOps.push(op);

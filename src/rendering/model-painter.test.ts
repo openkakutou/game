@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ModelMesh } from "../wasm/core-types.ts";
+import type { ModelMesh, SceneBody } from "../wasm/core-types.ts";
 import { MESH_STRIDE } from "../wasm/core-types.ts";
 import { createModelPainter } from "./model-painter.ts";
 
@@ -9,7 +9,7 @@ interface Call {
 }
 
 /** A WebGL2 stand-in: GL constants are distinct numbers, calls are recorded, objects are tagged. */
-function fakeGl(options: { compiles?: boolean; samples?: number } = {}) {
+function fakeGl(options: { compiles?: boolean } = {}) {
   const calls: Call[] = [];
   const constants = new Map<string, number>();
   let objects = 0;
@@ -40,7 +40,6 @@ function fakeGl(options: { compiles?: boolean; samples?: number } = {}) {
         if (name === "getProgramParameter") return true;
         if (name === "getUniformLocation") return { uniform: args[1] };
         if (name === "getShaderInfoLog") return "syntax error";
-        if (name === "getParameter") return options.samples ?? 8;
         return undefined;
       };
     },
@@ -51,7 +50,7 @@ function fakeGl(options: { compiles?: boolean; samples?: number } = {}) {
   return { gl, calls, constant, named, restored };
 }
 
-function setup(glOptions: { compiles?: boolean; samples?: number } = {}) {
+function setup(glOptions: { compiles?: boolean } = {}) {
   const fake = fakeGl(glOptions);
   const onProblem = vi.fn();
   const painter = createModelPainter({
@@ -84,42 +83,69 @@ const primitive = (extra: Partial<ModelMesh["primitives"][number]> = {}) => ({
   ...extra,
 });
 
-/** Placement of a model at (160, 200) in a 320x240 view, scaled by 2 (what `Placement` gives facing right). */
-const PLACEMENT = [2, 0, 0, 0, 0, -2, 0, 0, 0, 0, 2, 0, 160, 200, 0, 1];
-
-function poseOf(joints: number): [Float32Array, Float32Array] {
-  const { placement, skin } = pose(joints);
-  return [placement, skin];
+/** A mesh of the primitives, whose skin has `jointCount` joints. */
+function meshOf(
+  primitives: ModelMesh["primitives"],
+  extra: Partial<ModelMesh> = {},
+): ModelMesh {
+  return {
+    jointCount: 1,
+    primitives,
+    cartoon: false,
+    outline: 0,
+    vertexShader: "the vertex shader",
+    fragmentShader: "the fragment shader",
+    ...extra,
+  };
 }
 
-function pose(joints: number): { placement: Float32Array; skin: Float32Array } {
-  // Each joint at rest, 0.25 to the right.
-  const skin = new Float32Array(12 * joints).map((_, i) =>
-    i % 12 === 3 ? 0.25 : i % 12 === 0 || i % 12 === 5 || i % 12 === 10 ? 1 : 0,
-  );
-  return { placement: new Float32Array(PLACEMENT), skin };
+/** A body of the model of `sheet` whose picture is 80 x 100 pixels of the 320 x 240 view. */
+function bodyOf(sheet: number, extra: Partial<SceneBody> = {}): SceneBody {
+  return {
+    sheet,
+    matrix: Array.from({ length: 16 }, (_, i) => i),
+    width: 80,
+    height: 100,
+    skin: 0,
+    skinLength: 12,
+    ...extra,
+  };
 }
+
+const skinOf = (joints: number) => new Float32Array(12 * joints);
 
 describe("createModelPainter", () => {
+  it("builds the shaders the core hands over with the mesh", () => {
+    const { fake, painter } = setup();
+    painter.addModel(1, meshOf([primitive()]));
+
+    const sources = fake.named("shaderSource").map((c) => c.args[1] as string);
+    expect(sources).toHaveLength(2);
+    expect(sources[0]?.startsWith("#version 300 es\n")).toBe(true);
+    expect(sources[0]).toContain("the vertex shader");
+    expect(sources[1]?.startsWith("#version 300 es\n")).toBe(true);
+    expect(sources[1]).toContain("the fragment shader");
+  });
+
   it("uploads each primitive's buffers once however many frames are drawn", () => {
     const { fake, painter } = setup();
-    painter.addModel(1, {
-      jointCount: 2,
-      primitives: [primitive(), primitive()],
-    });
+    painter.addModel(1, meshOf([primitive(), primitive()]));
 
-    for (let frame = 0; frame < 3; frame++) painter.draw(0, 1, ...poseOf(2), 1);
+    for (let frame = 0; frame < 3; frame++) {
+      painter.startFrame();
+      painter.draw(0, bodyOf(1), skinOf(1));
+    }
 
     expect(fake.named("bufferData")).toHaveLength(4); // vertices + indices of 2 primitives
-    expect(fake.named("texImage2D")).toHaveLength(1); // the white texture only
+    expect(fake.named("texImage2D")).toHaveLength(2); // the white texture and the picture
   });
 
   it("draws one indexed triangle list per primitive with 32-bit indices", () => {
     const { fake, painter } = setup();
     const six = primitive({ indices: new Uint32Array([0, 1, 2, 2, 1, 0]) });
-    painter.addModel(1, { jointCount: 1, primitives: [primitive(), six] });
+    painter.addModel(1, meshOf([primitive(), six]));
 
-    painter.draw(0, 1, ...poseOf(1), 1);
+    painter.draw(0, bodyOf(1), skinOf(1));
 
     const draws = fake.named("drawElements");
     expect(draws.map((d) => d.args[1])).toEqual([3, 6]);
@@ -127,13 +153,13 @@ describe("createModelPainter", () => {
     expect(draws[0]?.args[2]).toBe(fake.constant("UNSIGNED_INT"));
   });
 
-  it("clears colour and depth once per model drawn, before its first triangle", () => {
+  it("clears colour and depth once per body drawn, before its first triangle", () => {
     const { fake, painter } = setup();
-    painter.addModel(1, { jointCount: 1, primitives: [primitive()] });
-    painter.addModel(2, { jointCount: 1, primitives: [primitive()] });
+    painter.addModel(1, meshOf([primitive()]));
+    painter.addModel(2, meshOf([primitive()]));
 
-    painter.draw(0, 1, ...poseOf(1), 1);
-    painter.draw(1, 2, ...poseOf(1), 1);
+    painter.draw(0, bodyOf(1), skinOf(1));
+    painter.draw(1, bodyOf(2), skinOf(1));
 
     const order = fake.calls
       .map((c) => c.name)
@@ -145,163 +171,163 @@ describe("createModelPainter", () => {
     );
   });
 
-  it("passes the skin matrices to the shader as they are, in one call", () => {
+  it("passes the core's matrix and the skin to the shader as they are", () => {
     const { fake, painter } = setup();
-    painter.addModel(1, { jointCount: 2, primitives: [primitive()] });
-    const data = pose(2);
+    painter.addModel(1, meshOf([primitive()], { jointCount: 2 }));
+    const body = bodyOf(1);
+    const skin = skinOf(2);
 
-    painter.draw(0, 1, data.placement, data.skin, 1);
+    painter.draw(0, body, skin);
 
-    const skin = fake
-      .named("uniform4fv")
-      .find((c) => (c.args[0] as { uniform: string }).uniform === "uSkin");
-    const sent = skin?.args[1] as Float32Array;
-    expect(sent).toHaveLength(24);
-    expect(sent).toBe(data.skin);
-    expect(fake.named("uniform4fv").filter((c) => c === skin)).toHaveLength(1);
+    const sent = fake.named("uniform4fv");
+    expect(sent.map((c) => c.args)).toEqual([[{ uniform: "bones" }, skin]]);
+    expect(fake.named("uniformMatrix4fv").map((c) => c.args)).toEqual([
+      [{ uniform: "picture" }, false, body.matrix],
+    ]);
   });
 
-  it("multiplies the colours of the body by its light, not its opacity", () => {
+  it("draws the outline of a cartoon model, then the model over it", () => {
     const { fake, painter } = setup();
-    painter.addModel(1, { jointCount: 1, primitives: [primitive()] });
+    painter.addModel(1, meshOf([primitive()], { cartoon: true, outline: 0.5 }));
 
-    painter.draw(0, 1, ...poseOf(1), 0.5);
+    painter.draw(0, bodyOf(1), skinOf(1));
 
-    const colour = fake
-      .named("uniform4f")
-      .find((c) => (c.args[0] as { uniform: string }).uniform === "uBaseColor");
-    expect(colour?.args.slice(1)).toEqual([0.5, 0.25, 0.125, 1]);
-  });
-
-  it("projects the placement into a 320x240 view with Y down and nearer fighters in front", () => {
-    const { fake, painter } = setup();
-    painter.addModel(1, { jointCount: 1, primitives: [primitive()] });
-
-    painter.draw(0, 1, ...poseOf(1), 1);
-
-    const matrix = fake
-      .named("uniformMatrix4fv")
-      .find((c) => (c.args[0] as { uniform: string }).uniform === "uClip");
-    const clip = Array.from(matrix?.args[2] as Float32Array);
-    // x: 2*2/320 per model unit, 2*160/320-1 = 0 at the origin.
-    // y: -2*-2/240 per unit, 1-2*200/240 = -2/3 at the origin.
-    // z: -2/1024 per unit: a larger z is nearer (smaller clip z).
-    const expected = [
-      0.0125,
-      0,
-      0,
-      0,
-      0,
-      1 / 60,
-      0,
-      0,
-      0,
-      0,
-      -2 / 1024,
-      0,
-      0,
-      -2 / 3,
-      0,
-      1,
-    ];
-    expected.forEach((value, i) => expect(clip[i]).toBeCloseTo(value, 6));
+    const steps = fake.calls
+      .filter((c) => c.name === "uniform1f" || c.name === "drawElements")
+      .map((c) => (c.name === "uniform1f" ? c.args : c.name));
+    expect(steps).toEqual([
+      [{ uniform: "grow" }, 0.5],
+      "drawElements",
+      [{ uniform: "grow" }, 0],
+      "drawElements",
+    ]);
+    const cartoon = fake
+      .named("uniform1i")
+      .find((c) => (c.args[0] as { uniform: string }).uniform === "cartoon");
+    expect(cartoon?.args[1]).toBe(1);
   });
 
   it("uploads a primitive's texture with its own size and binds it for that primitive only", () => {
     const { fake, painter } = setup();
     const pixels = new Uint8Array(4 * 2 * 4);
-    painter.addModel(1, {
-      jointCount: 1,
-      primitives: [
+    painter.addModel(
+      1,
+      meshOf([
         primitive({ texture: pixels, texWidth: 4, texHeight: 2 }),
         primitive(),
-      ],
-    });
+      ]),
+    );
 
     const uploads = fake.named("texImage2D");
     const own = uploads.find((c) => c.args[8] === pixels);
     expect(own?.args.slice(3, 5)).toEqual([4, 2]);
-    painter.draw(0, 1, ...poseOf(1), 1);
+    painter.draw(0, bodyOf(1), skinOf(1));
     const bound = fake.named("bindTexture").map((c) => c.args[1]);
     // texture of primitive 0 then the white one of primitive 1 (two draws).
     expect(bound.slice(-2)[0]).not.toBe(bound.slice(-2)[1]);
   });
 
-  it("smooths each body on buffers made once, then copies it to the texture of its slot", () => {
+  it("draws each body of a frame on a texture of its own, two pixels for one of the canvas", () => {
     const { fake, painter } = setup();
-    painter.addModel(1, { jointCount: 1, primitives: [primitive()] });
-    painter.addModel(2, { jointCount: 1, primitives: [primitive()] });
+    painter.addModel(1, meshOf([primitive()]));
 
-    const first = painter.draw(0, 1, ...poseOf(1), 1);
-    const second = painter.draw(1, 2, ...poseOf(1), 1);
-    const again = painter.draw(0, 1, ...poseOf(1), 1);
+    painter.startFrame();
+    const first = painter.draw(0, bodyOf(1), skinOf(1));
+    const second = painter.draw(1, bodyOf(1), skinOf(1));
+    painter.startFrame();
+    const again = painter.draw(0, bodyOf(1), skinOf(1));
 
-    expect(first?.texture).toBeDefined();
-    expect(second?.texture).not.toBe(first?.texture);
-    expect(again?.texture).toBe(first?.texture);
-    const buffers = fake.named("renderbufferStorageMultisample");
-    expect(buffers.map((c) => [c.args[1], c.args[3], c.args[4]])).toEqual([
-      [4, 640, 480],
-      [4, 640, 480],
-    ]);
-    expect(fake.named("blitFramebuffer")).toHaveLength(3);
+    expect(first).not.toBeNull();
+    expect(second).not.toBe(first);
+    expect(again).toBe(first);
+    // 80 x 100 in the view, twice that on a 640 x 480 canvas, twice again for the detail.
+    expect(fake.named("viewport").map((c) => c.args)).toEqual(
+      Array.from({ length: 3 }, () => [0, 0, 320, 400]),
+    );
+    expect(fake.named("renderbufferStorage")).toHaveLength(1);
     // The match's own picture comes next.
     expect(fake.named("bindFramebuffer").at(-1)?.args[1]).toBeNull();
   });
 
-  it("asks for no more samples than the GPU has", () => {
-    const { fake, painter } = setup({ samples: 2 });
-    painter.addModel(1, { jointCount: 1, primitives: [primitive()] });
+  it("keeps the textures of two bodies of different sizes when they change places", () => {
+    const { fake, painter } = setup();
+    painter.addModel(1, meshOf([primitive()]));
+    const small = bodyOf(1);
+    const large = bodyOf(1, { width: 160 });
+    painter.startFrame();
+    const ofSmall = painter.draw(0, small, skinOf(1));
+    const ofLarge = painter.draw(1, large, skinOf(1));
+    const made = fake.named("texImage2D").length;
 
-    painter.draw(0, 1, ...poseOf(1), 1);
+    painter.startFrame();
 
-    expect(fake.named("renderbufferStorageMultisample")[0]?.args[1]).toBe(2);
+    expect(painter.draw(0, large, skinOf(1))).toBe(ofLarge);
+    expect(painter.draw(1, small, skinOf(1))).toBe(ofSmall);
+    expect(fake.named("texImage2D")).toHaveLength(made);
   });
 
-  it("clears, draws and copies the part of the view the body is in, and gives it", () => {
+  it("frees a texture that has shown nothing for 60 frames", () => {
     const { fake, painter } = setup();
-    painter.addModel(1, { jointCount: 1, primitives: [primitive()] });
+    painter.addModel(1, meshOf([primitive()]));
+    painter.startFrame();
+    painter.draw(0, bodyOf(1), skinOf(1));
+    const second = painter.draw(1, bodyOf(1), skinOf(1));
+    for (let frame = 0; frame < 60; frame++) {
+      painter.startFrame();
+      painter.draw(0, bodyOf(1), skinOf(1));
+    }
+    expect(fake.named("deleteTexture")).toHaveLength(0);
 
-    const picture = painter.draw(0, 1, ...poseOf(1), 1);
+    painter.startFrame();
 
-    // x from 160 + 2*0.25 to 160 + 2*1.25, y from 198 to 200, at 2 canvas pixels each, and 2 around; from the bottom.
-    expect(picture?.rect).toEqual([319, 78, 8, 8]);
-    expect(fake.named("scissor").at(-1)?.args).toEqual([319, 78, 8, 8]);
+    expect(fake.named("deleteTexture").map((c) => c.args[0])).toEqual([second]);
   });
 
-  it("draws nothing for a body out of the view", () => {
+  it("draws the bodies after the sixteenth with half the detail", () => {
     const { fake, painter } = setup();
-    painter.addModel(1, { jointCount: 1, primitives: [primitive()] });
-    const [placement, skin] = poseOf(1);
-    placement[12] = -500;
+    painter.addModel(1, meshOf([primitive()]));
 
-    expect(painter.draw(0, 1, placement, skin, 1)).toBeNull();
-    expect(fake.named("drawElements")).toHaveLength(0);
+    painter.draw(15, bodyOf(1), skinOf(1));
+    painter.draw(16, bodyOf(1), skinOf(1));
+
+    expect(fake.named("viewport").map((c) => c.args)).toEqual([
+      [0, 0, 320, 400],
+      [0, 0, 160, 200],
+    ]);
+  });
+
+  it("makes no picture longer than 2048 pixels, whatever the body's size", () => {
+    const { fake, painter } = setup();
+    painter.addModel(1, meshOf([primitive()]));
+
+    painter.draw(0, bodyOf(1, { width: 1000, height: 4000 }), skinOf(1));
+
+    expect(fake.named("viewport")[0]?.args).toEqual([0, 0, 512, 2048]);
   });
 
   it("uploads the models again when the context comes back", () => {
     const { fake, painter } = setup();
-    painter.addModel(1, { jointCount: 1, primitives: [primitive()] });
-    painter.draw(0, 1, ...poseOf(1), 1);
+    painter.addModel(1, meshOf([primitive()]));
+    painter.draw(0, bodyOf(1), skinOf(1));
     fake.calls.length = 0;
 
     fake.restored();
 
     expect(fake.named("bufferData")).toHaveLength(2);
-    expect(painter.draw(0, 1, ...poseOf(1), 1)).not.toBeNull();
-    expect(fake.named("renderbufferStorageMultisample")).toHaveLength(2);
+    expect(painter.draw(0, bodyOf(1), skinOf(1))).not.toBeNull();
+    expect(fake.named("renderbufferStorage")).toHaveLength(1);
   });
 
   it("frees the GPU objects of a model when the painter is cleared", () => {
     const { fake, painter } = setup();
-    painter.addModel(1, { jointCount: 1, primitives: [primitive()] });
+    painter.addModel(1, meshOf([primitive()]));
 
     painter.clear();
 
     expect(painter.hasModel(1)).toBe(false);
     expect(fake.named("deleteVertexArray")).toHaveLength(1);
     expect(fake.named("deleteBuffer")).toHaveLength(2);
-    expect(painter.draw(0, 1, ...poseOf(1), 1)).toBeNull();
+    expect(painter.draw(0, bodyOf(1), skinOf(1))).toBeNull();
   });
 
   it("reports once and accepts no model when WebGL2 is missing", () => {
@@ -312,12 +338,8 @@ describe("createModelPainter", () => {
       context: () => null,
     });
 
-    expect(
-      painter.addModel(1, { jointCount: 1, primitives: [primitive()] }),
-    ).toBe(false);
-    expect(
-      painter.addModel(2, { jointCount: 1, primitives: [primitive()] }),
-    ).toBe(false);
+    expect(painter.addModel(1, meshOf([primitive()]))).toBe(false);
+    expect(painter.addModel(2, meshOf([primitive()]))).toBe(false);
 
     expect(painter.hasModel(1)).toBe(false);
     expect(onProblem).toHaveBeenCalledTimes(1);
@@ -327,9 +349,7 @@ describe("createModelPainter", () => {
   it("reports a shader that does not compile with the driver's message", () => {
     const { painter, onProblem } = setup({ compiles: false });
 
-    expect(
-      painter.addModel(1, { jointCount: 1, primitives: [primitive()] }),
-    ).toBe(false);
+    expect(painter.addModel(1, meshOf([primitive()]))).toBe(false);
 
     expect(onProblem.mock.calls[0]?.[0]).toContain("syntax error");
   });
@@ -337,19 +357,19 @@ describe("createModelPainter", () => {
   it("refuses a model with more joints than the shader holds", () => {
     const { painter, onProblem } = setup();
 
-    expect(
-      painter.addModel(1, { jointCount: 65, primitives: [primitive()] }),
-    ).toBe(false);
+    expect(painter.addModel(1, meshOf([primitive()], { jointCount: 65 }))).toBe(
+      false,
+    );
 
     expect(onProblem.mock.calls[0]?.[0]).toContain("65 joints");
   });
 
   it("draws nothing for a pose that does not fit the model, and says so once", () => {
     const { painter, onProblem } = setup();
-    painter.addModel(1, { jointCount: 2, primitives: [primitive()] });
+    painter.addModel(1, meshOf([primitive()], { jointCount: 2 }));
 
-    expect(painter.draw(0, 1, ...poseOf(1), 1)).toBeNull();
-    expect(painter.draw(0, 1, ...poseOf(1), 1)).toBeNull();
+    expect(painter.draw(0, bodyOf(1), skinOf(1))).toBeNull();
+    expect(painter.draw(0, bodyOf(1), skinOf(1))).toBeNull();
 
     expect(onProblem).toHaveBeenCalledTimes(1);
   });

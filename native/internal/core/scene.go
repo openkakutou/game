@@ -102,14 +102,15 @@ const (
 //	   (,remapGroup,remapItem)(,mulR,mulG,mulB,addR,addG,addB,gray,hue,invert)]
 //	[2,sheet,group,image,mode,x,y,stepX,stepY,bottomX,bottomStepX,firstX,countX,firstY,countY,
 //	   width,bottomWidth,height,shift,r,g,b,a]   a run of copies of a layer's sprite (see matchview.TileRun)
-//	[3,x,y,w,h]  a clip    [4]  no clip    [5,front]  the 3D stage    [6,body]  a 3D body
+//	[3,x,y,w,h]  a clip    [4]  no clip    [5,front]  the 3D stage    [6,layer]  the lifebar
 //
 // flags are 1 for a sprite read right to left, 2 bottom to top and 4 with a
 // remap (whose two numbers then follow the colour); mode is the shade
 // (matchview.Shade) plus 4 times the blend (game.Blend), and a sprite of shade
 // 3 (PalFX) then ends with the nine numbers of its tint. A body is [sheet, the
-// 16 of its placement matrix, skin, skinLength]: the skin is SceneSkin from
-// offset skin on.
+// 16 of its matrix, width, height, skin, skinLength] (matchview.Body): the skin
+// is SceneSkin from offset skin on. Its picture is the sprite of sheet
+// matchview.SheetBody whose image is the body's place in the list.
 func appendScene(b []byte, l *matchview.List) []byte {
 	b = append(b, `{"ops":[`...)
 	for i := range l.Ops {
@@ -126,12 +127,13 @@ func appendScene(b []byte, l *matchview.List) []byte {
 		body := &l.Bodies[i]
 		b = append(b, '[')
 		b = strconv.AppendInt(b, int64(body.Sheet), 10)
-		for _, v := range body.Placement {
+		for _, v := range body.Matrix {
 			b = appendNum(b, v)
 		}
+		b = appendNum(b, body.Width)
+		b = appendNum(b, body.Height)
 		b = appendCount(b, body.Skin)
 		b = appendCount(b, body.SkinLen)
-		b = appendNum(b, body.Light)
 		b = append(b, ']')
 	}
 	return append(b, `]}`...)
@@ -201,11 +203,8 @@ func appendSceneOp(b []byte, op *matchview.Op) []byte {
 			front = 1
 		}
 		b = appendCount(b, front)
-	case matchview.OpBody:
-		b = append(b, "[6"...)
-		b = appendCount(b, op.Body)
 	case matchview.OpLifebar:
-		b = append(b, "[7"...)
+		b = append(b, "[6"...)
 		b = appendCount(b, op.Layer)
 	}
 	return append(b, ']')

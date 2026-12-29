@@ -14,6 +14,7 @@ import {
 } from "./core-bridge.ts";
 import type { CoreFile } from "./core-bridge.ts";
 import type { FlowFrame, MenuInput } from "./core-types.ts";
+import { SCENE_OP, SHADE, SHEET_BODY } from "./core-types.ts";
 
 const root = path.resolve(import.meta.dirname, "..", "..");
 const realCore = {
@@ -103,12 +104,15 @@ async function startMannequinMatch(): Promise<FlowFrame> {
   return shown;
 }
 
-/** The x of the first player's body in the view: the translation of its placement matrix. */
+/** The x of the first player's body in the view: the left of the sprite its picture is. */
 function bodyX(shown: FlowFrame): number {
-  const body = shown.match?.scene.bodies.find(
-    (candidate) => candidate.sheet === 0,
-  );
-  return body?.placement[12] ?? Number.NaN;
+  const scene = shown.match?.scene;
+  for (const op of scene?.ops ?? []) {
+    if (op.kind !== SCENE_OP.SPRITE || op.sheet !== SHEET_BODY) continue;
+    if (op.shade !== SHADE.TEXTURE) continue;
+    if (scene?.bodies[op.image]?.sheet === 0) return op.quad[0] as number;
+  }
+  return Number.NaN;
 }
 
 describe("the first player's direction keys, through the page's keyboard path", () => {
@@ -129,7 +133,7 @@ describe("the first player's direction keys, through the page's keyboard path", 
     press("KeyD", false);
     expect(shown.match?.fighters[0]?.stateNo).toBe(20);
     expect(bodyX(shown) - before).toBeGreaterThan(20);
-  });
+  }, 20_000); // a match of the real core: 2 s alone, more on a busy machine
 });
 
 resetCoreBridgeForTests();

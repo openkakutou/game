@@ -24,7 +24,10 @@ type MeshPrimitive struct {
 type Mesh struct {
 	JointCount int
 	Primitives []MeshPrimitive
-	Err        string
+	// Cartoon and Outline are the model's (model3d.Model).
+	Cartoon bool
+	Outline float32
+	Err     string
 }
 
 // ModelMesh is the model of the character of sheet in the match shown, its
@@ -50,7 +53,7 @@ func (c *Core) ModelMesh(sheet int) Mesh {
 // meshOf is the mesh of model for a palette slot.
 func meshOf(model *model3d.Model, slot int) Mesh {
 	variants := model.VariantMaterials(slot)
-	out := Mesh{JointCount: model.JointCount(), Primitives: make([]MeshPrimitive, len(model.Primitives))}
+	out := Mesh{JointCount: model.JointCount(), Cartoon: model.Cartoon, Outline: model.Outline, Primitives: make([]MeshPrimitive, len(model.Primitives))}
 	pixels := make([]*image.NRGBA, len(model.Textures))
 	for i := range model.Primitives {
 		material := model.Materials[variants[i]]

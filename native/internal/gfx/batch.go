@@ -59,6 +59,7 @@ const fragmentShader = gl.ShaderHeader + `in vec3 vPlace;
 in vec4 vColor;
 uniform sampler2D tex;
 uniform int mode;
+uniform int premultiplied;
 uniform vec3 palAdd;
 uniform vec3 palMul;
 uniform float palGray;
@@ -88,6 +89,21 @@ vec3 hueShift(vec3 color, float dhue) {
 	return hsvToRgb(hsv);
 }
 
+// A 3D body's picture has more texels than the window has pixels: a pixel is the average of four points of it, or the
+// body's edges would be smooth or not by where they fall.
+vec4 texelAt(vec2 at) {
+	if (premultiplied == 0) {
+		return texture(tex, at);
+	}
+	vec2 across = 0.25 * dFdx(at);
+	vec2 down = 0.25 * dFdy(at);
+	vec4 texel = 0.25 * (texture(tex, at - across - down) + texture(tex, at + across - down) + texture(tex, at - across + down) + texture(tex, at + across + down));
+	if (texel.a > 0.0) {
+		texel.rgb /= texel.a;
+	}
+	return texel;
+}
+
 void main() {
 	vec2 vUV = vPlace.xy;
 	if (vPlace.z != 0.0) {
@@ -96,14 +112,14 @@ void main() {
 	if (mode == 0) {
 		frag = vColor;
 	} else if (mode == 1) {
-		frag = texture(tex, vUV) * vColor;
+		frag = texelAt(vUV) * vColor;
 	} else if (mode == 2) {
 		frag = vec4(vColor.rgb, vColor.a * texture(tex, vUV).r);
 	} else if (mode == 3) {
-		frag = vec4(vColor.rgb, vColor.a * texture(tex, vUV).a);
+		frag = vec4(vColor.rgb, vColor.a * texelAt(vUV).a);
 	} else if (mode == 5) {
 		// Ikemen GO's sprite shader, in its order (sprite_lib.frag.glsl:139-150).
-		vec4 texel = texture(tex, vUV);
+		vec4 texel = texelAt(vUV);
 		vec3 c = texel.rgb;
 		if (palHue != 0.0) {
 			c = hueShift(c, palHue);
@@ -116,7 +132,7 @@ void main() {
 		c *= palMul;
 		frag = vec4(c, texel.a * vColor.a);
 	} else {
-		vec4 texel = texture(tex, vUV);
+		vec4 texel = texelAt(vUV);
 		float grey = (texel.r + texel.g + texel.b) / 3.0;
 		frag = vec4(vec3(grey) * vColor.rgb, texel.a * vColor.a);
 	}
@@ -136,8 +152,8 @@ type batchState struct {
 // pipeline is the one shader program and vertex buffer every draw goes
 // through.
 type pipeline struct {
-	program, vao, vbo uint32
-	proj, mode        int32 // uniform locations
+	program, vao, vbo         uint32
+	proj, mode, premultiplied int32 // uniform locations
 	// palAdd, palMul, palGray, palHue and palInvert are those of a palette
 	// effect.
 	palAdd, palMul, palGray, palHue, palInvert int32
@@ -168,6 +184,7 @@ func newPipeline() (pipeline, error) {
 	gl.UseProgram(program)
 	p.proj = gl.GetUniformLocation(program, gl.Str("proj\x00"))
 	p.mode = gl.GetUniformLocation(program, gl.Str("mode\x00"))
+	p.premultiplied = gl.GetUniformLocation(program, gl.Str("premultiplied\x00"))
 	p.palAdd = gl.GetUniformLocation(program, gl.Str("palAdd\x00"))
 	p.palMul = gl.GetUniformLocation(program, gl.Str("palMul\x00"))
 	p.palGray = gl.GetUniformLocation(program, gl.Str("palGray\x00"))
@@ -310,6 +327,7 @@ func (w *Window) Flush() {
 		gl.Uniform1i(w.gl.palInvert, boolInt(s.fx.Invert))
 	}
 	if s.tex != nil {
+		gl.Uniform1i(w.gl.premultiplied, boolInt(s.tex.premultiplied))
 		gl.BindTexture(gl.TEXTURE_2D, s.tex.id)
 		gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrapMode(s.repeat[0]))
 		gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrapMode(s.repeat[1]))

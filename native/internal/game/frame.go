@@ -35,7 +35,7 @@ func (m *Match) AnimFrame(a Anim) (air.Frame, bool) {
 func ShownTime(elapsed int) int { return max(elapsed-1, 0) }
 
 // DrawnAnim is the animation the fighter of slot is drawn with (the engine's
-// Context.Drawn). The 3D body keeps the one it plays, Anim.
+// Context.Drawn).
 func (m *Match) DrawnAnim(slot int) Anim {
 	return m.drawnAnim(slot, m.FighterContext(slot))
 }
@@ -50,67 +50,37 @@ func (m *Match) drawnAnim(slot int, ctx *evaluator.Context) Anim {
 	return Anim{No: ctx.Drawn.No, Time: ctx.Drawn.Time, Owner: owner}
 }
 
-// BodyKind is how a fighter's body is drawn this tick.
-type BodyKind int
-
-const (
-	// BodySprite: a sprite frame, or no frame: drawn from the owner's sprites.
-	BodySprite BodyKind = iota
-	// BodyModel: a 3D frame, drawn from the owner's model with Body.Skin.
-	BodyModel
-	// BodyPlaceholder: a 3D frame the owner's model cannot show (no model, or
-	// no such clip): the renderer draws its placeholder body.
-	BodyPlaceholder
-)
-
-// Body is what a fighter's body is drawn from. Skin is the owner's skin
-// matrices (model3d.Pose.Skin) and is reused by the next call that poses
-// the same model.
-type Body struct {
-	Kind  BodyKind
-	Model *model3d.Model
-	Skin  []float32
+// Posed is a character's 3D model in a pose: the slot of the character whose model it is, the clip and the tick of the
+// pose, and whether it is seen from behind, as a character facing left is.
+type Posed struct {
+	Owner      int
+	Model      *model3d.Model
+	Clip, Tick int
+	Behind     bool
 }
 
-// BodyOf is the body the fighter of slot shows: its frame's owner decides the
-// model, as it decides the sprites (see AnimFrame). A 3D frame samples the
-// owner's pose, allocating nothing.
-func (m *Match) BodyOf(slot int) Body {
-	anim := m.Anim[slot]
-	fr, ok := m.AnimFrame(anim)
-	if !ok || fr.Pose == nil {
-		return Body{Kind: BodySprite}
+// Posed is what the 3D frame fr of an animation of owner's character shows, facing facing: the frame's owner decides the
+// model, as it decides the frame. It reports false for a sprite frame, and for one the owner's model cannot show (no model,
+// or no such clip).
+func (m *Match) Posed(owner int, fr air.Frame, facing match.Facing) (Posed, bool) {
+	fighter := m.Fighter(owner)
+	if fr.Pose == nil || fighter == nil || fighter.Model == nil {
+		return Posed{}, false
 	}
-	owner := m.Fighter(anim.Owner)
-	if owner == nil || owner.Model == nil {
-		return Body{Kind: BodyPlaceholder}
+	clip, known := fighter.Model.Clip(fr.Pose.Clip)
+	if !known {
+		return Posed{}, false
 	}
-	clip, ok := owner.Model.Clip(fr.Pose.Clip)
-	if !ok {
-		return Body{Kind: BodyPlaceholder}
-	}
-	owner.pose.Sample(clip, fr.Pose.Tick)
-	return Body{Kind: BodyModel, Model: owner.Model, Skin: owner.pose.Skin()}
+	return Posed{Owner: owner, Model: fighter.Model, Clip: clip, Tick: fr.Pose.Tick, Behind: facing == match.FacingLeft}, true
 }
 
-// BodyPlacement is the matrix that puts body's model on the fighter of slot
-// in the view (see model3d.Model.Placement): the fighter's position less the
-// camera camX, over the ground line groundY, shifted by its Offset as sprites
-// are, turned about the vertical axis when it faces left. Models are not
-// scaled by [Size] nor by the ratio of a localcoord, as sprites are not by [Size]. The camera's zoom scales it as it
-// scales a sprite: its place about the view's middle and the ground line
-// pivotY the camera's height does not move, and its size. The stage's depth
-// sizes and moves it before the camera does.
-func (m *Match) BodyPlacement(slot int, body Body, groundY, camX, pivotY float64) [16]float32 {
-	pos, off, _ := m.FighterSpot(slot)
-	facing := 1
-	if m.FighterState(slot).Facing == match.FacingLeft {
-		facing = -1
-	}
-	x := ViewW/2 + pos.X + off[0] - camX
-	y := groundY - pos.Y + off[1]
-	depth := m.DepthOf(slot)
-	x, y = depth.Place(x, y, [2]float64{x, y}, groundY)
-	zoom := m.CameraZoom()
-	return body.Model.PlacementZoomed(facing, ZoomPoint(x, ViewW/2, zoom), ZoomPoint(y, pivotY, zoom), zoom*depth.Scale*depth.Field)
+// Skin is the joint matrices of p (model3d.Pose.Skin), reused by the next call for the same character: it allocates
+// nothing.
+func (m *Match) Skin(p Posed) []float32 {
+	pose := m.Fighter(p.Owner).pose
+	pose.Sample(p.Clip, p.Tick)
+	return pose.Skin()
 }
+
+// ShowsBody reports a frame that has something to show: a sprite or a 3D pose.
+func ShowsBody(fr air.Frame) bool { return fr.Pose != nil || !fr.IsBlank() }

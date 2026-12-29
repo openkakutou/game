@@ -122,12 +122,11 @@ func (v *View) drawOwnAnim(m *game.Match, slot int, anim game.Anim, at placed, g
 		return
 	}
 	fr, ok := m.AnimFrame(anim)
-	if !ok || fr.IsBlank() {
+	if !ok {
 		return
 	}
-	k := Key{m.SheetOf(slot), fr.Group, fr.Image}
-	size, found := v.size(k)
-	if !found || !size.HasAxis {
+	k, size, found := v.shown(m, slot, anim.Owner, fr, at.facing)
+	if !found {
 		return
 	}
 	v.blit(k, size, fr, at, groundY, camX)

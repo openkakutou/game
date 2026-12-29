@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BLEND, SCENE_OP, SHADE } from "./core-types.ts";
+import { BLEND, SCENE_OP, SHADE, SHEET_BODY } from "./core-types.ts";
 import { parseScene } from "./scene-parse.ts";
 
 const quad = [1, 2, 3, 2, 3, 4, 1, 4];
@@ -18,9 +18,11 @@ describe("a scene", () => {
         [3, 0, 8, 320, 100],
         [4],
         [5, 1],
-        [6, 0],
+        [1, -6, 0, 0, 0, 0, ...quad, 1, 1, 1, 1],
       ],
-      bodies: [[1, ...Array.from({ length: 16 }, (_, i) => i), 24, 12, 0.5]],
+      bodies: [
+        [1, ...Array.from({ length: 16 }, (_, i) => i), 80, 120.5, 24, 12],
+      ],
     });
     expect(scene).toEqual({
       ops: [
@@ -67,15 +69,29 @@ describe("a scene", () => {
         { kind: SCENE_OP.CLIP, x: 0, y: 8, width: 320, height: 100 },
         { kind: SCENE_OP.NO_CLIP },
         { kind: SCENE_OP.STAGE_MODEL, front: true },
-        { kind: SCENE_OP.BODY, body: 0 },
+        {
+          kind: SCENE_OP.SPRITE,
+          sheet: SHEET_BODY,
+          group: 0,
+          image: 0,
+          mirrorH: false,
+          mirrorV: false,
+          remap: null,
+          shade: SHADE.TEXTURE,
+          blend: BLEND.NORMAL,
+          quad,
+          colour: [1, 1, 1, 1],
+          tint: null,
+        },
       ],
       bodies: [
         {
           sheet: 1,
-          placement: Array.from({ length: 16 }, (_, i) => i),
+          matrix: Array.from({ length: 16 }, (_, i) => i),
+          width: 80,
+          height: 120.5,
           skin: 24,
           skinLength: 12,
-          light: 0.5,
         },
       ],
     });
@@ -85,8 +101,8 @@ describe("a scene", () => {
     expect(
       parseScene({
         ops: [
-          [7, -1],
-          [7, 2],
+          [6, -1],
+          [6, 2],
         ],
         bodies: [],
       }),
@@ -97,8 +113,8 @@ describe("a scene", () => {
       ],
       bodies: [],
     });
-    expect(typeof parseScene({ ops: [[7, 3]], bodies: [] })).toBe("string");
-    expect(typeof parseScene({ ops: [[7]], bodies: [] })).toBe("string");
+    expect(typeof parseScene({ ops: [[6, 3]], bodies: [] })).toBe("string");
+    expect(typeof parseScene({ ops: [[6]], bodies: [] })).toBe("string");
   });
 
   it("reads the remap and the tint a sprite carries after its colour", () => {

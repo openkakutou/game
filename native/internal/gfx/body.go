@@ -1,98 +1,60 @@
 package gfx
 
 import (
+	"errors"
 	"fmt"
 	"image"
-	"strconv"
+	"math"
 	"unsafe"
 
 	"github.com/openkakutou/game/native/internal/gfx/gl"
-	"github.com/openkakutou/game/native/internal/gfx/mesh"
+	"github.com/openkakutou/game/native/internal/matchview"
 	"github.com/openkakutou/game/native/internal/model3d"
 )
 
-// A 3D body is drawn by a second shader program, apart from the 2D batch: the
-// batch is flushed first, depth testing is on only around the draw (no face
-// culling, as the web painter, src/rendering/model-painter.ts), and the batch's program, vertex array and buffer are bound back
-// after it.
+// A 3D body is drawn on a picture of its own by a second shader program, apart from the 2D batch and before the match's
+// picture starts; the batch then draws that picture as it draws a sprite (matchview.SheetBody). Depth testing is on only
+// there.
 
-// jointRows is the size of the joint uniform array: the 3 rows of the 3x4
-// affine matrix of each joint (model3d.Pose.Skin).
-const jointRows = 3 * model3d.MaxJoints
+// bodyDetail is how many pixels of a body's picture make one of the window along each side: the picture is read
+// smoothly, which smooths the body's edges.
+const bodyDetail = 2
 
-// bodyVertexSource skins the vertex with its 4 joints, places the result in
-// the view space (placement, Y down) and projects it. The light is fixed in
-// that space, so a body turned to face left is lit from the same side.
-func bodyVertexSource() string {
-	return gl.ShaderHeader + `layout(location = 0) in vec3 pos;
-layout(location = 1) in vec3 normal;
-layout(location = 2) in vec4 joints;
-layout(location = 3) in vec4 weights;
-layout(location = 4) in vec4 color;
-layout(location = 5) in vec2 uv;
-uniform mat4 proj;
-uniform mat4 placement;
-uniform vec4 bones[` + strconv.Itoa(jointRows) + `];
-out vec2 vUV;
-out vec4 vColor;
-out vec3 vNormal;
-void main() {
-	vec4 p = vec4(pos, 1.0);
-	vec3 skinnedPos = vec3(0.0);
-	vec3 skinnedNormal = vec3(0.0);
-	for (int i = 0; i < 4; i++) {
-		int j = 3 * int(joints[i] + 0.5);
-		vec4 r0 = bones[j];
-		vec4 r1 = bones[j + 1];
-		vec4 r2 = bones[j + 2];
-		skinnedPos += weights[i] * vec3(dot(r0, p), dot(r1, p), dot(r2, p));
-		skinnedNormal += weights[i] * vec3(dot(r0.xyz, normal), dot(r1.xyz, normal), dot(r2.xyz, normal));
-	}
-	vec4 placed = placement * vec4(skinnedPos, 1.0);
-	gl_Position = proj * placed;
-	vNormal = mat3(placement) * skinnedNormal;
-	vUV = uv;
-	vColor = color;
-}
-` + "\x00"
-}
+// sharpBodies is how many bodies of a frame have bodyDetail: a long trail has many more, which would fill the memory.
+const sharpBodies = 16
 
-// bodyFragmentSource colours the fragment with the material's base colour
-// times the vertex colour times the texture, under one directional light from
-// the viewer's side (up and to the left, same values as the web painter) and an ambient term that keeps the
-// far side readable.
-const bodyFragmentSource = gl.ShaderHeader + `in vec2 vUV;
-in vec4 vColor;
-in vec3 vNormal;
-uniform sampler2D tex;
-uniform vec4 baseColor;
-uniform int textured;
-out vec4 frag;
-void main() {
-	vec3 toLight = normalize(vec3(-0.3, -0.5, 0.8));
-	vec4 c = baseColor * vColor;
-	if (textured != 0) {
-		c *= texture(tex, vUV);
-	}
-	float diffuse = max(dot(normalize(vNormal), toLight), 0.0);
-	frag = vec4(c.rgb * (0.45 + 0.55 * diffuse), 1.0);
-}
-` + "\x00"
+// maxIdlePicture is how many frames a picture that shows nothing is kept.
+const maxIdlePicture = 60
 
-// bodyProgram is the linked program with its uniform locations, found once.
+// maxBodyPicture is the longest side of a body's picture, in pixels.
+const maxBodyPicture = 2048
+
+// bodyProgram is the linked program with its uniform locations, found once, and what every body's picture is drawn with.
 type bodyProgram struct {
-	program                               uint32
-	placement, bones, baseColor, textured int32
+	program                                  uint32
+	picture, bones, baseColor, grow, cartoon int32
+	framebuffer, depth                       uint32
+	depthW, depthH                           int
+	white                                    *Texture
+	// pictures are the pictures of the frame's bodies, by their place in matchview.List.Bodies: nil for one that is not
+	// drawn.
+	pictures []*Texture
+	pool     []*pooledPicture
 }
 
-// newBodyProgram links the skinned mesh program and sets its fixed uniforms:
-// the projection of the view space and the texture unit.
+// pooledPicture is a picture kept from one frame to the next, idle for so many frames.
+type pooledPicture struct {
+	*Texture
+	idle int
+}
+
+// newBodyProgram links the skinned mesh program and makes the buffers the pictures are drawn with.
 func newBodyProgram() (bodyProgram, error) {
-	vs, err := compileShader(bodyVertexSource(), gl.VERTEX_SHADER)
+	vs, err := compileShader(gl.ShaderHeader+model3d.BodyVertexShader+"\x00", gl.VERTEX_SHADER)
 	if err != nil {
 		return bodyProgram{}, fmt.Errorf("body vertex shader: %w", err)
 	}
-	fs, err := compileShader(bodyFragmentSource, gl.FRAGMENT_SHADER)
+	fs, err := compileShader(gl.ShaderHeader+model3d.BodyFragmentShader+"\x00", gl.FRAGMENT_SHADER)
 	if err != nil {
 		return bodyProgram{}, fmt.Errorf("body fragment shader: %w", err)
 	}
@@ -110,16 +72,49 @@ func newBodyProgram() (bodyProgram, error) {
 	location := func(name string) int32 { return gl.GetUniformLocation(program, gl.Str(name+"\x00")) }
 	p := bodyProgram{
 		program:   program,
-		placement: location("placement"),
+		picture:   location("picture"),
 		bones:     location("bones"),
 		baseColor: location("baseColor"),
-		textured:  location("textured"),
+		grow:      location("grow"),
+		cartoon:   location("cartoon"),
 	}
 	gl.UseProgram(program)
-	proj := mesh.Projection(VW, VH)
-	gl.UniformMatrix4fv(location("proj"), 1, false, &proj[0])
 	gl.Uniform1i(location("tex"), 0)
-	return p, nil
+	white := image.NewNRGBA(image.Rect(0, 0, 1, 1))
+	copy(white.Pix, []byte{255, 255, 255, 255})
+	p.white = uploadImage(white)
+	gl.GenFramebuffers(1, &p.framebuffer)
+	gl.GenRenderbuffers(1, &p.depth)
+	err = p.size(p.free(1, 1), 1, 1)
+	gl.BindFramebuffer(gl.FRAMEBUFFER, 0)
+	return p, err
+}
+
+// newBodyPicture makes an empty picture, read smoothly, its colours premultiplied.
+func newBodyPicture(width, height int) *Texture {
+	t := &Texture{W: width, H: height, premultiplied: true}
+	gl.GenTextures(1, &t.id)
+	gl.BindTexture(gl.TEXTURE_2D, t.id)
+	gl.TexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, int32(width), int32(height), 0, gl.RGBA, gl.UNSIGNED_BYTE, nil)
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+	return t
+}
+
+// size makes the framebuffer draw on t, width by height, with a depth buffer at least as large.
+func (p *bodyProgram) size(t *Texture, width, height int) error {
+	gl.BindFramebuffer(gl.FRAMEBUFFER, p.framebuffer)
+	if width > p.depthW || height > p.depthH {
+		p.depthW, p.depthH = max(width, p.depthW), max(height, p.depthH)
+		gl.BindRenderbuffer(gl.RENDERBUFFER, p.depth)
+		gl.RenderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, int32(p.depthW), int32(p.depthH))
+		gl.FramebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, p.depth)
+	}
+	gl.FramebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t.id, 0)
+	if gl.CheckFramebufferStatus(gl.FRAMEBUFFER) != gl.FRAMEBUFFER_COMPLETE {
+		return errors.New("the graphics driver cannot draw a 3D body on a picture")
+	}
+	return nil
 }
 
 // bodyPrimitive is one uploaded triangle list of a model and what colours it.
@@ -127,7 +122,7 @@ type bodyPrimitive struct {
 	vao, vbo, ibo uint32
 	indices       int32
 	color         [4]float32
-	// tex multiplies the colour, nil for none.
+	// tex multiplies the colour: white for a material without a texture.
 	tex *Texture
 }
 
@@ -136,6 +131,8 @@ type bodyPrimitive struct {
 type bodyModel struct {
 	prims    []bodyPrimitive
 	textures []*Texture
+	cartoon  bool
+	outline  float32
 }
 
 // bodyKey is what a body is uploaded for: a model in the material variant of
@@ -149,7 +146,7 @@ type bodyKey struct {
 // uploadBody uploads the primitives and textures of m, coloured as the
 // palette slot says. It runs when a match is prepared, never in a frame.
 func (w *Window) uploadBody(m *model3d.Model, slot int) *bodyModel {
-	b := &bodyModel{prims: make([]bodyPrimitive, len(m.Primitives))}
+	b := &bodyModel{prims: make([]bodyPrimitive, len(m.Primitives)), cartoon: m.Cartoon, outline: m.Outline}
 	for _, img := range m.Textures {
 		b.textures = append(b.textures, uploadImage(img))
 	}
@@ -158,6 +155,7 @@ func (w *Window) uploadBody(m *model3d.Model, slot int) *bodyModel {
 		material := m.Materials[variants[i]]
 		prim := &b.prims[i]
 		prim.color = material.BaseColor
+		prim.tex = w.body.white
 		if material.Texture >= 0 {
 			prim.tex = b.textures[material.Texture]
 		}
@@ -223,33 +221,115 @@ func (w *Window) bindBatch() {
 	gl.BindBuffer(gl.ARRAY_BUFFER, w.gl.vbo)
 }
 
-// Body draws b posed by skin (model3d.Pose.Skin) at placement (see
-// model3d.Model.Placement), over what is already drawn, under the current
-// shift, its colours times light. Its depth is its own: each body is cleared of the previous one's, so
-// bodies and sprites stack in draw order.
-func (w *Window) Body(b *bodyModel, placement [16]float32, skin []float32, light float32) {
-	w.Flush()
-	w.placement = placement
-	gl.Disable(gl.BLEND)
-	gl.Enable(gl.DEPTH_TEST)
-	gl.Clear(gl.DEPTH_BUFFER_BIT)
-	gl.UseProgram(w.body.program)
-	gl.UniformMatrix4fv(w.body.placement, 1, false, &w.placement[0])
-	gl.Uniform4fv(w.body.bones, int32(len(skin)/4), &skin[0])
-	for i := range b.prims {
-		prim := &b.prims[i]
-		c := &prim.color
-		gl.Uniform4f(w.body.baseColor, c[0]*light, c[1]*light, c[2]*light, c[3])
-		if prim.tex != nil {
-			gl.Uniform1i(w.body.textured, 1)
-			gl.BindTexture(gl.TEXTURE_2D, prim.tex.id)
-		} else {
-			gl.Uniform1i(w.body.textured, 0)
-		}
-		gl.BindVertexArray(prim.vao)
-		gl.DrawElementsWithOffset(gl.TRIANGLES, prim.indices, gl.UNSIGNED_INT, 0)
+// drawBodies draws the picture of every 3D body of l, model giving the uploaded model of a sheet. It is called before
+// anything of the match is drawn.
+func (w *Window) drawBodies(l *matchview.List, model func(sheet int) *bodyModel) {
+	if len(l.Bodies) == 0 {
+		return
 	}
+	w.Flush()
+	gl.Disable(gl.BLEND)
+	gl.Disable(gl.SCISSOR_TEST)
+	gl.Enable(gl.DEPTH_TEST)
+	gl.ClearColor(0, 0, 0, 0)
+	gl.UseProgram(w.body.program)
+	w.body.startFrame()
+	for i := range l.Bodies {
+		b := &l.Bodies[i]
+		var t *Texture
+		if m := model(b.Sheet); m != nil {
+			t = w.drawBody(i, b, m, l.Skin[b.Skin:b.Skin+b.SkinLen])
+		}
+		w.body.pictures = append(w.body.pictures, t)
+	}
+	gl.BindFramebuffer(gl.FRAMEBUFFER, 0)
+	gl.Viewport(w.view[0], w.view[1], w.view[2], w.view[3])
+	gl.ClearColor(0, 0, 0, 1)
 	gl.Disable(gl.DEPTH_TEST)
 	gl.Enable(gl.BLEND)
 	w.bindBatch()
+}
+
+// startFrame makes every picture free for the bodies of a new frame, and frees those that serve no more.
+func (p *bodyProgram) startFrame() {
+	p.pictures = p.pictures[:0]
+	kept := p.pool[:0]
+	for _, pooled := range p.pool {
+		pooled.idle++
+		if pooled.idle > maxIdlePicture {
+			pooled.Delete()
+			continue
+		}
+		kept = append(kept, pooled)
+	}
+	clear(p.pool[len(kept):])
+	p.pool = kept
+}
+
+// free is a picture of that size no body of the frame has taken, made when there is none.
+func (p *bodyProgram) free(width, height int) *Texture {
+	for _, pooled := range p.pool {
+		if pooled.idle > 0 && pooled.W == width && pooled.H == height {
+			pooled.idle = 0
+			return pooled.Texture
+		}
+	}
+	t := newBodyPicture(width, height)
+	p.pool = append(p.pool, &pooledPicture{Texture: t})
+	return t
+}
+
+// deletePictures frees every picture: the match is over.
+func (p *bodyProgram) deletePictures() {
+	for _, pooled := range p.pool {
+		pooled.Delete()
+	}
+	clear(p.pool)
+	p.pool, p.pictures = p.pool[:0], p.pictures[:0]
+}
+
+// bodyPixels is the size, in pixels, of the picture of the slot-th body of a frame, width by height in the view's
+// pixels, in a window that shows a pixel of the view as pixelsPerUnit of its own. The web's sizeOf is the same.
+func bodyPixels(slot int, width, height, pixelsPerUnit float32) (int, int) {
+	detail := pixelsPerUnit
+	if slot < sharpBodies {
+		detail *= bodyDetail
+	}
+	detail = min(detail, maxBodyPicture/max(width, height, 1))
+	side := func(v float32) int { return max(int(math.Ceil(float64(v*detail))), 1) }
+	return min(side(width), maxBodyPicture), min(side(height), maxBodyPicture)
+}
+
+// drawBody draws the slot-th body of the frame and is its picture, nil when it cannot be drawn.
+func (w *Window) drawBody(slot int, b *matchview.Body, m *bodyModel, skin []float32) *Texture {
+	width, height := bodyPixels(slot, b.Width, b.Height, float32(w.view[3])/VH)
+	t := w.body.free(width, height)
+	err := w.body.size(t, width, height)
+	if err != nil {
+		return nil // checked when the window was opened: a driver that lost its memory shows no body
+	}
+	gl.Viewport(0, 0, int32(width), int32(height))
+	gl.Clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+	gl.UniformMatrix4fv(w.body.picture, 1, false, &b.Matrix[0])
+	gl.Uniform4fv(w.body.bones, int32(len(skin)/4), &skin[0])
+	gl.Uniform1i(w.body.cartoon, boolInt(m.cartoon))
+	if m.outline > 0 {
+		gl.Uniform1f(w.body.grow, m.outline)
+		m.draw(w.body.baseColor)
+	}
+	gl.Uniform1f(w.body.grow, 0)
+	m.draw(w.body.baseColor)
+	return t
+}
+
+// draw draws the triangles of b with the program in use.
+func (b *bodyModel) draw(baseColor int32) {
+	for i := range b.prims {
+		prim := &b.prims[i]
+		c := &prim.color
+		gl.Uniform4f(baseColor, c[0], c[1], c[2], c[3])
+		gl.BindTexture(gl.TEXTURE_2D, prim.tex.id)
+		gl.BindVertexArray(prim.vao)
+		gl.DrawElementsWithOffset(gl.TRIANGLES, prim.indices, gl.UNSIGNED_INT, 0)
+	}
 }

@@ -21,7 +21,6 @@ import type {
   SceneBody,
   SoundCue,
 } from "../wasm/core-types.ts";
-import { SCENE_OP } from "../wasm/core-types.ts";
 import type { StageModel } from "../wasm/stage-model-types.ts";
 import type { StageSummary } from "../wasm/stage-types.ts";
 import type { Sound } from "../wasm/types.ts";
@@ -38,7 +37,6 @@ import {
   createMatchGl as defaultCreateMatchGl,
 } from "./match-gl.ts";
 import {
-  type BodyPicture,
   type ModelPainter,
   createModelPainter as defaultCreateModelPainter,
 } from "./model-painter.ts";
@@ -454,13 +452,13 @@ export function createMatchRenderer(
     onProblem(`The 3D body of sheet ${sheet} is not drawn: ${reason}`);
   }
 
-  /** The picture of the 3D body `body` of the scene, the `slot`-th of the frame, which the model painter draws; null (reported once) when its model cannot be drawn. */
+  /** The picture of the `index`-th 3D body of the scene, which the model painter draws; null (reported once) when its model cannot be drawn. */
   function bodyPicture(
     prepared: PreparedMatch,
     body: SceneBody,
-    slot: number,
+    index: number,
     skin: Float32Array,
-  ): BodyPicture | null {
+  ): WebGLTexture | null {
     if (prepared.meshesPending) return null;
     if (!modelPainter.hasModel(body.sheet)) {
       const reason =
@@ -469,11 +467,9 @@ export function createMatchRenderer(
       return null;
     }
     return modelPainter.draw(
-      slot,
-      body.sheet,
-      Float32Array.from(body.placement),
+      index,
+      body,
       skin.subarray(body.skin, body.skin + body.skinLength),
-      body.light,
     );
   }
 
@@ -495,15 +491,16 @@ export function createMatchRenderer(
   ): Promise<void> {
     const { match } = view;
     await takeSprites();
-    const hasBodies = match.scene.ops.some((op) => op.kind === SCENE_OP.BODY);
+    const hasBodies = match.scene.bodies.length > 0;
     const skin = hasBodies ? await sceneSkin() : new Float32Array(0);
     const { paintLifebar } = view;
+    modelPainter.startFrame();
     const picture = matchGl.paint(
       match.scene,
-      (index, slot) => {
+      (index) => {
         const body = match.scene.bodies[index];
         if (body === undefined) return null;
-        return bodyPicture(prepared, body, slot, skin);
+        return bodyPicture(prepared, body, index, skin);
       },
       paintLifebar === undefined
         ? undefined

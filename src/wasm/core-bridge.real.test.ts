@@ -28,7 +28,7 @@ import {
   startFlow,
 } from "./core-bridge.ts";
 import type { CoreFile } from "./core-bridge.ts";
-import { LIFEBAR_OP, SCENE_OP, SHADE } from "./core-types.ts";
+import { LIFEBAR_OP, SCENE_OP, SHADE, SHEET_BODY } from "./core-types.ts";
 import type {
   FlowFrame,
   FrameRequest,
@@ -670,18 +670,25 @@ describe("the real game core's 3D character through the bridge", () => {
     if (!mesh.ok) return;
     expect(mesh.jointCount).toBeGreaterThan(1);
     expect(mesh.primitives.length).toBeGreaterThan(0);
+    expect(mesh.vertexShader).toContain("gl_Position");
+    expect(mesh.fragmentShader).toContain("frag");
 
     const shown = await play({}, 16.7);
     const scene = shown.match?.scene;
     expect(scene?.bodies).toHaveLength(2);
     const skin = await sceneSkin(realCore);
     for (const body of scene?.bodies ?? []) {
-      expect(body.placement).toHaveLength(16);
+      expect(body.matrix).toHaveLength(16);
       expect(body.skinLength).toBe(12 * mesh.jointCount);
       expect(body.skin + body.skinLength).toBeLessThanOrEqual(skin.length);
     }
     expect(
-      (scene?.ops ?? []).filter((op) => op.kind === SCENE_OP.BODY),
+      (scene?.ops ?? []).filter(
+        (op) =>
+          op.kind === SCENE_OP.SPRITE &&
+          op.sheet === SHEET_BODY &&
+          op.shade === SHADE.TEXTURE,
+      ),
     ).toHaveLength(2);
 
     expect((await modelMesh(5, realCore)).ok).toBe(false);

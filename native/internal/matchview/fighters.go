@@ -6,7 +6,7 @@ import (
 	"github.com/openkakutou/game/native/internal/game"
 )
 
-// drawFighter adds the fighter d stands for: its 3D body, its sprite, a
+// drawFighter adds the fighter d stands for: its sprite or the picture of its 3D body, a
 // placeholder when it has nothing to show, or nothing for a blank frame. The
 // frame is the animation owner's (a thrown fighter shows its thrower's), the
 // sprite and its axis the fighter's own, drawn at its own size (Ikemen GO
@@ -20,25 +20,15 @@ func (v *View) drawFighter(f *game.Flow, d game.Drawn) {
 	camX := float32(v.camX)
 	fs := m.FighterState(i)
 	sx, sy := fighterAt(m, i, v.groundY, camX)
-	body := m.BodyOf(i)
-	switch body.Kind {
-	case game.BodyModel:
-		v.addBody(m, i, body, camX)
-		return
-	case game.BodyPlaceholder:
-		v.drawPlaceholder(i, sx, sy)
-		return
-	}
 	anim := game.Anim{No: d.Anim, Time: d.AnimTime, Owner: d.AnimOwner}
 	fr, hasFrame := m.AnimFrame(anim)
-	k := Key{m.SheetOf(i), fr.Group, fr.Image}
+	var k Key
 	var size Size
 	hasSprite := false
-	if hasFrame && !fr.IsBlank() && m.Fighter(i) != nil {
-		size, hasSprite = v.size(k)
-		hasSprite = hasSprite && size.HasAxis
+	if hasFrame {
+		k, size, hasSprite = v.shown(m, i, d.AnimOwner, fr, fs.Facing)
 	}
-	switch fighterDrawn(hasFrame && fr.IsBlank(), hasSprite) {
+	switch fighterDrawn(hasFrame && !game.ShowsBody(fr), hasSprite) {
 	case drawSprite:
 		mirror := game.MirrorOf(fs.Facing, fr.Flip)
 		ox := game.SpriteOffsetX(game.FrameOffset(fr.X, d.OffsetFix[0]), size.HeaderW, size.AxisX, fs.Facing, mirror)
@@ -52,18 +42,6 @@ func (v *View) drawFighter(f *game.Flow, d game.Drawn) {
 	case drawPlaceholder: // no sprite available: a placeholder body keeps the fighter visible
 		v.drawPlaceholder(i, sx, sy)
 	}
-}
-
-// addBody adds the 3D body of the fighter of slot, its model the one of the
-// owner of the frame it shows, its joint matrices copied out of the pose that
-// the next fighter's sampling reuses.
-func (v *View) addBody(m *game.Match, slot int, body game.Body, camX float32) {
-	l := v.list
-	placement := m.BodyPlacement(slot, body, float64(v.groundY), float64(camX), v.screenGround)
-	placement[13] += v.proj.shiftY
-	l.Bodies = append(l.Bodies, Body{Sheet: m.SheetOf(m.Anim[slot].Owner), Placement: placement, Skin: len(l.Skin), SkinLen: len(body.Skin), Light: 1})
-	l.Skin = append(l.Skin, body.Skin...)
-	l.Ops = append(l.Ops, Op{Kind: OpBody, Body: len(l.Bodies) - 1})
 }
 
 // fighterAt is the view position of the feet of the fighter in slot: an
@@ -95,12 +73,11 @@ func (v *View) drawGhost(m *game.Match, d game.Drawn) {
 		return
 	}
 	fr, ok := m.AnimFrame(g.Anim)
-	if !ok || fr.IsBlank() {
+	if !ok {
 		return
 	}
-	k := Key{m.SheetOf(d.Slot), fr.Group, fr.Image}
-	size, found := v.size(k)
-	if !found || !size.HasAxis {
+	k, size, found := v.shown(m, d.Slot, g.Anim.Owner, fr, g.Facing)
+	if !found {
 		return
 	}
 	mirror := game.MirrorOf(g.Facing, fr.Flip)

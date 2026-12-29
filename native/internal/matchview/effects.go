@@ -19,7 +19,9 @@ func (v *View) drawCasts(f *game.Flow) {
 	for _, c := range v.casts {
 		v.proj.depth = standing{}
 		k := Key{m.SheetOf(c.Owner), c.Group, c.Image}
-		if _, found := v.size(k); !found {
+		if c.Posed.Model != nil {
+			k, _ = v.body(m, c.Owner, c.Posed)
+		} else if _, found := v.size(k); !found {
 			continue
 		}
 		var corners [4][2]float32

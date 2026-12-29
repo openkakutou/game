@@ -33,7 +33,7 @@ The tool that makes a character from its models is part of the work: the Product
 - [ ] Stands, walks, runs, jumps, crouches, guards and takes every kind of hit, each shown to the Product Owner before the rest is made
 - [ ] Punches and kicks standing, crouching and in the air; a throw; an energy projectile; a counter; a super with a time stop
 - [ ] Two colours, told apart when it fights itself
-- [ ] The same moves in 3D, with a shadow, the feet on the ground
+- [x] The same moves in 3D, with a shadow, the feet on the ground (decision 207; nine recorded matches played in 2D and in 3D)
 - [ ] The 2D version plays the same match on Ikemen GO v1.0.0 and on the engine, tick for tick, kept as a permanent test
 - [ ] What its files use of the controllers and triggers is measured, and what they leave out is listed
 - [ ] The models' provenance and the clips' licence are written next to the files

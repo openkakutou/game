@@ -54,11 +54,6 @@ export interface ClipCommand {
   rect: readonly [number, number, number, number] | null;
 }
 
-export interface BodyCommand {
-  kind: "body";
-  body: number;
-}
-
 /** Where the lifebar's runs of a layer are painted among the draws. */
 export interface LifebarCommand {
   kind: "lifebar";
@@ -71,12 +66,7 @@ export interface StageCommand {
   front: boolean;
 }
 
-export type Command<T> =
-  | Batch<T>
-  | ClipCommand
-  | BodyCommand
-  | LifebarCommand
-  | StageCommand;
+export type Command<T> = Batch<T> | ClipCommand | LifebarCommand | StageCommand;
 
 /** The vertices of a scene and the commands that draw them in order. */
 export interface Built<T> {
@@ -92,9 +82,6 @@ export type TextureOf<T> = (
   image: number,
   remap: { group: number; item: number } | null,
 ) => T | undefined;
-
-const BODY_TEXTURE_QUAD: readonly number[] = [0, 0, 320, 0, 320, 240, 0, 240];
-const WHITE: readonly number[] = [1, 1, 1, 1];
 
 export interface BatchBuilder<T> {
   /** Builds the commands of `scene`, reusing the buffers of the last build. The result is valid until the next call. */
@@ -313,10 +300,6 @@ export function createBatchBuilder<T>(): BatchBuilder<T> {
             open = null;
             commands.push({ kind: "clip", rect: null });
             break;
-          case SCENE_OP.BODY:
-            open = null;
-            commands.push({ kind: "body", body: op.body });
-            break;
           case SCENE_OP.LIFEBAR:
             open = null;
             commands.push({ kind: "lifebar", layer: op.layer });
@@ -333,6 +316,3 @@ export function createBatchBuilder<T>(): BatchBuilder<T> {
     },
   };
 }
-
-/** The quad and colour a 3D body's picture is drawn with: over the whole view, as it is. */
-export const BODY_QUAD = { quad: BODY_TEXTURE_QUAD, colour: WHITE } as const;

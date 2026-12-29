@@ -8,8 +8,10 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 "$here/build.sh" linux linux-gles
 "$here/docker.sh" bash -c '
   set -euo pipefail
-  scripts/captures.sh dist/openkakutou-linux-amd64 dist/captures-gl33 >/dev/null
-  scripts/captures.sh dist/openkakutou-linux-amd64-gles dist/captures-gles >/dev/null
+  scripts/captures.sh dist/openkakutou-linux-amd64 dist/captures-gl33 >/dev/null &
+  gl33=$!
+  CAPTURE_DISPLAY=97 scripts/captures.sh dist/openkakutou-linux-amd64-gles dist/captures-gles >/dev/null
+  wait "$gl33"
   grep -h "^renderer:" dist/captures-gl33/title-90.log dist/captures-gles/title-90.log
   # Largest difference allowed in a color channel, out of 255: the two dialects
   # share one shader, but the driver may round a translucent pixel to the next

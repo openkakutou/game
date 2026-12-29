@@ -78,6 +78,10 @@ interface OpenKakutouCoreGlobal {
   modelMesh(sheet: number): {
     jointCount: number;
     primitives: RawMeshPrimitive[] | null;
+    cartoon?: boolean;
+    outline?: number;
+    vertexShader?: string;
+    fragmentShader?: string;
     error: string | null;
   };
   matchSprites(): RawMatchSprite[];
@@ -1201,10 +1205,23 @@ export async function modelMesh(
   if (invalid !== null) {
     return { ok: false, error: `game core modelMesh returned ${invalid}` };
   }
+  const { cartoon, outline, vertexShader, fragmentShader } = raw;
+  if (
+    typeof cartoon !== "boolean" ||
+    typeof outline !== "number" ||
+    typeof vertexShader !== "string" ||
+    typeof fragmentShader !== "string"
+  ) {
+    return { ok: false, error: "game core modelMesh returned no look" };
+  }
   return {
     ok: true,
     jointCount: raw.jointCount,
     primitives: (raw.primitives ?? []).map(withTexture),
+    cartoon,
+    outline,
+    vertexShader,
+    fragmentShader,
   };
 }
 

@@ -142,7 +142,7 @@ function sceneObject(
 ): Record<string, unknown> {
   return {
     ops: [[0, 0, 0, 320, 0, 320, 240, 0, 240, 0, 0, 0, 0.5], spriteOp, [6, 0]],
-    bodies: [[0, ...Array.from({ length: 16 }, (_, i) => i), 0, 12, 0.5]],
+    bodies: [[0, ...Array.from({ length: 16 }, (_, i) => i), 80, 120, 0, 12]],
     ...overrides,
   };
 }
@@ -410,10 +410,11 @@ describe("frame", () => {
     expect(result.data.match?.scene.bodies).toEqual([
       {
         sheet: 0,
-        placement: Array.from({ length: 16 }, (_, i) => i),
+        matrix: Array.from({ length: 16 }, (_, i) => i),
+        width: 80,
+        height: 120,
         skin: 0,
         skinLength: 12,
-        light: 0.5,
       },
     ]);
   });
@@ -570,14 +571,18 @@ describe("frame", () => {
     ],
     [
       "an op draws a body the scene lacks",
-      { scene: sceneObject({ ops: [[6, 3]] }) },
+      {
+        scene: sceneObject({
+          ops: [[1, -6, 0, 3, 0, 0, ...Array.from({ length: 12 }, () => 1)]],
+        }),
+      },
     ],
     ["a body is cut short", { scene: sceneObject({ bodies: [[0, 1, 2]] }) }],
     [
       "a body's skin offset is negative",
       {
         scene: sceneObject({
-          bodies: [[0, ...Array.from({ length: 16 }, () => 0), -1, 12, 1]],
+          bodies: [[0, ...Array.from({ length: 16 }, () => 0), 1, 1, -1, 12]],
         }),
       },
     ],
@@ -2423,11 +2428,19 @@ describe("modelMesh", () => {
     baseColor: new Float32Array([1, 0.5, 0.25, 1]),
   });
 
-  it("returns the primitives and the joint count of a model", async () => {
+  const look = {
+    cartoon: true,
+    outline: 0.5,
+    vertexShader: "v",
+    fragmentShader: "f",
+  };
+
+  it("returns the primitives, the look and the joint count of a model", async () => {
     const primitive = cube();
     core.modelMesh.mockReturnValue({
       jointCount: 2,
       primitives: [primitive],
+      ...look,
       error: null,
     });
 
@@ -2438,6 +2451,7 @@ describe("modelMesh", () => {
       ok: true,
       jointCount: 2,
       primitives: [{ ...primitive, texture: null, texWidth: 0, texHeight: 0 }],
+      ...look,
     });
   });
 
@@ -2447,6 +2461,7 @@ describe("modelMesh", () => {
     core.modelMesh.mockReturnValue({
       jointCount: 1,
       primitives: [textured, { ...cube(), texture: null }],
+      ...look,
       error: null,
     });
 
@@ -2476,6 +2491,7 @@ describe("modelMesh", () => {
       core.modelMesh.mockReturnValue({
         jointCount: 1,
         primitives: [primitive],
+        ...look,
         error: null,
       });
       const result = await modelMesh(0, loadOptions);
@@ -2511,6 +2527,7 @@ describe("modelMesh", () => {
       core.modelMesh.mockReturnValue({
         jointCount: 2,
         primitives: [primitive],
+        ...look,
         error: null,
       });
       const result = await modelMesh(0, loadOptions);
@@ -2523,6 +2540,7 @@ describe("modelMesh", () => {
     core.modelMesh.mockReturnValue({
       jointCount: 0,
       primitives: [cube()],
+      ...look,
       error: null,
     });
     expect((await modelMesh(0, loadOptions)).ok).toBe(false);
@@ -2532,6 +2550,21 @@ describe("modelMesh", () => {
       error: null,
     });
     expect((await modelMesh(0, loadOptions)).ok).toBe(false);
+  });
+
+  it("rejects a mesh that does not say how it looks", async () => {
+    core.modelMesh.mockReturnValue({
+      jointCount: 1,
+      primitives: [cube()],
+      ...look,
+      vertexShader: undefined,
+      error: null,
+    });
+
+    expect(await modelMesh(0, loadOptions)).toEqual({
+      ok: false,
+      error: "game core modelMesh returned no look",
+    });
   });
 
   it("returns an error instead of throwing when the core call throws", async () => {

@@ -5,7 +5,7 @@ import type {
   MatchSprite,
   Scene,
 } from "../wasm/core-types.ts";
-import { SCENE_OP, SHADE } from "../wasm/core-types.ts";
+import { SCENE_OP, SHADE, SHEET_BODY } from "../wasm/core-types.ts";
 import type { StageSummary } from "../wasm/stage-types.ts";
 import type { CharacterSummary } from "../wasm/types.ts";
 import { createMatchRenderer } from "./match-renderer.ts";
@@ -985,7 +985,7 @@ describe("leaving a match", () => {
 
 describe("a 3D body", () => {
   const surface = { fake: "off-screen canvas" } as unknown as HTMLCanvasElement;
-  const placement = Array.from({ length: 16 }, (_, i) => i + 1);
+  const matrix = Array.from({ length: 16 }, (_, i) => i + 1);
   const mesh = {
     ok: true as const,
     jointCount: 2,
@@ -999,10 +999,16 @@ describe("a 3D body", () => {
         texHeight: 0,
       },
     ],
+    cartoon: false,
+    outline: 0,
+    vertexShader: "v",
+    fragmentShader: "f",
   };
   const bodyScene: Scene = {
-    ops: [spriteOp(1), { kind: SCENE_OP.BODY, body: 0 }],
-    bodies: [{ sheet: 0, placement, skin: 12, skinLength: 24, light: 0.5 }],
+    ops: [spriteOp(1), { ...spriteOp(SHEET_BODY), group: 0, image: 0 }],
+    bodies: [
+      { sheet: 0, matrix, width: 80, height: 120, skin: 12, skinLength: 24 },
+    ],
   };
 
   function modelHarness(options: { mesh?: unknown; hasModel?: boolean } = {}) {
@@ -1013,6 +1019,7 @@ describe("a 3D body", () => {
         return options.hasModel ?? true;
       }),
       hasModel: vi.fn((sheet: number) => added.has(sheet)),
+      startFrame: vi.fn(),
       draw: vi.fn(() => surface),
       clear: vi.fn(),
     };
@@ -1024,12 +1031,10 @@ describe("a 3D body", () => {
       onProblem,
       createModelPainter: () => painter,
     } as unknown as Partial<MatchRendererOptions>);
-    // The painter asks for each body of the scene when its turn comes.
+    // The painter asks for the picture of each body of the scene.
     h.gl.paint.mockImplementation(
-      (scene: Scene, body: (index: number, slot: number) => unknown) => {
-        let slot = 0;
-        for (const op of scene.ops)
-          if (op.kind === SCENE_OP.BODY) body(op.body, slot++);
+      (scene: Scene, body: (index: number) => unknown) => {
+        for (const index of scene.bodies.keys()) body(index);
         return picture;
       },
     );
@@ -1048,23 +1053,19 @@ describe("a 3D body", () => {
     expect(painter.addModel).toHaveBeenCalledTimes(2);
   });
 
-  it("draws the body through the model painter with the scene's placement and its slice of the skin", async () => {
+  it("draws the body through the model painter with its slice of the skin", async () => {
     const { h, painter, skin } = modelHarness();
     await drawn(h, viewOf({ match: match({ scene: bodyScene }) }));
 
+    expect(painter.startFrame).toHaveBeenCalledTimes(1);
     expect(painter.draw).toHaveBeenCalledTimes(1);
-    const [slot, sheet, placed, joints, light] = painter.draw.mock
-      .calls[0] as unknown as [
+    const [slot, body, joints] = painter.draw.mock.calls[0] as unknown as [
       number,
-      number,
+      unknown,
       Float32Array,
-      Float32Array,
-      number,
     ];
-    expect(light).toBe(0.5);
     expect(slot).toBe(0);
-    expect(sheet).toBe(0);
-    expect(Array.from(placed)).toEqual(placement);
+    expect(body).toBe(bodyScene.bodies[0]);
     expect(Array.from(joints)).toEqual(Array.from(skin.subarray(12, 36)));
   });
 

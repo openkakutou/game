@@ -39,7 +39,7 @@
 //	                      glyph of a font of the storyboard the last frame showed (a glyph op's)
 //	storyboardSound(group, sample)  {sound} of the sound file of that storyboard (a character's sound shape)
 //	storyboardMusic(path)  {data: Uint8Array|null, error}: a music file a frame's storyboard music command names
-//	modelMesh(sheet)      {jointCount, primitives:[{vertices: Float32Array, indices: Uint32Array,
+//	modelMesh(sheet)      {jointCount, cartoon, outline, vertexShader, fragmentShader, primitives:[{vertices: Float32Array, indices: Uint32Array,
 //	                      baseColor: Float32Array, texture: Uint8Array|null (RGBA), texWidth, texHeight}], error}:
 //	                      the 3D model of a sheet of the match shown, once
 //	matchLoad(budgetMs)   the number of the stage's sprites still to decode, after decoding some for budgetMs (80 when none given), at least one: the page calls it, and no frame, while the last frame said match.loading > 0
@@ -166,7 +166,10 @@ func modelMesh(_ js.Value, args []js.Value) any {
 		}
 		primitives[i] = primitive
 	}
-	return map[string]any{"jointCount": mesh.JointCount, "primitives": primitives, "error": nil}
+	return map[string]any{
+		"jointCount": mesh.JointCount, "primitives": primitives, "cartoon": mesh.Cartoon, "outline": mesh.Outline,
+		"vertexShader": model3d.BodyVertexShader, "fragmentShader": model3d.BodyFragmentShader, "error": nil,
+	}
 }
 
 func matchSprites(_ js.Value, _ []js.Value) any {

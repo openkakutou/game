@@ -42,6 +42,8 @@ type Texture struct {
 	W, H int
 	// glyphs marks a glyph atlas page: one channel, the glyphs' coverage.
 	glyphs bool
+	// premultiplied marks a picture whose colours are multiplied by their alpha (a 3D body's).
+	premultiplied bool
 }
 
 // Window owns the SDL window and its OpenGL context.
@@ -57,12 +59,10 @@ type Window struct {
 	// blend is the blend the context is set to.
 	blend Blend
 	gl    pipeline
-	// body is the program of the 3D bodies; placement is the reused
-	// matrix uniform of the body being drawn.
+	// body is what the pictures of the 3D bodies are drawn with.
 	body bodyProgram
 	// stage is the program of a 3D stage's model.
-	stage     stageProgram
-	placement [16]float32
+	stage stageProgram
 	// shiftY is the vertical offset BeginShift applies, which Clip follows.
 	shiftY float32
 	// round is RoundRect's reused triangle buffer.
@@ -70,7 +70,7 @@ type Window struct {
 	touchShapes []touch.Shape // the touch layout's controls, reused every frame
 }
 
-// minDepthBits is the depth buffer a 3D body needs; the context asks for more.
+// minDepthBits is the depth buffer a 3D stage needs; the context asks for more.
 const minDepthBits = 16
 
 // NewWindow opens a window with an OpenGL context of the build's dialect, 3.3
@@ -119,7 +119,7 @@ func NewWindow(title string, w, h int32) (*Window, error) {
 		return fail(fmt.Errorf("reading the depth buffer size: %w", err))
 	}
 	if bits < minDepthBits {
-		return fail(fmt.Errorf("the window has a %d-bit depth buffer, %d are needed to draw 3D bodies", bits, minDepthBits))
+		return fail(fmt.Errorf("the window has a %d-bit depth buffer, %d are needed to draw 3D stages", bits, minDepthBits))
 	}
 	gl.UseProgram(p.program)
 	gl.Enable(gl.BLEND)

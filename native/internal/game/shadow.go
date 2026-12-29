@@ -31,6 +31,8 @@ type Cast struct {
 	// sheet is Match.SheetOf(Owner).
 	Owner        int
 	Group, Image int
+	// Posed is the 3D body that casts it, whose picture takes the sprite's place; its Model is nil for a sprite.
+	Posed Posed
 	// Helper says a helper casts it, not a fighter.
 	Helper bool
 	// Corners are where the texture's top left, top right, bottom right and
@@ -243,7 +245,7 @@ type caster struct {
 // anim.go:1693-1712). A stage whose shadows and reflections are off, a body
 // asserting noshadow or invisible, and a match where anyone asserts
 // globalnoshadow give none.
-// shortcut: no cast for a 3D body, for an explod of the common fightfx sheet
+// shortcut: no cast for an explod of the common fightfx sheet
 // or placed on the screen, nor for a vfacing one; of ModifyShadow and
 // ModifyReflection only the colour, the intensity, the offset and the scales
 // are applied: the angle, shear, projection, window and animation are not, nor
@@ -284,18 +286,16 @@ func (m *Match) Casts(dst []Cast) []Cast {
 	return orderCasts(dst)
 }
 
-// casters are the bodies of slot that are drawn with a sprite: its fighter
+// casters are the bodies of slot: its fighter
 // and its helpers.
 func (m *Match) casters(slot int) []caster {
 	m.casterBuf = m.casterBuf[:0]
 	ctx := m.FighterContext(slot)
-	if m.BodyOf(slot).Kind == BodySprite {
-		c := caster{slot: slot, ctx: ctx, anim: m.DrawnAnim(slot), pos: drawnPosition(ctx), facing: m.FighterState(slot).Facing}
-		c.tint, c.remaps = m.FighterTint(slot), m.FighterRemaps(slot)
-		c.shadowDrop = match.ToCommon(m.program(slot).Constants.Lookup("size.shadowoffset").Float(), ctx.Scl())
-		c.fillFrom(ctx)
-		m.casterBuf = append(m.casterBuf, c)
-	}
+	fighter := caster{slot: slot, ctx: ctx, anim: m.DrawnAnim(slot), pos: drawnPosition(ctx), facing: m.FighterState(slot).Facing}
+	fighter.tint, fighter.remaps = m.FighterTint(slot), m.FighterRemaps(slot)
+	fighter.shadowDrop = match.ToCommon(m.program(slot).Constants.Lookup("size.shadowoffset").Float(), ctx.Scl())
+	fighter.fillFrom(ctx)
+	m.casterBuf = append(m.casterBuf, fighter)
 	helpers := m.Helpers(slot)
 	for i := range helpers {
 		hc := &helpers[i].Context
@@ -386,18 +386,25 @@ func (m *Match) castOf(dst []Cast, c caster) []Cast {
 	// fighter, a ChangeAnim2).
 	sprites := m.Fighter(c.slot)
 	fr, ok := m.AnimFrame(c.anim)
-	if sprites == nil || !ok || fr.IsBlank() {
+	if sprites == nil || !ok || !ShowsBody(fr) {
 		return dst
 	}
-	sp, found := m.spriteOf(sprites, fr)
-	if !found {
-		return dst
+	posed, is3D := m.Posed(c.anim.Owner, fr, c.facing)
+	var sp sprite
+	if is3D {
+		picture := posed.Model.Picture()
+		sp = sprite{Width: picture.W, Height: picture.H, AxisX: picture.AxisX, AxisY: picture.AxisY}
+	} else {
+		sp, ok = m.spriteOf(sprites, fr)
+		if !ok {
+			return dst
+		}
 	}
 	bx, by := c.pos.X+c.off[0], -c.pos.Y+c.off[1]
 	body := SpriteCorners(fr, sp.Width, sp.Height, sp.AxisX, sp.AxisY, c.facing, c.scale, c.angle, bx, by, c.offsetFix)
 	unit := StageScale(m.stage, FighterSpace)
 	above := c.ground - by // the height over the ground: the draw offset is not part of it
-	base := Cast{Owner: c.slot, Group: fr.Group, Image: fr.Image, Helper: c.helper, Effect: c.explod, priority: c.priority}
+	base := Cast{Owner: c.slot, Group: fr.Group, Image: fr.Image, Posed: posed, Helper: c.helper, Effect: c.explod, priority: c.priority}
 
 	if img := m.stage.Reflection; img.Intensity > 0 && c.reflection {
 		intensity := img.Intensity

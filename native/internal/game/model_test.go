@@ -3,6 +3,7 @@ package game
 import (
 	"bytes"
 	"log"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -93,8 +94,8 @@ func TestLoadFighter_ABrokenModelIsLoggedAndTheMatchStartsWithAPlaceholder(t *te
 			if err != nil {
 				t.Fatalf("the match must start: %v", err)
 			}
-			if got := m.BodyOf(0); got.Kind != BodyPlaceholder || got.Model != nil {
-				t.Errorf("body = %+v, want the placeholder", got)
+			if got, shown := posedOf(t, m, 0); shown {
+				t.Errorf("posed = %+v, want nothing to show", got)
 			}
 		})
 	}
@@ -123,79 +124,105 @@ func samplesOf(t *testing.T, f *Fighter, clip string, tick int) []float32 {
 	return slices.Clone(p.Skin())
 }
 
+// posedOf is the 3D pose the frame of the animation of slot shows.
+func posedOf(t testing.TB, m *Match, slot int) (Posed, bool) {
+	t.Helper()
+	anim := m.Anim[slot]
+	fr, ok := m.AnimFrame(anim)
+	if !ok {
+		t.Fatalf("slot %d shows no frame", slot)
+	}
+	return m.Posed(anim.Owner, fr, m.FighterState(slot).Facing)
+}
+
 // Action 0 of the mannequin: Fight_Idle_Loop, ticks 0, 10, ... 50, 10 ticks each.
-func TestBodyOf_ThreeDFrameIsPosedAtTheFramesTick(t *testing.T) {
+func TestPosed_AThreeDFrameIsPosedAtTheFramesTick(t *testing.T) {
 	m, mannequin := modelMatch(t)
 	m.Anim[0] = Anim{No: 0, Time: 35, Owner: 0}
-	body := m.BodyOf(0)
-	if body.Kind != BodyModel || body.Model != mannequin.Model {
-		t.Fatalf("body = %+v, want the mannequin's model", body)
-	}
-	if want := 12 * mannequin.Model.JointCount(); len(body.Skin) != want {
-		t.Fatalf("skin has %d floats, want %d", len(body.Skin), want)
+	posed, ok := posedOf(t, m, 0)
+	if !ok || posed.Model != mannequin.Model || posed.Owner != 0 || posed.Behind {
+		t.Fatalf("posed = %+v (%v), want the mannequin's model seen from the front", posed, ok)
 	}
 	atFrame := samplesOf(t, mannequin, "Fight_Idle_Loop", 30)
-	atStart := samplesOf(t, mannequin, "Fight_Idle_Loop", 0)
-	if slices.Equal(atFrame, atStart) {
+	if slices.Equal(atFrame, samplesOf(t, mannequin, "Fight_Idle_Loop", 0)) {
 		t.Fatal("the clip does not move between ticks 0 and 30: the test cannot tell them apart")
 	}
-	if !slices.Equal(body.Skin, atFrame) {
+	if !slices.Equal(m.Skin(posed), atFrame) {
 		t.Error("the skin is not the clip at the frame's tick 30")
 	}
 }
 
-func TestBodyOf_ASpriteFrameIsNotAModel(t *testing.T) {
+func TestPosed_AFighterFacingLeftIsSeenFromBehind(t *testing.T) {
 	m, _ := modelMatch(t)
-	m.Anim[1] = Anim{No: 0, Time: 0, Owner: 1}
-	if got := m.BodyOf(1); got.Kind != BodySprite || got.Model != nil {
-		t.Errorf("kfm's body = %+v, want a sprite", got)
-	}
-	m.Anim[1] = Anim{No: 99999, Owner: 1}
-	if got := m.BodyOf(1); got.Kind != BodySprite {
-		t.Errorf("body of an animation nobody has = %+v, want a sprite (nothing to draw as a model)", got)
+	m.Anim[0] = Anim{No: 0, Owner: 0}
+	m.State.Fighters[0].Facing = match.FacingLeft
+	if posed, _ := posedOf(t, m, 0); !posed.Behind {
+		t.Error("seen from the front")
 	}
 }
 
-func TestBodyOf_AFighterShowingAnOwnersAnimationUsesTheOwnersModel(t *testing.T) {
+func TestPosed_ASpriteFrameIsNotOne(t *testing.T) {
+	m, _ := modelMatch(t)
+	m.Anim[1] = Anim{No: 0, Owner: 1}
+	if got, shown := posedOf(t, m, 1); shown {
+		t.Errorf("kfm's posed = %+v, want none", got)
+	}
+}
+
+func TestPosed_AFighterShowingAnOwnersAnimationUsesTheOwnersModel(t *testing.T) {
 	m, mannequin := modelMatch(t)
 	m.Anim[1] = Anim{No: 0, Time: 15, Owner: 0}
-	body := m.BodyOf(1)
-	if body.Kind != BodyModel || body.Model != mannequin.Model {
-		t.Fatalf("kfm showing the mannequin's animation: body = %+v, want the mannequin's model", body)
+	posed, ok := posedOf(t, m, 1)
+	if !ok || posed.Model != mannequin.Model || posed.Owner != 0 {
+		t.Fatalf("kfm showing the mannequin's animation: posed = %+v (%v), want the mannequin's model", posed, ok)
 	}
-	if !slices.Equal(body.Skin, samplesOf(t, mannequin, "Fight_Idle_Loop", 10)) {
+	if !slices.Equal(m.Skin(posed), samplesOf(t, mannequin, "Fight_Idle_Loop", 10)) {
 		t.Error("the skin is not the owner's clip at tick 10")
 	}
 	// The other way round: the mannequin shows kfm's sprites.
-	m.Anim[0] = Anim{No: 0, Time: 0, Owner: 1}
-	if got := m.BodyOf(0); got.Kind != BodySprite {
-		t.Errorf("mannequin showing kfm's animation: body = %+v, want a sprite", got)
+	m.Anim[0] = Anim{No: 0, Owner: 1}
+	if got, shown := posedOf(t, m, 0); shown {
+		t.Errorf("mannequin showing kfm's animation: posed = %+v, want none", got)
 	}
 }
 
-func TestBodyOf_AThreeDFrameWithoutItsClipOrModelIsAPlaceholder(t *testing.T) {
+func TestPosed_AThreeDFrameWithoutItsClipOrModelShowsNothing(t *testing.T) {
 	m, _ := modelMatch(t)
 	unknownClip := air.Animation{Number: 7, Frames: []air.Frame{{Group: -1, Image: -1, Time: -1, Pose: &air.Pose3D{Clip: "No_Such_Clip"}}}}
 	m.fighterAnims[0] = append(slices.Clone(m.fighterAnims[0]), unknownClip)
 	m.Anim[0] = Anim{No: 7, Owner: 0}
-	if got := m.BodyOf(0); got.Kind != BodyPlaceholder {
-		t.Errorf("unknown clip: body = %+v, want the placeholder", got)
+	if got, shown := posedOf(t, m, 0); shown {
+		t.Errorf("unknown clip: posed = %+v, want none", got)
 	}
 	// kfm has no model: a 3D frame it owns cannot be drawn.
 	m.fighterAnims[1] = []air.Animation{{Number: 7, Frames: []air.Frame{{Group: -1, Image: -1, Time: -1, Pose: &air.Pose3D{Clip: "Fight_Idle_Loop"}}}}}
 	m.Anim[1] = Anim{No: 7, Owner: 1}
-	if got := m.BodyOf(1); got.Kind != BodyPlaceholder {
-		t.Errorf("3D frame of a character without model: body = %+v, want the placeholder", got)
+	if got, shown := posedOf(t, m, 1); shown {
+		t.Errorf("3D frame of a character without model: posed = %+v, want none", got)
 	}
 }
 
-func TestBodyOf_AllocatesNothingOncePosed(t *testing.T) {
-	m, _ := modelMatch(t)
-	m.Anim[0] = Anim{No: 0, Time: 12, Owner: 0}
-	m.BodyOf(0)
-	if n := testing.AllocsPerRun(50, func() { m.BodyOf(0) }); n != 0 {
-		t.Errorf("BodyOf allocates %v times per call, want 0", n)
+// A 3D body has a shadow as a sprite has, of the size and the axis of its picture.
+func TestCasts_AThreeDBodyCastsAShadowOfItsPicture(t *testing.T) {
+	m, mannequin := modelMatch(t)
+	m.stage.Shadow.Intensity = 128
+	m.stage.Shadow.XScale, m.stage.Shadow.YScale = 1, 0.4
+	m.FighterContext(0).Drawn.No, m.FighterContext(0).Drawn.Time = 0, 35
+	picture := mannequin.Model.Picture()
+	for _, c := range m.Casts(nil) {
+		if c.Owner != 0 {
+			continue
+		}
+		if c.Posed.Model != mannequin.Model || c.Posed.Tick != 30 {
+			t.Errorf("the shadow is of %+v, want the mannequin at tick 30", c.Posed)
+		}
+		want := float64(picture.W) * DrawScale(m.FighterContext(0))[0]
+		if got := c.Corners[1][0] - c.Corners[0][0]; math.Abs(got-want) > 1e-6 {
+			t.Errorf("the shadow is %v wide, want the picture's %v", got, want)
+		}
+		return
 	}
+	t.Error("the 3D body casts no shadow")
 }
 
 // mannequinMatch is the mannequin against a second copy of it, no tick
@@ -210,96 +237,33 @@ func mannequinMatch(t testing.TB) *Match {
 	return m
 }
 
-func TestBodyOf_AllocatesNothingInAThreeDVersusThreeDMatch(t *testing.T) {
-	m := mannequinMatch(t)
-	tick := 0
-	bodies := func() {
-		for slot := range 2 {
-			m.Anim[slot] = Anim{No: 0, Time: tick % 50, Owner: slot}
-			if m.BodyOf(slot).Kind != BodyModel {
-				t.Fatalf("slot %d shows no 3D body", slot)
-			}
+// poseBoth poses both fighters as a frame of the match does.
+func poseBoth(t testing.TB, m *Match, tick int) {
+	for slot := range 2 {
+		m.Anim[slot] = Anim{No: 0, Time: tick % 50, Owner: slot}
+		posed, ok := posedOf(t, m, slot)
+		if !ok {
+			t.Fatalf("slot %d shows no 3D body", slot)
 		}
-		tick++
-	}
-	bodies()
-	if n := testing.AllocsPerRun(100, bodies); n != 0 {
-		t.Errorf("the two BodyOf of a tick allocate %v times, want 0", n)
+		m.Skin(posed)
 	}
 }
 
-// BenchmarkBodyOf_ThreeDVersusThreeD is the pose sampling of one tick of a
-// 3D-vs-3D match: BodyOf of both fighters.
-func BenchmarkBodyOf_ThreeDVersusThreeD(b *testing.B) {
+func TestSkin_AllocatesNothingInAThreeDVersusThreeDMatch(t *testing.T) {
+	m := mannequinMatch(t)
+	tick := 0
+	if n := testing.AllocsPerRun(100, func() { poseBoth(t, m, tick); tick++ }); n != 0 {
+		t.Errorf("posing the two bodies of a tick allocates %v times, want 0", n)
+	}
+}
+
+// BenchmarkSkin_ThreeDVersusThreeD is the pose sampling of one tick of a 3D-vs-3D match.
+func BenchmarkSkin_ThreeDVersusThreeD(b *testing.B) {
 	m := mannequinMatch(b)
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		for slot := range 2 {
-			m.Anim[slot] = Anim{No: 0, Time: i % 50, Owner: slot}
-			m.BodyOf(slot)
-		}
-	}
-}
-
-// onto applies the column-major matrix pl to the point (x, y, z).
-func onto(pl [16]float32, x, y, z float32) [3]float32 {
-	return [3]float32{
-		pl[0]*x + pl[4]*y + pl[8]*z + pl[12],
-		pl[1]*x + pl[5]*y + pl[9]*z + pl[13],
-		pl[2]*x + pl[6]*y + pl[10]*z + pl[14],
-	}
-}
-
-func TestBodyPlacement_PutsTheGroundOriginOnTheFightersFeetAndTurnsALeftFacingOne(t *testing.T) {
-	m, mannequin := modelMatch(t)
-	m.FighterContext(0).HeldPos = match.Position{X: 30, Y: 10}
-	m.FighterContext(0).DrawOffset = [2]float64{4, -6}
-	g := mannequin.Model.GroundOrigin
-	const groundY, camX = 220, 20
-	// View x = ViewW/2 + 30 + 4 - 20 = 174; view y = 220 - 10 - 6 = 204 (y points down).
-	want := [3]float32{174, 204, 0}
-
-	m.State.Fighters[0].Facing = match.FacingRight
-	right := m.BodyPlacement(0, m.BodyOf(0), groundY, camX, groundY)
-	m.State.Fighters[0].Facing = match.FacingLeft
-	left := m.BodyPlacement(0, m.BodyOf(0), groundY, camX, groundY)
-
-	for name, pl := range map[string][16]float32{"right": right, "left": left} {
-		got := onto(pl, g[0], g[1], g[2])
-		if got != want {
-			t.Errorf("%s: ground origin lands at %v, want %v", name, got, want)
-		}
-	}
-	if right[0] <= 0 || left[0] != -right[0] {
-		t.Errorf("x axis scale = %v facing right, %v facing left: want opposite signs, same size", right[0], left[0])
-	}
-}
-
-// The camera's zoom scales a 3D body as it scales a sprite: about the view's
-// middle (160) and the ground line the camera's height does not move (here
-// 230, the camera's ground being 220), and its size.
-func TestBodyPlacement_ZoomsAboutTheViewMiddleAndTheGroundLine(t *testing.T) {
-	m, mannequin := modelMatch(t)
-	m.FighterContext(0).HeldPos = match.Position{X: 30, Y: 10}
-	m.FighterContext(0).DrawOffset = [2]float64{4, -6}
-	g := mannequin.Model.GroundOrigin
-	const groundY, camX, pivotY = 220, 20, 230
-	m.State.Fighters[0].Facing = match.FacingRight
-	unzoomed := m.BodyPlacement(0, m.BodyOf(0), groundY, camX, pivotY)
-	// Unzoomed the feet are at (174, 204); at zoom 0.5 they are
-	// 160 + 0.5 * (174 - 160) = 167 and 230 + 0.5 * (204 - 230) = 217.
-	m.camState.Scale = 0.5
-
-	zoomed := m.BodyPlacement(0, m.BodyOf(0), groundY, camX, pivotY)
-
-	if got, want := onto(zoomed, g[0], g[1], g[2]), [3]float32{167, 217, 0}; got != want {
-		t.Errorf("ground origin lands at %v, want %v", got, want)
-	}
-	for _, axis := range []int{0, 5, 10} {
-		if zoomed[axis] != unzoomed[axis]*0.5 {
-			t.Errorf("scale of axis %d = %v, want half of %v", axis, zoomed[axis], unzoomed[axis])
-		}
+		poseBoth(b, m, i)
 	}
 }
 

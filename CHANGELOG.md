@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.81.0] - 2026-12-29
+
+### Added
+
+- 3D characters have what sprites have: a shadow and a reflection, the trail of afterimages, the palette effects, transparency and rotation. Their helpers and effects can be 3D too.
+- A 3D character whose model asks for it is drawn as a cartoon: flat tones and a dark outline.
+
+### Changed
+
+- The light on a 3D character comes from in front of it, whichever side it faces.
+
+### Fixed
+
+- A 3D character is drawn at the size its files give (`[Size]` and `localcoord`), as a sprite is.
+
 ## [0.80.0] - 2026-12-28
 
 ### Added

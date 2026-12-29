@@ -53,6 +53,9 @@ type Model struct {
 	Scale float32
 	// GroundOrigin is the glTF point placed at the character's position.
 	GroundOrigin [3]float32
+	// Cartoon is set for a model drawn in flat tones, Outline the width of the line around it, in glTF units.
+	Cartoon bool
+	Outline float32
 
 	variantNames []string
 	nodes        []node
@@ -61,6 +64,7 @@ type Model struct {
 	jointNodes   []int
 	inverseBind  [][16]float32
 	clips        []clip
+	picture      Picture
 }
 
 // JointCount returns the number of joints of the skin.

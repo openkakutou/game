@@ -120,14 +120,14 @@ func TestModelMesh_ReportsASheetWithoutModel(t *testing.T) {
 	}
 }
 
-// A 3D body is an op of the scene, with the matrix that places it and the
+// A 3D body is in the scene with the matrix that puts it on its picture and the
 // joints it is posed with, which SceneSkin holds: the clip at the tick its
 // frame shows.
-func TestScene_AThreeDBodyCarriesItsPlacementAndItsPoseSkin(t *testing.T) {
+func TestScene_AThreeDBodyCarriesItsMatrixAndItsPoseSkin(t *testing.T) {
 	c, _ := mannequinMatch(t)
 	m := c.flow.flow.Match
-	m.Anim[0].No, m.Anim[0].Time = 0, 35
-	m.Anim[1].No, m.Anim[1].Time = 0, 5
+	m.FighterContext(0).Drawn.No, m.FighterContext(0).Drawn.Time = 0, 35
+	m.FighterContext(1).Drawn.No, m.FighterContext(1).Drawn.Time = 0, 5
 	frame(t, c, `{}`)
 	list := &c.flow.match.list
 	if len(list.Bodies) != 2 {
@@ -147,9 +147,9 @@ func TestScene_AThreeDBodyCarriesItsPlacementAndItsPoseSkin(t *testing.T) {
 			t.Errorf("sheet %d: skin of %d floats is not the clip at tick %d", body.Sheet, body.SkinLen, tick)
 		}
 	}
-	// Facing right and left turn the body about the vertical axis the opposite ways.
-	if list.Bodies[0].Placement[0]*list.Bodies[1].Placement[0] >= 0 {
-		t.Errorf("the two bodies turn the same way: %v and %v", list.Bodies[0].Placement[:3], list.Bodies[1].Placement[:3])
+	// The one facing right is seen from the front, the other from behind.
+	if list.Bodies[0].Matrix[10]*list.Bodies[1].Matrix[10] >= 0 {
+		t.Errorf("the two bodies are seen from the same side: depths %v and %v", list.Bodies[0].Matrix[10], list.Bodies[1].Matrix[10])
 	}
 }
 

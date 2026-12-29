@@ -26,3 +26,24 @@ func TestIsClsnHotkey_IsCtrlCPressedOnce(t *testing.T) {
 		}
 	}
 }
+
+// The same sizes as the web's (src/rendering/model-painter.test.ts).
+func TestBodyPixels(t *testing.T) {
+	for _, c := range []struct {
+		name          string
+		slot          int
+		width, height float32
+		wantW, wantH  int
+	}{
+		{"two pixels for one of the window", 0, 80, 100, 320, 400},
+		{"the last with that detail", 15, 80, 100, 320, 400},
+		{"half the detail after it", 16, 80, 100, 160, 200},
+		{"no longer than 2048", 0, 1000, 4000, 512, 2048},
+		{"never empty", 0, 0, 0, 1, 1},
+	} {
+		w, h := bodyPixels(c.slot, c.width, c.height, 2)
+		if w != c.wantW || h != c.wantH {
+			t.Errorf("%s: %d x %d, want %d x %d", c.name, w, h, c.wantW, c.wantH)
+		}
+	}
+}

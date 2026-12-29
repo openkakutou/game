@@ -228,18 +228,15 @@ func TestDarken_APaletteEffectTakesTheLightInItsMultiplication(t *testing.T) {
 	v := New()
 	v.list, v.light = &List{Ops: []Op{
 		{Kind: OpSprite, Shade: ShadePalFX, Tint: game.Tint{On: true, Mul: [3]float32{1, 0.5, 2}}, Colour: [4]float32{1, 1, 1, 1}},
-		{Kind: OpBody},
+		{Kind: OpNoClip},
 		{Kind: OpSprite, Shade: ShadeGrey, Colour: [4]float32{1, 1, 1, 1}},
-	}, Bodies: []Body{{Light: 1}}}, 0.5
+	}}, 0.5
 	v.darken(0)
 	if got := v.list.Ops[0]; got.Tint.Mul != [3]float32{0.5, 0.25, 1} || got.Colour != [4]float32{1, 1, 1, 1} {
 		t.Errorf("tint %v colour %v, want 0.5, 0.25, 1 and white", got.Tint.Mul, got.Colour)
 	}
 	if got := v.list.Ops[2].Colour; got != [4]float32{1, 1, 1, 1} {
 		t.Errorf("grey pass at %v, want it bright", got)
-	}
-	if got := v.list.Bodies[0].Light; got != 0.5 {
-		t.Errorf("body at %v, want 0.5", got)
 	}
 }
 

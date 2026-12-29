@@ -174,4 +174,4 @@ Defined in: `src/rendering/scene-composition.ts`
 |---|---|---|
 | jointCount | number | Skin joints, at most 64 |
 | primitives | `MeshPrimitive[]` | Per primitive: `vertices` (`Float32Array`, `MESH_STRIDE` = 20 floats per vertex: position, normal, joints, weights, colour, uv), `indices` (`Uint32Array`), `baseColor` (the palette slot's material), `texture` (non-premultiplied RGBA or `null`), `texWidth`, `texHeight` |
-Defined in: `src/wasm/core-types.ts` (built by `native/internal/core/model.go`; the pose each frame is one `Float32Array`: 16 placement floats, then 12 per joint)
+Defined in: `src/wasm/core-types.ts` (built by `native/internal/core/model.go`; each frame the scene gives the matrix and size of each body's picture, and `sceneSkin` 12 floats a joint)
