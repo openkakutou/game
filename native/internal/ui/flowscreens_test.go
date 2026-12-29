@@ -7,6 +7,7 @@ import (
 	"testing/fstest"
 
 	"github.com/openkakutou/engine/v2/match"
+	"github.com/openkakutou/engine/v2/round"
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/game/native/internal/mode"
 	"github.com/openkakutou/game/native/internal/ui"
@@ -186,6 +187,17 @@ func TestScreens_TheResultNamesTheWinnerAndShowsTheScoreAndChoices(t *testing.T)
 	f.Match.Progress.Wins = [2]int{1, 2}
 	got := shownTexts(filled(t, f))
 	want := []string{"PLAYER 2 WINS", "1 - 2", "Rematch", "Back to selection"}
+	if !containsInOrder(got, want) {
+		t.Errorf("texts = %q, want %q in order", got, want)
+	}
+}
+
+func TestScreens_TheResultOfADrawNamesNobody(t *testing.T) {
+	f := testFlow(t)
+	f.Screen, f.Match, f.ResultWinner = game.ScreenResult, &game.Match{}, round.NoWinner
+	f.Match.Progress.Wins = [2]int{2, 2}
+	got := shownTexts(filled(t, f))
+	want := []string{"DRAW GAME", "2 - 2", "Rematch", "Back to selection"}
 	if !containsInOrder(got, want) {
 		t.Errorf("texts = %q, want %q in order", got, want)
 	}

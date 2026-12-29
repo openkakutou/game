@@ -192,6 +192,10 @@
           "type": "boolean",
           "description": "Player 1 starts each next fight of a run with the life the last one left. Default false."
         },
+        "noDraws": {
+          "type": "boolean",
+          "description": "Both sides win a drawn round from the first one, so a match of one round ends on it, as lost. Default false: nobody wins the first drawn round, and another is played."
+        },
         "recordTime": {
           "type": "boolean",
           "description": "Counts the fight time of every round of a run, shows it on the results screen when the run is cleared, and keeps the best time per character. Default false."

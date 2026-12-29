@@ -82,16 +82,18 @@ fetch_ikemen() {
 	docker build -q -t "$image" "$record_dir" >/dev/null
 }
 
-# ikemen_setup MATCHDIR sets p1, p2, stage, lives (-p<n>.life) and powers (-p<n>.power) as Ikemen GO names them, and
+# ikemen_setup MATCHDIR sets p1, p2, stage, rounds, times (-time), lives (-p<n>.life) and powers (-p<n>.power) as Ikemen GO names them, and
 # fails unless Ikemen GO's stage is the committed one.
 ikemen_setup() {
 	local match="$1" key value
-	p1="" p2="" stage=""
+	p1="" p2="" stage="" rounds=1 times=()
 	while IFS== read -r key value; do
 		case "$key" in
 		p1) p1="$value" ;;
 		p2) p2="$value" ;;
 		stage) stage="$value" ;;
+		rounds) rounds="$value" ;;
+		time) times=(-time "$value") ;;
 		esac
 	done < <($trace setup -match "$match" -ikemen "$ikemen")
 	# The life a match starts a fighter with, so that the round ends by KO, and its power.
@@ -123,5 +125,5 @@ run_ikemen() {
 		"$image" \
 		bash -c 'Xvfb :99 -screen 0 1280x720x24 >/dev/null 2>&1 & sleep 1; exec timeout "$0" ./Ikemen_GO_Linux "$@"' "$seconds" \
 		-p1 "$p1" -p2 "$p2" -p2.color 2 ${lives[@]+"${lives[@]}"} ${powers[@]+"${powers[@]}"} -s "$stage" \
-		-rounds 1 -debugdump ${mute[@]+"${mute[@]}"} -windowed -loadmotif 1 >"$stdout"
+		-rounds "$rounds" ${times[@]+"${times[@]}"} -debugdump ${mute[@]+"${mute[@]}"} -windowed -loadmotif 1 >"$stdout"
 }

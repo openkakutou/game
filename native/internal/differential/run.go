@@ -97,11 +97,15 @@ func startMatch(m enginediff.Match, content fs.FS) (*game.Match, error) {
 // round-1 life, player 2 at home (the recordings start with -loadmotif,
 // main.lua:1025-1027), and v1.0.0's rules when it was recorded on it.
 func matchSetup(m enginediff.Match) game.Setup {
-	// The recording plays m.Rounds rounds: a best of 2n-1 does not end before the nth.
+	// m.Rounds are the rounds that win the match: n of a best of 2n-1.
 	rounds := 2*max(m.Rounds, 1) - 1
+	seconds := ikemenRoundSeconds
+	if m.Time > 0 {
+		seconds = m.Time
+	}
 	return game.Setup{
 		Rounds:           rounds,
-		TimeLimitSeconds: ikemenRoundSeconds,
+		TimeLimitSeconds: seconds,
 		Timings:          timings(m.Timings),
 		Seed:             m.Seed,
 		HomeSide:         1,

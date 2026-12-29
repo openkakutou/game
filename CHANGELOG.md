@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.86.0] - 2026-12-29
+
+### Added
+
+- A match can end in a draw: the results then say "Draw game". In a run, a drawn match counts as lost.
+- A mode can allow no drawn round (`rules.noDraws`), as the survival modes do.
+
+### Changed
+
+- Engine v2.126.0. Replays saved by an earlier version are refused (`ReplayFormat` 26).
+
+### Fixed
+
+- A match allows one drawn round, none in the survival modes, as in Ikemen GO v1.0.0; after it, both sides win a drawn round, and both teams that take turns lose their fighter. Two such teams knocked out together each round never ended their match.
+
 ## [0.85.0] - 2026-12-29
 
 ### Added
@@ -1105,7 +1120,8 @@ Fights follow the last stable release of Ikemen GO, v1.0.0, no longer a developm
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.85.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.86.0...HEAD
+[0.86.0]: https://github.com/openkakutou/game/compare/v0.85.0...v0.86.0
 [0.85.0]: https://github.com/openkakutou/game/compare/v0.84.0...v0.85.0
 [0.84.0]: https://github.com/openkakutou/game/compare/v0.83.0...v0.84.0
 [0.83.0]: https://github.com/openkakutou/game/compare/v0.82.0...v0.83.0

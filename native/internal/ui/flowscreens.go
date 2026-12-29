@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/openkakutou/engine/v2/match"
+	"github.com/openkakutou/engine/v2/round"
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/game/native/internal/mode"
 	"github.com/openkakutou/screenpack/view"
@@ -332,7 +333,10 @@ func (c *resultTexts) update(f *game.Flow) {
 		c.message, c.score = "Survival over", fightsWon(runWins)
 		return
 	}
-	c.message = fmt.Sprintf("Player %d wins", int(f.ResultWinner)+1)
+	c.message = "Draw game"
+	if f.ResultWinner != round.NoWinner {
+		c.message = fmt.Sprintf("Player %d wins", int(f.ResultWinner)+1)
+	}
 	c.score = fmt.Sprintf("%d - %d", wins[0], wins[1])
 }
 
@@ -355,11 +359,14 @@ func fightsWon(n int) string {
 
 func (s *Screens) results(dst *DrawList, l *Layout, f *game.Flow, view View, portraits PortraitSizes, ms int) {
 	s.result.update(f)
-	l.Results(dst, view, ResultsState{
-		Side: sideOf(int(f.ResultWinner)), Message: s.result.message, Score: s.result.score, Winner: charName(f, int(f.ResultWinner)),
-		WinnerChar: f.Picks[f.ResultWinner], Portraits: portraits,
+	state := ResultsState{
+		Side: sideOf(int(f.ResultWinner)), Message: s.result.message, Score: s.result.score,
 		Entries: f.ResultItems(), Cursor: f.ResultCursor, ElapsedMs: ms,
-	})
+	}
+	if f.ResultWinner != round.NoWinner {
+		state.Winner, state.WinnerChar, state.Portraits = charName(f, int(f.ResultWinner)), f.Picks[f.ResultWinner], portraits
+	}
+	l.Results(dst, view, state)
 }
 
 // countdownText is the continue screen's seconds as text, built again only

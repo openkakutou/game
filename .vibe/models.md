@@ -77,7 +77,7 @@ Defined in: `src/wasm/stage-types.ts`; mirrors the core's `loadStage` reply (`na
 |---|---|---|
 | tick, round, timer | number | Ticks played this round, the round number, ticks left on the round timer |
 | roundEnded, outcome | boolean / `"none" \| "ko" \| "doubleKo" \| "timeout" \| "draw"` | The round is over and how it ended |
-| over, winner, roundWinner | boolean / `-1 \| 0 \| 1` | The match is decided and by whom; who won the round that ended (-1 for a draw or while fighting) |
+| over, winner, roundWinner | boolean / `-1 \| 0 \| 1` | The match is decided and by whom; who won the round that ended (-1 for a draw or while fighting, both) |
 | wins | `[number, number]` | Rounds won by each side |
 | camX | number | Where the camera looks (middle of the view), in view pixels |
 | fighters | `FighterSnapshot[]` (2 to 8) | `{slot, side, sheet, standby, x, y, scale, facing (1 / -1), animOwner, frame, stateNo, health, power, lifeMax, powerMax}`; `animOwner` is the slot whose sprites the fighter shows (its opponent's when thrown); `sheet` is the member (`2*member+side`) whose character it is, `standby` a Tag partner not drawn; `frame` is the `.air` frame it shows (`FighterFrame`: group, image, x, y, flip, blend), picked by the core's `Match.AnimFrame` (decision 036), or null when the owner has no such animation; `lifeMax`/`powerMax` are the character's full-bar caps; y is up, 0 the ground; x and y are in the common 320-wide space the camera is in (a character written in another localcoord already times its ratio) and `scale` is the size its sprite is drawn at along x and y, `[x, y]`: the localcoord ratio times the character's `size.xscale`/`size.yscale` (`[1, 1]` for a 320-wide character with none), both from the engine's numbers (decision 053) |

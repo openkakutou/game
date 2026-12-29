@@ -301,7 +301,7 @@ type Flow struct {
 	musicPath string
 	// versusTicks counts down while the VS screen shows.
 	versusTicks int
-	// ResultWinner is the match winner shown on the result screen.
+	// ResultWinner is the match winner shown on the result screen, round.NoWinner after a draw.
 	ResultWinner match.Side
 	// menuCues are the menu sounds not yet drained by the host.
 	menuCues []MenuCue
@@ -956,11 +956,11 @@ func (f *Flow) toSelect() {
 }
 
 // finishMatch follows the rules' outcome of the match that just ended:
-// onWin when player 1 won, onLose otherwise (a match always has a winner;
-// player 2 winning is player 1 losing).
+// onWin when player 1 won, onLose otherwise, a match that ends in a draw too
+// (v1.0.0, start.lua:2403-2412).
 func (f *Flow) finishMatch() {
 	f.ResultWinner = f.Match.Winner
-	f.run.WinCounts[f.Match.Winner]++
+	f.run.WinCounts = f.Match.WinCounts()
 	if f.ladder != nil {
 		f.run.Ticks += f.Match.FightTicks()
 		f.run.ConsecutiveWins = f.Match.ConsecutiveWins()
@@ -1254,6 +1254,7 @@ func (f *Flow) matchSetup(teams [2]Team, team bool) Setup {
 	setup := f.Setup()
 	setup.Seed = f.randSeed
 	setup.MaxPowerMode = f.MaxPowerMode
+	setup.NoDraws = f.Mode.Rules.NoDraws
 	setup.Run = RunSoFar{WinCounts: f.run.WinCounts}
 	if f.ladder != nil {
 		setup.Run = f.run

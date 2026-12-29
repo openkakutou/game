@@ -239,6 +239,9 @@ type Setup struct {
 	// HomeSide is the side at home, 0 for player 1's and 1 for player 2's
 	// (mode.Rules.HomeSide): the fighters read it with IsHomeTeam.
 	HomeSide int
+	// NoDraws has both sides win the first drawn round (mode.Rules.NoDraws); else the match allows
+	// round.DefaultMaxDraws.
+	NoDraws bool `json:",omitzero"`
 	// Run is what the fights before this one leave it.
 	Run RunSoFar `json:",omitzero"`
 }
@@ -487,6 +490,9 @@ func newMatch(st *stage.Stage, setup Setup) (*Match, error) {
 	if err != nil {
 		return nil, err
 	}
+	if setup.NoDraws {
+		progress.MaxDraws = 0
+	}
 	// The fighters move in a 320-wide space whatever the stage's localcoord
 	// (Ikemen GO scales a stage's values by its localscl): the camera, the
 	// screen edges and the stage bounds are taken into it.
@@ -721,6 +727,8 @@ func (m *Match) resetRound(roundNo int, seed int32, previous *engine.RoundRunner
 		}
 		// shortcut: NewRoundRunner has no round parameter, it starts round 1; upgrade when the engine takes one.
 		runner.State.Round = roundNo
+		// The runner counts the draws from none: it is given those the match still allows.
+		runner.MaxDraws = m.Progress.MaxDraws - m.Progress.Draws
 	}
 	runner.EndsMatch = m.matchEndsWith
 	for i := range runner.Runtimes {
@@ -1048,8 +1056,11 @@ func (m *Match) settleRound(decided round.RoundResult, over bool) {
 }
 
 // outcomeOf reports whether progress decides the match: a side has the round
-// wins it needs.
+// wins it needs, round.NoWinner when both have.
 func (m *Match) outcomeOf(progress round.Progress) (decided bool, winner match.Side) {
+	if progress.Wins[0] >= m.winsNeeded[0] && progress.Wins[1] >= m.winsNeeded[1] {
+		return true, round.NoWinner
+	}
 	for side, wins := range progress.Wins {
 		if wins >= m.winsNeeded[side] {
 			return true, match.Side(side)
@@ -1522,17 +1533,23 @@ func (m *Match) ConsecutiveWins() [2]int {
 	return m.runner.ConsecutiveWins
 }
 
-// WonBy is the side that has won the match, from the win poses of its last round on, where the lifebar counts it
-// (v1.0.0, system.go:3426-3445).
-func (m *Match) WonBy() (winner match.Side, won bool) {
-	if m.Over || m.roundOver {
-		return m.Winner, m.Over
+// WinCounts are the matches each side has won since the mode was entered, with this one from the win poses of its last
+// round on; a match that ends on a draw sets both back to 0 (v1.0.0, system.go:3426-3445).
+func (m *Match) WinCounts() [2]int {
+	counts, last := m.Setup.Run.WinCounts, m.LastRound
+	over, winner := m.Over, m.Winner
+	if !m.roundOver && m.winNoted && m.posing() {
+		last = m.DecidedResult()
+		over, winner = m.outcomeOf(m.Progress.RecordRoundResult(last))
 	}
-	if !m.winNoted || !m.posing() {
-		return 0, false
+	if !over {
+		return counts
 	}
-	won, winner = m.outcomeOf(m.Progress.RecordRoundResult(m.DecidedResult()))
-	return winner, won
+	if last.IsDraw() {
+		return [2]int{}
+	}
+	counts[winner]++
+	return counts
 }
 
 // NextRound resets both fighters for the following round.

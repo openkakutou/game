@@ -75,12 +75,25 @@ func hitWinType(h *evaluator.GetHit) view.WinType {
 // noteWinKind says whether the win of the decided round is a perfect or a
 // clutch one. Ikemen GO asks at each tick until over.hittime has passed
 // (roundEndDecision, called by stepRoundState at system.go:3385, 3541-3643) and
-// keeps the first yes, but for a time over, which starts over each time.
+// keeps the first yes, but for a time over, which starts over each time. A draw,
+// that both sides can win, has a kind for each: on time neither.
 func (m *Match) noteWinKind(decided round.RoundResult) {
-	winner, won := winnerOf(decided)
-	if !won || m.clock() == nil || m.clock().Intro() < -m.hitTime() {
+	if m.clock() == nil || m.clock().Intro() < -m.hitTime() {
 		return
 	}
+	switch decided.Outcome {
+	case round.OutcomeKO, round.OutcomeTimeout:
+		m.noteSideWinKind(int(decided.Winner), decided)
+	case round.OutcomeDoubleKO:
+		m.noteSideWinKind(0, decided)
+		m.noteSideWinKind(1, decided)
+	case round.OutcomeTimeoutDraw:
+		m.roundWin = [2]view.Win{{Type: view.WinTime}, {Type: view.WinTime}}
+	}
+}
+
+// noteSideWinKind is noteWinKind for the win of the side winner.
+func (m *Match) noteSideWinKind(winner int, decided round.RoundResult) {
 	win := &m.roundWin[winner]
 	if decided.Outcome == round.OutcomeTimeout {
 		*win = view.Win{Type: view.WinTime}
@@ -118,7 +131,7 @@ func (m *Match) hitTime() int {
 	return m.timings.OverHitTime
 }
 
-// noteRoundWin adds the round's win to its winner's once over.hittime ticks have
+// noteRoundWin adds the round's win to its winners' once over.hittime ticks have
 // passed since the decision (system.go:3393), and at the round's end at the
 // latest. The lifebar shows it from the win poses on (WinsShown).
 func (m *Match) noteRoundWin(decided round.RoundResult, over bool) {
@@ -130,9 +143,10 @@ func (m *Match) noteRoundWin(decided round.RoundResult, over bool) {
 	}
 	m.winNoted = true
 	m.winsBefore = [2]int{len(m.Wins[0]), len(m.Wins[1])}
-	winner, won := winnerOf(decided)
-	if won {
-		m.Wins[winner] = append(m.Wins[winner], m.roundWin[winner])
+	for side, won := range decided.Winners(m.Progress.Draws, m.Progress.MaxDraws) {
+		if won {
+			m.Wins[side] = append(m.Wins[side], m.roundWin[side])
+		}
 	}
 }
 

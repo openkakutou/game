@@ -55,7 +55,7 @@ func NewTeamMatch(sides [2]TeamSide, st *stage.Stage, setup Setup) (*Match, erro
 	if err != nil {
 		return nil, err
 	}
-	runner.EndsMatch = m.matchEndsWith
+	runner.EndsMatch, runner.MaxDraws = m.matchEndsWith, m.Progress.MaxDraws
 	m.team = runner
 	for side := range sides {
 		m.winsNeeded[side] = m.winsFor(match.Side(side))

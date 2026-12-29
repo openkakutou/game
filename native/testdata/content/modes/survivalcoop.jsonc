@@ -39,6 +39,7 @@
     "onWin": "nextOpponent",
     "onLose": "results",
     "aiRamp": "survival",
-    "persistLife": true
+    "persistLife": true,
+    "noDraws": true
   }
 }

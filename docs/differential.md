@@ -65,6 +65,7 @@ play what the other matches do not. Each match shows one thing:
 | `kakou-zoom` | the super in the middle of the stage, then at its edge: `Zoom` leaves the recorded camera alone |
 | `kakou-sounds` | the moves whose sounds have a side, a speed, repeats, a priority or an end of their own; its sound is recorded too (see Sound) |
 | `kakou-score` | the moves that give points of their own (taunt, counter, drone, super, throw), with the bonuses of `score.zss` |
+| `kakou-draws` | three rounds drawn on time: nobody wins the first, each side the next two, and the match ends at 2 to 2 |
 | `kakou-throws` | the throw, forward and backward |
 | `kakou-gadgets`, `kakou-gadgets2` | the drone (a helper and its projectiles, `ModifyProjectile`), the shield, the diving kick; a throw through the shield |
 | `kakou-kfm` | against Kung Fu Man, whose space is four times smaller: throws both ways, a counter, a guarded super |
@@ -136,9 +137,10 @@ of Ikemen GO and the game, frame by frame: see `docs/fidelity-videos.md`.
 
 ## Known limits
 
-- The game plays a one-round match, as Ikemen GO's `-rounds 1`: a drawn
-  round (double KO, time over at equal life) is followed by another until a
-  side wins.
+- The game plays a one-round match, as Ikemen GO's `-rounds 1`, unless
+  `match.json` gives `rounds`, those a side needs to win. The first drawn
+  round (double KO, time over at equal life) is won by nobody, the next ones
+  by both sides.
 
 - During the KO slow motion a tick takes several frames, so several lines of
   the script, and reads the first of them, as Ikemen GO's replay is read on every

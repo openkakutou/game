@@ -86,6 +86,7 @@ Title, main menu, options, pause and move list belong to the game itself, not to
 | `roster` | object, optional | Which characters and stages the mode shows, see below. Absent: everything. |
 | `training` | boolean, optional | `true` turns on the training behaviour, see Training. Default `false`. |
 | `persistLife` | boolean, optional | `true`: each member of the players' side starts each next fight of a run with the life it was left with, see Survival. Default `false`. |
+| `noDraws` | boolean, optional | `true`: both sides win a drawn round from the first one, so a match of one round ends on it and the fight is lost. Default `false`: nobody wins the first drawn round of a match, both sides win the next ones. |
 | `recordTime` | boolean, optional | `true`: the fight time of the run is counted, shown when the run is cleared and kept as the character's best time, see Time Attack. Default `false`. |
 | `bonus` | boolean, optional | `true`: a bonus games mode, see Bonus games. Needs `roster.characters.opponents.include`. Default `false`. |
 | `aiRamp` | `arcade` or `survival`, optional | The CPU level rises fight after fight in a run, as Ikemen GO's, see AI ramp. `ladder` and `endless` opponents only. Absent: the CPU plays every fight at the Difficulty setting. |
@@ -167,7 +168,7 @@ A mode whose `opponents.kind` is `endless` fights CPU opponents in a row until t
 - `onLose: results`: the `results` screen says the run is over and how many fights were won. Try again starts a new run with the same character and stage (a new draw, full life, no win); Back to selection goes to the character select.
 - `persistLife: true`: every member of the players' side starts the next fight with the life it was left with, as Ikemen GO keeps the life of a fighter who was not KOed (`start.lua:1735-1745`; a one-on-one run has one member, player 1's). A single fighter gets no recovery between fights: Ikemen GO's recovery (`Options.Turns.Recovery`) applies to a team member between Turns fights, which the team match does; a single fighter is not a team. A member with no life left (KOed in a Simul team that won, or a double KO) comes back with Ikemen GO's recovery: `Options.Turns.Recovery.Base` (0) percent of its life max plus `Bonus` (27.5) percent of it scaled by the share of the finished round's time that was left, rounded, and at least 1 (`start.lua:1655-1661`).
 
-The built-in Survival mode picks the character and the stage, then plays one-round fights of 99 seconds: `onWin: nextOpponent`, `onLose: results`, `persistLife: true`. Survival Co-op is the same with a co-op team on side 1 (see Co-op).
+The built-in Survival mode picks the character and the stage, then plays one-round fights of 99 seconds: `onWin: nextOpponent`, `onLose: results`, `persistLife: true`, `noDraws: true`. Survival Co-op is the same with a co-op team on side 1 (see Co-op).
 
 ### Team Arcade and Team Versus
 
@@ -183,7 +184,7 @@ A side with `coop: true` is a team of players, not one player and CPU teammates 
 - CPU fallback. A member whose player has no controller (no third or fourth gamepad connected) is played by the CPU at the match difficulty, and player 1 picks it, so two players on a keyboard still play a co-op mode with CPU teammates. Ikemen GO leaves such a member idle. A gamepad connected or lost during a fight does not change who plays a member until the next fight.
 - Fight. Each co-op member fights under its player's held input. A Simul member a person plays loses the round alone when knocked out (Ikemen GO's `Simul.LoseOnKO` for `aiLevel` 0, `system.go:3590`), so in a co-op Simul team any member's KO ends the round; a CPU-played member does not. The pause menu opens the move list of the side of the player who paused. Shortcut: in a Tag team each person keeps its own member, a Tag switch hands the lead to the partner without handing over the player.
 
-Built in: Team Co-op is Team Arcade's ladder (continue, victory, the CPU team set on the enemy team menu) with a co-op Simul or Tag team on side 1 (`main.lua:2561-2600`); Survival Co-op is Survival (endless, one round, `persistLife`, results) with the same side 1 (`main.lua:2519-2560`); Versus Co-op is Team Versus with two human co-op teams of 2, Simul or Tag (`main.lua:2710-2730`).
+Built in: Team Co-op is Team Arcade's ladder (continue, victory, the CPU team set on the enemy team menu) with a co-op Simul or Tag team on side 1 (`main.lua:2561-2600`); Survival Co-op is Survival (endless, one round, `persistLife`, `noDraws`, results) with the same side 1 (`main.lua:2519-2560`); Versus Co-op is Team Versus with two human co-op teams of 2, Simul or Tag (`main.lua:2710-2730`).
 
 ### Time Attack
 

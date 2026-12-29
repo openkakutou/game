@@ -124,7 +124,7 @@ export interface MatchSnapshot {
   outcome: RoundOutcome;
   /** The match is decided; no round follows. */
   over: boolean;
-  /** The match winner once `over`, else -1. */
+  /** The match winner once `over`; -1 before, and for a match that ends in a draw. */
   winner: -1 | Side;
   /** Who won the round that just ended: -1 for a draw or while fighting. */
   roundWinner: -1 | Side;

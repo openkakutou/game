@@ -223,7 +223,7 @@ func TestBuiltIn_SurvivalIsOneRoundFightsAgainstEndlessOpponentsWithLifeCarried(
 		Sides:  [2]Side{{Control: ControlHuman, Characters: 1, Teams: []TeamMode{TeamSingle}}, {Control: ControlCPU, Characters: 1, Teams: []TeamMode{TeamSingle}}},
 		Rounds: 1, TimeLimitSeconds: 99,
 		Opponents: Opponents{Kind: OpponentsEndless},
-		OnWin:     OutcomeNextOpponent, OnLose: OutcomeResults, PersistLife: true, AIRamp: AIRampSurvival,
+		OnWin:     OutcomeNextOpponent, OnLose: OutcomeResults, PersistLife: true, NoDraws: true, AIRamp: AIRampSurvival,
 	}
 	if !reflect.DeepEqual(s.Rules, wantRules) {
 		t.Errorf("rules = %+v, want %+v", s.Rules, wantRules)
@@ -453,6 +453,7 @@ func TestParse_InvalidPauseOrTraining_ReturnsAnErrorNamingFileFieldAndReason(t *
 		{"unknown entry after a good one", `"flow"`, `"pause": ["dummy", "nope"], "flow"`, "pause[1]", "not one of"},
 		{"duplicate entry", `"flow"`, `"pause": ["dummy", "dummy"], "flow"`, "pause[1]", "twice"},
 		{"pause not an array", `"flow"`, `"pause": "dummy", "flow"`, "pause", "array"},
+		{"noDraws not a boolean", `"rounds": 3,`, `"rounds": 3, "noDraws": 1,`, "rules.noDraws", "boolean"},
 		{"training not a boolean", `"rounds": 3,`, `"rounds": 3, "training": "yes",`, "rules.training", "boolean"},
 	}
 	for _, c := range cases {

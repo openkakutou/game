@@ -2,10 +2,13 @@ package game
 
 import (
 	"os"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
+	"github.com/openkakutou/engine/v2/round"
 	"github.com/openkakutou/lifebar/view"
 )
 
@@ -234,5 +237,68 @@ func TestFillMode_AReplayShowsItsOwnRun(t *testing.T) {
 	f.FillMode(&shown)
 	if shown.Mode != "quickvs" || shown.MatchNo != 1 || shown.ElapsedTicks != 0 || shown.WinCounts != [2]int{} {
 		t.Errorf("a quick versus replayed after a run: mode %q, match %d, %d ticks, wins %v", shown.Mode, shown.MatchNo, shown.ElapsedTicks, shown.WinCounts)
+	}
+}
+
+// Survival allows no draw (v1.0.0, main.lua:2307): both sides win the first one. Nobody wins the match, which ends the
+// run as a match lost does (start.lua:2403), and the lifebar counts from 0 again.
+func TestFlow_ASurvivalFightThatEndsInADraw(t *testing.T) {
+	src := strings.Replace(survivalSrc(pool2, false), `"timeLimitSeconds": 0`, `"noDraws": true, "timeLimitSeconds": 20`, 1)
+	f := survivalAt(t, src, 0, 0, 0, 0, 0, 0)
+	f.Navigate(NavConfirm)
+	playMatchWonBy(t, f, match.SideP1)
+	f.Navigate(NavConfirm)
+	posed := false
+	for i := 0; i < 40000 && f.Screen == ScreenMatch; i++ {
+		f.cpus = [match.MaxPlayers]*CPU{}
+		f.Tick([2]input.TickInput{})
+		if f.Screen != ScreenMatch {
+			break
+		}
+		var st view.State
+		f.FillMode(&st)
+		f.FillCalls(&st)
+		last := f.Match.State.Round == 1 && f.Match.winNoted && f.Match.posing()
+		if !last {
+			if st.WinCounts != [2]int{1, 0} {
+				t.Fatalf("frame %d, round %d: matches won %v, want 1 and 0", i, f.Match.State.Round, st.WinCounts)
+			}
+			continue
+		}
+		posed = true
+		want := view.Win{Type: view.WinTime}
+		if st.WinCounts != [2]int{} || !slices.Equal(st.Wins[0], []view.Win{want}) || !slices.Equal(st.Wins[1], []view.Win{want}) {
+			t.Fatalf("frame %d: matches won %v, rounds won %v, want none, and one each on time", i, st.WinCounts, st.Wins)
+		}
+	}
+	if !posed || f.Screen != ScreenResult || f.ResultWinner != round.NoWinner || f.run.WinCounts != [2]int{} {
+		t.Errorf("poses seen %v, screen %v, won by %v, matches won %v, want the results of a draw", posed, f.Screen, f.ResultWinner, f.run.WinCounts)
+	}
+}
+
+// The fighters read the rounds won of a second draw the game counts, though the round it ends was started again.
+func TestMatch_ResetPositionsKeepsTheDrawsPlayed(t *testing.T) {
+	p1, p2 := kfmPairWithShippedCommon(t)
+	m, err := NewMatch(p1, p2, closeStage(), Setup{Rounds: 3, TimeLimitSeconds: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for roundNo := 1; roundNo <= 2; roundNo++ {
+		if roundNo == 2 {
+			if err := m.NextRound(); err != nil {
+				t.Fatal(err)
+			}
+			if err := m.ResetPositions(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for i := 0; i < 20000 && !m.RoundEnded(); i++ {
+			if err := m.Step([2]input.TickInput{}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if read := m.FighterContext(0).RoundEnd.Wins; m.Progress.Wins != [2]int{1, 1} || read != [2]int{1, 1} {
+		t.Errorf("rounds won: %v counted, %v read by the fighters, want one each", m.Progress.Wins, read)
 	}
 }

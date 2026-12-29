@@ -8,10 +8,6 @@ import (
 	"github.com/openkakutou/lifebar/view"
 )
 
-// maxDrawGames is Ikemen GO's Options.Match.MaxDrawGames, the draw games a side
-// can have in a match (defaultConfig.ini:47). The game has no such option.
-const maxDrawGames = 1
-
 // callRules is the lifebar's view as the pacing of its calls needs it: the
 // parsed fight.def alone, which holds every time and animation the calls read.
 // The hosts have views of their own to draw, with the sprites and the fonts.
@@ -62,12 +58,12 @@ func (f *Flow) FillCalls(st *view.State) {
 		// (persistRoundCount, system.go:2495-2497).
 		st.Round += m.Setup.Run.Matches
 	}
-	st.Draws = m.Progress.RoundsPlayed - m.Progress.Wins[0] - m.Progress.Wins[1]
+	st.Draws = m.Progress.Draws
 	for side := range st.Sides {
 		st.Sides[side].Team = m.Team(side).lifebar()
 		st.Wins[side] = append(st.Wins[side][:0], m.WinsShown(side)...)
 		st.WinsNeeded[side] = m.WinsNeeded(side)
-		st.MaxDraws[side] = maxDrawGames
+		st.MaxDraws[side] = m.Progress.MaxDraws
 		st.AILevels[side] = float32(f.computerLevel(side))
 	}
 	st.WinnerNames, st.LoserNames = st.WinnerNames[:0], st.LoserNames[:0]
@@ -91,11 +87,7 @@ func (f *Flow) FillMode(st *view.State) {
 	st.Mode = f.ikemenMode()
 	run := &f.Match.Setup.Run
 	st.MatchNo, st.ElapsedTicks = run.Matches+1, run.Ticks+f.Match.FightTicks()
-	st.Scores, st.WinCounts = f.Match.Scores(), run.WinCounts
-	winner, won := f.Match.WonBy()
-	if won {
-		st.WinCounts[winner]++
-	}
+	st.Scores, st.WinCounts = f.Match.Scores(), f.Match.WinCounts()
 }
 
 // ikemenMode is Ikemen GO's name of the mode being played, "" in the demo: it reads the `enabled.` keys before it

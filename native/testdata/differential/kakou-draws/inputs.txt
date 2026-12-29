@@ -1,0 +1,3 @@
+# Kakou against Kakou, two rounds to win, three seconds a round: the time runs out with the same life each time. The first
+# draw is won by nobody, each side wins the next two, and the match ends at 2 to 2.
+2049 - -
