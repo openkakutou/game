@@ -166,7 +166,7 @@ sky=$(convert "$out/32e-timeattack-match.png" -format '%[hex:u.p{200,200}]' info
 pid=$!
 sleep 2
 key Return; key Down Down Down Down Down Down Down Down Down Down Return   # title, Versus Co-op
-shot 32f-versuscoop-team-menu
+shot_when 32f-versuscoop-team-menu 200,100 2B0C15
 key Return                                 # side 1: Simul of 2
 key Return; key Return                     # players 1 and 3 (no pad: the shared menu)
 key Return                                 # side 2: Simul of 2
@@ -219,9 +219,9 @@ kill $pid; wait $pid 2>/dev/null || true
 ./dist/openkakutou-linux-amd64 -content "$content" -width 960 -height 720 >"$out/replays.log" 2>&1 &
 pid=$!
 sleep 2
-key Return; shot 33a-main-menu
-key Down Down Down Down Down Down Down Down Down Down Down Down Return; shot 33b-replays   # Replays (after the twelve modes)
-key Escape; shot 33c-replays-back
+key Return; shot_when 33a-main-menu 500,244 F0384A
+key Down Down Down Down Down Down Down Down Down Down Down Down Return; shot_when 33b-replays 500,244 F0384A   # Replays (after the twelve modes)
+key Escape; shot_when 33c-replays-back 500,244 F0384A
 kill -0 $pid
 kill $pid; wait $pid 2>/dev/null || true
 cmp -s "$out/33a-main-menu.png" "$out/33b-replays.png" && { echo "the Replays entry opened no menu"; exit 1; }
@@ -295,7 +295,7 @@ cp -r testdata/reference/common "$portraits/common"   # his states need common1.
 pid=$!
 sleep 2
 key Return; key Down Down Down Down Down Down Down Down Down Return # title, Versus: the select, on the fighter
-shot 21-select-no-portrait
+shot_when 21-select-no-portrait 200,100 2B0C15
 key Right; shot 22-select-portrait         # Kung Fu Man
 # 1e2. Move list: Kung Fu Man (no movelist file) on both sides; the pause menu's
 # Move List (4th entry) shows the commands of his .cmd over the match.

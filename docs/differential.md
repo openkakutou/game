@@ -61,6 +61,7 @@ play what the other matches do not. Each match shows one thing:
 | `kakou-normals`, `kakou-crouching`, `kakou-air` | the eighteen normal moves, from the fast to the slow |
 | `kakou-chain` | light blows repeated in the corner: the chain must end |
 | `kakou-specials`, `kakou-blue` | ball, counter and super, by player 1 then by player 2 |
+| `kakou-zoom` | the super in the middle of the stage, then at its edge: `Zoom` leaves the recorded camera alone |
 | `kakou-throws` | the throw, forward and backward |
 | `kakou-gadgets`, `kakou-gadgets2` | the drone (a helper and its projectiles, `ModifyProjectile`), the shield, the diving kick; a throw through the shield |
 | `kakou-kfm` | against Kung Fu Man, whose space is four times smaller: throws both ways, a counter, a guarded super |

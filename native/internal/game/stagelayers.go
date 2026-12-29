@@ -68,7 +68,8 @@ func (l *StageLayers) Below() []int { return l.behind[:l.below] }
 // StepMatch places every element for the match's camera and the last tick it
 // ran, the first being the simulation's tick 0.
 func (l *StageLayers) StepMatch(m *Match) {
-	l.Step(m.Ticks()-1, ViewCamX(m), m.CameraY()*ViewW/FighterSpace, m.CameraZoom())
+	camera := m.DrawnCamera()
+	l.Step(m.Ticks()-1, ViewCamX(m), camera.Y*ViewW/FighterSpace, camera.Scale)
 }
 
 // Step places every element for the tick, with the match's camera: x and y in

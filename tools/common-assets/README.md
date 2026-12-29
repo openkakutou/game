@@ -30,9 +30,9 @@ Round-call and KO announcer sounds are not in `common.snd`: Ikemen GO plays them
 
 ## What each number plays
 
-- Actions 0 to 3 are hit sparks from light to big, 40 to 42 guard sparks from light to heavy, 60 to 62 ground-bounce dust, 120 the small cloud of a slide or a landing (`MakeDust`).
+- Actions 0 to 3 are hit sparks from light to big, 40 to 42 guard sparks from light to heavy, 60 to 62 the ring a falling body raises from the ground, light to heavy, 120 the small cloud of a slide or a landing (`MakeDust`).
 - Sounds 5,0 to 5,4 are hit thumps from light to heavy, 6,0 a guard clank, 7,0 to 7,2 light to heavy bounce thuds.
 - Every other number in the census (characters' own fightfx packs, unusual values) plays an effect or a sound chosen from its value, so it resolves without claiming a meaning the sources do not give.
 - Negative numbers mean "none" and are skipped.
 
-Sprites are SFF v1 (MUGEN 1.0, MUGEN 1.1 and Ikemen GO all read v1; v2 would exclude MUGEN 1.0), 8-bit with one 256-colour palette per effect, colour 0 transparent, axis at the centre, drawn with additive blending but for the cloud of action 120. Sounds are 22050 Hz mono 16-bit PCM in a SND v1.
+Sprites are SFF v1 (MUGEN 1.0, MUGEN 1.1 and Ikemen GO all read v1; v2 would exclude MUGEN 1.0), 8-bit with one 256-colour palette per effect, colour 0 transparent, axis at the centre, drawn with additive blending but for the cloud of action 120 and the rings of 60 to 62. Sounds are 22050 Hz mono 16-bit PCM in a SND v1.

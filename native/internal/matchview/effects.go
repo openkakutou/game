@@ -95,8 +95,10 @@ func (v *View) stageModel(m *game.Match, front bool) {
 		mul[i] *= v.light
 	}
 	// Ikemen GO draws the model with its camera's position as it stands, the height not divided by the zoom the 2D layers take it with.
+	// shortcut: during a Zoom, a model with zoomanchor is anchored for the zoom drawn, not for that of the camera
+	// (zoomanchorcorrection, v1.0.0, model.go:2349): no stage of the collection has one.
 	v.list.Stage = StageDraw{
-		Camera: model3d.StageCamera{X: float32(v.camX), Y: float32(m.CameraY() * game.ViewW / game.FighterSpace), Zoom: float32(m.CameraZoom()), Shake: float32(-m.Shake.Offset())},
+		Camera: model3d.StageCamera{X: float32(v.camX), Y: float32(m.DrawnCamera().Y * game.ViewW / game.FighterSpace), Zoom: float32(m.DrawnCamera().Scale), Shake: float32(-m.Shake.Offset())},
 		Mul:    mul, Add: add, Ticks: m.StageTicks(),
 	}
 	v.list.Ops = append(v.list.Ops, Op{Kind: OpStageModel, Front: front})

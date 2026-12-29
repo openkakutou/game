@@ -1,0 +1,22 @@
+# The last blow of Kakou's super is seen from nearer (Zoom): once in the middle of the stage, once near its edge. The fight starts at tick 208.
+212 - -
+52 R -
+4 - -
+3 D -
+3 DR -
+3 R -
+3 D -
+3 DR -
+3 Rx -
+200 - -
+3 R -
+3 - -
+62 R -
+4 - -
+3 D -
+3 DR -
+3 R -
+3 D -
+3 DR -
+3 Rx -
+270 - -

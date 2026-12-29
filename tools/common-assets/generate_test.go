@@ -167,3 +167,59 @@ func TestGroundDustLastsAsInIkemenGo(t *testing.T) {
 		t.Errorf("the dust lasts %d ticks, want 27", ticks)
 	}
 }
+
+// The effects of the ground last as long as those of Ikemen GO v1.0.0 (its data/fightfx.air): an explod counts in
+// NumExplod for as long as it shows.
+func TestGroundEffectsLastAsLongAsIkemenGOs(t *testing.T) {
+	_, files := buildFromCensus(t)
+	animations, err := air.Parse(bytes.NewReader(files.Air))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[int]int{60: 10, 61: 10, 62: 17, 120: 27}
+	for _, animation := range animations {
+		ticks, ok := want[animation.Number]
+		if !ok {
+			continue
+		}
+		delete(want, animation.Number)
+		got := 0
+		for _, frame := range animation.Frames {
+			got += frame.Time
+		}
+		if got != ticks {
+			t.Errorf("action %d lasts %d ticks, want %d", animation.Number, got, ticks)
+		}
+	}
+	if len(want) != 0 {
+		t.Errorf("actions missing, with their ticks: %v", want)
+	}
+}
+
+// A falling body raises a ring that lies on the ground, wider at each frame, about its axis.
+func TestGroundRing_WidensAndStaysFlat(t *testing.T) {
+	before := 0
+	for frame := range effects[groupGroundRingMedium].frames {
+		sprite, err := spriteFor(groupGroundRingMedium, frame)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pcx, err := sff.DecodePCX(sprite.PixelData)
+		if err != nil {
+			t.Fatal(err)
+		}
+		left, right, top, bottom := pcx.Width, 0, pcx.Height, 0
+		for i, index := range pcx.Pixels {
+			if index == 0 {
+				continue
+			}
+			left, right = min(left, i%pcx.Width), max(right, i%pcx.Width)
+			top, bottom = min(top, i/pcx.Width), max(bottom, i/pcx.Width)
+		}
+		width, height := right-left+1, bottom-top+1
+		if width <= before || height*4 > width {
+			t.Errorf("frame %d is %d by %d after a width of %d, want wider and flat", frame, width, height, before)
+		}
+		before = width
+	}
+}

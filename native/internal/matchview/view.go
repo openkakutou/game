@@ -216,7 +216,7 @@ func (v *View) Match(l *List, f *game.Flow) {
 	v.camX, v.camY = game.ViewCamX(m), game.ViewCamY(m) // the match's camera, in view pixels, its height not yet zoomed
 	// The layers are placed for this tick's camera: the height already times the zoom.
 	v.layers.StepMatch(m)
-	zoom := m.CameraZoom()
+	zoom := m.DrawnCamera().Scale
 	// The fighters' ground line, which the camera's height and the element
 	// zoffsetlink names move (Camera.setScreenPos, src/camera.go:207-213 @
 	// v1.0.0).
@@ -240,6 +240,7 @@ func (v *View) Match(l *List, f *game.Flow) {
 	v.zoomed(m)
 	v.drawPass(f, game.PassTop)
 	if f.ClsnDisplay {
+		// On the fighters as they are drawn: during a Zoom, Ikemen GO v1.0.0 leaves the boxes where the camera is (char.go:181-185).
 		v.drawClsn(m)
 	}
 	v.lifebarAt(f, 2)
@@ -248,7 +249,7 @@ func (v *View) Match(l *List, f *game.Flow) {
 // zoomed scales what stands on the stage by the camera's zoom, about the view's
 // middle and the ground line the camera's height does not move.
 func (v *View) zoomed(m *game.Match) {
-	v.proj.zoomAbout(float32(m.CameraZoom()), ViewWidth/2, float32(v.screenGround))
+	v.proj.zoomAbout(float32(m.DrawnCamera().Scale), ViewWidth/2, float32(v.screenGround))
 }
 
 // drawEnvColor adds the EnvColor that fills the screen instead of the stage, of

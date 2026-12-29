@@ -45,6 +45,10 @@ same HUD. The video is never committed, nor is anything of the release.
 
 - "Ikemen GO" and "OpenKakutou" above their halves (each 960x540, from the
   1280x720 window both sides render at).
+- During a `Zoom`, Ikemen GO's half may be moved sideways from ours (13 units of 320 to the left in
+  `kakou-zoom`, at a scale of 1.25). It holds the
+  zoomed picture inside the view of its window, which is wider than the 4:3 match here; in a
+  4:3 window (`GameWidth = 960`) the two halves are at the same place.
 - The frame counter `frame k / N`.
 - The comparison's own figure, from the match folder's `baseline.json`:
   `frames 1-423 identical` in green for the frames up to `identicalFrames`,

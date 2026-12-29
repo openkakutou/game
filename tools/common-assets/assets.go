@@ -7,7 +7,7 @@ import (
 
 // requiredActions are the fightfx numbers the sources name even before the
 // census: Ikemen GO's default spark numbers (char.go:341 sparkno 2, char.go:342
-// guard.sparkno 40), the ground-bounce dust the common states play
+// guard.sparkno 40), the rings of a body that hits the ground, which the common states play
 // (common1.cns:1523, anim = F(60 + 0..2)) and the dust of a MakeDust (v1.0.0, char.go:9331).
 var requiredActions = []int{2, 40, 60, 61, 62, 120}
 
@@ -47,7 +47,13 @@ var effects = []effect{
 	{name: "flash", size: 112, frames: frameCount, ticks: 3, color: [3]uint8{255, 220, 120}, draw: flash},
 	// It lasts the 27 ticks of Ikemen GO's.
 	{name: "ground dust", size: 24, frames: 9, ticks: 3, color: [3]uint8{170, 165, 160}, draw: puff, solid: true},
+	// The rings of a body that hits the ground are as wide, and last as long, as Ikemen GO's (10, 10 and 17 ticks).
+	{name: "ground ring, small", size: 78, frames: 10, ticks: 1, color: groundRingColor, draw: groundRing, solid: true},
+	{name: "ground ring, medium", size: 90, frames: 10, ticks: 1, color: groundRingColor, draw: groundRing, solid: true},
+	{name: "ground ring, large", size: 108, frames: 17, ticks: 1, color: groundRingColor, draw: groundSplash, solid: true},
 }
+
+var groundRingColor = [3]uint8{176, 164, 146}
 
 // pickedEffects are the first effects, those a number the sources do not describe can play.
 const pickedEffects = 12
@@ -67,16 +73,19 @@ const (
 	groupRing
 	groupFlash
 	groupGroundDust
+	groupGroundRingSmall
+	groupGroundRingMedium
+	groupGroundRingLarge
 )
 
 // namedActions gives the action numbers the sources describe their effect:
 // the engine's default spark (2) and guard spark (40), the hit sparks 0 to 3
 // and guard sparks 40 to 42 real characters use most (CENSUS.md), and the
-// ground-bounce dust 60 to 62 (common1.cns:1523) and the dust of a slide, 120.
+// rings of a body that hits the ground, 60 to 62 (common1.cns:1523), and the dust of a slide, 120.
 var namedActions = map[int]int{
 	0: groupHitLight, 1: groupHitMedium, 2: groupHitHeavy, 3: groupHitBig,
 	40: groupGuardLight, 41: groupGuardMedium, 42: groupGuardHeavy,
-	60: groupDustSmall, 61: groupDustMedium, 62: groupDustLarge,
+	60: groupGroundRingSmall, 61: groupGroundRingMedium, 62: groupGroundRingLarge,
 	120: groupGroundDust,
 }
 

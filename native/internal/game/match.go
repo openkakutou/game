@@ -383,6 +383,8 @@ type Match struct {
 	PowerMax [2]int
 	// Sparks are the hit sparks being shown.
 	Sparks Sparks
+	// Zoom is the effect of the Zoom controller on the picture.
+	Zoom Zoom
 	// Shake is the screen shake (EnvShake, FallEnvShake, a HitDef's envshake).
 	Shake Shake
 	// AfterImages are each fighter's afterimage trail.
@@ -634,12 +636,26 @@ func (m *Match) startRound() {
 	m.camSnap = true
 	m.cues = m.cues[:0]
 	m.Sparks.Live = m.Sparks.Live[:0]
-	m.Shake = Shake{}
+	m.endScreenEffects()
 	m.AfterImages = [match.MaxPlayers]AfterImage{}
-	m.Env, m.BGPalFX, m.AllPalFX = EnvColor{}, evaluator.PalFX{}, evaluator.PalFX{}
 	m.LastRound = round.RoundResult{}
 	m.knockedOut, m.roundWin = [match.MaxPlayers]bool{}, [2]view.Win{}
 	m.syncAnim()
+}
+
+// introsSkipped reports the tick a button skipped the intros in.
+func (m *Match) introsSkipped() bool {
+	if m.team != nil {
+		return m.team.Last.IntrosSkipped
+	}
+	return m.runner != nil && m.runner.Last.IntrosSkipped
+}
+
+// endScreenEffects ends what the controllers do to the whole screen, as a round starts and as the intros are skipped
+// (resetGblEffect, v1.0.0, system.go:2256-2264, 2722).
+func (m *Match) endScreenEffects() {
+	m.Shake, m.Zoom = Shake{}, Zoom{}
+	m.Env, m.BGPalFX, m.AllPalFX = EnvColor{}, evaluator.PalFX{}, evaluator.PalFX{}
 }
 
 // resetTraining puts the fighters at their starts with control: a training
@@ -834,7 +850,11 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 		m.startEvents(slot, events[slot])
 	}
 	m.Shake.Step()
+	m.Zoom.Step()
 	m.startHitShakes(events)
+	if m.introsSkipped() {
+		m.endScreenEffects()
+	}
 	for slot := range m.AfterImages {
 		if m.Present(slot) {
 			st := m.FighterState(slot)
@@ -860,6 +880,8 @@ func (m *Match) startEvents(slot int, events []evaluator.ControllerEvent) {
 		switch e.Type {
 		case "EnvShake":
 			m.Shake.Start(e)
+		case "Zoom":
+			m.Zoom.Start(e)
 		case "PalFX":
 			// The engine keeps each fighter's own effect (Context.PalFX), a
 			// helper's included: nothing to start here.
@@ -1386,6 +1408,9 @@ func (m *Match) CameraY() float64 { return m.camState.Y }
 // CameraZoom is the match camera's scale, as Ikemen GO's cameraZoom: 1
 // unless the stage zooms, below 1 zoomed out.
 func (m *Match) CameraZoom() float64 { return m.camState.Scale }
+
+// DrawnCamera is the camera the match is drawn with: the match's own, as a Zoom changes it.
+func (m *Match) DrawnCamera() CameraState { return m.Zoom.drawn(m.cam, m.camState) }
 
 // Screen is the left and right edges the fighters stay between: the
 // camera's view at its zoom less the stage's margins (Ikemen GO sys.xmin,

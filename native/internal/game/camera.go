@@ -52,14 +52,17 @@ const (
 	DefaultGround = 220
 )
 
-// ViewCamX is the match's camera in view pixels.
-func ViewCamX(m *Match) float64 { return m.CameraX() * ViewW / FighterSpace }
+// ViewCamX is the camera the match is drawn with, in view pixels.
+func ViewCamX(m *Match) float64 { return m.DrawnCamera().X * ViewW / FighterSpace }
 
-// ViewCamY is the match's camera height in view pixels, down positive, before
+// ViewCamY is the height of the camera the match is drawn with, in view pixels, down positive, before
 // the zoom scales it (Ikemen GO's Pos[1] divided by the scale, camera.go:340,
 // system.go:3694): the height the stage and the fighters are placed with when
 // the zoom then scales their picture about the ground line.
-func ViewCamY(m *Match) float64 { return m.CameraY() / m.CameraZoom() * ViewW / FighterSpace }
+func ViewCamY(m *Match) float64 {
+	camera := m.DrawnCamera()
+	return camera.Y / camera.Scale * ViewW / FighterSpace
+}
 
 // ZoomPoint is v scaled by zoom about the point pivot.
 func ZoomPoint(v, pivot, zoom float64) float64 {
@@ -145,6 +148,11 @@ type StageCamera struct {
 	minLeft, maxRight, boundLeft, boundRight float64
 	// viewLimits is how far a projectile takes the view's edges to go (viewLimits).
 	viewLimits [2]float64
+	// minScale is the smallest scale a Zoom draws at, viewBounds what it keeps the camera's centre
+	// between at a scale of 1 (Camera.MinScale, boundL and boundR, v1.0.0, camera.go:112-119, 148-176).
+	// shortcut: an autozoom stage's minScale does not count its height.
+	minScale   float64
+	viewBounds [2]float64
 	// zoomIn and zoomOut are the camera's scale range, zoomIn raised to
 	// zoomOut (camera.go:135).
 	zoomIn, zoomOut float64
@@ -251,7 +259,10 @@ func NewStageCamera(st *stage.Stage, tension int, scale, viewW float64) StageCam
 		yScrollSpeed: stage.DefaultYScrollSpeed, lowestCap: st.BGdef.LowestCap,
 		shift: StageGroundShift(st, scale, cameraViewHeight), field: fieldScale(stage.ResolveScaling(*st)),
 	}
-	c.viewLimits = viewLimits(st, zoomOut, scale, half)
+	c.viewBounds = viewBounds(st, zoomOut, scale)
+	halfField := half / c.field
+	c.viewLimits = [2]float64{c.viewBounds[0] - halfField, c.viewBounds[1] + halfField}
+	c.minScale = max(zoomOut, min(zoomIn, viewW/(viewW-c.viewBounds[0]+c.viewBounds[1])))
 	c.ground = GroundLine(st, scale, c.shift, DefaultGround)
 	if st.BGdef.YScrollSpeed != nil {
 		c.yScrollSpeed = *st.BGdef.YScrollSpeed
@@ -266,11 +277,11 @@ func NewStageCamera(st *stage.Stage, tension int, scale, viewW float64) StageCam
 	return c
 }
 
-// viewLimits is Ikemen GO's sys.cam.XMin and XMax, which a projectile's projstagebound is
-// counted from (v1.0.0, camera.go:112-123): the camera's bounds, half a view farther. They are not
+// viewBounds is Ikemen GO's sys.cam.boundL and boundR (v1.0.0, camera.go:112-119). Half a view farther are
+// XMin and XMax, which a projectile's projstagebound is counted from (camera.go:121-123). They are not
 // the edges the camera keeps to (minLeft, maxRight): a stage that zooms out without autozoom has
 // them wider by a rule of its own, and a stage in depth reads its topscale.
-func viewLimits(st *stage.Stage, zoomOut, scale, halfWidth float64) [2]float64 {
+func viewBounds(st *stage.Stage, zoomOut, scale float64) [2]float64 {
 	left := float64(st.CameraBounds.Left-st.BGdef.CameraStartX) * scale
 	right := float64(st.CameraBounds.Right-st.BGdef.CameraStartX) * scale
 	if !st.BGdef.AutoZoom {
@@ -278,8 +289,13 @@ func viewLimits(st *stage.Stage, zoomOut, scale, halfWidth float64) [2]float64 {
 		left -= extra
 		right += extra
 	}
-	half := halfWidth / fieldScale(stage.ResolveScaling(*st))
-	return [2]float64{left - half, right + half}
+	return [2]float64{left, right}
+}
+
+// boundX keeps x, the centre of a camera drawn at scale, within the stage (Camera.XBound).
+func (c StageCamera) boundX(scale, x float64) float64 {
+	room := c.halfWidth - c.halfWidth/scale
+	return within(x, c.viewBounds[0]-room, c.viewBounds[1]+room)
 }
 
 // Zooms reports whether the stage zooms at all (camera.go:721): its zoomin or

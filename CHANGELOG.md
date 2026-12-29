@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.83.0] - 2026-12-29
+
+### Added
+
+- `Zoom`: a move can have the match seen from nearer for a moment, as in Ikemen GO v1.0.0. Only the picture changes: the fighters, the camera and the edges of the screen stay where they are.
+
+### Changed
+
+- A body that hits the ground raises a flat ring, as wide and as long as in Ikemen GO v1.0.0, where a glow showed too low.
+
+### Fixed
+
+- The shake, the colour and the palette effects a helper asks for are no longer lost when the helper acts before its player.
+- The trail of a helper is no longer drawn on its player.
+- Skipping the intros ends the effects of the screen: shake, colour, palette and zoom.
+- The spark of a hit is where the fighter is drawn: a blow that jumps as it lands had its spark too high.
+
 ## [0.82.0] - 2026-12-29
 
 ### Added
@@ -1053,7 +1070,8 @@ Fights follow the last stable release of Ikemen GO, v1.0.0, no longer a developm
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.82.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.83.0...HEAD
+[0.83.0]: https://github.com/openkakutou/game/compare/v0.82.0...v0.83.0
 [0.82.0]: https://github.com/openkakutou/game/compare/v0.81.0...v0.82.0
 [0.81.0]: https://github.com/openkakutou/game/compare/v0.80.0...v0.81.0
 [0.80.0]: https://github.com/openkakutou/game/compare/v0.79.2...v0.80.0

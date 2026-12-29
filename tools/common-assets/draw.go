@@ -82,6 +82,42 @@ func puff(x, y, t float64) float64 {
 	return best
 }
 
+// ringShade is the darkest a ground ring gets, the plain colour of its palette.
+const ringShade = 0.6
+
+// groundRing is a ring lying on the ground, seen almost from the side, that widens quickly, then slowly, and goes from
+// white to its colour. It is 0 out of the ring.
+func groundRing(x, y, t float64) float64 {
+	const flatness = 0.15
+	width := 0.27 + 0.73*(1-math.Pow(1-t, 1.5))
+	y -= 0.035 // a little nearer than the body
+	outer := math.Hypot(x/width, y/(width*flatness))
+	hole := 0.4 + 0.32*t
+	// The far side is thinner than the near one.
+	inner := math.Hypot(x/(width*hole), (y/flatness+0.08*width)/(width*hole))
+	if outer > 1 || inner < 1 {
+		return 0
+	}
+	return 1 - (1-ringShade)*clamp((t-0.5)/0.4)
+}
+
+// groundSplash is a groundRing with a crown of clods thrown up from it, which fall back.
+func groundSplash(x, y, t float64) float64 {
+	const clods = 9
+	light := groundRing(x, y, math.Min(1, 0.45+t))
+	for i := range clods {
+		side := 2*float64(i)/(clods-1) - 1
+		reach := 0.35 + 0.15*float64(i%3)
+		cx := side * (0.35 + 0.55*t)
+		cy := -4 * reach * t * (1 - t) * (1.1 - 0.4*math.Abs(side))
+		size := (0.055 + 0.02*float64(i%2)) * (1 - 0.5*t)
+		if math.Hypot(x-cx, y-cy) < size {
+			light = math.Max(light, 1-(1-ringShade)*t)
+		}
+	}
+	return light
+}
+
 // flash is a large radial flash with many rays, for the heavy effects.
 func flash(x, y, t float64) float64 {
 	r := radius(x, y)
