@@ -31,6 +31,7 @@ func Fill(st *view.State, f *game.Flow, faces *view.Faces) {
 	st.BarsHidden = m.BarsHidden()
 	f.FillCalls(st)
 	f.FillMode(st)
+	fillTexts(st, m)
 	for side := range st.Messages {
 		st.Messages[side] = m.Messages(side)
 	}

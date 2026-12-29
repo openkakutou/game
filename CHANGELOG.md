@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.87.0] - 2026-12-29
+
+### Added
+
+- The texts a character writes on the screen (`Text`, `ModifyText`, `RemoveText`), in the fonts of the lifebar.
+
+### Changed
+
+- Engine v2.127.0, lifebar v0.29.0. Replays saved by an earlier version are refused (`ReplayFormat` 27).
+
+### Fixed
+
+- A text of a lifebar with a negative scale turns each letter over at its place, instead of being written backwards.
+
 ## [0.86.0] - 2026-12-29
 
 ### Added
@@ -1120,7 +1134,8 @@ Fights follow the last stable release of Ikemen GO, v1.0.0, no longer a developm
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.86.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.87.0...HEAD
+[0.87.0]: https://github.com/openkakutou/game/compare/v0.86.0...v0.87.0
 [0.86.0]: https://github.com/openkakutou/game/compare/v0.85.0...v0.86.0
 [0.85.0]: https://github.com/openkakutou/game/compare/v0.84.0...v0.85.0
 [0.84.0]: https://github.com/openkakutou/game/compare/v0.83.0...v0.84.0

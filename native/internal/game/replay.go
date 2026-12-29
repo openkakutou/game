@@ -61,8 +61,9 @@ const MaxReplays = 10
 // and the GO effects of the content), 24 for v2.115.0 (the names in a character
 // dialogue and what its tags do to the fighters, which move the start of the fight),
 // 25 for v2.125.0 (two hits of one tick; the points, the matches won in a row and the match number that the fighters read) and
-// Setup.Run, 26 for v2.126.0 (the draws a match allows).
-const ReplayFormat = 26
+// Setup.Run, 26 for v2.126.0 (the draws a match allows), 27 for v2.127.0 (the texts, whose parameters may draw random
+// numbers).
+const ReplayFormat = 27
 
 // replayStemLayout is the UTC date-time a replay's name starts with, which
 // sorts in time order whatever the time zone.

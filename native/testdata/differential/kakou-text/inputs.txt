@@ -1,0 +1,8 @@
+# The texts Kakou writes on the screen: the taunt letter by letter, the shots left of the drone, on each side. One line per run: <frames> <p1> <p2>. The fight starts at tick 208.
+212 - -
+3 s -
+125 - -
+3 D D
+3 DL DR
+3 Lz Ry
+230 - -

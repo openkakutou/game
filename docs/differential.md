@@ -66,12 +66,13 @@ play what the other matches do not. Each match shows one thing:
 | `kakou-sounds` | the moves whose sounds have a side, a speed, repeats, a priority or an end of their own; its sound is recorded too (see Sound) |
 | `kakou-score` | the moves that give points of their own (taunt, counter, drone, super, throw), with the bonuses of `score.zss` |
 | `kakou-draws` | three rounds drawn on time: nobody wins the first, each side the next two, and the match ends at 2 to 2 |
+| `kakou-text` | the texts Kakou writes on the screen (taunt, drone), on each side. The recording holds no text: look at its video |
 | `kakou-throws` | the throw, forward and backward |
 | `kakou-gadgets`, `kakou-gadgets2` | the drone (a helper and its projectiles, `ModifyProjectile`), the shield, the diving kick; a throw through the shield |
 | `kakou-kfm` | against Kung Fu Man, whose space is four times smaller: throws both ways, a counter, a guarded super |
 
 The version of Kakou is fixed: `testdata/reference/chars/kakou` and `kakou_version` in `differential/record/ikemen.sh`.
-A new version means recording these matches again. Its sprite file is replaced by one with no picture; the recorder
+With a new version, the matches that play what changed are recorded again, the others only compared. Its sprite file is replaced by one with no picture; the recorder
 and the videos download the real one from the release.
 
 ## Recording

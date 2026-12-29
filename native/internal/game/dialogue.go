@@ -69,6 +69,10 @@ func (m *Match) BarsHidden() bool {
 	return m.runner != nil && (m.runner.Dialogue().Active() || m.runner.DialogueHidesBars())
 }
 
+// HidesWithBars reports that what hides with the bars is hidden: they are, or a fighter hides them (shouldHideWithBars,
+// v1.0.0, system.go:6965).
+func (m *Match) HidesWithBars() bool { return m.BarsHidden() || m.globalAsserted("nobardisplay") }
+
 // stepDialogue follows the dialogue the engine has just played a tick of.
 func (m *Match) stepDialogue() {
 	switch {

@@ -41,6 +41,8 @@ The characters, the stage and the common states come from
 from the release, which the game loads with `-fight`, so both sides draw the
 same HUD. The video is never committed, nor is anything of the release.
 
+The game is built on the libraries `go.mod` names, or on the local ones when `GOWORK` names a Go workspace.
+
 ## What the video shows
 
 - "Ikemen GO" and "OpenKakutou" above their halves (each 960x540, from the

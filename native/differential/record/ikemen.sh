@@ -7,8 +7,8 @@ image="ikemen-record"
 trace="go run github.com/openkakutou/engine/v2/cmd/ikemen-trace"
 
 # The version of Kakou in $reference, whose sprite file there has no picture (PROVENANCE.md).
-kakou_version="0.8.0"
-kakou_zip_sha="d40f877ee84f30ab33362fbde43c17f731dbe2e94382cdaa354db872a1290483"
+kakou_version="0.9.0"
+kakou_zip_sha="5beedd2999d905c484b2a87a64903772356e61502605ab36eb1b6ae8a06d869c"
 
 # fetch_kakou_pictures CHARS puts Kakou's real sprite file in the characters folder CHARS.
 fetch_kakou_pictures() {

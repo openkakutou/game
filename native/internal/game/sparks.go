@@ -145,6 +145,15 @@ func (m *Match) Helpers(slot int) []engine.Helper {
 	return m.runtime(slot).Helpers
 }
 
+// EachText calls do with the texts the fighters and their helpers show, in the order of the players.
+func (m *Match) EachText(do func(t *evaluator.Text)) {
+	for slot := range match.MaxPlayers {
+		if m.Present(slot) {
+			m.runtime(slot).EachText(do)
+		}
+	}
+}
+
 // Explods are slot's live explods.
 func (m *Match) Explods(slot int) []engine.Explod {
 	return m.runtime(slot).Explods

@@ -120,6 +120,23 @@ trigger1 = Time = 8 || Time = 24
 value = S195, 0
 abspan = ifelse(Time = 8, -320, 320)
 
+[State 195, it speaks, letter by letter]
+type = Text
+trigger1 = Time = 8
+text = "READY FOR ROUND %d ?"
+params = RoundNo
+font = F1
+id = 195
+pos = ifelse(TeamSide = 2, 1220, 60), 420
+align = ifelse(TeamSide = 2, -1, 1)
+textdelay = 2
+textspacing = 2, 0
+velocity = 0, -6
+friction = 1, .9
+color = 255, 170, 60
+layerno = 2
+removetime = 90
+
 [State 195, points for the show]
 type = ScoreAdd
 trigger1 = AnimTime = 0
@@ -1423,6 +1440,19 @@ type = VarSet
 trigger1 = Time = 0
 var(0) = root, var(1) + 1
 
+[State 1450, shots left, on the screen]
+type = Text
+trigger1 = Time = 0
+text = "DRONE %d"
+params = var(0)
+font = F1
+id = 1450
+pos = ifelse(TeamSide = 2, 1220, 60), 300
+align = ifelse(TeamSide = 2, -1, 1)
+scale = .8, .8
+layerno = 1
+removetime = -1
+
 [State 1450, engine]
 type = PlaySnd
 trigger1 = Time = 0
@@ -1499,6 +1529,18 @@ pos = -130, 0
 type = VarAdd
 trigger1 = Time = 0
 var(0) = -1
+
+[State 1452, one shot less, on the screen]
+type = ModifyText
+trigger1 = Time = 0
+id = 1450
+params = var(0)
+
+[State 1452, red for the last one]
+type = ModifyText
+trigger1 = Time = 0 && var(0) = 0
+id = 1450
+color = 255, 60, 40
 
 [State 1452, sound]
 type = PlaySnd
@@ -1580,6 +1622,11 @@ type = StopSnd
 trigger1 = Time = 0
 channel = 0
 
+[State 1453, no more shots on the screen]
+type = RemoveText
+trigger1 = Time = 0
+id = 1450
+
 [State 1453, safe]
 type = NotHitBy
 trigger1 = 1
@@ -1634,6 +1681,11 @@ type = VelAdd
 trigger1 = 1
 x = 1.4
 y = -.7
+
+[State 1454, no more shots on the screen]
+type = RemoveText
+trigger1 = Time = 0
+id = 1450
 
 [State 1454, it fades]
 type = Trans

@@ -75,10 +75,22 @@ cp -r "$reference/chars" "$reference/stages" "$reference/common" "$content/"
 cp -r "$ikemen/data" "$ikemen/font" "$content/"
 fetch_kakou_pictures "$content/chars"
 go run ./cmd/game-trace replay -match "$match" -content "$reference" -out "$work/game.replay"
+# With a Go workspace (GOWORK), the game is built on the libraries it names, each mounted at its own path.
+source_dir=/src/native
+mounts=(-v "$native":/src/native:ro -v "$native/../common":/src/common:ro -e GOWORK=off)
+workspace="$(go env GOWORK)"
+if [ -n "$workspace" ] && [ "$workspace" != off ]; then
+	source_dir="$native"
+	touch "$workspace.sum" # go writes it in place
+	mounts=(-v "$workspace:$workspace:ro" -v "$workspace.sum:$workspace.sum" -e GOWORK="$workspace" -v "$(realpath "$native/../common"):$(realpath "$native/../common"):ro")
+	while read -r dir; do
+		mounts+=(-v "$dir:$dir:ro")
+	done < <(go list -m -f '{{.Dir}}')
+fi
 docker run --rm --user "$(id -u):$(id -g)" \
 	-e HOME=/tmp -e GOMODCACHE=/w/gocache/go-mod -e GOCACHE=/w/gocache/go-build \
 	-e LIBGL_ALWAYS_SOFTWARE=1 -e DISPLAY=:99 \
-	-v "$native":/src/native:ro -v "$native/../common":/src/common:ro -v "$work":/w -w /src/native \
+	"${mounts[@]}" -v "$work":/w -w "$source_dir" \
 	"$video_image" bash -c '
 		set -euo pipefail
 		go build -o /w/openkakutou ./cmd/openkakutou
