@@ -3,9 +3,9 @@ name: Native
 on:
   push:
     branches: [main]
-    paths: ['native/**', '.github/workflows/native.yml']
+    paths: ['native/**', 'common/**', '.github/workflows/native.yml']
   pull_request:
-    paths: ['native/**', '.github/workflows/native.yml']
+    paths: ['native/**', 'common/**', '.github/workflows/native.yml']
   workflow_dispatch:
   # The macos job alone, once a week (see there).
   schedule:
@@ -43,6 +43,25 @@ jobs:
             native/dist/SDL2.dll
             native/dist/SDL2_mixer.dll
             native/dist/smoke/*.png
+
+  # What the reference matches draw, against the screenshots kept in their
+  # folders (docs/differential.md, Pictures), in the same toolchain image.
+  pictures:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Pictures of the reference matches
+        run: native/scripts/pictures.sh
+      - name: Upload the pictures that differ
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: pictures
+          path: native/dist/pictures
+          if-no-files-found: ignore
 
   # The mode loader's WebAssembly build (cmd/mode-wasm), run under Node with
   # the same versus example the Go tests load.

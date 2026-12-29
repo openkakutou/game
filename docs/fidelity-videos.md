@@ -22,7 +22,7 @@ match folder ──► ikemen-trace replay ──► Ikemen GO replay ──► 
 
 ## Run
 
-Needs `gh` (logged in), Docker, Go, `unzip` and `sha256sum`, as
+Needs `gh` (logged in), `curl`, Docker, Go, `unzip` and `sha256sum`, as
 `differential/record/record.sh` does. From `native/`:
 
 ```
@@ -40,6 +40,9 @@ The characters, the stage and the common states come from
 `native/testdata/reference`; the lifebar is Ikemen GO's own `data/fight.def`
 from the release, which the game loads with `-fight`, so both sides draw the
 same HUD. The video is never committed, nor is anything of the release.
+
+With `-pictures`, both draw the lifebar and the effects of the kept pictures instead, in a 4:3 window of 960x720
+(`docs/differential.md`, Pictures). Without `-out` the images stay in the work folder and no video is made.
 
 The game is built on the libraries `go.mod` names, or on the local ones when `GOWORK` names a Go workspace.
 

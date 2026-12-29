@@ -2,12 +2,16 @@
 # Turns a recorded differential match into a frame-stepped side-by-side video,
 # Ikemen GO on the left and OpenKakutou on the right (docs/fidelity-videos.md).
 #
-#   differential/video/video.sh -w WORKDIR [-r RELEASE] MATCHDIR -out video.mp4
+#   differential/video/video.sh -w WORKDIR [-r RELEASE] [-pictures] MATCHDIR -out video.mp4
+#   differential/video/video.sh -w WORKDIR -pictures MATCHDIR           the images alone, in WORKDIR/frames
 #
 # RELEASE is a release of Ikemen GO by its tag: "v1.0.0", the reference and the
 # default, another stable one, or "nightly".
 #
-# Run it from native/. It needs gh (logged in), docker, go, unzip and
+# With -pictures both draw the lifebar of the kept pictures (testdata/pictures/lifebar) and the effects of the game's
+# common/, so that nothing but the two programs differs (docs/differential.md).
+#
+# Run it from native/. It needs gh (logged in), curl, docker, go, unzip and
 # sha256sum, and writes video.mp4 and video.captions.txt (the credits of the
 # characters, stage and lifebar). It touches nothing in MATCHDIR. WORKDIR
 # holds the Ikemen GO release (kept by record.sh too), the captured images
@@ -15,31 +19,40 @@
 set -euo pipefail
 
 usage() {
-	echo "usage: $0 -w WORKDIR [-r RELEASE] MATCHDIR -out VIDEO.mp4" >&2
+	echo "usage: $0 -w WORKDIR [-r RELEASE] [-pictures] MATCHDIR -out VIDEO.mp4" >&2
 	exit 2
 }
 
 work=""
 release="v1.0.0"
 out=""
+pictures=""
 args=()
 while [ $# -gt 0 ]; do
 	case "$1" in
 	-w) work="${2:-}"; shift 2 || usage ;;
 	-r) release="${2:-}"; shift 2 || usage ;;
+	-pictures) pictures=1; shift ;;
 	-out) out="${2:-}"; shift 2 || usage ;;
 	*) args+=("$1"); shift ;;
 	esac
 done
-[ -n "$work" ] && [ -n "$out" ] && [ ${#args[@]} -eq 1 ] || usage
-case "$out" in *.mp4) ;; *) usage ;; esac
+[ -n "$work" ] && [ ${#args[@]} -eq 1 ] || usage
+case "$out" in
+*.mp4) ;;
+"") [ -n "$pictures" ] || usage ;;
+*) usage ;;
+esac
 
 native="$(pwd)"
 [ -f "$native/differential/video/video.sh" ] || { echo "run $0 from native/" >&2; exit 2; }
 match="$(cd "${args[0]}" && pwd)"
-mkdir -p "$work" "$(dirname "$out")"
+mkdir -p "$work"
 work="$(cd "$work" && pwd)"
-out="$(cd "$(dirname "$out")" && pwd)/$(basename "$out")"
+if [ -n "$out" ]; then
+	mkdir -p "$(dirname "$out")"
+	out="$(cd "$(dirname "$out")" && pwd)/$(basename "$out")"
+fi
 # shellcheck source=../record/ikemen.sh
 . "$native/differential/record/ikemen.sh"
 
@@ -56,12 +69,21 @@ docker image inspect "$base" >/dev/null 2>&1 || docker build -t "$base" -f "$nat
 video_image="okvideo:$(sha256sum "$skill/Dockerfile" | cut -c1-12)"
 docker image inspect "$video_image" >/dev/null 2>&1 || docker build --build-arg BASE="$base" -t "$video_image" -f "$skill/Dockerfile" "$skill"
 
+# The kept pictures are 4:3 (scripts/pictures-inner.sh): in a wider window, Ikemen GO moves the fighters 40 pixels aside
+# in a zoom, and colors the black sides in a flash.
+[ -z "$pictures" ] || ikemen_size=(960 720)
 fetch_ikemen "$release"
 ikemen_setup "$match"
 $trace replay -match "$match" -out "$work/match.replay" >/dev/null
 
 # Ikemen GO side: it plays the replay, one image per tick (okgame.lua).
 rm -f "$ikemen"/Ikemen_GO[0-9]*.png
+fight=data/fight.def
+if [ -n "$pictures" ]; then
+	fight=data/pictures/fight.def
+	put_pictures_lifebar "$ikemen/data/pictures"
+	lifebar_args=(-fight "$fight")
+fi
 run_ikemen "$work/ikemen.stdout" 900 -e OK_SHOTS=1
 grep -q '^OKSHOT ' "$work/ikemen.stdout" || { echo "Ikemen GO shot no image, see $work/ikemen.stdout" >&2; exit 1; }
 
@@ -74,6 +96,7 @@ cp -r "$native/../common" "$content/common" # the sparks and the action messages
 cp -r "$reference/chars" "$reference/stages" "$reference/common" "$content/"
 cp -r "$ikemen/data" "$ikemen/font" "$content/"
 fetch_kakou_pictures "$content/chars"
+[ -z "$pictures" ] || put_pictures_lifebar "$content/data/pictures"
 go run ./cmd/game-trace replay -match "$match" -content "$reference" -out "$work/game.replay"
 # With a Go workspace (GOWORK), the game is built on the libraries it names, each mounted at its own path.
 source_dir=/src/native
@@ -91,12 +114,12 @@ docker run --rm --user "$(id -u):$(id -g)" \
 	-e HOME=/tmp -e GOMODCACHE=/w/gocache/go-mod -e GOCACHE=/w/gocache/go-build \
 	-e LIBGL_ALWAYS_SOFTWARE=1 -e DISPLAY=:99 \
 	"${mounts[@]}" -v "$work":/w -w "$source_dir" \
-	"$video_image" bash -c '
+	-e FIGHT="$fight" -e WIDTH="${ikemen_size[0]}" -e HEIGHT="${ikemen_size[1]}" "$video_image" bash -c '
 		set -euo pipefail
 		go build -o /w/openkakutou ./cmd/openkakutou
 		Xvfb :99 -screen 0 1280x720x24 >/dev/null 2>&1 &
 		sleep 1
-		timeout 1800 /w/openkakutou -content /w/content -fight data/fight.def -width 1280 -height 720 \
+		timeout 1800 /w/openkakutou -content /w/content -fight "$FIGHT" -width "$WIDTH" -height "$HEIGHT" \
 			-nosound -nojoy -replay /w/game.replay -shots /w/okshots' >"$work/okgame.stdout"
 grep -q '^OKSHOT ' "$work/okgame.stdout" || { echo "the game shot no image, see $work/okgame.stdout" >&2; exit 1; }
 
@@ -106,6 +129,10 @@ frames="$(go run ./cmd/game-trace video-frames \
 	-game-out "$work/okgame.stdout" -game-shots "$work/okshots/tick-*.png" \
 	-max "$max_frames" -dir "$work/frames")"
 frames="${frames#frames=}"
+if [ -z "$out" ]; then
+	echo "$frames images of each in $work/frames"
+	exit
+fi
 identical="$(go run ./cmd/game-trace video-text -match "$match" -content "$reference" -ikemen "$ikemen" \
 	-frames "$frames" -dir "$work/text")"
 identical="${identical#identical=}"

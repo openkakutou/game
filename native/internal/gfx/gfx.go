@@ -213,6 +213,16 @@ func (w *Window) EndFrame() {
 	w.win.GLSwap()
 }
 
+// DiscardPixels makes the next frames go through the whole drawing but fill no pixel, which is most of the time a
+// software renderer takes, or ends that.
+func (w *Window) DiscardPixels(on bool) {
+	if on {
+		gl.Enable(gl.RASTERIZER_DISCARD)
+		return
+	}
+	gl.Disable(gl.RASTERIZER_DISCARD)
+}
+
 // Finish waits until the GPU has drawn everything issued, so that a frame's
 // time counts its GPU work.
 func (w *Window) Finish() {

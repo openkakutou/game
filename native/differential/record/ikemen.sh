@@ -6,18 +6,11 @@ reference="$native/testdata/reference"
 image="ikemen-record"
 trace="go run github.com/openkakutou/engine/v2/cmd/ikemen-trace"
 
-# The version of Kakou in $reference, whose sprite file there has no picture (PROVENANCE.md).
-kakou_version="0.9.0"
-kakou_zip_sha="5beedd2999d905c484b2a87a64903772356e61502605ab36eb1b6ae8a06d869c"
+# shellcheck source=drawing.sh
+. "$record_dir/drawing.sh"
 
-# fetch_kakou_pictures CHARS puts Kakou's real sprite file in the characters folder CHARS.
-fetch_kakou_pictures() {
-	local chars="$1" zip="$work/download/kakou-$kakou_version.zip"
-	mkdir -p "$work/download"
-	[ -f "$zip" ] || gh release download "v$kakou_version" -R openkakutou/character-kakou -p "kakou-$kakou_version.zip" -O "$zip"
-	echo "$kakou_zip_sha  $zip" | sha256sum --quiet --check -
-	unzip -qoj "$zip" kakou/kakou.sff -d "$chars/kakou"
-}
+# The window Ikemen GO draws in, its own default.
+ikemen_size=(1280 720)
 
 # fetch_ikemen RELEASE downloads a release of Ikemen GO by its tag ("v1.0.0", or
 # "nightly") into $work/ikemen, checks its SHA-256, puts the reference content
@@ -77,6 +70,8 @@ fetch_ikemen() {
 		FightAspectHeight 3
 		RGBSpriteBilinearFilter 0
 		WindowScaleMode 0
+		GameWidth ${ikemen_size[0]}
+		GameHeight ${ikemen_size[1]}
 	END
 
 	docker build -q -t "$image" "$record_dir" >/dev/null
@@ -112,8 +107,10 @@ ikemen_setup() {
 # setup of ikemen_setup, writing Ikemen GO's standard output to STDOUT. Xvfb is
 # started by hand (xvfb-run hung in this image), and the run is capped inside
 # the container, where the timeout reaches it. Ikemen GO's working folder is
-# $ikemen, where its screenshots go. It is silent unless the array mute is empty.
+# $ikemen, where its screenshots go. It is silent unless the array mute is empty, and has
+# the lifebar the array lifebar_args names (none: its own).
 mute=(-nosound)
+lifebar_args=()
 run_ikemen() {
 	local stdout="$1" seconds="$2"
 	shift 2
@@ -125,5 +122,5 @@ run_ikemen() {
 		"$image" \
 		bash -c 'Xvfb :99 -screen 0 1280x720x24 >/dev/null 2>&1 & sleep 1; exec timeout "$0" ./Ikemen_GO_Linux "$@"' "$seconds" \
 		-p1 "$p1" -p2 "$p2" -p2.color 2 ${lives[@]+"${lives[@]}"} ${powers[@]+"${powers[@]}"} -s "$stage" \
-		-rounds "$rounds" ${times[@]+"${times[@]}"} -debugdump ${mute[@]+"${mute[@]}"} -windowed -loadmotif 1 >"$stdout"
+		-rounds "$rounds" ${times[@]+"${times[@]}"} -debugdump ${mute[@]+"${mute[@]}"} ${lifebar_args[@]+"${lifebar_args[@]}"} -windowed -loadmotif 1 >"$stdout"
 }

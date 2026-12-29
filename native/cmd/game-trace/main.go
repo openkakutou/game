@@ -11,6 +11,7 @@
 //
 //	game-trace replay -match MATCHDIR -out FILE
 //	game-trace video-frames -ikemen-out F -ikemen-shots GLOB -game-out F -game-shots GLOB -max N -dir DIR
+//	game-trace compare-pictures FRAMESDIR
 //	game-trace video-text -match MATCHDIR [-content DIR] -ikemen DIR -frames N -dir DIR
 package main
 
@@ -37,6 +38,7 @@ const usage = `usage:
   game-trace keep-sounds [-content DIR] MATCHDIR...
   game-trace replay -match MATCHDIR -out FILE
   game-trace video-frames -ikemen-out F -ikemen-shots GLOB -game-out F -game-shots GLOB -max N -dir DIR
+  game-trace compare-pictures FRAMESDIR
   game-trace video-text -match MATCHDIR [-content DIR] -ikemen DIR -frames N -dir DIR`
 
 func main() {
@@ -71,6 +73,8 @@ func run(args []string, stdin io.Reader, stdout io.Writer) error {
 		return runReplay(args[1:])
 	case "video-frames":
 		return runVideoFrames(args[1:], stdout)
+	case "compare-pictures":
+		return runComparePictures(args[1:], stdout)
 	case "video-text":
 		return runVideoText(args[1:], stdout)
 	}

@@ -13,7 +13,7 @@ const leastWindows = 300
 
 // soundDepartures are the ticks of a match, the first and the last, where Ikemen GO v1.0.0 plays a sound on the wrong
 // side: that of a hit follows the fighter hit but keeps the scale it had, and Kung Fu Man changes scale when Kakou's
-// counter takes him (char.go:11553, sound.go:943).
+// counter takes him (char.go:11553, sound.go:943; roadmap decision 062).
 var soundDepartures = map[string][2]int{"kakou-kfm": {799, 840}}
 
 // How loud each side is, all along the matches whose sound was recorded (record/sound.sh).

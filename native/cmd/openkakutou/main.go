@@ -12,7 +12,9 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/openkakutou/engine/v2/input"
@@ -45,6 +47,22 @@ func intFlag(flags map[string]string, name string, fallback, minimum int) (int, 
 	return n, nil
 }
 
+// tickList is the numbers of raw, separated by commas.
+func tickList(raw string) ([]int, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	var ticks []int
+	for _, field := range strings.Split(raw, ",") {
+		tick, err := strconv.Atoi(field)
+		if err != nil {
+			return nil, fmt.Errorf("-shotticks %q: must be numbers separated by commas", raw)
+		}
+		ticks = append(ticks, tick)
+	}
+	return ticks, nil
+}
+
 func run() error {
 	cl := game.ParseArgs(os.Args[1:])
 	if cl.Help {
@@ -58,10 +76,16 @@ func run() error {
 	capture := cl.Flags["-capture"]
 	// -replay and -shots are the fidelity videos' (docs/fidelity-videos.md),
 	// left out of the help: -replay FILE plays a replay file, and -shots DIR
-	// then steps one tick per frame and saves an image of each tick.
+	// then steps one tick per frame and saves an image of each tick, or with
+	// -shotticks N,N... saves those ticks alone, then stops
+	// (scripts/pictures.sh).
 	replayFile, shotDir := cl.Flags["-replay"], cl.Flags["-shots"]
 	if shotDir != "" && replayFile == "" {
 		return errors.New("-shots needs -replay")
+	}
+	shotTicks, err := tickList(cl.Flags["-shotticks"])
+	if err != nil {
+		return err
 	}
 	if shotDir != "" {
 		if err := os.MkdirAll(shotDir, 0o755); err != nil {
@@ -292,16 +316,25 @@ func run() error {
 		aud.Update(flow)
 		tickTime := time.Since(now)
 		phase := benchPhase(flow)
+		if len(shotTicks) > 0 {
+			if shotTick >= slices.Max(shotTicks) {
+				break
+			}
+			// The frame of another tick is drawn all the same: the lifebar moves on with each.
+			win.DiscardPixels(!slices.Contains(shotTicks, flow.ReplayTicks()))
+		}
 		win.BeginFrame()
 		renderer.Draw(flow)
 		win.DrawTouch(fingers)
 		drawn++
 		if shotDir != "" && flow.ReplayTicks() > shotTick {
 			shotTick = flow.ReplayTicks()
-			if err := win.SavePNG(filepath.Join(shotDir, fmt.Sprintf("tick-%04d.png", shotTick))); err != nil {
-				return err
+			if len(shotTicks) == 0 || slices.Contains(shotTicks, shotTick) {
+				if err := win.SavePNG(filepath.Join(shotDir, fmt.Sprintf("tick-%04d.png", shotTick))); err != nil {
+					return err
+				}
+				fmt.Printf("OKSHOT %d\n", shotTick)
 			}
-			fmt.Printf("OKSHOT %d\n", shotTick)
 		}
 		lastFrame := frames > 0 && n+1 >= frames
 		if lastFrame && capture != "" {

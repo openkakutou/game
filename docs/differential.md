@@ -66,18 +66,18 @@ play what the other matches do not. Each match shows one thing:
 | `kakou-sounds` | the moves whose sounds have a side, a speed, repeats, a priority or an end of their own; its sound is recorded too (see Sound) |
 | `kakou-score` | the moves that give points of their own (taunt, counter, drone, super, throw), with the bonuses of `score.zss` |
 | `kakou-draws` | three rounds drawn on time: nobody wins the first, each side the next two, and the match ends at 2 to 2 |
-| `kakou-text` | the texts Kakou writes on the screen (taunt, drone), on each side. The recording holds no text: look at its video |
+| `kakou-text` | the texts Kakou writes on the screen (taunt, drone), on each side. The recording holds no text: its pictures do |
 | `kakou-throws` | the throw, forward and backward |
 | `kakou-gadgets`, `kakou-gadgets2` | the drone (a helper and its projectiles, `ModifyProjectile`), the shield, the diving kick; a throw through the shield |
 | `kakou-kfm` | against Kung Fu Man, whose space is four times smaller: throws both ways, a counter, a guarded super |
 
-The version of Kakou is fixed: `testdata/reference/chars/kakou` and `kakou_version` in `differential/record/ikemen.sh`.
+The version of Kakou is fixed: `testdata/reference/chars/kakou` and `kakou_version` in `differential/record/drawing.sh`.
 With a new version, the matches that play what changed are recorded again, the others only compared. Its sprite file is replaced by one with no picture; the recorder
 and the videos download the real one from the release.
 
 ## Recording
 
-Needs `gh` (logged in), Docker, Go, `unzip` and `sha256sum`. Ikemen GO is
+Needs `gh` (logged in), `curl`, Docker, Go, `unzip` and `sha256sum`. Ikemen GO is
 set to a 4:3 fight aspect (`FightAspectWidth`, `FightAspectHeight` of its
 `save/config.ini`), as the game views every stage at 320x240: Ikemen GO's
 default widens its view to the stage's own aspect (426 x 240 on a 16:9 stage),
@@ -155,9 +155,56 @@ What stays apart, looked at on 2026-12-29:
 
 - `kakou-kfm`, ticks 799 to 840: v1.0.0 plays the sound of the counter's hits on the wrong side. The sound follows the
   fighter hit but keeps the scale he had, and Kung Fu Man changes scale when the counter takes him (`char.go:11553`,
-  `sound.go:943`). The game plays it where he stands; the test names these ticks.
+  `sound.go:943`). The game plays it where he stands (roadmap decision `062`); the test names these ticks.
 - With the common sounds, one window of 12 ticks each in `kakou-chain` (409), `kakou-score` (829) and `kakou-zoom` (499)
   is 12 to 17 % louder than in Ikemen GO. The cause is not known.
+
+## Pictures
+
+The traces say where the fighters are, not what is drawn: `kakou-text` was identical at every tick while its texts were
+missing on the screen. Each match of Kakou keeps screenshots of the game in `pictures/tick-NNNN.png` (640x480), at the
+ticks where what the match shows is on the screen. The names of the files are the list of the ticks.
+
+```mermaid
+flowchart LR
+    change["match new or changed,<br/>a new version of Kakou included"] --> film["film beside Ikemen GO v1.0.0<br/>video.sh -pictures"]
+    film --> look["compare every tick<br/>game-trace compare-pictures"]
+    look -->|"same, or the difference is written below"| keep["keep a few ticks of the game<br/>pictures.sh -keep"]
+    keep --> push["every push that touches native/ or common/, without Ikemen GO<br/>pictures.sh"]
+```
+
+**Ikemen GO is run again only when a match is new or changes**, its characters included. The rest of the time the kept
+pictures are the reference:
+
+```
+native/scripts/pictures.sh                                                    # every match, as the Native workflow does
+native/scripts/pictures.sh native/testdata/differential/kakou-text            # one match
+```
+
+It draws with the software renderer of the repository's image, and a pixel may move by 2 out of 255. A tick that differs
+leaves three images in `native/dist/pictures/MATCH/`: the one kept, the one drawn and their difference; the workflow
+uploads them.
+
+For a match that is new or changes, from `native/`:
+
+```
+differential/video/video.sh -w /tmp/ikemen-work -pictures testdata/differential/kakou-text
+go run ./cmd/game-trace compare-pictures /tmp/ikemen-work/frames
+scripts/pictures.sh -keep 200,355,430,560 testdata/differential/kakou-text
+```
+
+With `-pictures` both programs draw the lifebar of `testdata/pictures/lifebar` and the effects of `common/`, in a 4:3
+window. `compare-pictures` compares the mean color of squares of 8 pixels, with a tolerance of 40 out of 255: the two
+programs choose the pixels of a scaled sprite their own way, which moves its edges by one pixel.
+
+What stays apart, on the 15 matches of Kakou compared on 2026-12-30: of the first 999 ticks of
+each, the most a film holds, all are the same but 17, in five matches
+(`kakou-crouching`, `kakou-gadgets`, `kakou-normals`, `kakou-score`, `kakou-zoom`), where a single square of the sparks
+or of the super's swirl differs, by the choice of pixels above. The tolerance lets one more thing pass: the end of a life
+bar is a pixel away (backlog item 201).
+
+Look at the new pictures before committing them. A picture that changes while the match does not is a change of the
+drawing: say in the commit why it is right.
 
 ## Video
 

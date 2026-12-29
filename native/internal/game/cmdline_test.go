@@ -265,7 +265,7 @@ func TestStartQuickVersus_UnknownStageFallsBackWithANoticeAndUnknownCharacterIsA
 }
 
 func TestQuickVersusFrom_TheVideoOptionsAreHiddenButKnown(t *testing.T) {
-	cl := ParseArgs([]string{"-replay", "m.replay", "-shots", "out"})
+	cl := ParseArgs([]string{"-replay", "m.replay", "-shots", "out", "-shotticks", "3,9"})
 
 	_, _, notices, err := QuickVersusFrom(cl)
 

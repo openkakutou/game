@@ -46,6 +46,7 @@ const (
 	REPEAT                = gl.REPEAT
 	RGBA                  = gl.RGBA
 	RGBA32F               = gl.RGBA32F
+	RASTERIZER_DISCARD    = gl.RASTERIZER_DISCARD
 	SCISSOR_TEST          = gl.SCISSOR_TEST
 	SRC_ALPHA             = gl.SRC_ALPHA
 	STATIC_DRAW           = gl.STATIC_DRAW

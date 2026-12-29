@@ -151,7 +151,7 @@ var handledFlags = []string{
 	"-time", "-rounds", "-s", "-windowed", "-width", "-height", "-nomusic", "-nosound",
 	"-content", "-frames", "-capture", "-clsn",
 	// The fidelity videos' (docs/fidelity-videos.md), left out of the help.
-	"-replay", "-shots",
+	"-replay", "-shots", "-shotticks",
 	// The frame time measure (docs/testing.md), left out of the help.
 	"-bench",
 }

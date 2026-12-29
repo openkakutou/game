@@ -4,7 +4,7 @@
 #
 #   differential/record/record.sh -w WORKDIR [-r RELEASE] MATCHDIR...
 #
-# Run it from native/. It needs gh (logged in), docker, go, unzip and
+# Run it from native/. It needs gh (logged in), curl, docker, go, unzip and
 # sha256sum. RELEASE is a release of Ikemen GO by its tag: "v1.0.0", the
 # reference and the default, another stable one, or "nightly". For each match
 # folder it writes ikemen.jsonl and ikemen.commit (the release's commit, its tag

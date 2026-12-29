@@ -12,3 +12,7 @@ python3 -c "import wave,math,struct;w=wave.open('content/stages/arena.wav','wb')
 The rest of `reference/` holds files copied unchanged from engine's `testdata/reference` (Kung Fu Man as `.cns` in `chars/kfm`, as `.zss` in `chars/kfm_zss`, and the two common-state files in `common/`; see `reference/PROVENANCE.md` and its licence). Intro, ending and movelist files are left out.
 
 `model3d/mannequin/` is the CC0 3D fixture copied from character v0.29.1's `testdata/3d/mannequin` (without the Blender and Python sources; this repository added to it the `holdfwd` and `holdback` commands the walk needs, then its own moves, a move list and an AI, see its `README.md`); see its `CREDITS` and `README.md`. The `model3d` tests read its `.glb`.
+
+## Lifebar of the kept pictures
+
+`pictures/lifebar` is what the screenshots of the reference matches are drawn with (`docs/differential.md`, Pictures): `fight.def`, written for this repository, over the solid bars of `fight.sff`. Its font is `reference/fonts/jg.fnt` and its effects are those of `common/`, copied beside it by `differential/record/drawing.sh`. The sections without a value are there because Ikemen GO v1.0.0 stops when they are missing.
