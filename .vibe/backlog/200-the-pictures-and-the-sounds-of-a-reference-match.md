@@ -1,5 +1,5 @@
 ---
-status: todo
+status: in_progress
 depends_on: []
 ---
 # The pictures and the sounds of a reference match
@@ -18,7 +18,7 @@ flowchart LR
 
 **The sounds** are kept the same way (agreed the same day): once a scenario sounds as in Ikemen GO, its match folder keeps the exact list of what the game plays, and the tests compare it word for word. A line is a tick, who plays, which sound, on which channel, at which volume, side and speed, and when it stops. The list is of the game's own cues, before any mixing, so nothing in it moves from one run to the next.
 
-Today only `kakou-sounds` is checked, by its loudness (`ikemen-sound.txt`, within 10 %): another sound as loud and as long passes. The comparison of loudness stays, to compare a new or changed scenario with Ikemen GO.
+Done on 2026-12-29 for the 15 matches of Kakou (`sounds.txt`, `docs/differential.md`). Comparing their loudness first showed two sounds the game played on the wrong side. The pictures are left.
 
 What is there to build on for the pictures: `openkakutou -replay -shots` draws one picture a tick, `scripts/captures.sh` and `scripts/dialects.sh` compare pictures under the software renderer in the repository's image, in the `Native` workflow.
 
@@ -30,7 +30,7 @@ To settle when it is done:
 - [ ] A match folder names the ticks whose screenshots are kept: those where what the scenario shows is on the screen
 - [ ] A screenshot is kept only after its tick was compared with Ikemen GO v1.0.0's; a difference that stays is written in the folder (for example the dust, drawn with the game's own effects)
 - [ ] The tests compare the pictures without Ikemen GO, on every push, and a missing text makes `kakou-text` fail
-- [ ] Every match of Kakou keeps the list of its sounds, and a sound that is wrong, missing, added or one tick late makes its test fail with that line
-- [ ] The list of a match with sounds of its own is kept only after its loudness was compared with Ikemen GO v1.0.0's; the sounds of the common file and of the lifebar, which are other files there, are in the list but said not to be compared
+- [x] Every match of Kakou keeps the list of its sounds, and a sound that is wrong, missing, added or one tick late makes its test fail with that line
+- [x] The list of a match with sounds of its own is kept only after its loudness was compared with Ikemen GO v1.0.0's, the common sounds included; the lifebar's, which are other files there, are not compared
 - [ ] A failure gives the picture expected, the one drawn and their difference
 - [ ] `docs/differential.md` tells when Ikemen GO is run again: a scenario that is new or changes, its characters included

@@ -39,7 +39,7 @@ func runSound(args []string, stdin io.Reader) error {
 	if err != nil {
 		return err
 	}
-	ours, err := differential.SoundLevels(match, os.DirFS(*content))
+	ours, err := differential.SoundLevels(match, os.DirFS(*content), nil)
 	if err != nil {
 		return err
 	}

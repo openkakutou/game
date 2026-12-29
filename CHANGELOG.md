@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Engine v2.127.1.
+
+### Fixed
+
+- The sound of a super move comes from the middle of the screen, as in Ikemen GO, not from the side of the character.
+- The last sound of a helper that ends in the same tick (a drone that explodes) is heard from where it was.
+
 ## [0.87.0] - 2026-12-29
 
 ### Added

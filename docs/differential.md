@@ -103,10 +103,30 @@ baseline unless `-allow-lower` is given.
 
 ## Sound
 
+`sounds.txt` of each `kakou-*` folder is the list of what the game plays, kept once the match sounds as in Ikemen GO:
+
+```
+221 play sound 1: own 195,0 player 1 owner 0 channel -1 left 1.600 right 0.400
+360 sound 5 left 1.124 right 0.470
+501 stop owner 9 channel 0
+```
+
+A line starts with its tick. A sound is the character's `own`, a `common` one or the `lifebar`'s, and has a number of its
+own; how loud each side has become is told every 10 ticks. `TestSoundList_IsTheOneKept` compares the list word for word
+and needs neither Ikemen GO nor a sound device. When a scenario is new or changes:
+
+1. record its loudness on Ikemen GO v1.0.0 (`differential/record/sound.sh`, below);
+2. `go run ./cmd/game-trace compare-sound -common DIR MATCHDIR`, where `DIR/common/common.snd` is Ikemen GO's own file
+   (its release's `data/common.snd`), so that the hits are compared too: find the cause of each gap;
+3. `go run ./cmd/game-trace keep-sounds MATCHDIR`.
+
+`kakou-draws` has no recording of its sound: the lifebar alone speaks in it.
+
 `ikemen-sound.txt` of a match folder holds how loud each tick is in Ikemen GO v1.0.0, left then right (the root mean
 square of its samples, 1 the loudest a file holds, `NaN` for a tick that was not heard as it should).
 `TestSoundLevels_AreIkemenGOs` plays the match, mixes the fighters' own sounds with the rules of the game (channels,
-volume, side, speed, repeats, stops) and compares both sides, 12 ticks at a time, within 10 %. From `native/`, on a
+volume, side, speed, repeats, stops) and compares both sides, 12 ticks at a time, within 10 %, a sound being up to 5
+ticks from its place. From `native/`, on a
 machine that does nothing else:
 
 ```
@@ -123,13 +143,21 @@ flowchart LR
 ```
 
 It shows how a sound of Ikemen GO becomes numbers a test compares. A second after each sound of the common file and
-before the fight, when the lifebar speaks, is left out: the game and Ikemen GO have other files there. The second that follows a late tick is left out too, as the sound
+before the fight, when the lifebar speaks, is left out: the game and Ikemen GO have other files there (`compare-sound -common` hears the common ones). The second that follows a late tick is left out too, as the sound
 plays on while the match waits.
 
-Two recordings of one match are not the same: Ikemen GO starts a sound up to 3 ticks late, not always by the same time,
+Two recordings of one match are not the same: Ikemen GO starts a sound up to 4 ticks late, not always by the same time,
 so where two loud sounds play over each other their sum changes (0.36 then 0.47 at tick 853 of `kakou-sounds`, recorded
 twice on 2026-12-29). A new recording may then fail there with nothing wrong in the game: record again, and compare the two
 recordings before looking for a cause.
+
+What stays apart, looked at on 2026-12-29:
+
+- `kakou-kfm`, ticks 799 to 840: v1.0.0 plays the sound of the counter's hits on the wrong side. The sound follows the
+  fighter hit but keeps the scale he had, and Kung Fu Man changes scale when the counter takes him (`char.go:11553`,
+  `sound.go:943`). The game plays it where he stands; the test names these ticks.
+- With the common sounds, one window of 12 ticks each in `kakou-chain` (409), `kakou-score` (829) and `kakou-zoom` (499)
+  is 12 to 17 % louder than in Ikemen GO. The cause is not known.
 
 ## Video
 

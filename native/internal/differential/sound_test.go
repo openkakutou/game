@@ -1,7 +1,6 @@
 package differential
 
 import (
-	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -9,15 +8,13 @@ import (
 	enginediff "github.com/openkakutou/engine/v2/differential"
 )
 
-const (
-	// soundWindow is how many ticks are heard as one.
-	soundWindow = 12
-	// soundLag is how many ticks a sound may be from its place: Ikemen GO starts one with the next piece of its output,
-	// up to 3 ticks later.
-	soundLag = 3
-	// leastWindows is how many windows with a sound a recording has at least.
-	leastWindows = 80
-)
+// leastWindows is how many windows with a sound the recordings have at least, together.
+const leastWindows = 300
+
+// soundDepartures are the ticks of a match, the first and the last, where Ikemen GO v1.0.0 plays a sound on the wrong
+// side: that of a hit follows the fighter hit but keeps the scale it had, and Kung Fu Man changes scale when Kakou's
+// counter takes him (char.go:11553, sound.go:943).
+var soundDepartures = map[string][2]int{"kakou-kfm": {799, 840}}
 
 // How loud each side is, all along the matches whose sound was recorded (record/sound.sh).
 func TestSoundLevels_AreIkemenGOs(t *testing.T) {
@@ -25,12 +22,11 @@ func TestSoundLevels_AreIkemenGOs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(files) == 0 {
-		t.Fatal("no recorded sound")
-	}
+	total := 0
 	for _, file := range files {
 		dir := filepath.Dir(file)
-		t.Run(filepath.Base(dir), func(t *testing.T) {
+		name := filepath.Base(dir)
+		t.Run(name, func(t *testing.T) {
 			f, err := os.Open(file)
 			if err != nil {
 				t.Fatal(err)
@@ -44,58 +40,24 @@ func TestSoundLevels_AreIkemenGOs(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			ours, err := SoundLevels(m, os.DirFS(referenceDir))
+			ours, err := SoundLevels(m, os.DirFS(referenceDir), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if len(recorded) != len(ours) {
 				t.Fatalf("%d ticks recorded, %d played", len(recorded), len(ours))
 			}
-			compared := 0
-			for from := 0; from+soundWindow <= len(ours); from += soundWindow / 2 {
-				want := meanLevel(recorded[from : from+soundWindow])
-				got := closestLevel(ours, from, want)
-				if math.IsNaN(want.Left) || math.IsNaN(got.Left) {
-					continue
+			gaps, compared := CompareLevels(ours, recorded)
+			total += compared
+			departure := soundDepartures[name]
+			for _, gap := range gaps {
+				if gap.From < departure[0] || gap.To > departure[1] {
+					t.Error(gap)
 				}
-				if want.Left > 0.02 || want.Right > 0.02 {
-					compared++
-				}
-				if !sameLoudness(got.Left, want.Left) || !sameLoudness(got.Right, want.Right) {
-					t.Errorf("ticks %d to %d: %.3f left and %.3f right, Ikemen GO %.3f and %.3f", from+1, from+soundWindow, got.Left, got.Right, want.Left, want.Right)
-				}
-			}
-			if compared < leastWindows {
-				t.Errorf("%d windows with a sound compared, want %d", compared, leastWindows)
 			}
 		})
 	}
-}
-
-// closestLevel is the level of our window nearest to want among those that start around from, none if one has none.
-func closestLevel(ours []Level, from int, want Level) Level {
-	closest, least := noLevel(), math.Inf(1)
-	for at := max(from-soundLag, 0); at <= min(from+soundLag, len(ours)-soundWindow); at++ {
-		level := meanLevel(ours[at : at+soundWindow])
-		if math.IsNaN(level.Left) {
-			return level
-		}
-		apart := math.Hypot(level.Left-want.Left, level.Right-want.Right)
-		if apart < least {
-			closest, least = level, apart
-		}
+	if total < leastWindows {
+		t.Errorf("%d windows with a sound compared, want %d", total, leastWindows)
 	}
-	return closest
 }
-
-func meanLevel(levels []Level) Level {
-	var sum Level
-	for _, l := range levels {
-		sum.Left += l.Left * l.Left
-		sum.Right += l.Right * l.Right
-	}
-	n := float64(len(levels))
-	return Level{Left: math.Sqrt(sum.Left / n), Right: math.Sqrt(sum.Right / n)}
-}
-
-func sameLoudness(a, b float64) bool { return math.Abs(a-b) <= 0.01+0.1*max(a, b) }

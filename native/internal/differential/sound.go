@@ -26,9 +26,10 @@ type Level struct{ Left, Right float64 }
 
 func noLevel() Level { return Level{math.NaN(), math.NaN()} }
 
-// soundPlayer plays the fighters' own sounds as the game's audio package does, without a sound device. It leaves out
-// the common's, another file in the game and in Ikemen GO, and what plays before the fight, when the lifebar speaks.
+// soundPlayer plays the fighters' sounds as the game's audio package does, without a sound device. It leaves out what
+// plays before the fight, when the lifebar speaks, and the common sounds without the file they are in.
 type soundPlayer struct {
+	common  *game.CommonSounds
 	slots   [game.WavChannels]game.SoundSlot
 	voices  [game.WavChannels]soundVoice
 	started int64
@@ -43,15 +44,16 @@ type soundVoice struct {
 	left, right float64
 }
 
-// SoundLevels is how loud the fighters' own sounds are at each tick of the match, tick 1 first, as Ikemen GO's output
-// gives them at a volume of 100; none (NaN) where another sound may be heard.
-func SoundLevels(m enginediff.Match, content fs.FS) ([]Level, error) {
+// SoundLevels is how loud the fighters' sounds are at each tick of the match, tick 1 first, as Ikemen GO's output gives
+// them at a volume of 100; none (NaN) where a sound that is left out may be heard. common is Ikemen GO's common sound
+// file, which is not in this repository: nil leaves its sounds out.
+func SoundLevels(m enginediff.Match, content fs.FS, common *game.CommonSounds) ([]Level, error) {
 	var levels []Level
-	var p soundPlayer
+	p := soundPlayer{common: common}
 	var unplayed error
 	err := play(m, content, func(tick int, _ [2]input.TickInput, match *game.Match) {
 		for _, c := range match.DrainCues(nil) {
-			if c.Common {
+			if c.Common && common == nil {
 				p.unsure = tick + commonSound
 				continue
 			}
@@ -80,7 +82,7 @@ func (p *soundPlayer) cue(m *game.Match, c game.Cue) error {
 		p.stop(c)
 		return nil
 	}
-	s, ok := m.Fighter(c.Slot).FindSound(c.Group, c.Sample)
+	s, ok := p.find(m, c)
 	if !ok {
 		return fmt.Errorf("no sound %d,%d", c.Group, c.Sample)
 	}
@@ -95,6 +97,13 @@ func (p *soundPlayer) cue(m *game.Match, c game.Cue) error {
 		StartPosition: c.StartPosition, SourceRate: s.SampleRate, FreqMul: float32(c.FreqMul),
 	})}
 	return nil
+}
+
+func (p *soundPlayer) find(m *game.Match, c game.Cue) (character.Sound, bool) {
+	if c.Common {
+		return p.common.Find(c.Group, c.Sample)
+	}
+	return m.Fighter(c.Slot).FindSound(c.Group, c.Sample)
 }
 
 func (p *soundPlayer) stop(c game.Cue) {

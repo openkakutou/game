@@ -4,6 +4,8 @@
 //	game-trace extract -in STDOUT -out FILE [-frames N]
 //	game-trace compare [-content DIR] [-update-baseline [-allow-lower]] MATCHDIR...
 //	game-trace sound -match MATCHDIR [-content DIR] -raw FILE -stdout FILE < STDOUT
+//	game-trace compare-sound [-content DIR] [-common DIR] MATCHDIR...
+//	game-trace keep-sounds [-content DIR] MATCHDIR...
 //
 // and, for the side-by-side videos (docs/fidelity-videos.md):
 //
@@ -31,6 +33,8 @@ const usage = `usage:
   game-trace extract -in STDOUT -out FILE [-frames N]
   game-trace compare [-content DIR] [-update-baseline [-allow-lower]] MATCHDIR...
   game-trace sound -match MATCHDIR [-content DIR] -raw FILE -stdout FILE < STDOUT
+  game-trace compare-sound [-content DIR] [-common DIR] MATCHDIR...
+  game-trace keep-sounds [-content DIR] MATCHDIR...
   game-trace replay -match MATCHDIR -out FILE
   game-trace video-frames -ikemen-out F -ikemen-shots GLOB -game-out F -game-shots GLOB -max N -dir DIR
   game-trace video-text -match MATCHDIR [-content DIR] -ikemen DIR -frames N -dir DIR`
@@ -59,6 +63,10 @@ func run(args []string, stdin io.Reader, stdout io.Writer) error {
 		return runCompare(args[1:], stdout)
 	case "sound":
 		return runSound(args[1:], stdin)
+	case "compare-sound":
+		return runCompareSound(args[1:], stdout)
+	case "keep-sounds":
+		return runKeepSounds(args[1:], stdout)
 	case "replay":
 		return runReplay(args[1:])
 	case "video-frames":

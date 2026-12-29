@@ -42,7 +42,7 @@ func (m *Match) startVoice(slot int, e evaluator.SoundEvent) Cue {
 	if channel < 0 || channel >= WavChannels {
 		channel = -1
 	}
-	v := voice{owner: soundOwner(slot, e.From), channel: channel, mix: e.Mix, place: evaluator.TargetRef{Slot: slot, Serial: e.From}}
+	v := voice{owner: soundOwner(slot, e.From), channel: channel, mix: e.Mix, place: evaluator.TargetRef{Slot: slot, Serial: e.From}, x: e.X}
 	if e.AtOther {
 		v.place = e.At
 	}
