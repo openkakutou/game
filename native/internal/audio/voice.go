@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/binary"
 	"math"
+	"slices"
+	"sync"
 	"sync/atomic"
 	"unsafe"
 
@@ -13,44 +15,70 @@ import (
 	"github.com/veandco/go-sdl2/mix"
 )
 
-// voice is what a channel of the fighters or of the music plays. The mixer plays silence on that channel for as long as
-// it is open, and an effect puts the voice's frames in its place: the mixer itself can neither loop between two
-// samples, nor change a sound's speed, nor raise a side over the sound's volume.
+// voice is what a channel of the fighters or of the music plays. The mixer's own channels can neither loop between two
+// samples, nor change a sound's speed, nor raise a side over the sound's volume: mixVoices adds the voices to what the
+// mixer puts out.
 type voice struct {
 	id     int64 // the Cue.ID that plays, 0 for none
 	looper atomic.Pointer[musicloop.Looper]
-	// left and right are float32 bits: the audio thread reads them.
-	left, right atomic.Uint32
+	// left and right are the sound's own, volume the settings'.
+	left, right, volume level
 }
 
-// openVoices gives every voice its channel. The effects are registered once, before any sound plays: go-sdl2 keeps them
-// in a list that the audio thread reads without a lock.
-func (p *Player) openVoices() error {
-	silence, err := chunkOf(character.Sound{SampleRate: sampleRate, Channels: 2, PCM: make([]int16, sampleRate*2)})
-	if err != nil {
-		return err
+// level is how loud something is, 1 as it is in its file. The audio thread reads it.
+type level struct{ bits atomic.Uint32 }
+
+func (l *level) set(v float32) { l.bits.Store(math.Float32bits(v)) }
+func (l *level) get() float32  { return math.Float32frombits(l.bits.Load()) }
+
+var (
+	// heard is the player whose voices are mixed, nil for none.
+	heard atomic.Pointer[Player]
+	// hookVoices gives mixVoices to the mixer, which keeps it when it closes and opens again. It is not an effect of
+	// each channel (mix.RegisterEffect): go-sdl2 v0.4.40 passes the number of an effect as a pointer, and Go stops the
+	// program when it meets one while it moves a stack ("invalid pointer found on stack").
+	hookVoices = sync.OnceFunc(func() { mix.SetPostMix(mixVoices) })
+)
+
+// mixVoices adds the voices of the player that is heard to stream, the 16-bit stereo frames the mixer puts out. It runs
+// on the audio thread.
+func mixVoices(stream []byte) {
+	if p := heard.Load(); p != nil {
+		p.mixInto(stream)
 	}
-	p.silence = silence
-	for channel, v := range p.allVoices() {
-		if err := mix.RegisterEffect(channel, v.fill, func(int) {}); err != nil {
-			return err
-		}
-	}
-	for channel := range p.allVoices() {
-		if _, err := silence.Play(channel, -1); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
-// allVoices are the fighters' voices and the music's, by channel.
-func (p *Player) allVoices() map[int]*voice {
-	voices := map[int]*voice{musicChannel: &p.musicVoice}
+func (p *Player) mixInto(stream []byte) {
+	if p.held.Load() {
+		return
+	}
+	p.sum = p.sum[:0]
+	for at := 0; at+2 <= len(stream); at += 2 {
+		p.sum = append(p.sum, float32(int16(binary.NativeEndian.Uint16(stream[at:]))))
+	}
+	p.frames = slices.Grow(p.frames[:0], len(stream))[:len(stream)]
 	for i := range p.voices {
-		voices[i] = &p.voices[i]
+		p.voices[i].addTo(p.sum, p.frames)
 	}
-	return voices
+	p.musicVoice.addTo(p.sum, p.frames)
+	for i, v := range p.sum {
+		held := min(max(v, math.MinInt16), math.MaxInt16)
+		binary.NativeEndian.PutUint16(stream[2*i:], uint16(int16(held)))
+	}
+}
+
+// addTo adds the voice's next frames to sum; frames is room for them.
+func (v *voice) addTo(sum []float32, frames []byte) {
+	l := v.looper.Load()
+	if l == nil || l.Done() {
+		return
+	}
+	l.Fill(frames)
+	volume := v.volume.get()
+	gains := [2]float32{volume * v.left.get(), volume * v.right.get()}
+	for i := range sum {
+		sum[i] += float32(int16(binary.NativeEndian.Uint16(frames[2*i:]))) * gains[i%2]
+	}
 }
 
 func (v *voice) play(id int64, looper *musicloop.Looper, left, right float32) {
@@ -70,32 +98,8 @@ func (v *voice) playing() bool {
 }
 
 func (v *voice) setGains(left, right float32) {
-	v.left.Store(math.Float32bits(left))
-	v.right.Store(math.Float32bits(right))
-}
-
-// fill is the mixer's effect on the channel.
-func (v *voice) fill(_ int, stream []byte) {
-	l := v.looper.Load()
-	if l == nil {
-		clear(stream)
-		return
-	}
-	l.Fill(stream)
-	weigh(stream, math.Float32frombits(v.left.Load()), math.Float32frombits(v.right.Load()))
-}
-
-// weigh multiplies the two sides of 16-bit stereo frames, held to what a sample can be.
-func weigh(stream []byte, left, right float32) {
-	if left == 1 && right == 1 {
-		return
-	}
-	gains := [2]float32{left, right}
-	for at := 0; at+2 <= len(stream); at += 2 {
-		weighed := float32(int16(binary.NativeEndian.Uint16(stream[at:]))) * gains[at/2%2]
-		held := min(max(weighed, math.MinInt16), math.MaxInt16)
-		binary.NativeEndian.PutUint16(stream[at:], uint16(int16(held)))
-	}
+	v.left.set(left)
+	v.right.set(right)
 }
 
 // stepVoices gives the sounds that play the loudness they have now.

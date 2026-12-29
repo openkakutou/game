@@ -2,14 +2,11 @@ package audio
 
 import (
 	"encoding/binary"
-	"math"
 	"os"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"testing/fstest"
-	"time"
 
 	"github.com/openkakutou/character"
 	"github.com/openkakutou/character/storyboard"
@@ -55,7 +52,7 @@ func TestUpdate_AStoryboardPlaysItsMusicAtTheTracksVolumeAndItsSoundAtTheSoundsV
 	if p.samples[sampleKey{sheet: storyboardSheet, group: 5, sample: 0}] == nil {
 		t.Fatal("the decoded sound must be cached")
 	}
-	if got := math.Float32frombits(p.voices[0].left.Load()); got != 0.25 {
+	if got := p.voices[0].left.get(); got != 0.25 {
 		t.Errorf("sound volume = %v, want 0.25", got)
 	}
 }
@@ -136,26 +133,10 @@ func TestUpdate_AStoryboardWithoutStopmusicOrSceneMusicKeepsTheMenuMusic(t *test
 	}
 }
 
-// recordMix records the frames the mixer outputs (the left sample of each),
-// from now on. The mixer keeps the function once set, so it is replaced by a
-// no-op when the test ends.
-func recordMix(t *testing.T) func() []int16 {
-	t.Helper()
-	var mu sync.Mutex
-	var left []int16
-	mix.SetPostMix(func(stream []byte) {
-		mu.Lock()
-		defer mu.Unlock()
-		for i := 0; i+4 <= len(stream); i += 4 {
-			left = append(left, int16(binary.NativeEndian.Uint16(stream[i:])))
-		}
-	})
-	t.Cleanup(func() { mix.SetPostMix(func([]byte) {}) })
-	return func() []int16 {
-		mu.Lock()
-		defer mu.Unlock()
-		return slices.Clone(left)
-	}
+// apart takes the player away from the audio thread: the test mixes its voices itself.
+func apart(p *Player) {
+	heard.CompareAndSwap(p, nil)
+	mix.HaltChannel(0) // it waits for the audio thread to be done with the player
 }
 
 // ramp is a stereo 44100 Hz WAV of n frames whose left and right samples are
@@ -168,20 +149,15 @@ func ramp(n int) []byte {
 	return game.WAVBytes(character.Sound{SampleRate: 44100, Channels: 2, PCM: pcm})
 }
 
-// heard waits for the recorded output to hold the sound's first n frames, from
-// the first one that is not silence, and returns them.
-func heard(t *testing.T, recorded func() []int16, n int) []int16 {
-	t.Helper()
-	for range 200 {
-		out := recorded()
-		first := slices.IndexFunc(out, func(s int16) bool { return s != 0 })
-		if first >= 0 && len(out)-first >= n {
-			return out[first : first+n]
-		}
-		time.Sleep(10 * time.Millisecond)
+// heardFrames are the next n frames of the player's voices (the left sample of each).
+func heardFrames(p *Player, n int) []int16 {
+	stream := make([]byte, 4*n)
+	p.mixInto(stream)
+	left := make([]int16, n)
+	for i := range left {
+		left[i] = int16(binary.NativeEndian.Uint16(stream[4*i:]))
 	}
-	t.Fatalf("less than %d frames heard in 2 s", n)
-	return nil
+	return left
 }
 
 func sequence(from, to int) []int16 {
@@ -195,14 +171,14 @@ func sequence(from, to int) []int16 {
 func TestPlayStoryboardMusic_StartsAtTheStartPositionInSamplesOfTheFilesRate(t *testing.T) {
 	p, warns := newPlayer(t)
 	p.SetVolumes(game.Audio{Master: 100, Music: 100, Effects: 100})
-	recorded := recordMix(t)
+	apart(p)
 	track := storyboard.Track{Loop: 0, Volume: 100, FreqMul: 1, LoopCount: -1, StartPosition: 20}
 	p.playStoryboardMusic(fstest.MapFS{"m.wav": {Data: ramp(100)}}, game.StoryboardMusic{Path: "m.wav", Track: track, SampleRate: 44100})
 	if !p.looped {
 		t.Fatalf("the track did not play through the looper; warnings %v", *warns)
 	}
 	// Frame 20 holds 21, and the track plays on to its end, frame 99 (100).
-	if got, want := heard(t, recorded, 80), sequence(21, 100); !slices.Equal(got, want) {
+	if got, want := heardFrames(p, 80), sequence(21, 100); !slices.Equal(got, want) {
 		t.Errorf("heard %v, want %v", got, want)
 	}
 }
@@ -210,7 +186,7 @@ func TestPlayStoryboardMusic_StartsAtTheStartPositionInSamplesOfTheFilesRate(t *
 func TestPlayStoryboardMusic_LoopsBetweenItsLoopPointsForEver(t *testing.T) {
 	p, warns := newPlayer(t)
 	p.SetVolumes(game.Audio{Master: 100, Music: 100, Effects: 100})
-	recorded := recordMix(t)
+	apart(p)
 	track := storyboard.Track{Loop: 1, Volume: 100, FreqMul: 1, LoopCount: -1, LoopStart: 10, LoopEnd: 30}
 	p.playStoryboardMusic(fstest.MapFS{"m.wav": {Data: ramp(100)}}, game.StoryboardMusic{Path: "m.wav", Track: track, SampleRate: 44100})
 	if !p.looped {
@@ -218,7 +194,7 @@ func TestPlayStoryboardMusic_LoopsBetweenItsLoopPointsForEver(t *testing.T) {
 	}
 	want := append(sequence(1, 30), sequence(11, 30)...)
 	want = append(want, sequence(11, 30)...)
-	if got := heard(t, recorded, len(want)); !slices.Equal(got, want) {
+	if got := heardFrames(p, len(want)); !slices.Equal(got, want) {
 		t.Errorf("heard %v, want %v", got, want)
 	}
 }
@@ -226,14 +202,14 @@ func TestPlayStoryboardMusic_LoopsBetweenItsLoopPointsForEver(t *testing.T) {
 func TestPlayStoryboardMusic_ASpeedPlaysEveryOtherFrameAtTwo(t *testing.T) {
 	p, _ := newPlayer(t)
 	p.SetVolumes(game.Audio{Master: 100, Music: 100, Effects: 100})
-	recorded := recordMix(t)
+	apart(p)
 	track := storyboard.Track{Loop: 0, Volume: 100, FreqMul: 2, LoopCount: -1}
 	p.playStoryboardMusic(fstest.MapFS{"m.wav": {Data: ramp(100)}}, game.StoryboardMusic{Path: "m.wav", Track: track})
 	var want []int16
 	for i := 1; i <= 99; i += 2 {
 		want = append(want, int16(i))
 	}
-	if got := heard(t, recorded, 50); !slices.Equal(got, want) {
+	if got := heardFrames(p, 50); !slices.Equal(got, want) {
 		t.Errorf("heard %v, want %v", got, want)
 	}
 }
@@ -283,8 +259,18 @@ func TestSetVolumes_MusicVolumeZeroSilencesALoopedTrack(t *testing.T) {
 		t.Fatal("the track did not play through the looper")
 	}
 	p.SetVolumes(game.Audio{Master: 100, Music: 0, Effects: 100})
-	if got := mix.Volume(musicChannel, -1); got != 0 {
-		t.Errorf("looped music volume %d after a music volume of 0, want 0", got)
+	if got := p.musicVoice.volume.get(); got != 0 {
+		t.Errorf("looped music volume %v after a music volume of 0, want 0", got)
+	}
+}
+
+func TestPlayStoryboardMusic_ALoopedTrackIsAtMostAtFullVolume(t *testing.T) {
+	p, _ := newPlayer(t)
+	p.SetVolumes(game.Audio{Master: 100, Music: 100, Effects: 100})
+	track := storyboard.Track{Loop: 1, Volume: 200, FreqMul: 1, LoopCount: -1, LoopStart: 10}
+	p.playStoryboardMusic(fstest.MapFS{"m.wav": {Data: ramp(100)}}, game.StoryboardMusic{Path: "m.wav", Track: track, SampleRate: 44100})
+	if got := p.musicVoice.volume.get(); got != 1 {
+		t.Errorf("volume %v, want 1, as the mixer's own player", got)
 	}
 }
 
@@ -311,7 +297,7 @@ func TestPanGains_WeighTheLeftByOneMinusPanAndTheRightByOnePlusPan(t *testing.T)
 
 func TestPlayStoryboardSound_IsPannedAndStartsAtItsStartPosition(t *testing.T) {
 	p, warns := newPlayer(t)
-	recorded := recordMix(t)
+	apart(p)
 	pcm := make([]int16, 400)
 	for i := range pcm {
 		pcm[i] = 1000
@@ -322,7 +308,7 @@ func TestPlayStoryboardSound_IsPannedAndStartsAtItsStartPosition(t *testing.T) {
 	f.Storyboard = game.NewStoryboardPlayer(f.Storyboard.File, character.StoryboardFiles{Sounds: []character.SoundGroup{{Index: 5, Sounds: []character.Sound{snd}}}}, os.DirFS(content), func(int) int { return 0 })
 	p.storyboard = f.Storyboard
 	p.playStoryboardSound(game.StoryboardSound{Group: 5, Sample: 1, VolumeScale: 100, Pan: 0.5, StartPosition: 200})
-	got := heard(t, recorded, 1)
+	got := heardFrames(p, 1)
 	if got[0] != 1500 {
 		t.Errorf("left sample %d, want 1500 (the sample at 200, weighed 0.5)", got[0])
 	}

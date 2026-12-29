@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- On the desktop, a storyboard's music with loop points, a start position or a speed could, rarely, stop the game: the library that plays the sound gave Go a number in place of an address. It no longer goes that way.
 - A helper's sounds have channels of their own: they no longer cut those of its player.
 - The volume a dialogue names for its sound is used, and the sound comes from its fighter.
 

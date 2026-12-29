@@ -43,7 +43,7 @@ func playing(p *Player) int {
 			n++
 		}
 	}
-	for channel := mixChannels; channel < mixChannels+menuChannels; channel++ {
+	for channel := range menuChannels {
 		n += mix.Playing(channel)
 	}
 	return n
@@ -134,18 +134,20 @@ func TestNew_OpensMixerWithStereo44kAnd32FighterChannels(t *testing.T) {
 	if err != nil || freq != 44100 || ch != 2 {
 		t.Errorf("spec = %d Hz, %d ch, err %v; want 44100 Hz, 2 ch", freq, ch, err)
 	}
-	if n := mix.AllocateChannels(-1); n != 37 { // 32 for the fighters (Ikemen GO WavChannels), 4 for the menu sounds, 1 for the looped music
-		t.Errorf("channels = %d, want 37", n)
+	if n := mix.AllocateChannels(-1); n != 4 {
+		t.Errorf("%d channels for the menu sounds, want 4", n)
+	}
+	if n := len(p.voices); n != 32 { // Ikemen GO's WavChannels
+		t.Errorf("%d fighter channels, want 32", n)
 	}
 	if len(*warns) != 0 {
 		t.Errorf("warnings on a healthy open: %v", *warns)
 	}
-	_ = p
 }
 
 func TestNew_WithoutUsableAudioDeviceReturnsSafeNoOpPlayer(t *testing.T) {
 	real := openAudio
-	openAudio = func(int, uint16, int, int) error { return errors.New("no audio device") }
+	openAudio = func() error { return errors.New("no audio device") }
 	defer func() { openAudio = real }()
 	p := New()
 	if p == nil || p.open {
@@ -217,10 +219,13 @@ func TestUpdate_PauseMenuHoldsTheMusicAndContinueResumesIt(t *testing.T) {
 	if !mix.PausedMusic() {
 		t.Fatal("the pause menu must pause the music")
 	}
+	if !p.held.Load() {
+		t.Fatal("the pause menu must hold the fighters' sounds")
+	}
 	f.Navigate(game.NavConfirm) // Continue
 	p.Update(f)
-	if mix.PausedMusic() || !mix.PlayingMusic() {
-		t.Fatal("Continue must resume the music")
+	if mix.PausedMusic() || !mix.PlayingMusic() || p.held.Load() {
+		t.Fatal("Continue must resume the music and the sounds")
 	}
 	f.Navigate(game.NavPause)
 	p.Update(f)
@@ -522,14 +527,17 @@ func TestSetVolumes_MasterMultipliesMusicAndEffects(t *testing.T) {
 		t.Errorf("music volume = %d, want 32 (128 x 50%% x 50%%)", got)
 	}
 	if got := mix.Volume(0, -1); got != 64 {
-		t.Errorf("effects volume = %d, want 64 (128 x 50%% x 100%%)", got)
+		t.Errorf("menu sounds volume = %d, want 64 (128 x 50%% x 100%%)", got)
+	}
+	if got := p.voices[mixChannels-1].volume.get(); got != 0.5 {
+		t.Errorf("fighters' volume = %v, want 0.5", got)
 	}
 	p.SetVolumes(game.Audio{Master: 100, Music: 0, Effects: 100})
 	if got := mix.VolumeMusic(-1); got != 0 {
 		t.Errorf("music volume = %d, want 0", got)
 	}
-	if got := mix.Volume(15, -1); got != 128 {
-		t.Errorf("effects volume of the last channel = %d, want 128", got)
+	if got := mix.Volume(menuChannels-1, -1); got != 128 {
+		t.Errorf("menu sounds volume of the last channel = %d, want 128", got)
 	}
 }
 

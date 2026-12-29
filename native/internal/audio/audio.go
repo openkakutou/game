@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"log"
 	"runtime"
+	"sync/atomic"
 
 	"github.com/openkakutou/character"
 	"github.com/openkakutou/game/native/internal/game"
@@ -21,17 +22,13 @@ import (
 
 const (
 	sampleRate   = 44100
-	mixChannels  = game.WavChannels // maximum simultaneous fighter effects, Ikemen GO's default
-	menuChannels = 4                // maximum simultaneous menu sounds
-	menuGroup    = 1                // the mixer's group of the menu channels
+	mixChannels  = game.WavChannels // maximum simultaneous fighter effects, Ikemen GO's default: voices
+	menuChannels = 4                // maximum simultaneous menu sounds: the mixer's channels
 	// storyboardSheet is the sampleKey sheet of a storyboard's sounds, and
 	// storyboardSlot the fighter a storyboard's sound plays for on the
 	// fighters' channels: no match has either.
 	storyboardSheet = -1
 	storyboardSlot  = -1
-	// musicChannel is the channel after the others, which plays the music the
-	// mixer's own player cannot (see playLooped).
-	musicChannel = mixChannels + menuChannels
 )
 
 // sampleKey identifies one character sample, or one common sample when
@@ -81,7 +78,6 @@ type Player struct {
 	// looped is whether the music playing is musicVoice's.
 	looped     bool
 	musicVoice voice
-	silence    *mix.Chunk // what the mixer plays under the voices
 	// musicData is the music file's bytes, which the mixer streams from.
 	musicData []byte
 	samples   map[sampleKey]*sample // a nil sample records a failed load (warned once)
@@ -93,6 +89,11 @@ type Player struct {
 	// voices are what the fighter channels play, by channel.
 	voices  [mixChannels]voice
 	started int64
+	// held is whether the voices wait for the pause menu.
+	held atomic.Bool
+	// sum and frames are mixVoices's, reused from one call to the next.
+	sum    []float32
+	frames []byte
 	// loopRestarts counts the menu track's restarts from its loopStartMs.
 	loopRestarts int
 	// paused is set while the music and effects are held for the pause menu.
@@ -101,8 +102,9 @@ type Player struct {
 	NoMusic bool
 }
 
-// openAudio is mix.OpenAudio, replaceable so tests can exercise the failure path.
-var openAudio = mix.OpenAudio
+// openAudio opens the mixer, replaceable so tests can exercise the failure path. No change of the format is allowed: SDL
+// converts for a device of another rate or number of channels, as the voices count 44100 stereo frames a second.
+var openAudio = func() error { return mix.OpenAudioDevice(sampleRate, mix.DEFAULT_FORMAT, 2, 2048, "", 0) }
 
 // New opens the mixer. On failure it logs one warning and returns a silent Player.
 func New() *Player {
@@ -110,20 +112,17 @@ func New() *Player {
 	if err := mix.Init(mix.INIT_OGG | mix.INIT_MP3 | mix.INIT_FLAC); err != nil {
 		p.warnf("audio: some music decoders are unavailable: %v", err)
 	}
-	if err := openAudio(sampleRate, mix.DEFAULT_FORMAT, 2, 2048); err != nil {
+	hookVoices()
+	if err := openAudio(); err != nil {
 		p.warnf("audio: cannot open the mixer, playing without sound: %v", err)
 		mix.Quit()
 		return p
 	}
-	mix.AllocateChannels(musicChannel + 1)
-	mix.GroupChannels(mixChannels, mixChannels+menuChannels-1, menuGroup)
-	if err := p.openVoices(); err != nil {
-		p.warnf("audio: cannot play through the mixer, playing without sound: %v", err)
-		mix.CloseAudio()
-		mix.Quit()
-		return p
-	}
+	mix.AllocateChannels(menuChannels)
+	p.setEffectsVolume(mix.MAX_VOLUME)
+	p.musicVoice.volume.set(1)
 	p.open = true
+	heard.Store(p)
 	return p
 }
 
@@ -153,15 +152,22 @@ func (p *Player) freeMenuChunks() {
 }
 
 // SetVolumes applies the settings' volumes: the master multiplies the music
-// and the effects volume of every channel. The effects volume goes first, on
-// every channel, so the music's own then overrides the looped music's channel.
+// and the effects volume, the menu sounds' among them.
 func (p *Player) SetVolumes(a game.Audio) {
 	if p == nil || !p.open {
 		return
 	}
 	p.volumes = a
-	mix.Volume(-1, mixerVolume(a.Master, a.Effects))
+	p.setEffectsVolume(mixerVolume(a.Master, a.Effects))
 	p.applyMusicVolume()
+}
+
+// setEffectsVolume sets the volume (0 to 128) of the menu sounds and of the fighters' voices.
+func (p *Player) setEffectsVolume(v int) {
+	mix.Volume(-1, v)
+	for i := range p.voices {
+		p.voices[i].volume.set(float32(v) / mix.MAX_VOLUME)
+	}
 }
 
 // applyMusicVolume sets the music volume: master times music, and for the
@@ -174,10 +180,9 @@ func (p *Player) applyMusicVolume() {
 	if p.storyboardMusic {
 		v = int(float32(v) * p.storyboardVolume)
 	}
+	v = min(max(v, 0), mix.MAX_VOLUME)
 	mix.VolumeMusic(v)
-	if p.looped {
-		mix.Volume(musicChannel, v)
-	}
+	p.musicVoice.volume.set(float32(v) / mix.MAX_VOLUME)
 }
 
 // mixerVolume is the mixer's 0 to 128 volume of two percentages multiplied.
@@ -254,6 +259,7 @@ func (p *Player) holdForPause(paused bool) {
 		return
 	}
 	p.paused = paused
+	p.held.Store(paused)
 	if paused {
 		mix.PauseMusic()
 		mix.Pause(-1)
@@ -412,9 +418,9 @@ func (p *Player) playMenuCues(f *game.Flow) {
 		if chunk == nil {
 			continue
 		}
-		channel := mix.GroupAvailable(menuGroup)
+		channel := mix.GroupAvailable(-1)
 		if channel < 0 {
-			channel = mix.GroupOldest(menuGroup) // all busy: the oldest sound makes room
+			channel = mix.GroupOldest(-1) // all busy: the oldest sound makes room
 		}
 		chunk.Play(channel, 0)
 	}
@@ -532,10 +538,7 @@ func (p *Player) Close() {
 	p.stopAll()
 	p.freeMenuChunks()
 	mix.HaltChannel(-1)
-	if p.silence != nil {
-		p.silence.Free()
-		p.silence = nil
-	}
+	heard.CompareAndSwap(p, nil)
 	p.owner = nil
 	p.open = false
 	mix.CloseAudio()

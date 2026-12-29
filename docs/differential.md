@@ -122,6 +122,11 @@ It shows how a sound of Ikemen GO becomes numbers a test compares. A second afte
 before the fight, when the lifebar speaks, is left out: the game and Ikemen GO have other files there. The second that follows a late tick is left out too, as the sound
 plays on while the match waits.
 
+Two recordings of one match are not the same: Ikemen GO starts a sound up to 3 ticks late, not always by the same time,
+so where two loud sounds play over each other their sum changes (0.36 then 0.47 at tick 853 of `kakou-sounds`, recorded
+twice on 2026-12-29). A new recording may then fail there with nothing wrong in the game: record again, and compare the two
+recordings before looking for a cause.
+
 ## Video
 
 `differential/video/video.sh` turns a match folder into a side-by-side video

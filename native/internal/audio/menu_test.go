@@ -250,7 +250,7 @@ func TestUpdate_AMenuSoundThatStartsOrLeavesAMatchIsStillPlayingAfterTheOwnerCha
 	tickUntil(t, f, func() bool { return f.Screen == game.ScreenResult })
 	p.Update(f)
 	p.endVoices()
-	mix.HaltGroup(menuGroup)    // the sounds of the walk to the match are over
+	mix.HaltChannel(-1)         // the sounds of the walk to the match are over
 	f.Navigate(game.NavConfirm) // Rematch: a new match takes the music over
 	p.Update(f)
 	if p.owner != f.Match || playing(p) != 1 {
@@ -258,7 +258,7 @@ func TestUpdate_AMenuSoundThatStartsOrLeavesAMatchIsStillPlayingAfterTheOwnerCha
 	}
 
 	p.endVoices()
-	mix.HaltGroup(menuGroup)
+	mix.HaltChannel(-1)
 	f.Navigate(game.NavPause)
 	p.Update(f)
 	f.Navigate(game.NavDown)

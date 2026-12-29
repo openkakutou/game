@@ -97,7 +97,7 @@ func needsLooper(m game.StoryboardMusic) bool {
 	return counts || (t.FreqMul > 0 && t.FreqMul != 1)
 }
 
-// playLooped decodes the track and plays it on the music channel's voice (the
+// playLooped decodes the track and plays it on the music's voice (the
 // mixer's music player cannot loop between sample positions). It reports false,
 // after a warning, when the mixer cannot decode the file.
 func (p *Player) playLooped(m game.StoryboardMusic, data []byte) bool {
