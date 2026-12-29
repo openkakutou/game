@@ -126,7 +126,8 @@ describe("discoverRoster probing (real game core smoke check)", () => {
       return fetchFixture(filePath);
     };
     // The loader also reads the common commands of every character, and the
-    // files of the lifebar's action messages (functions.zss, action.zss, common.const).
+    // files of the lifebar's action messages and of the points (functions.zss, action.zss, score.zss,
+    // common.const).
     const probed = [
       "chars/fighter/action.zss",
       "chars/fighter/common.cmd",
@@ -134,12 +135,14 @@ describe("discoverRoster probing (real game core smoke check)", () => {
       "chars/fighter/common1.cns",
       "chars/fighter/common1.cns.zss",
       "chars/fighter/functions.zss",
+      "chars/fighter/score.zss",
       "common/action.zss",
       "common/common.cmd",
       "common/common.const",
       "common/common1.cns",
       "common/common1.cns.zss",
       "common/functions.zss",
+      "common/score.zss",
     ];
 
     const result = await discoverRoster([rosterEntry("fighter", def)], {

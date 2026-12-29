@@ -2,7 +2,7 @@
 -- 051). Loaded with -loadmotif: it plays the replay named by OK_REPLAY and
 -- gives after each frame, as IKEMEN_DUMP lines, the state of both fighters (the
 -- engine's okdiff.lua keys) and what the game adds: the camera, the round
--- timer, each side's combo and rounds won. The keys are the JSON names of
+-- timer, each side's combo, rounds won and points. The keys are the JSON names of
 -- Frame and Camera in native/internal/differential/frame.go (a test checks it).
 -- A nightly prints what __ikemen_debug_dump returns (-debugdump); v1.0.0 has no
 -- such option, and with OK_DUMP=module the module prints the lines itself.
@@ -72,7 +72,7 @@ function __ikemen_debug_dump()
 	local out = {
 		t = gameTime(), rs = roundState(), p = {},
 		cam = {x = cameraPosX(), y = cameraPosY(), z = cameraZoom()},
-		tr = timeRemaining(), cb = {}, rw = {},
+		tr = timeRemaining(), cb = {}, rw = {}, sc = {},
 	}
 	for i = 1, 2 do
 		player(i)
@@ -86,6 +86,7 @@ function __ikemen_debug_dump()
 		})
 		table.insert(out.cb, comboCount())
 		table.insert(out.rw, roundsWon())
+		table.insert(out.sc, score())
 	end
 	return out
 end

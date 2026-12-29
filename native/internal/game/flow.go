@@ -211,10 +211,11 @@ type Flow struct {
 	// fight of a run with, under the persistLife rule; 0 starts it at full
 	// life.
 	carriedLife [match.MaxPlayers]int
-	// runTicks is the fight time of the run so far, under the recordTime
-	// rule; newBest is whether the cleared run beat the character's best.
-	runTicks int
-	newBest  bool
+	// run is what the fights played give the next one: all of it in a run, its WinCounts alone out of one.
+	run RunSoFar
+	// newBest is whether the cleared run beat the character's best, under the
+	// recordTime rule.
+	newBest bool
 	// Records are the best run times; the host replaces them with the saved
 	// ones.
 	Records *Records
@@ -406,7 +407,7 @@ func (f *Flow) enterMode(i int) {
 // showing why.
 func (f *Flow) setMode(i int) bool {
 	m := f.Modes[i]
-	f.Mode = m
+	f.Mode, f.run = m, RunSoFar{}
 	f.menuCursorOn(f.menuEntries[i])
 	rounds, timeLimit := m.Rules.Rounds, m.Rules.TimeLimitSeconds
 	if hasMatchSetup(m) {
@@ -485,6 +486,7 @@ func (f *Flow) navBonus(n Nav) {
 			return
 		}
 		f.Picks[1] = f.bonusMenu[f.BonusCursor]
+		f.run = RunSoFar{}
 		f.drawStage()
 		f.enter(0, false)
 	case NavCancel:
@@ -958,8 +960,10 @@ func (f *Flow) toSelect() {
 // player 2 winning is player 1 losing).
 func (f *Flow) finishMatch() {
 	f.ResultWinner = f.Match.Winner
-	if f.Mode.Rules.RecordTime {
-		f.runTicks += f.Match.FightTicks()
+	f.run.WinCounts[f.Match.Winner]++
+	if f.ladder != nil {
+		f.run.Ticks += f.Match.FightTicks()
+		f.run.ConsecutiveWins = f.Match.ConsecutiveWins()
 	}
 	outcome := f.Mode.Rules.OnLose
 	if f.Match.Winner == match.SideP1 {
@@ -1250,6 +1254,10 @@ func (f *Flow) matchSetup(teams [2]Team, team bool) Setup {
 	setup := f.Setup()
 	setup.Seed = f.randSeed
 	setup.MaxPowerMode = f.MaxPowerMode
+	setup.Run = RunSoFar{WinCounts: f.run.WinCounts}
+	if f.ladder != nil {
+		setup.Run = f.run
+	}
 	if f.Lifebar != nil {
 		setup.useLifebar(f.Lifebar)
 	}
@@ -1474,19 +1482,26 @@ func (f *Flow) coopInputs(slots *[match.MaxPlayers]input.TickInput) {
 // unless that is CPU, and gives the slot's state machine its AI level, which a
 // dummy that follows its menu setting does not have.
 func (f *Flow) decideCPU(i int, cpu *CPU) {
-	level := f.Match.aiLevel(i)
-	dummyFollowsMenu := i == 1 && f.Match.Setup.Training && f.Dummy != DummyCPU
-	if dummyFollowsMenu {
-		level = 0
-	}
-	// A dummy that follows its menu setting does not play its character's own
-	// AI either (states gated on AILevel).
-	f.Match.runtime(i).Context.AILevel = level
-	if dummyFollowsMenu {
+	f.Match.runtime(i).Context.AILevel = f.computerLevel(i)
+	if f.dummyFollowsMenu(i) {
 		f.Dummy.Decide(f.Match.standingAt(i), f.Match.standingAt(f.Match.opponentSlot(i)), &f.cpuIn[i])
 		return
 	}
 	cpu.Play(f.Match, i, &f.cpuIn[i])
+}
+
+// dummyFollowsMenu is whether slot is a training dummy that does what the pause menu says.
+func (f *Flow) dummyFollowsMenu(slot int) bool {
+	return slot == 1 && f.Match.Setup.Training && f.Dummy != DummyCPU
+}
+
+// computerLevel is the level the computer plays slot at, 0 when it does not. A dummy that follows its menu setting
+// does not play its character's own AI either (states gated on AILevel).
+func (f *Flow) computerLevel(slot int) float64 {
+	if f.dummyFollowsMenu(slot) {
+		return 0
+	}
+	return f.Match.aiLevel(slot)
 }
 
 // stepCombos advances each side's combo counter with the combo its team

@@ -31,6 +31,7 @@ only plays the game's side and compares.
 | `tr` | round time left, in ticks | `timeRemaining` |
 | `cb` | each side's combo count: the unguarded hits its team landed, until none of its opponents is hit | `comboCount` |
 | `rw` | each side's rounds won | `roundsWon` |
+| `sc` | each side's points of the round, compared when the recording has them (since `kakou-score`) | `score` |
 
 Floats are equal within 0.001 (Ikemen GO stores float32). The fighters'
 fields are compared first, then the game's, in the order of the table.
@@ -63,6 +64,7 @@ play what the other matches do not. Each match shows one thing:
 | `kakou-specials`, `kakou-blue` | ball, counter and super, by player 1 then by player 2 |
 | `kakou-zoom` | the super in the middle of the stage, then at its edge: `Zoom` leaves the recorded camera alone |
 | `kakou-sounds` | the moves whose sounds have a side, a speed, repeats, a priority or an end of their own; its sound is recorded too (see Sound) |
+| `kakou-score` | the moves that give points of their own (taunt, counter, drone, super, throw), with the bonuses of `score.zss` |
 | `kakou-throws` | the throw, forward and backward |
 | `kakou-gadgets`, `kakou-gadgets2` | the drone (a helper and its projectiles, `ModifyProjectile`), the shield, the diving kick; a throw through the shield |
 | `kakou-kfm` | against Kung Fu Man, whose space is four times smaller: throws both ways, a counter, a guarded super |

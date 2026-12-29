@@ -9,8 +9,9 @@
 | `common.cmd` | Ikemen GO, same release, `data/common.cmd`, unmodified: the Tag fighters' common commands, loaded by the engine's team loaders | MIT (`LICENSE-ikemen-go.txt`) |
 | `common.const` | Ikemen GO, same release, `data/common.const`, unmodified: the common constants of the Tag fighters and of the fighters of a match with a Turns side, loaded by the engine's team loaders | MIT (`LICENSE-ikemen-go.txt`) |
 | `system.zss` | Ikemen GO, same release, `data/system.zss`, unmodified: the common states of the fighters of a match with a Turns side, loaded by the engine's team loaders | MIT (`LICENSE-ikemen-go.txt`) |
-| `functions.zss` | Ikemen GO, same release, `data/functions.zss`, unmodified: the functions `action.zss` calls, loaded with it for the lifebar's action messages | MIT (`LICENSE-ikemen-go.txt`) |
+| `functions.zss` | Ikemen GO, same release, `data/functions.zss`, unmodified: the functions `action.zss` and `score.zss` call, loaded with them | MIT (`LICENSE-ikemen-go.txt`) |
 | `action.zss` | Ikemen GO, same release, `data/action.zss`, unmodified: its Statedef -4 reports the lifebar's action messages ("First attack", "Counter hit"...) through the `lifebarAction` controller; loaded by the engine's action loader | MIT (`LICENSE-ikemen-go.txt`) |
+| `score.zss` | Ikemen GO, same release, `data/score.zss`, modified by OpenKakutou (the win streak bonus is given in RoundState 4, roadmap decision `061`): its Statedef -4 gives the points of the hits, the combos and the wins; loaded by the engine's action loader | MIT (`LICENSE-ikemen-go.txt`) |
 | `LICENSE-ikemen-go.txt` | Ikemen GO's MIT license notice, same release | MIT |
 | `common.snd` | Original work of the OpenKakutou contributors, procedurally synthesised by `tools/common-assets` (no third-party samples) | CC0 1.0 |
 

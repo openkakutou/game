@@ -13,8 +13,8 @@ const floatTolerance = 1e-3
 
 // Compare walks both traces in tick order, as the engine's comparison does,
 // with the game's fields after the engine's: a frame is identical when the
-// round state, both fighters, the camera, the timer, the combos and the
-// rounds won are all equal. The divergence's Engine value is the game's.
+// round state, both fighters, the camera, the timer, the combos, the
+// rounds won and, when both have them, the points are all equal. The divergence's Engine value is the game's.
 func Compare(ikemen, game []Frame) enginediff.Result {
 	res := enginediff.Result{Frames: max(len(ikemen), len(game))}
 	for i := 0; i < res.Frames; i++ {
@@ -72,6 +72,9 @@ func gameFields(ik, g Frame) []field {
 			field{name, "cb", ik.Combo[side], g.Combo[side]},
 			field{name, "rw", ik.Wins[side], g.Wins[side]},
 		)
+		if ik.Score != nil && g.Score != nil {
+			fields = append(fields, field{name, "sc", ik.Score[side], g.Score[side]})
+		}
 	}
 	return fields
 }

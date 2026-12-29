@@ -217,3 +217,15 @@ func TestBonus_TheTitleAfterBonusGames_LeadsToTheMainMenu(t *testing.T) {
 		t.Errorf("screen = %v, want the main menu", f.Screen)
 	}
 }
+
+// Each bonus game counts its wins from none: v1.0.0 clears them when a menu item is chosen (main.f_default,
+// external/script/main.lua:1968-1969).
+func TestBonus_TheWinsOfAGameDoNotGoOnToTheNext(t *testing.T) {
+	f, _ := bonusFlow(t, `"bonus1", "bonus2"`)
+	toBonusMenu(t, f)
+	f.run.WinCounts = [2]int{1, 0} // the game before this one, won
+	f.Navigate(NavConfirm)
+	if f.run != (RunSoFar{}) {
+		t.Errorf("the game starts from %+v, want nothing", f.run)
+	}
+}

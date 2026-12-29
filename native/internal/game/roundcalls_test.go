@@ -303,7 +303,7 @@ func TestRoundCalls_SingleFinalAndSurvivalRoundsAreCalledAsSuch(t *testing.T) {
 
 	survival := callsFlow(t, Setup{Rounds: 1})
 	survival.Mode = builtInMode(t, "survival")
-	survival.ladderPos = 2
+	survival.Match.Setup.Run.Matches = 2
 	if _, heard := firstShown(t, survival, view.CallRound); !slices.Equal(heard, sounds(0)) || survival.callState.Round != 3 {
 		t.Errorf("survival's third fight sounds %v as round %d, want %v as round 3", heard, survival.callState.Round, sounds(0))
 	}

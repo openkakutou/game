@@ -59,8 +59,10 @@ const MaxReplays = 10
 // GameTime and the kept variables from round to round, the ids of helpers, no key once
 // the time is over; the power that -maxpowermode keeps full, the power a team starts with,
 // and the GO effects of the content), 24 for v2.115.0 (the names in a character
-// dialogue and what its tags do to the fighters, which move the start of the fight).
-const ReplayFormat = 24
+// dialogue and what its tags do to the fighters, which move the start of the fight),
+// 25 for v2.125.0 (two hits of one tick; the points, the matches won in a row and the match number that the fighters read) and
+// Setup.Run.
+const ReplayFormat = 25
 
 // replayStemLayout is the UTC date-time a replay's name starts with, which
 // sorts in time order whatever the time zone.
@@ -520,14 +522,17 @@ func (f *Flow) ReplayTicks() int {
 // PlayReplay plays r on the match screen, or shows an error naming what is
 // no longer installed.
 func (f *Flow) PlayReplay(r *Replay) {
+	var played mode.Mode
 	if r.Mode != "" {
 		i := slices.IndexFunc(f.Modes, func(m mode.Mode) bool { return m.ID == r.Mode })
 		if i < 0 {
 			f.fail(fmt.Sprintf("The replay's mode %q is no longer installed.", r.Mode))
 			return
 		}
-		f.Mode = f.Modes[i]
+		played = f.Modes[i]
 	}
+	// The match shows what its replay holds of its run, nothing of the last one played.
+	f.Mode, f.ladder, f.ladderPos = played, nil, 0
 	f.Teams = [2]Team{singleTeam, singleTeam}
 	var sides [2][]Entry
 	for side, s := range r.Sides {

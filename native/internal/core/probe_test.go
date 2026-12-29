@@ -17,7 +17,7 @@ import (
 func probeChar(t *testing.T, c *Core, files string) {
 	t.Helper()
 	c.Mount("chars/x/common.cmd", []byte(""))
-	for _, name := range []string{"functions.zss", "action.zss", "common.const"} {
+	for _, name := range []string{"functions.zss", "action.zss", "score.zss", "common.const"} {
 		c.Mount("chars/x/"+name, []byte(""))
 	}
 	for _, ext := range []string{"air", "sff", "cmd", "cns"} {
@@ -68,15 +68,15 @@ func TestMissingFiles_ListsTheCommonCommandsWhenTheyAreNotMounted(t *testing.T) 
 	}
 }
 
-// The loader also reads the files of the lifebar's action messages, so the web
+// The loader also reads the files of the lifebar's action messages and of the points, so the web
 // fetches them with the others.
 func TestMissingFiles_ListsTheActionFilesWhenTheyAreNotMounted(t *testing.T) {
 	c := New()
 	probeChar(t, c, "cmd = x.cmd\ncns = x.cns\nst = x.cns\n")
-	for _, name := range []string{"functions.zss", "action.zss", "common.const"} {
+	for _, name := range []string{"functions.zss", "action.zss", "score.zss", "common.const"} {
 		delete(c.files, "chars/x/"+name)
 	}
-	want := []string{"chars/x/action.zss", "chars/x/common.const", "chars/x/functions.zss", "common/action.zss", "common/common.const", "common/functions.zss"}
+	want := []string{"chars/x/action.zss", "chars/x/common.const", "chars/x/functions.zss", "chars/x/score.zss", "common/action.zss", "common/common.const", "common/functions.zss", "common/score.zss"}
 	if got := missingOf(t, c, "chars/x/x.def"); !reflect.DeepEqual(got, want) {
 		t.Errorf("files = %v, want %v", got, want)
 	}

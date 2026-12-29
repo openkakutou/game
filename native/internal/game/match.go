@@ -80,10 +80,10 @@ type Fighter struct {
 
 // LoadFighter is the loader of every fighter of a match that is neither Tag
 // nor Turns (LoadTagFighter and LoadTurnsFighter do not combine with the
-// action files): its program also holds Ikemen GO's functions.zss and action.zss
-// of the common/ folder, so the engine reports the lifebar's action messages
+// action files): its program also holds Ikemen GO's functions.zss, action.zss and
+// score.zss of the common/ folder, so the engine reports the lifebar's action messages
 // ("First attack", "Counter hit"...) as LifebarAction events, which Match turns
-// into Messages. It loads a character from its .def, a name in fsys, including its parsed .cmd
+// into Messages, and gives the points of the hits, the combos and the wins (Match.Scores). It loads a character from its .def, a name in fsys, including its parsed .cmd
 // (a missing or broken .cmd falls back to an empty command file so the match
 // still starts, as on web) and its state table: every .cns/.zss state file
 // named by the .def, searched in the character folder then in searchDirs
@@ -94,8 +94,8 @@ func LoadFighter(fsys fs.FS, defName string, searchDirs ...string) (*Fighter, er
 }
 
 // actionFiles are the files of the action loader that a content may lack: the
-// fighter then shows no message, which is no fault of the character.
-var actionFiles = []string{"functions.zss", "action.zss", "common.cmd", "common.const"}
+// fighter then shows no message and gives no points but those of its own states, which is no fault of the character.
+var actionFiles = []string{"functions.zss", "action.zss", "score.zss", "common.cmd", "common.const"}
 
 // loadActionProgram is the engine's action loader, its missing files without
 // the optional ones (actionFiles).
@@ -239,6 +239,21 @@ type Setup struct {
 	// HomeSide is the side at home, 0 for player 1's and 1 for player 2's
 	// (mode.Rules.HomeSide): the fighters read it with IsHomeTeam.
 	HomeSide int
+	// Run is what the fights before this one leave it.
+	Run RunSoFar `json:",omitzero"`
+}
+
+// RunSoFar is what a match takes from those played before it in its mode: what its lifebar goes on from, and what
+// its fighters read. A replay holds it.
+type RunSoFar struct {
+	// Matches is how many fights of the run are won, Ticks how long the run has been fought.
+	Matches, Ticks int
+	// Score is the points each side has (setFightScreenScore, v1.0.0, start.lua, f_prefightHUD).
+	Score [2]float32
+	// ConsecutiveWins are the fights each side has won in a row without losing a round.
+	ConsecutiveWins [2]int
+	// WinCounts are the matches each side has won since the mode was entered, for the lifebar's [WinCount].
+	WinCounts [2]int
 }
 
 // SlowMotion is the slow motion after a KO (fs.go:3303-3305): Time ticks at
@@ -739,6 +754,13 @@ func (m *Match) applyStart() {
 			m.setStartPower(i, start.Power)
 		}
 	}
+	m.State.ScoreBefore = m.Setup.Run.Score
+	if m.team != nil {
+		m.team.Match.State.ScoreBefore, m.team.ConsecutiveWins = m.Setup.Run.Score, m.Setup.Run.ConsecutiveWins
+	}
+	if m.runner != nil {
+		m.runner.ConsecutiveWins = m.Setup.Run.ConsecutiveWins
+	}
 	if m.Setup.MaxPowerMode {
 		m.fillPower()
 	}
@@ -824,7 +846,7 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 	held := m.heldByPause()
 	inHitPause := m.inHitPause()
 	m.inSuperPause = m.State.SuperTime > 0
-	cfg := engine.TickConfig{Bounds: &m.Bounds, Screen: m.Screen(), Camera: m.EngineCamera(), FollowCamera: m.followTargets, ViewLimits: m.cam.viewLimits, Tick: m.tick, ComboWindow: engine.DefaultComboWindow, HomeSide: m.Setup.HomeSide, NoKO: m.Setup.Training, Ikemen100Bugs: m.Setup.Ikemen100Bugs}
+	cfg := engine.TickConfig{Bounds: &m.Bounds, Screen: m.Screen(), Camera: m.EngineCamera(), FollowCamera: m.followTargets, ViewLimits: m.cam.viewLimits, Tick: m.tick, ComboWindow: engine.DefaultComboWindow, HomeSide: m.Setup.HomeSide, MatchNo: m.Setup.Run.Matches + 1, NoKO: m.Setup.Training, Ikemen100Bugs: m.Setup.Ikemen100Bugs}
 	sounds, err := m.advance(&in, cfg)
 	if err != nil {
 		return err
@@ -1479,6 +1501,39 @@ func (m *Match) StageTicks() int { return m.stageTicks }
 // RoundEnded reports that the current round is over: decided, its poses
 // played and its over.time passed (training rounds end at the KO).
 func (m *Match) RoundEnded() bool { return m.roundOver }
+
+// Scores are the points of each side, those it started the match with included.
+func (m *Match) Scores() [2]float32 {
+	total := m.State.ScoreBefore
+	for side, points := range m.State.Score {
+		total[side] += points
+	}
+	return total
+}
+
+// ConsecutiveWins are the matches each side has won in a row without losing a round, this one included once won.
+func (m *Match) ConsecutiveWins() [2]int {
+	if m.team != nil {
+		return m.team.ConsecutiveWins
+	}
+	if m.runner == nil {
+		return m.Setup.Run.ConsecutiveWins
+	}
+	return m.runner.ConsecutiveWins
+}
+
+// WonBy is the side that has won the match, from the win poses of its last round on, where the lifebar counts it
+// (v1.0.0, system.go:3426-3445).
+func (m *Match) WonBy() (winner match.Side, won bool) {
+	if m.Over || m.roundOver {
+		return m.Winner, m.Over
+	}
+	if !m.winNoted || !m.posing() {
+		return 0, false
+	}
+	won, winner = m.outcomeOf(m.Progress.RecordRoundResult(m.DecidedResult()))
+	return winner, won
+}
 
 // NextRound resets both fighters for the following round.
 func (m *Match) NextRound() error {

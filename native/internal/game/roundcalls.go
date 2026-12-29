@@ -60,7 +60,7 @@ func (f *Flow) FillCalls(st *view.State) {
 	if st.PersistRounds {
 		// The rounds of a survival run go on from fight to fight
 		// (persistRoundCount, system.go:2495-2497).
-		st.Round += f.ladderPos
+		st.Round += m.Setup.Run.Matches
 	}
 	st.Draws = m.Progress.RoundsPlayed - m.Progress.Wins[0] - m.Progress.Wins[1]
 	for side := range st.Sides {
@@ -68,7 +68,7 @@ func (f *Flow) FillCalls(st *view.State) {
 		st.Wins[side] = append(st.Wins[side][:0], m.WinsShown(side)...)
 		st.WinsNeeded[side] = m.WinsNeeded(side)
 		st.MaxDraws[side] = maxDrawGames
-		st.AILevels[side] = float32(m.aiLevel(side))
+		st.AILevels[side] = float32(f.computerLevel(side))
 	}
 	st.WinnerNames, st.LoserNames = st.WinnerNames[:0], st.LoserNames[:0]
 	st.Winner, st.RoundWin = 0, view.Win{}
@@ -79,6 +79,39 @@ func (f *Flow) FillCalls(st *view.State) {
 	st.Winner, st.RoundWin = winner, m.roundWin[winner]
 	st.WinnerNames = m.appendNames(st.WinnerNames, winner)
 	st.LoserNames = m.appendNames(st.LoserNames, 1-winner)
+}
+
+// ikemenModes are the names Ikemen GO gives, in a lifebar's `enabled.` keys, to the modes whose id is another one
+// (setGameMode, v1.0.0, external/script/main.lua); the others have the same.
+var ikemenModes = map[string]string{"teamarcade": "arcade", "teamversus": "versus", "bonusgames": "bonus"}
+
+// FillMode sets in st what the lifebar shows in the game modes it lists only: the match number, the time and the
+// points of the run, the matches won.
+func (f *Flow) FillMode(st *view.State) {
+	st.Mode = f.ikemenMode()
+	run := &f.Match.Setup.Run
+	st.MatchNo, st.ElapsedTicks = run.Matches+1, run.Ticks+f.Match.FightTicks()
+	st.Scores, st.WinCounts = f.Match.Scores(), run.WinCounts
+	winner, won := f.Match.WonBy()
+	if won {
+		st.WinCounts[winner]++
+	}
+}
+
+// ikemenMode is Ikemen GO's name of the mode being played, "" in the demo: it reads the `enabled.` keys before it
+// names that mode, so that none shows there (f_demoStart, v1.0.0, external/script/main.lua:3485-3486).
+func (f *Flow) ikemenMode() string {
+	if f.inDemo {
+		return ""
+	}
+	if f.quick != nil || f.Mode.ID == "" {
+		return "quickvs" // or its replay, which names no mode
+	}
+	name, other := ikemenModes[f.Mode.ID]
+	if other {
+		return name
+	}
+	return f.Mode.ID
 }
 
 // winnerOf is the side that won the round r ends, false without one.

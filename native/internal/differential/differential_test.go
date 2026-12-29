@@ -215,12 +215,13 @@ func TestRecorder_KeysAreTheFrameJSONNames(t *testing.T) {
 	lua := mustRead(t, "../../differential/record/okgame.lua")
 	written := map[string]string{
 		"cam": `cam\s*=\s*\{`, "x": `x\s*=\s*cameraPosX\(\)`, "y": `y\s*=\s*cameraPosY\(\)`, "z": `z\s*=\s*cameraZoom\(\)`,
-		"tr": `tr\s*=\s*timeRemaining\(\)`, "cb": `out\.cb,\s*comboCount\(\)`, "rw": `out\.rw,\s*roundsWon\(\)`,
+		"tr": `tr\s*=\s*timeRemaining\(\)`, "cb": `out\.cb,\s*comboCount\(\)`, "rw": `out\.rw,\s*roundsWon\(\)`, "sc": `out\.sc,\s*score\(\)`,
 	}
 	names := map[string]bool{}
 	for _, typ := range []reflect.Type{reflect.TypeOf(Frame{}), reflect.TypeOf(Camera{})} {
 		for i := 0; i < typ.NumField(); i++ {
-			names[typ.Field(i).Tag.Get("json")] = true
+			name, _, _ := strings.Cut(typ.Field(i).Tag.Get("json"), ",")
+			names[name] = true
 		}
 	}
 	for key, pattern := range written {

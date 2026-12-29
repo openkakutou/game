@@ -4,19 +4,19 @@ Unmodified third-party files, committed whatever their licence (roadmap decision
 
 - Ikemen GO: github.com/ikemen-engine/Ikemen-GO @ 54d4148a728153c2097a0fb899a06812b2d3e193
 - Ikemen GO Screenpack: github.com/ikemen-engine/Ikemen-GO-Screenpack @ c3d5059a6b70f863bda906e39d1a9c8f73c4082e (Elecbyte content under Elecbyte's non-commercial terms, see its README)
-- Kakou, the project's own character: github.com/openkakutou/character-kakou @ v0.7.0 (CC BY 4.0)
+- Kakou, the project's own character: github.com/openkakutou/character-kakou @ v0.8.0 (CC BY 4.0)
 - MUGEN 1.1 install: data/common1.cns (Elecbyte)
 - Ikemen GO Elecbyte Screenpack: github.com/ikemen-engine/Ikemen_GO-Elecbyte-Screenpack @ 91e9ff0cd21def4cf1fe2780e7709e2243b82bc9 (Elecbyte fonts, CC BY-NC 3.0, test use only)
 
 | path | sha256 | source | licence |
 |---|---|---|---|
-| chars/kakou/LICENSE | 9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411 | character-kakou v0.7.0 LICENSE | CC BY 4.0, Kakou by OpenKakutou (chars/kakou/LICENSE) |
-| chars/kakou/kakou.air | 60d54c0b246c8f6c1b80dc96f54a30625f95fca52f5a9ee75978faa5d553832e | character-kakou v0.7.0 kakou/kakou.air | CC BY 4.0, Kakou by OpenKakutou (chars/kakou/LICENSE) |
-| chars/kakou/kakou.cmd | facd39a5e22ed55d02f48a167007e6ff6f6a5858b4fd871f3091d96949f69125 | character-kakou v0.7.0 kakou/kakou.cmd | CC BY 4.0, Kakou by OpenKakutou (chars/kakou/LICENSE) |
-| chars/kakou/kakou.cns | ca0f5f2eba108b7cc76f5025f81840cc2b603c4d0b9227621b5f53cb503af316 | character-kakou v0.7.0 kakou/kakou.cns | CC BY 4.0, Kakou by OpenKakutou (chars/kakou/LICENSE) |
-| chars/kakou/kakou.def | 563ddc7dae173480a3f5524a16f23fd3feb4e9c6181611fee8f3bf884054987e | character-kakou v0.7.0 kakou/kakou.def | CC BY 4.0, Kakou by OpenKakutou (chars/kakou/LICENSE) |
-| chars/kakou/kakou.sff | 91b966122009b793e7edaa26fd36d5647d59914ca9d40dad531eca812411797a | written for this repository: an SFF v2 file with no picture, in place of the 20 MB one of character-kakou v0.7.0, which the comparison does not read chars/kakou/kakou.sff | CC BY 4.0, Kakou by OpenKakutou (chars/kakou/LICENSE) |
-| chars/kakou/kakou.snd | beeafdf0f0877f85fe194361f58e495f204de01ac920c68fee0b8ac4fda63016 | character-kakou v0.7.0 kakou/kakou.snd | CC BY 4.0, Kakou by OpenKakutou (chars/kakou/LICENSE) |
+| chars/kakou/LICENSE | 9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411 | character-kakou v0.8.0 LICENSE | CC BY 4.0, Kakou by OpenKakutou (chars/kakou/LICENSE) |
+| chars/kakou/kakou.air | 60d54c0b246c8f6c1b80dc96f54a30625f95fca52f5a9ee75978faa5d553832e | character-kakou v0.8.0 kakou/kakou.air | CC BY 4.0, Kakou by OpenKakutou (chars/kakou/LICENSE) |
+| chars/kakou/kakou.cmd | facd39a5e22ed55d02f48a167007e6ff6f6a5858b4fd871f3091d96949f69125 | character-kakou v0.8.0 kakou/kakou.cmd | CC BY 4.0, Kakou by OpenKakutou (chars/kakou/LICENSE) |
+| chars/kakou/kakou.cns | 00b8e5a1a3dd1a96b98f9adc39930df4b493dcd5cf57be6a5f66aa6e1416b084 | character-kakou v0.8.0 kakou/kakou.cns | CC BY 4.0, Kakou by OpenKakutou (chars/kakou/LICENSE) |
+| chars/kakou/kakou.def | 563ddc7dae173480a3f5524a16f23fd3feb4e9c6181611fee8f3bf884054987e | character-kakou v0.8.0 kakou/kakou.def | CC BY 4.0, Kakou by OpenKakutou (chars/kakou/LICENSE) |
+| chars/kakou/kakou.sff | 91b966122009b793e7edaa26fd36d5647d59914ca9d40dad531eca812411797a | written for this repository: an SFF v2 file with no picture, in place of the 20 MB one of character-kakou v0.8.0, which the comparison does not read chars/kakou/kakou.sff | CC BY 4.0, Kakou by OpenKakutou (chars/kakou/LICENSE) |
+| chars/kakou/kakou.snd | beeafdf0f0877f85fe194361f58e495f204de01ac920c68fee0b8ac4fda63016 | character-kakou v0.8.0 kakou/kakou.snd | CC BY 4.0, Kakou by OpenKakutou (chars/kakou/LICENSE) |
 | chars/kfm/ending.def | a20eef6761aa419c989d06a19af790c48d96e56d28f115674353fd11c6b4f479 | Ikemen-GO-Screenpack @ c3d5059a chars/kfm/ending.def | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
 | chars/kfm/ending.sff | abd3b10e42d3518a86c214ee38a394c8e2f08984e165387c47fa7a1153a37484 | Ikemen-GO-Screenpack @ c3d5059a chars/kfm/ending.sff | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
 | chars/kfm/intro.def | 44172e5aa8612ffd485b8d04236339fd70b2eab480075d5937eac448bc91713e | Ikemen-GO-Screenpack @ c3d5059a chars/kfm/intro.def | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
@@ -47,6 +47,11 @@ Unmodified third-party files, committed whatever their licence (roadmap decision
 | chars/kfm_zss/readme.txt | f084aa6ec127804568fb0f409fbfd1bc5ab71aaa448283dbaf732f42e86301ac | Ikemen-GO-Screenpack @ c3d5059a chars/kfm_zss/readme.txt | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
 | common/common1.cns | d3c28a9f20794098fd7d2655f7027449cd7fc9a261c0998ccf9738c3f19e208c | MUGEN 1.1 install data/common1.cns | Elecbyte (MUGEN) |
 | common/common1.cns.zss | d801465c831877ce8c8833a30ab500307501599a88b9abbf662b95d25f6341d0 | Ikemen-GO @ 54d4148a data/common1.cns.zss | MIT (LICENCE-ikemen-go.txt) |
+| common/functions.zss | eb93b5c79136799b21da509dbdcd7e897bd182819ee06f6683829602e9cbc00b | Ikemen GO v1.0.0 (81c6da71) data/functions.zss | MIT (LICENCE-ikemen-go.txt) |
+| common/action.zss | 5b47c678f5824806998bc0d48cd9a0fc64adcd4dda9a5dea26c3cb4349fdc60e | Ikemen GO v1.0.0 (81c6da71) data/action.zss | MIT (LICENCE-ikemen-go.txt) |
+| common/score.zss | cf8d0a8d63fe579415a9d6775e8a3cf1a353075ffdc88f2072e101ace0753707 | Ikemen GO v1.0.0 (81c6da71) data/score.zss | MIT (LICENCE-ikemen-go.txt) |
+| common/common.cmd | 8a8f7700016d2ab50cfe1eba424f197ac961f068db1a16e424f767e9beed1a96 | Ikemen GO v1.0.0 (81c6da71) data/common.cmd | MIT (LICENCE-ikemen-go.txt) |
+| common/common.const | cdea2bceba6fb130be0a75bf85a13e04e782a6d74723bc6faa53a088604ffd47 | Ikemen GO v1.0.0 (81c6da71) data/common.const | MIT (LICENCE-ikemen-go.txt) |
 | LICENCE-ikemen-go-screenpack.txt | 231698bd8541d1a4503cec171bdc88c1dbbd92c146840730d5e840a1adb095f5 | Ikemen-GO-Screenpack @ c3d5059a LICENCE.txt | as stated in the file |
 | LICENCE-ikemen-go.txt | 0779202d0207f16bb50a76f04da4d5458c78d69e48a423f75536154006a1f558 | Ikemen-GO @ 54d4148a LICENCE.txt | MIT |
 | fonts/jg.fnt | c0c7849b57912cd36734478d26f6b49c636b796580ea705a679f3cac64ae5f80 | Ikemen_GO-Elecbyte-Screenpack @ 91e9ff0c font/jg.fnt | Elecbyte, CC BY-NC 3.0 |

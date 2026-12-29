@@ -138,6 +138,8 @@ func snapshot(tick int, m *game.Match) Frame {
 		Camera: Camera{X: m.CameraX(), Y: m.CameraY(), Zoom: m.EngineCamera().Zoom},
 		Timer:  m.State.RoundTimer,
 	}
+	points := m.State.Score
+	frame.Score = &[2]float64{float64(points[0]), float64(points[1])}
 	frame.P = make([]enginediff.Fighter, 2)
 	for side := range frame.P {
 		frame.P[side] = enginediff.FighterOf(*m.FighterContext(side))

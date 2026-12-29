@@ -12,7 +12,7 @@ import (
 
 // Fill sets st to what the lifebar shows of f's match: the bars of each side,
 // the portraits (faces gives their sizes), the clock, the combo counters, and
-// the calls with the round wins and all they read (game.Flow.FillCalls). The messages are the
+// the calls with the round wins and all they read (game.Flow.FillCalls), and what shows in some modes only (game.Flow.FillMode). The messages are the
 // match's: the lifebar's action messages of the round (game.Match.Messages).
 func Fill(st *view.State, f *game.Flow, faces *view.Faces) {
 	m := f.Match
@@ -30,6 +30,7 @@ func Fill(st *view.State, f *game.Flow, faces *view.Faces) {
 	st.RoundTicks, st.FadeOutTicks = m.Ticks(), m.FadeOutFrames()
 	st.BarsHidden = m.BarsHidden()
 	f.FillCalls(st)
+	f.FillMode(st)
 	for side := range st.Messages {
 		st.Messages[side] = m.Messages(side)
 	}

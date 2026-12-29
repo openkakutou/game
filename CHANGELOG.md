@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.85.0] - 2026-12-29
+
+### Added
+
+- The points of a match, as Ikemen GO v1.0.0 counts them: those of the first attack, the counters, the damage, the combos and the wins, and those a character gives itself. In a run, a fight won adds its points to the next one's. In teams that relay or take turns, only the characters' own points count for now.
+- In a run against the computer, a match won without losing a round gives 30000 points, and 10000 more for each such match just before it; the first match of a run gives it only if it has more than one round. Teams that relay or take turns do not get it yet. Ikemen GO v1.0.0 has this bonus in its files but never gives it.
+- After a fight lost then continued, a run keeps its points and its time, where Ikemen GO v1.0.0 loses most of its points one fight later.
+- A lifebar shows its points, match number, run time, computer level and wins, in the game modes it lists.
+- Kakou gives points of its own (`character-kakou` v0.8.0), and a match recorded on Ikemen GO v1.0.0 checks them at every tick.
+
+### Changed
+
+- Engine v2.125.0, lifebar v0.28.1. Replays saved by an earlier version are refused (`ReplayFormat` 25).
+- `MatchNo` tells a character the number of the fight in the run; it read 1 always.
+- A replay holds what its match took from the fights before it: the match number, the points, the time and the wins.
+
 ## [0.84.0] - 2026-12-29
 
 ### Added
@@ -1089,7 +1105,8 @@ Fights follow the last stable release of Ikemen GO, v1.0.0, no longer a developm
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.84.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.85.0...HEAD
+[0.85.0]: https://github.com/openkakutou/game/compare/v0.84.0...v0.85.0
 [0.84.0]: https://github.com/openkakutou/game/compare/v0.83.0...v0.84.0
 [0.83.0]: https://github.com/openkakutou/game/compare/v0.82.0...v0.83.0
 [0.82.0]: https://github.com/openkakutou/game/compare/v0.81.0...v0.82.0

@@ -77,7 +77,7 @@ func (f *Flow) RunTime() (RunTime, bool) {
 		return RunTime{}, false
 	}
 	best, _ := f.Records.BestTime(f.Mode.ID, f.runner())
-	return RunTime{Ticks: f.runTicks, Best: best, NewBest: f.newBest}, true
+	return RunTime{Ticks: f.run.Ticks, Best: best, NewBest: f.newBest}, true
 }
 
 // runner is the key player 1's character keeps its records under.
@@ -96,7 +96,12 @@ func (f *Flow) ensureLadder() bool {
 		f.fail(fmt.Sprintf("The %q mode has no opponent to fight: roster.characters.opponents leaves none of the installed characters.", f.Mode.Name))
 		return false
 	}
-	f.ladderPos, f.runWins, f.carriedLife, f.runTicks, f.newBest = 0, 0, [match.MaxPlayers]int{}, 0, false
+	f.ladderPos, f.runWins, f.carriedLife, f.newBest = 0, 0, [match.MaxPlayers]int{}, false
+	f.run = RunSoFar{WinCounts: f.run.WinCounts}
+	if f.isEndless() {
+		// A new run of survival counts from none (f_selectReset under main.elimination, v1.0.0, start.lua:1887-1890).
+		f.run = RunSoFar{}
+	}
 	f.aiRamp = nil
 	f.extendRamp(1)
 	f.setUpFight()
@@ -247,6 +252,9 @@ func (f *Flow) drawEnemyTeam() {
 // again when it runs out, as Ikemen GO's survival roster does
 // (start.lua:1840-1845 @ 54d4148a).
 func (f *Flow) nextOpponent() {
+	for side, points := range f.Match.Scores() {
+		f.run.Score[side] = float32(int(points)) // whole points go on (v1.0.0, stats.go:165-172)
+	}
 	if f.isEndless() {
 		f.runWins++
 		if f.ladderPos+1 >= len(f.ladder) {
@@ -259,6 +267,7 @@ func (f *Flow) nextOpponent() {
 		return
 	}
 	f.ladderPos++
+	f.run.Matches = f.ladderPos
 	f.setUpFight()
 	i := slices.IndexFunc(f.Mode.Flow, func(s mode.Step) bool { return s.Screen == mode.ScreenVersus })
 	if i < 0 {
@@ -273,7 +282,7 @@ func (f *Flow) nextOpponent() {
 // results screen of a flow without one.
 func (f *Flow) clearRun() {
 	if f.Mode.Rules.RecordTime {
-		f.newBest = f.Records.OfferTime(f.Mode.ID, f.runner(), f.runTicks)
+		f.newBest = f.Records.OfferTime(f.Mode.ID, f.runner(), f.run.Ticks)
 	}
 	if !slices.ContainsFunc(f.Mode.Flow, func(s mode.Step) bool { return s.Screen == mode.ScreenVictory }) {
 		f.enterScreen(mode.ScreenResults, "The game mode ends on victory but has no victory or results screen.")

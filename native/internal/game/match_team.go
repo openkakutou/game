@@ -176,6 +176,7 @@ func (m *Match) syncState() {
 	}
 	ts := &m.team.Match.State
 	m.State.Round, m.State.RoundTimer, m.State.RandSeed = ts.Round, ts.RoundTimer, ts.RandSeed
+	m.State.Score, m.State.ScoreBefore = ts.Score, ts.ScoreBefore
 	m.State.PauseTime, m.State.SuperTime, m.State.SuperDarken = ts.PauseTime, ts.SuperTime, ts.SuperDarken
 	m.State.Fighters = [2]match.FighterState{ts.Fighters[match.SideP1], ts.Fighters[match.SideP2]}
 }

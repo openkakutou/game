@@ -31,6 +31,8 @@ type Frame struct {
 	// each side has won (roundsWon), P1 first.
 	Combo [2]int `json:"cb"`
 	Wins  [2]int `json:"rw"`
+	// Score is the points of the round of each side (score); nil in a trace recorded before it was read.
+	Score *[2]float64 `json:"sc,omitempty"`
 }
 
 // Camera is the camera's position, in stage units, and its zoom (Ikemen GO
