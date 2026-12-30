@@ -65,6 +65,7 @@ describe("a scene", () => {
             shift: 3,
           },
           colour: [1, 1, 1, 0.5],
+          tint: null,
         },
         { kind: SCENE_OP.CLIP, x: 0, y: 8, width: 320, height: 100 },
         { kind: SCENE_OP.NO_CLIP },
@@ -115,6 +116,31 @@ describe("a scene", () => {
     });
     expect(typeof parseScene({ ops: [[6, 3]], bodies: [] })).toBe("string");
     expect(typeof parseScene({ ops: [[6]], bodies: [] })).toBe("string");
+  });
+
+  it("reads the tint a layer's copies carry after their colour, and refuses the op without it", () => {
+    // mode 3 = PalFX, normal blend; the run, then the colour
+    const tiles = [2, -4, 0, 2, 3, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 20, 20, 40, 0];
+    const colour = [1, 1, 1, 1];
+    const tint = [1, 0, 0, 0, 0, 0, 0.75, 0, 0];
+    const scene = parseScene({
+      ops: [[...tiles, ...colour, ...tint]],
+      bodies: [],
+    });
+    if (typeof scene === "string") throw new Error(scene);
+    expect(scene.ops[0]).toMatchObject({
+      kind: SCENE_OP.TILES,
+      tint: {
+        mul: [1, 0, 0],
+        add: [0, 0, 0],
+        gray: 0.75,
+        hue: 0,
+        invert: false,
+      },
+    });
+    expect(
+      typeof parseScene({ ops: [[...tiles, ...colour]], bodies: [] }),
+    ).toBe("string");
   });
 
   it("reads the remap and the tint a sprite carries after its colour", () => {

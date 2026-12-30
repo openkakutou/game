@@ -272,7 +272,7 @@ export function createBatchBuilder<T>(): BatchBuilder<T> {
               texture,
               mode: modeOfShade(op.shade),
               blend: op.blend,
-              tint: null,
+              tint: op.shade === SHADE.PAL_FX ? tintOf(op.tint) : null,
             });
             const run = op.run;
             for (let ty = run.firstY; ty < run.firstY + run.countY; ty++) {

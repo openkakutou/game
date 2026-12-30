@@ -2,6 +2,7 @@ package game
 
 import (
 	"math"
+	"slices"
 	"testing"
 
 	"github.com/openkakutou/engine/v2"
@@ -371,6 +372,26 @@ func TestDrawOrder_AGhostRecordedAtALowerPriorityKeepsIt(t *testing.T) {
 	}
 	if len(priorities) != 2 || priorities[0] != -11 || priorities[1] != -10 {
 		t.Errorf("ghost priorities = %v, want -11 then -10 (recorded -10 less the step, bottom first)", priorities)
+	}
+}
+
+// The character's priority falls by 1 between two images a step apart: both are at the same one, and the newest, which
+// Ikemen GO adds first, is over the older (tick 842 of the match brakk-throws).
+func TestDrawOrder_OfTwoGhostsAtOnePriorityTheNewestIsOnTop(t *testing.T) {
+	m := drawnMatch(t)
+	m.runtimes[0].Context.SprPriority = 5
+	m.AfterImages[0].Start(aiEvent("AfterImage", map[string][]float64{"time": {-1}, "length": {2}, "framegap": {1}}))
+	for _, priority := range []int{0, -1, -1} {
+		m.AfterImages[0].Record(Ghost{Priority: priority}, false)
+	}
+	var steps []int
+	for _, d := range m.DrawOrder(nil) {
+		if d.Kind == DrawGhost {
+			steps = append(steps, m.GhostOf(d).Step)
+		}
+	}
+	if !slices.Equal(steps, []int{1, 0}) {
+		t.Errorf("steps from the bottom up = %v, want 1 then 0", steps)
 	}
 }
 

@@ -114,6 +114,55 @@ func TestVoices_SndPanMovesTheSoundsOfItsOwnerAndChannel(t *testing.T) {
 	wantGain(t, "a helper's", gains[2], 1, 1)
 }
 
+func TestVoices_ModifySndChangesTheSoundsOfItsOwnerAndChannel(t *testing.T) {
+	m := heardFrom(0, 0)
+	for _, e := range []evaluator.SoundEvent{{Channel: 1}, {Channel: 2}, {Channel: 1, From: 5}} {
+		e.Mix = full(evaluator.SoundMix{})
+		playing(m, 0, e)
+	}
+	modify := func(params ...evaluator.EventParam) {
+		m.runtimes[0].Context.Events = []evaluator.ControllerEvent{{Type: "ModifySnd", Params: params}}
+		m.queueStops()
+		m.stepVoices()
+	}
+	modify(evaluator.EventParam{Name: "channel", Values: []float64{1}}, evaluator.EventParam{Name: "volume", Values: []float64{128}},
+		evaluator.EventParam{Name: "freqmul", Values: []float64{2}}, evaluator.EventParam{Name: "priority", Values: []float64{3}})
+	gains := m.VoiceGains()
+	wantGain(t, "its channel", gains[0], 0.5, 0.5)
+	if gains[0].FreqMul != 2 || gains[0].Priority != 3 {
+		t.Errorf("its channel: speed %v, priority %d, want 2 and 3", gains[0].FreqMul, gains[0].Priority)
+	}
+	for i, name := range []string{"another channel", "a helper's"} {
+		wantGain(t, name, gains[1+i], 1, 1)
+		if gains[1+i].FreqMul != 1 || gains[1+i].Priority != 0 {
+			t.Errorf("%s: speed %v, priority %d, want 1 and 0", name, gains[1+i].FreqMul, gains[1+i].Priority)
+		}
+	}
+
+	modify(evaluator.EventParam{Name: "channel", Values: []float64{-1}}, evaluator.EventParam{Name: "volume", Values: []float64{0}})
+	gains = m.VoiceGains()
+	wantGain(t, "every channel, the first", gains[0], 0, 0)
+	wantGain(t, "every channel, the second", gains[1], 0, 0)
+	if gains[0].FreqMul != 2 {
+		t.Errorf("a speed that is not named became %v, want it kept at 2", gains[0].FreqMul)
+	}
+}
+
+// dizzy.zss asks for its birds at every tick, and fades them with a ModifySnd the engine puts in what is asked.
+func TestVoices_ALowPrioritySoundThatFadesIsFollowedOnce(t *testing.T) {
+	m := heardFrom(0, 0)
+	birds := evaluator.SoundEvent{Channel: 2, LowPriority: true, Mix: full(evaluator.SoundMix{})}
+	first := playing(m, 0, birds)
+	birds.Mix.Volume = 128
+	faded := playing(m, 0, birds)
+	gains := m.VoiceGains()
+	if len(gains) != 1 || faded.ID != first.ID {
+		t.Fatalf("%d sounds followed, the cues %d and %d: want one", len(gains), first.ID, faded.ID)
+	}
+	wantGain(t, "what plays", gains[0], 0.5, 0.5)
+	wantGain(t, "the cue", VoiceGain{Left: faded.Left, Right: faded.Right}, 0.5, 0.5)
+}
+
 func TestVoices_SndPanHearsAHitFromItsOwner(t *testing.T) {
 	m := heardFrom(0, 160)
 	playing(m, 0, evaluator.SoundEvent{Channel: 1, At: evaluator.TargetRef{Slot: 1}, AtOther: true, Mix: full(evaluator.SoundMix{})})

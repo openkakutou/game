@@ -35,9 +35,9 @@ const (
 // common is true (sheet is then ignored); sheet is the member of the match
 // the sample is from (see game.Match.SheetOf).
 type sampleKey struct {
-	sheet           int
-	group, sample   int
-	common, lifebar bool
+	sheet                 int
+	group, sample         int
+	common, goFx, lifebar bool
 }
 
 // Player owns the mixer. The zero value and a nil *Player are silent no-ops,
@@ -448,8 +448,8 @@ func (p *Player) loadMenuChunk(asset ui.Asset) *mix.Chunk {
 }
 
 func (p *Player) playCue(f *game.Flow, c game.Cue) {
-	key := sampleKey{sheet: f.CueSheet(c), group: c.Group, sample: c.Sample, common: c.Common, lifebar: c.Lifebar}
-	if c.Common {
+	key := sampleKey{sheet: f.CueSheet(c), group: c.Group, sample: c.Sample, common: c.Common, goFx: c.GoFx, lifebar: c.Lifebar}
+	if c.Common || c.GoFx {
 		key.sheet = 0
 	}
 	found, seen := p.samples[key]

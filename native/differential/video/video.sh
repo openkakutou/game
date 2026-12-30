@@ -82,6 +82,7 @@ fight=data/fight.def
 if [ -n "$pictures" ]; then
 	fight=data/pictures/fight.def
 	put_pictures_lifebar "$ikemen/data/pictures"
+	cp "$native/../common/gofx/"* "$ikemen/data/gofx/"
 	lifebar_args=(-fight "$fight")
 fi
 run_ikemen "$work/ikemen.stdout" 900 -e OK_SHOTS=1
@@ -95,7 +96,7 @@ mkdir -p "$content"
 cp -r "$native/../common" "$content/common" # the sparks and the action messages, which the reference has not
 cp -r "$reference/chars" "$reference/stages" "$reference/common" "$content/"
 cp -r "$ikemen/data" "$ikemen/font" "$content/"
-fetch_kakou_pictures "$content/chars"
+fetch_own_pictures "$content/chars"
 [ -z "$pictures" ] || put_pictures_lifebar "$content/data/pictures"
 go run ./cmd/game-trace replay -match "$match" -content "$reference" -out "$work/game.replay"
 # With a Go workspace (GOWORK), the game is built on the libraries it names, each mounted at its own path.

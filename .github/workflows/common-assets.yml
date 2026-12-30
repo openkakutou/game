@@ -32,4 +32,4 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/common"
           go run . CENSUS.md "$RUNNER_TEMP/common"
-          for f in fightfx.sff fightfx.air common.snd; do cmp "$RUNNER_TEMP/common/$f" "../../common/$f"; done
+          for f in fightfx.sff fightfx.air common.snd gofx/gofx.def gofx/gofx.air gofx/gofx.sff gofx/gofx.snd; do cmp "$RUNNER_TEMP/common/$f" "../../common/$f"; done

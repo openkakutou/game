@@ -276,13 +276,13 @@ func (w *Window) quad(corners [4][2]float32, u0, v0, u1, v1 float32, c Color) {
 	w.vertex(corners[3][0], corners[3][1], u0, v1, c)
 }
 
-// trapezoid queues t over the quad shape gives (see SpriteLayerTrapezoid) as
+// trapezoid queues the texture of state over the quad shape gives (see SpriteLayerTrapezoid) as
 // Ikemen GO's sprite shader draws it: each row of the quad shows the texture's
 // whole width between the quad's edges, the way a floor in perspective is
 // drawn (see fragmentShader).
-func (w *Window) trapezoid(t *Texture, shape [6]float32, sh shade, blend Blend, c Color) {
+func (w *Window) trapezoid(shape [6]float32, state batchState, c Color) {
 	x, width, bottomX, bottomWidth, y, height := shape[0], shape[1], shape[2], shape[3], shape[4], shape[5]
-	w.use(batchState{tex: t, shade: sh, blend: blend})
+	w.use(state)
 	bottom, lastRow := y+height, float32(1-texelTieBias)
 	if x == bottomX && width == bottomWidth {
 		w.quad([4][2]float32{{x, y}, {x + width, y}, {x + width, bottom}, {x, bottom}}, texelTieBias, 0, 1, lastRow, c)

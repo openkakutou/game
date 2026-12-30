@@ -1,12 +1,12 @@
 # Common effects and sounds
 
-Generates OpenKakutou's own `common/fightfx.sff`, `common/fightfx.air` and `common/common.snd` (CC0, see `common/LICENSES.md`). Nothing third-party is copied: the sprites are drawn by formulas, the sounds synthesised by formulas.
+Generates OpenKakutou's own `common/fightfx.sff`, `common/fightfx.air` and `common/common.snd`, and the effects and sounds of the prefix `GO` in `common/gofx/` (CC0, see `common/LICENSES.md`). The sprites of `fightfx` are drawn by formulas and every sound is synthesised by formulas; the sprites of `gofx` are cut out of pictures of Kenney's Particle Pack, kept in `kenney/` with its licence (CC0; opengameart.org/content/particle-pack-80-sprites).
 
 ## Run
 
 ```sh
 cd tools/common-assets
-go run . CENSUS.md ../../common    # rewrites the three files
+go run . CENSUS.md ../../common    # rewrites the seven files
 go test ./...                      # loads them with sff, snd and character/air, checks every census number
 ```
 
@@ -27,6 +27,10 @@ The generator reads `CENSUS.md`, so every number a character uses gets an action
 - Common states `common1.cns` (MUGEN 1.1) and `common1.cns.zss` (Ikemen GO) in `native/testdata/reference/common/`: ground bounce plays `Explod anim = F(60 + 0..2)` (`common1.cns:1523`, `common1.cns.zss:909`) and `PlaySnd F7, 0..2` (`common1.cns:1534`, `common1.cns.zss:736`).
 
 Round-call and KO announcer sounds are not in `common.snd`: Ikemen GO plays them from the screenpack's own sound file (`src/fightscreen.go:3673-3817`).
+
+## The effects of the prefix GO
+
+Ikemen GO's common states of a dizziness and of a broken guard (`common/dizzy.zss`, `common/guardbreak.zss`) name their effects and sounds with `GO`: in Ikemen GO they are those of `data/gofx`. `gofx.go` makes ours, about the size of Ikemen GO v1.0.0's: actions 5300 to 5308 turn over a dizzy fighter's head, 5400 to 5402 are the shards of a broken guard and 5410 its wave; sounds 5300,0 and 5400,0 go with them. The sheet is an SFF v2 with an alpha channel: only an Ikemen GO state names it.
 
 ## What each number plays
 

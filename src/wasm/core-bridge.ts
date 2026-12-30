@@ -25,6 +25,7 @@ import type {
   PackSource,
   RoundOutcome,
   SavedFile,
+  SharedSoundFile,
   SoundCue,
   SoundGain,
   StoryboardFrame,
@@ -117,7 +118,11 @@ interface OpenKakutouCoreGlobal {
   };
   loadCharacter(def: string): string;
   soundData(def: string, group: number, sample: number): RawSoundData;
-  sharedSound(lifebar: boolean, group: number, sample: number): RawSoundData;
+  sharedSound(
+    file: SharedSoundFile,
+    group: number,
+    sample: number,
+  ): RawSoundData;
   characterName(def: string): string;
   missingFiles(def: string): string;
   loadStage(def: string): string;
@@ -423,7 +428,7 @@ const CUE_NUMBERS = [
 
 function isSoundGain(value: unknown): value is SoundGain {
   return (
-    Array.isArray(value) && value.length === 3 && value.every(isFiniteNumber)
+    Array.isArray(value) && value.length === 5 && value.every(isFiniteNumber)
   );
 }
 
@@ -433,7 +438,13 @@ function parseCue(value: unknown): SoundCue | string {
   for (const key of CUE_NUMBERS) {
     if (!isFiniteNumber(value[key])) return `a sound cue has no numeric ${key}`;
   }
-  for (const flag of ["common", "stop", "lowPriority", "lifebar"] as const) {
+  for (const flag of [
+    "common",
+    "goFx",
+    "stop",
+    "lowPriority",
+    "lifebar",
+  ] as const) {
     if (typeof value[flag] !== "boolean") {
       return `a sound cue has no boolean ${flag}`;
     }
@@ -1653,16 +1664,17 @@ const SILENT_SOUND = {
 
 /**
  * A sound of a file no character owns: the common sounds (`common/common.snd`,
- * where a hit's sound is) or the lifebar's (its round, fight and KO calls).
+ * where a hit's sound is), the lifebar's (its round, fight and KO calls) or that
+ * of the effects of the prefix GO (a dizziness, a broken guard).
  * Decoded when it is first played; silent when the file lacks it.
  */
 export function sharedSound(
-  file: "common" | "lifebar",
+  file: SharedSoundFile,
   group: number,
   sample: number,
 ): Sound {
   return lazySound({ group, sample }, () =>
-    getCore().sharedSound(file === "lifebar", group, sample),
+    getCore().sharedSound(file, group, sample),
   );
 }
 

@@ -73,10 +73,10 @@ func (v *View) drawCasts(f *game.Flow) {
 	}
 }
 
-// stagePalFX is the stage's PalFX multiplication and addition: white and
-// nothing when it is not showing.
-// shortcut: its hue, its share of colour and its inversion are not drawn on the stage.
-func stagePalFX(m *game.Match) (mul, add [3]float32) {
+// modelPalFX is the PalFX multiplication and addition of a stage's 3D model:
+// white and nothing when it is not showing.
+// shortcut: its hue, its share of colour and its inversion are not drawn on the model.
+func modelPalFX(m *game.Match) (mul, add [3]float32) {
 	mul, add = [3]float32{1, 1, 1}, [3]float32{}
 	if tint := m.StageTint(); tint.On {
 		mul, add = tint.Mul, tint.Add
@@ -90,7 +90,7 @@ func (v *View) stageModel(m *game.Match, front bool) {
 	if v.model == nil {
 		return
 	}
-	mul, add := stagePalFX(m)
+	mul, add := modelPalFX(m)
 	for i := range mul {
 		mul[i] *= v.light
 	}
@@ -113,10 +113,7 @@ func (v *View) stageModel(m *game.Match, front bool) {
 func (v *View) drawLayers(f *game.Flow, idx []int) {
 	from := len(v.list.Ops)
 	defer func() { v.darken(from) }()
-	mul, add := stagePalFX(f.Match)
-	for i := range add {
-		add[i] *= mul[i] // (colour + add) * mul (v1.0.0, sprite.frag.glsl:120-123)
-	}
+	tint := f.Match.StageTint()
 	for _, i := range idx {
 		ref, p, ok := v.layers.Placement(i)
 		if !ok {
@@ -136,10 +133,7 @@ func (v *View) drawLayers(f *game.Flow, idx []int) {
 			v.list.Ops = append(v.list.Ops, Op{Kind: OpClip, Clip: [4]float32{float32(p.ClipX), float32(p.ClipY) + v.proj.shiftY, float32(p.ClipW), float32(p.ClipH)}})
 		}
 		for _, pass := range blend.Passes[:blend.Count] {
-			v.addTiles(k, p, pass, mul, false)
-			if pass.Shade == game.PassSprite && add != [3]float32{} {
-				v.addTiles(k, p, pass, add, true)
-			}
+			v.addTiles(p, layerPaint(k, pass, tint))
 		}
 		if clipped {
 			v.list.Ops = append(v.list.Ops, Op{Kind: OpNoClip})
@@ -147,14 +141,12 @@ func (v *View) drawLayers(f *game.Flow, idx []int) {
 	}
 }
 
-// addTiles adds the copies of the placed sprite that the view shows, as pass
-// says, colour being the pass's PalFX multiplication, or its addition when
-// addPass: one op for the run of them (the bounds of the copies that touch the
-// view; the others draw nothing), or one op a copy when they are turned.
-func (v *View) addTiles(k Key, p *stage.BGPlacement, pass game.LayerPass, colour [3]float32, addPass bool) {
-	shade, blend, c := layerPaint(pass, colour, addPass)
+// addTiles adds the copies of the placed sprite that the view shows, painted
+// as paint says: one op for the run of them (the bounds of the copies that
+// touch the view; the others draw nothing), or one op a copy when they are turned.
+func (v *View) addTiles(p *stage.BGPlacement, paint Op) {
 	if p.Angle != 0 {
-		v.addTurnedTiles(p, Op{Sprite: k, Shade: shade, Blend: blend, Colour: c})
+		v.addTurnedTiles(p, paint)
 		return
 	}
 	run := TileRun{
@@ -176,7 +168,8 @@ func (v *View) addTiles(k Key, p *stage.BGPlacement, pass game.LayerPass, colour
 		return
 	}
 	run.FirstX, run.CountX, run.FirstY, run.CountY = minX, maxX-minX+1, minY, maxY-minY+1
-	v.list.Ops = append(v.list.Ops, Op{Kind: OpLayerTiles, Sprite: k, Run: run, Shade: shade, Blend: blend, Colour: c})
+	paint.Kind, paint.Run = OpLayerTiles, run
+	v.list.Ops = append(v.list.Ops, paint)
 }
 
 // addTurnedTiles adds op for each copy of the placed sprite, turned about its
@@ -209,26 +202,20 @@ func touchesView(s *[6]float32) bool {
 	return right > -1 && left < ViewWidth+1 && bottom > -1 && top < ViewHeight+1
 }
 
-// layerPaint is how one pass of a layer paints its sprite: the sprite's
-// colours times colour (a PalFX's multiplication), or its black shape or its
-// grey, mixed as the pass says at the pass's weight. With addPass it paints
-// colour (a PalFX's addition) through the sprite's shape instead, mixed the
-// same way except a plain pass adds.
-func layerPaint(pass game.LayerPass, colour [3]float32, addPass bool) (Shade, game.Blend, [4]float32) {
-	if addPass {
-		blend := pass.Blend
-		if blend == game.BlendNormal {
-			blend = game.BlendAdd
-		}
-		return ShadeAddPass, blend, [4]float32{colour[0], colour[1], colour[2], pass.Weight}
+// layerPaint is how one pass of a layer paints its sprite k: the sprite changed
+// by tint, the stage's PalFX, or its black shape or its grey, mixed as the pass
+// says at the pass's weight.
+func layerPaint(k Key, pass game.LayerPass, tint game.Tint) Op {
+	op := Op{Sprite: k, Shade: ShadeTexture, Blend: pass.Blend, Colour: [4]float32{1, 1, 1, pass.Weight}}
+	switch {
+	case pass.Shade == game.PassBlack:
+		op.Colour = [4]float32{0, 0, 0, pass.Weight}
+	case pass.Shade == game.PassGrey:
+		op.Shade = ShadeGrey
+	case tint.On:
+		op.Shade, op.Tint = ShadePalFX, tint
 	}
-	switch pass.Shade {
-	case game.PassBlack:
-		return ShadeTexture, pass.Blend, [4]float32{0, 0, 0, pass.Weight}
-	case game.PassGrey:
-		return ShadeGrey, pass.Blend, [4]float32{1, 1, 1, pass.Weight}
-	}
-	return ShadeTexture, pass.Blend, [4]float32{colour[0], colour[1], colour[2], pass.Weight}
+	return op
 }
 
 // clsnLine is the thickness of a box's outline, in view pixels.

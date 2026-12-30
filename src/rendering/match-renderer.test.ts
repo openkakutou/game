@@ -97,6 +97,7 @@ function match(overrides: Partial<FlowMatch> = {}): FlowMatch {
 const plainCue = {
   channel: -1,
   common: false,
+  goFx: false,
   stop: false,
   lowPriority: false,
   lifebar: false,
@@ -856,6 +857,7 @@ describe("drawing a frame", () => {
       { ...cue, lifebar: true },
       cue,
       { ...cue, common: true },
+      { ...cue, goFx: true },
     ];
     await drawn(h, viewOf({ match: match({ cues }) }));
 
@@ -865,11 +867,12 @@ describe("drawing a frame", () => {
       "lifebar",
       "own",
       "common",
+      "goFx",
     ]);
     expect(calls[0][1]).toEqual(cues[0]);
     // The same sound again: the audio keeps one buffer for each.
     expect(calls[3][0]).toBe(calls[0][0]);
-    expect(sharedSound).toHaveBeenCalledTimes(2);
+    expect(sharedSound).toHaveBeenCalledTimes(3);
   });
 
   it("stops the fighter's sound a stop names, and plays nothing for it", async () => {
@@ -880,7 +883,7 @@ describe("drawing a frame", () => {
       viewOf({
         match: match({
           cues: [{ ...stop, stop: true, channel: 3 }],
-          soundGains: [[4, 0.7, 1.3]],
+          soundGains: [[4, 0.7, 1.3, 1, 0]],
         }),
       }),
     );
@@ -888,7 +891,9 @@ describe("drawing a frame", () => {
     expect(h.audios[0].stopSound).toHaveBeenCalledWith(
       expect.objectContaining({ slot: 1, channel: 3 }),
     );
-    expect(h.audios[0].setSoundGains).toHaveBeenCalledWith([[4, 0.7, 1.3]]);
+    expect(h.audios[0].setSoundGains).toHaveBeenCalledWith([
+      [4, 0.7, 1.3, 1, 0],
+    ]);
     expect(h.audios[0].playSound).not.toHaveBeenCalled();
   });
 

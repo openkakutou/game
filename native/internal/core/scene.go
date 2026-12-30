@@ -189,6 +189,9 @@ func appendSceneOp(b []byte, op *matchview.Op) []byte {
 			b = appendNum(b, v)
 		}
 		b = appendRGBA(b, &op.Colour)
+		if op.Shade == matchview.ShadePalFX {
+			b = appendTint(b, &op.Tint)
+		}
 	case matchview.OpClip:
 		b = append(b, "[3"...)
 		for _, v := range op.Clip {

@@ -80,10 +80,11 @@ type Fighter struct {
 
 // LoadFighter is the loader of every fighter of a match that is neither Tag
 // nor Turns (LoadTagFighter and LoadTurnsFighter do not combine with the
-// action files): its program also holds Ikemen GO's functions.zss, action.zss and
-// score.zss of the common/ folder, so the engine reports the lifebar's action messages
-// ("First attack", "Counter hit"...) as LifebarAction events, which Match turns
-// into Messages, and gives the points of the hits, the combos and the wins (Match.Scores). It loads a character from its .def, a name in fsys, including its parsed .cmd
+// action files): its program also holds Ikemen GO's functions.zss, action.zss,
+// score.zss, dizzy.zss and guardbreak.zss of the common/ folder, so the engine reports the
+// lifebar's action messages ("First attack", "Counter hit"...) as LifebarAction events, which
+// Match turns into Messages, gives the points of the hits, the combos and the wins
+// (Match.Scores), and plays a dizziness and a broken guard. It loads a character from its .def, a name in fsys, including its parsed .cmd
 // (a missing or broken .cmd falls back to an empty command file so the match
 // still starts, as on web) and its state table: every .cns/.zss state file
 // named by the .def, searched in the character folder then in searchDirs
@@ -95,7 +96,7 @@ func LoadFighter(fsys fs.FS, defName string, searchDirs ...string) (*Fighter, er
 
 // actionFiles are the files of the action loader that a content may lack: the
 // fighter then shows no message and gives no points but those of its own states, which is no fault of the character.
-var actionFiles = []string{"functions.zss", "action.zss", "score.zss", "common.cmd", "common.const"}
+var actionFiles = []string{"functions.zss", "action.zss", "dizzy.zss", "guardbreak.zss", "score.zss", "common.cmd", "common.const"}
 
 // loadActionProgram is the engine's action loader, its missing files without
 // the optional ones (actionFiles).
@@ -105,14 +106,14 @@ func loadActionProgram(fsys fs.FS, c *character.Character, defName string, searc
 }
 
 // LoadTagFighter is LoadFighter for a member of a Tag team: its program also
-// holds the engine's Tag common data (tag.zss, common.cmd, common.const).
+// holds the engine's Tag common data (tag.zss, dizzy.zss, guardbreak.zss, common.cmd, common.const).
 func LoadTagFighter(fsys fs.FS, defName string, searchDirs ...string) (*Fighter, error) {
 	return loadFighterWith(engine.LoadTagFighterProgramFS, fsys, defName, searchDirs...)
 }
 
 // LoadTurnsFighter is LoadFighter for a fighter of a match with a Turns side:
-// its program also holds the engine's Turns common data (system.zss,
-// common.const).
+// its program also holds the engine's Turns common data (system.zss, dizzy.zss,
+// guardbreak.zss, common.const).
 func LoadTurnsFighter(fsys fs.FS, defName string, searchDirs ...string) (*Fighter, error) {
 	return loadFighterWith(engine.LoadTurnsFighterProgramFS, fsys, defName, searchDirs...)
 }

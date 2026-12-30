@@ -457,15 +457,20 @@ describe("createMatchAudio", () => {
       expect(source.start).toHaveBeenCalledWith(0, 0);
     });
 
-    it("has a volume for each side, which follow the gains of its id", () => {
-      const { audio, createdGains } = started({ id: 7, left: 0.7, right: 1.3 });
+    it("has a volume for each side and a speed, which follow the gains of its id", () => {
+      const { audio, createdGains, source } = started({
+        id: 7,
+        left: 0.7,
+        right: 1.3,
+      });
       const sides = () => createdGains.slice(2).map(({ gain }) => gain.value);
       expect(sides()).toEqual([0.7, 1.3]);
       audio.setSoundGains([
-        [6, 0, 0],
-        [7, 1.2, 0.8],
+        [6, 0, 0, 3, 0],
+        [7, 1.2, 0.8, 0.5, 2],
       ]);
       expect(sides()).toEqual([1.2, 0.8]);
+      expect(source.playbackRate.value).toBe(0.5);
     });
   });
 

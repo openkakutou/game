@@ -49,6 +49,29 @@ function modeOf(mode: unknown): { shade: number; blend: number } | null {
   return { shade: mode % 4, blend: Math.floor(mode / 4) };
 }
 
+/** The nine numbers of a palette effect from `at`, or null when one is not a number. */
+function tintAt(raw: readonly unknown[], at: number): SceneTint | null {
+  if (!numbersAt(raw, at, TINT_NUMBERS)) return null;
+  const t = slice(raw, at, TINT_NUMBERS) as [
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+  ];
+  return {
+    mul: [t[0], t[1], t[2]],
+    add: [t[3], t[4], t[5]],
+    gray: t[6],
+    hue: t[7],
+    invert: t[8] !== 0,
+  };
+}
+
 function parseSprite(raw: readonly unknown[]): SceneOp | null {
   const base = 18;
   if (raw.length < base) return null;
@@ -73,25 +96,8 @@ function parseSprite(raw: readonly unknown[]): SceneOp | null {
   }
   let tint: SceneTint | null = null;
   if (hasTint) {
-    if (!numbersAt(raw, at, TINT_NUMBERS)) return null;
-    const t = slice(raw, at, TINT_NUMBERS) as [
-      number,
-      number,
-      number,
-      number,
-      number,
-      number,
-      number,
-      number,
-      number,
-    ];
-    tint = {
-      mul: [t[0], t[1], t[2]],
-      add: [t[3], t[4], t[5]],
-      gray: t[6],
-      hue: t[7],
-      invert: t[8] !== 0,
-    };
+    tint = tintAt(raw, at);
+    if (tint === null) return null;
   }
   return {
     kind: SCENE_OP.SPRITE,
@@ -112,10 +118,12 @@ function parseSprite(raw: readonly unknown[]): SceneOp | null {
 const TILES_LENGTH = 23;
 
 function parseTiles(raw: readonly unknown[]): SceneOp | null {
-  if (raw.length !== TILES_LENGTH) return null;
   if (!whole(raw[1]) || !whole(raw[2]) || !whole(raw[3])) return null;
   const mode = modeOf(raw[4]);
   if (mode === null) return null;
+  const hasTint = mode.shade === SHADE.PAL_FX;
+  const expected = TILES_LENGTH + (hasTint ? TINT_NUMBERS : 0);
+  if (raw.length !== expected) return null;
   if (!numbersAt(raw, 5, 14)) return null;
   const n = raw as number[];
   for (const count of [n[11], n[12], n[13], n[14]]) {
@@ -124,6 +132,11 @@ function parseTiles(raw: readonly unknown[]): SceneOp | null {
   if ((n[12] as number) < 0 || (n[14] as number) < 0) return null;
   const colour = colourOf(raw, 19);
   if (colour === null) return null;
+  let tint: SceneTint | null = null;
+  if (hasTint) {
+    tint = tintAt(raw, TILES_LENGTH);
+    if (tint === null) return null;
+  }
   return {
     kind: SCENE_OP.TILES,
     sheet: n[1] as number,
@@ -148,6 +161,7 @@ function parseTiles(raw: readonly unknown[]): SceneOp | null {
       shift: n[18] as number,
     },
     colour,
+    tint,
   };
 }
 

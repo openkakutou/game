@@ -45,7 +45,7 @@ const (
 	// OpLayerTiles draws the copies of the sprite Sprite of a stage layer that
 	// Run says, each a trapezoid (see TileRun.Shape) whose rows show the
 	// texture's whole width between its edges, as a floor in perspective. Shade,
-	// Blend and Colour are an OpSprite's. Only the copies that touch the view are
+	// Blend, Colour and Tint are an OpSprite's. Only the copies that touch the view are
 	// in it.
 	OpLayerTiles
 	// OpClip limits the ops that follow to Clip, x, y, width and height, until

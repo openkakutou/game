@@ -1,6 +1,7 @@
 package differential
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -771,5 +772,23 @@ func TestTimings_AMatchWithoutCallTimeHoldsIkemenGOsSixty(t *testing.T) {
 	}
 	if got := timings(enginediff.Timings{CallTime: 25}).CallTime; got != 25 {
 		t.Errorf("CallTime of 25 = %d, want 25", got)
+	}
+}
+
+// The matches are played with the effects of the prefix GO the game has: a copy that stayed behind would hide what a
+// player sees, as a match stopped by the Explods of a broken guard once was.
+func TestReference_TheGoEffectsAreTheGames(t *testing.T) {
+	for _, name := range []string{"gofx.air", "gofx.def", "gofx.sff", "gofx.snd"} {
+		kept, err := os.ReadFile(filepath.Join(referenceDir, "common", "gofx", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		shipped, err := os.ReadFile(filepath.Join("..", "..", "..", "common", "gofx", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(kept, shipped) {
+			t.Errorf("%s is not the game's: copy common/gofx to %s/common/gofx", name, referenceDir)
+		}
 	}
 }

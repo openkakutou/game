@@ -61,7 +61,7 @@ func sessionMounts(t *testing.T) [][2]string {
 	}
 	add(content, "")
 	add(kfmDir, "chars/kfm/")
-	for _, name := range []string{"common1.cns.zss", "common.snd", "fightfx.air", "fightfx.sff", "functions.zss", "action.zss", "score.zss", "common.cmd", "common.const"} {
+	for _, name := range []string{"common1.cns.zss", "common.snd", "fightfx.air", "fightfx.sff", "functions.zss", "action.zss", "dizzy.zss", "guardbreak.zss", "score.zss", "common.cmd", "common.const"} {
 		abs, err := filepath.Abs(filepath.Join(commonDir, name))
 		if err != nil {
 			t.Fatal(err)

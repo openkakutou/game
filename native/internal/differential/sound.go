@@ -19,6 +19,8 @@ const (
 	roundFight = 2 // RoundState once the fighters may move
 	// commonSound is how many ticks a sound of the common file or of the lifebar is loud for at most.
 	commonSound = 60
+	// goFxSound is the same for a sound of the prefix GO: the one of the broken guard is heard for 86 ticks.
+	goFxSound = 90
 )
 
 // Level is how loud a tick is on each side: the root mean square of its samples, 1 the loudest a file holds.
@@ -28,14 +30,17 @@ func noLevel() Level { return Level{math.NaN(), math.NaN()} }
 
 // SoundFiles are the sound files of Ikemen GO that this repository has not: nil leaves the sounds of that file out.
 type SoundFiles struct {
-	// Common is its common.snd, Lifebar the fight.snd of its own lifebar.
-	Common, Lifebar *game.CommonSounds
+	// Common is its common.snd, Lifebar the fight.snd of its own lifebar, GoFx its data/gofx/gofx.snd.
+	Common, Lifebar, GoFx *game.CommonSounds
 }
 
 // has is whether the sound c asks for can be heard.
 func (f SoundFiles) has(c game.Cue) bool {
 	if c.Common {
 		return f.Common != nil
+	}
+	if c.GoFx {
+		return f.GoFx != nil
 	}
 	return !c.Lifebar || f.Lifebar != nil
 }
@@ -69,7 +74,11 @@ func SoundLevels(m enginediff.Match, content fs.FS, files SoundFiles) ([]Level, 
 		bars.Step(match, &recordedLifebar)
 		for _, c := range match.DrainCues(nil) {
 			if !files.has(c) {
-				p.unsure = tick + commonSound
+				lasts := commonSound
+				if c.GoFx {
+					lasts = goFxSound
+				}
+				p.unsure = max(p.unsure, tick+lasts)
 				continue
 			}
 			if cueErr := p.cue(match, c); cueErr != nil {
@@ -77,7 +86,7 @@ func SoundLevels(m enginediff.Match, content fs.FS, files SoundFiles) ([]Level, 
 			}
 		}
 		if match.RoundState() < roundFight {
-			p.unsure = tick + commonSound
+			p.unsure = max(p.unsure, tick+commonSound)
 		}
 		p.setGains(match.VoiceGains())
 		level := p.tick()
@@ -118,6 +127,9 @@ func (p *soundPlayer) find(m *game.Match, c game.Cue) (character.Sound, bool) {
 	if c.Common {
 		return p.files.Common.Find(c.Group, c.Sample)
 	}
+	if c.GoFx {
+		return p.files.GoFx.Find(c.Group, c.Sample)
+	}
 	if c.Lifebar {
 		return p.files.Lifebar.Find(c.Group, c.Sample)
 	}
@@ -137,6 +149,8 @@ func (p *soundPlayer) setGains(gains []game.VoiceGain) {
 		for i := range p.voices {
 			if p.voices[i].id == g.ID {
 				p.voices[i].left, p.voices[i].right = float64(g.Left), float64(g.Right)
+				p.voices[i].looper.SetSpeed(g.FreqMul)
+				p.slots[i].Priority = g.Priority
 			}
 		}
 	}

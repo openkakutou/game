@@ -48,6 +48,16 @@ type Size struct {
 	HasAxis      bool
 }
 
+// byHeader is the size to place it with, mirrored in its sheet header's width as a fighter is, and byWidth the one mirrored
+// in its pixels' width.
+func (s Size) byHeader() game.SpriteSize {
+	return game.SpriteSize{W: s.W, H: s.H, MirrorW: s.HeaderW, AxisX: s.AxisX, AxisY: s.AxisY}
+}
+
+func (s Size) byWidth() game.SpriteSize {
+	return game.SpriteSize{W: s.W, H: s.H, MirrorW: s.W, AxisX: s.AxisX, AxisY: s.AxisY}
+}
+
 // Upload receives a sprite of the match once, decoded, to keep as a texture.
 type Upload func(k Key, pixels []color.RGBA, width, height int)
 

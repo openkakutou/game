@@ -101,6 +101,15 @@ func turned(corners [4][2]float32, px, py, deg float32) [4][2]float32 {
 	return corners
 }
 
+// placedQuad is the corners of a sprite placed p about the anchor x, y, turned about its axis.
+func placedQuad(p game.Placement, x, y float32) [4][2]float32 {
+	quad := box(x+p.X, y+p.Y, x+p.X+p.W, y+p.Y+p.H)
+	if p.Angle != 0 {
+		quad = turned(quad, x+p.PivotX, y+p.PivotY, p.Angle)
+	}
+	return quad
+}
+
 // placed is where an animation is drawn: a world position, a facing and a
 // scale.
 type placed struct {
@@ -185,12 +194,12 @@ type look struct {
 }
 
 // lookOf is the look of a sprite with the trans type and alphas given (an
-// explod's, or a fighter's Trans), over a frame with frameBlend.
-func lookOf(trans string, alpha [2]int, frameBlend string, tint game.Tint) look {
+// explod's, or a fighter's Trans), over the frame fr.
+func lookOf(trans string, alpha [2]int, fr game.ShownFrame, tint game.Tint) look {
 	if trans == "" {
-		trans, alpha = game.FrameTrans(frameBlend)
+		trans, alpha = fr.Trans, fr.Alpha
 	}
-	blend, opacity := game.SpriteBlend(trans, alpha, frameBlend)
+	blend, opacity := game.SpriteBlend(trans, alpha, string(fr.Blend))
 	l := look{blend: blend, alpha: opacity, tint: tint}
 	weight, ok := game.AddAlphaBackdrop(trans, alpha)
 	if ok {

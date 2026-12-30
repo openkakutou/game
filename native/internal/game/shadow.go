@@ -80,39 +80,35 @@ func AngleDrawn(c *evaluator.Context, facing match.Facing) (scale [2]float64, an
 
 // FrameOffset is a frame's AIR offset times fix (AnimOffsetFix), in single
 // precision as Ikemen GO multiplies it; fix 1 leaves it as it is.
-func FrameOffset(offset int, fix float64) float32 {
+func FrameOffset(offset, fix float64) float32 {
 	if fix == 1 {
 		return float32(offset)
 	}
 	return float32(offset) * float32(fix)
 }
 
-// SpriteCorners are the corners of a sprite w by h with its axis at axisX,
-// axisY and the frame's offset, drawn as a fighter draws it: its anchor at
-// (ax, ay), facing facing, scaled by scale, turned angle degrees
-// counter-clockwise about the anchor. They are the texture's top left, top
-// right, bottom right and bottom left corners (a mirrored sprite has them
+// SpriteCorners are the corners of the sprite of fr, size, drawn as a fighter draws it (ShownFrame.Place): its anchor at
+// (ax, ay). They are the texture's top left, top right, bottom right and bottom left corners (a mirrored sprite has them
 // swapped), y down.
-func SpriteCorners(fr air.Frame, w, h, axisX, axisY int, facing match.Facing, scale [2]float64, angle, ax, ay float64, offsetFix [2]float64) [4][2]float64 {
-	mirror := MirrorOf(facing, fr.Flip)
-	ox := float64(SpriteOffsetX(FrameOffset(fr.X, offsetFix[0]), w, axisX, facing, mirror))
-	oy := float64(SpriteOffsetY(FrameOffset(fr.Y, offsetFix[1]), h, axisY, mirror))
-	x0, y0 := ax+ox*scale[0], ay+oy*scale[1]
-	x1, y1 := x0+float64(w)*scale[0], y0+float64(h)*scale[1]
+func SpriteCorners(fr ShownFrame, size SpriteSize, facing match.Facing, scale [2]float64, angle, ax, ay float64, offsetFix [2]float64) [4][2]float64 {
+	p := fr.Place(size, facing, scale, angle, offsetFix)
+	x0, y0 := ax+float64(p.X), ay+float64(p.Y)
+	x1, y1 := x0+float64(p.W), y0+float64(p.H)
 	c := [4][2]float64{{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}}
-	if mirror.H {
+	if p.Mirror.H {
 		c[0], c[1], c[2], c[3] = c[1], c[0], c[3], c[2]
 	}
-	if mirror.V {
+	if p.Mirror.V {
 		c[0], c[1], c[2], c[3] = c[3], c[2], c[1], c[0]
 	}
-	if angle == 0 {
+	if p.Angle == 0 {
 		return c
 	}
-	sin, cos := math.Sincos(-angle * math.Pi / 180)
-	for i, p := range c {
-		dx, dy := p[0]-ax, p[1]-ay
-		c[i] = [2]float64{ax + dx*cos - dy*sin, ay + dx*sin + dy*cos}
+	px, py := ax+float64(p.PivotX), ay+float64(p.PivotY)
+	sin, cos := math.Sincos(-float64(p.Angle) * math.Pi / 180)
+	for i, corner := range c {
+		dx, dy := corner[0]-px, corner[1]-py
+		c[i] = [2]float64{px + dx*cos - dy*sin, py + dx*sin + dy*cos}
 	}
 	return c
 }
@@ -339,7 +335,7 @@ func (m *Match) explodCaster(slot int, e engine.Explod, priority int) caster {
 	scl := e.LocalScl()
 	c := caster{slot: slot, anim: Anim{No: e.Anim, Time: e.AnimTime, Owner: slot}, facing: e.Facing}
 	c.pos = CommonPosition(e.PlacedAt(m.EngineCamera()), scl)
-	c.scale = [2]float64{e.Scale[0] * scl, e.Scale[1] * scl}
+	c.scale, c.angle = [2]float64{e.Scale[0] * scl, e.Scale[1] * scl}, e.DrawnAngle()
 	c.offsetFix, c.priority = [2]float64{1, 1}, priority
 	c.tint, c.remaps = m.ExplodTint(slot, e), m.ExplodRemaps(slot, e)
 	c.trans = e.Trans
@@ -365,22 +361,23 @@ func (m *Match) castOf(dst []Cast, c caster) []Cast {
 	// fighter, a ChangeAnim2).
 	sprites := m.Fighter(c.slot)
 	fr, ok := m.AnimFrame(c.anim)
-	if sprites == nil || !ok || !ShowsBody(fr) {
+	if sprites == nil || !ok || !ShowsBody(fr.Frame) {
 		return dst
 	}
-	posed, is3D := m.Posed(c.anim.Owner, fr, c.facing)
+	posed, is3D := m.Posed(c.anim.Owner, fr.Frame, c.facing)
 	var sp sprite
 	if is3D {
 		picture := posed.Model.Picture()
 		sp = sprite{Width: picture.W, Height: picture.H, AxisX: picture.AxisX, AxisY: picture.AxisY}
 	} else {
-		sp, ok = m.spriteOf(sprites, fr)
+		sp, ok = m.spriteOf(sprites, fr.Frame)
 		if !ok {
 			return dst
 		}
 	}
 	bx, by := c.pos.X+c.off[0], -c.pos.Y+c.off[1]
-	body := SpriteCorners(fr, sp.Width, sp.Height, sp.AxisX, sp.AxisY, c.facing, c.scale, c.angle, bx, by, c.offsetFix)
+	size := SpriteSize{W: sp.Width, H: sp.Height, MirrorW: sp.Width, AxisX: sp.AxisX, AxisY: sp.AxisY}
+	body := SpriteCorners(fr, size, c.facing, c.scale, c.angle, bx, by, c.offsetFix)
 	unit := StageScale(m.stage, FighterSpace)
 	above := c.ground - by // the height over the ground: the draw offset is not part of it
 	base := Cast{Owner: c.slot, Group: fr.Group, Image: fr.Image, Posed: posed, Helper: c.helper, Effect: c.explod, priority: c.priority}
@@ -410,7 +407,7 @@ func (m *Match) castOf(dst []Cast, c caster) []Cast {
 	if img := m.stage.Shadow; c.shadow {
 		// 255 less the destination alpha of the Trans controller, or of the
 		// frame's blend when there is none (anim.go:1726-1730, char.go:13667).
-		alpha := 255 - evaluator.FrameDstAlpha(fr.Blend)
+		alpha := fr.shadowAlpha()
 		if c.trans != "" {
 			alpha = c.transAlpha
 		}

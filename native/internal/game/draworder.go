@@ -259,10 +259,11 @@ func (m *Match) explodsInDrawOrder() []drawnExplod {
 	return m.explodBuf
 }
 
-// addGhosts adds the ghosts of slot's afterimage, those of the oldest step
-// first, just before its fighter d: each at the priority it was recorded at, or
+// addGhosts adds the ghosts of slot's afterimage, the newest first, which is over an older one of its
+// priority, just before its fighter d: each at the priority it was recorded at, or
 // its fighter's less 2 when that is not lower, and a step lower for each step
 // back (recAndCue, char.go:1747-1773).
+// shortcut: Ikemen GO keeps the lowered priority in the trail, even when the fighter's rises again.
 func (m *Match) addGhosts(slot int, d Drawn, add func(Drawn)) {
 	m.ghostBuf[slot] = m.Ghosts(slot, m.ghostBuf[slot])
 	ghosts := m.ghostBuf[slot]
@@ -275,7 +276,7 @@ func (m *Match) addGhosts(slot int, d Drawn, add func(Drawn)) {
 			}
 		}
 	}
-	for k := len(ghosts) - 1; k >= 0; k-- {
+	for k := range ghosts {
 		priority := ghosts[k].Priority
 		if priority >= d.priority {
 			priority = d.priority - 2

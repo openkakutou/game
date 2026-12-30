@@ -102,14 +102,22 @@ func (v *voice) setGains(left, right float32) {
 	v.right.set(right)
 }
 
-// stepVoices gives the sounds that play the loudness they have now.
+// stepVoices gives the sounds that play the loudness, the speed and the priority they have now.
 func (p *Player) stepVoices(m *game.Match) {
 	for _, gain := range m.VoiceGains() {
 		for i := range p.voices {
 			if p.voices[i].id == gain.ID {
 				p.voices[i].setGains(gain.Left, gain.Right)
+				p.voices[i].setSpeed(gain.FreqMul)
+				p.slots[i].Priority = gain.Priority
 			}
 		}
+	}
+}
+
+func (v *voice) setSpeed(freqMul float64) {
+	if l := v.looper.Load(); l != nil {
+		l.SetSpeed(freqMul)
 	}
 }
 

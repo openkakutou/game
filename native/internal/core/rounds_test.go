@@ -300,7 +300,7 @@ func TestRounds_SoundCuesCarryTheFlagsThatTellWhichSoundTheyPlay(t *testing.T) {
 	c.flow.flow.Match.Member(0).Char.Sounds = []character.SoundGroup{{Index: 5, Sounds: []character.Sound{beep}}}
 	f := attack(t, c, func(f frameOf) bool { return len(f.Match["cues"].([]any)) > 0 })
 	fighterCue := f.Match["cues"].([]any)[0].(map[string]any)
-	for _, flag := range []string{"common", "stop", "lowPriority", "lifebar"} {
+	for _, flag := range []string{"common", "goFx", "stop", "lowPriority", "lifebar"} {
 		if fighterCue[flag] != false {
 			t.Errorf("a fighter's own sound has %s = %v, want false", flag, fighterCue[flag])
 		}
@@ -310,7 +310,7 @@ func TestRounds_SoundCuesCarryTheFlagsThatTellWhichSoundTheyPlay(t *testing.T) {
 	}
 	gains := f.Match["soundGains"].([]any)
 	last := gains[len(gains)-1].([]any)
-	if last[0] != fighterCue["id"] || last[1] != fighterCue["left"] || last[2] != fighterCue["right"] {
+	if last[0] != fighterCue["id"] || last[1] != fighterCue["left"] || last[2] != fighterCue["right"] || last[3] != fighterCue["freqMul"] || last[4] != fighterCue["priority"] {
 		t.Errorf("gains %v, want those of the cue that just started: %v", gains, fighterCue)
 	}
 

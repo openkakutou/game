@@ -85,6 +85,7 @@ func (s *session) appendSnapshot(b []byte, id int, hud bool) []byte {
 		b = appendInt(b, "sample", cue.Sample)
 		b = appendInt(b, "channel", cue.Channel)
 		b = appendBool(b, "common", cue.Common)
+		b = appendBool(b, "goFx", cue.GoFx)
 		b = appendBool(b, "stop", cue.Stop)
 		b = appendBool(b, "lowPriority", cue.LowPriority)
 		b = appendBool(b, "lifebar", cue.Lifebar)
@@ -110,6 +111,9 @@ func (s *session) appendSnapshot(b []byte, id int, hud bool) []byte {
 		b = strconv.AppendInt(b, gain.ID, 10)
 		b = appendNum(b, gain.Left)
 		b = appendNum(b, gain.Right)
+		b = appendNum(b, float32(gain.FreqMul))
+		b = append(b, ',')
+		b = strconv.AppendInt(b, int64(gain.Priority), 10)
 		b = append(b, ']')
 	}
 	b = append(b, `],"scene":`...)

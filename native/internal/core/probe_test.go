@@ -10,6 +10,9 @@ import (
 	"testing/fstest"
 )
 
+// actionFileNames are the files LoadFighter reads beside a character's own.
+var actionFileNames = []string{"functions.zss", "action.zss", "dizzy.zss", "guardbreak.zss", "score.zss", "common.const"}
+
 // probeChar mounts the fixture fighter's animations, sprites, commands and
 // states under chars/x/ and a def made of the given [Files] lines, and the
 // common commands every character's loader reads (data/common.cmd, found first
@@ -17,7 +20,7 @@ import (
 func probeChar(t *testing.T, c *Core, files string) {
 	t.Helper()
 	c.Mount("chars/x/common.cmd", []byte(""))
-	for _, name := range []string{"functions.zss", "action.zss", "score.zss", "common.const"} {
+	for _, name := range actionFileNames {
 		c.Mount("chars/x/"+name, []byte(""))
 	}
 	for _, ext := range []string{"air", "sff", "cmd", "cns"} {
@@ -68,15 +71,18 @@ func TestMissingFiles_ListsTheCommonCommandsWhenTheyAreNotMounted(t *testing.T) 
 	}
 }
 
-// The loader also reads the files of the lifebar's action messages and of the points, so the web
+// The loader also reads the files of the lifebar's action messages, of the points and of a dizziness and a broken guard, so the web
 // fetches them with the others.
 func TestMissingFiles_ListsTheActionFilesWhenTheyAreNotMounted(t *testing.T) {
 	c := New()
 	probeChar(t, c, "cmd = x.cmd\ncns = x.cns\nst = x.cns\n")
-	for _, name := range []string{"functions.zss", "action.zss", "score.zss", "common.const"} {
+	for _, name := range actionFileNames {
 		delete(c.files, "chars/x/"+name)
 	}
-	want := []string{"chars/x/action.zss", "chars/x/common.const", "chars/x/functions.zss", "chars/x/score.zss", "common/action.zss", "common/common.const", "common/functions.zss", "common/score.zss"}
+	want := []string{
+		"chars/x/action.zss", "chars/x/common.const", "chars/x/dizzy.zss", "chars/x/functions.zss", "chars/x/guardbreak.zss", "chars/x/score.zss",
+		"common/action.zss", "common/common.const", "common/dizzy.zss", "common/functions.zss", "common/guardbreak.zss", "common/score.zss",
+	}
 	if got := missingOf(t, c, "chars/x/x.def"); !reflect.DeepEqual(got, want) {
 		t.Errorf("files = %v, want %v", got, want)
 	}

@@ -67,7 +67,7 @@ func vertexAt(w *Window, i int) (x, y, u, v float32) {
 
 func TestTrapezoidOfEqualEdgesIsOneQuad(t *testing.T) {
 	w := &Window{}
-	w.trapezoid(&Texture{}, [6]float32{10, 40, 10, 40, 20, 30}, shadeTexture, BlendNormal, Color{1, 1, 1, 1})
+	w.trapezoid([6]float32{10, 40, 10, 40, 20, 30}, batchState{tex: &Texture{}, shade: shadeTexture, blend: BlendNormal}, Color{1, 1, 1, 1})
 	if got := len(w.verts) / floatsPerVertex; got != 6 {
 		t.Fatalf("%d vertices, want 6 (one quad)", got)
 	}
@@ -84,7 +84,7 @@ func TestTrapezoidOfEqualEdgesIsOneQuad(t *testing.T) {
 func TestTrapezoidGivesTheShaderTheDistanceAndTheWidthOfEachRow(t *testing.T) {
 	// Top edge 10..110 at y 0, bottom edge 35..85 at y 20.
 	w := &Window{}
-	w.trapezoid(&Texture{}, [6]float32{10, 100, 35, 50, 0, 20}, shadeTexture, BlendNormal, Color{1, 1, 1, 1})
+	w.trapezoid([6]float32{10, 100, 35, 50, 0, 20}, batchState{tex: &Texture{}, shade: shadeTexture, blend: BlendNormal}, Color{1, 1, 1, 1})
 	lastRow := float32(1 - texelTieBias)
 	want := [6][5]float32{
 		{10, 0, 0, 0, 100}, {110, 0, 100, 0, 100}, {85, 20, 50, lastRow, 50},
@@ -103,7 +103,7 @@ func TestTrapezoidGivesTheShaderTheDistanceAndTheWidthOfEachRow(t *testing.T) {
 func TestTrapezoidOfAMirroredSpriteRunsTheTextureTheOtherWay(t *testing.T) {
 	// A negative width starts the quad at x and goes left: u 0 is at x, u 1 at x-40.
 	w := &Window{}
-	w.trapezoid(&Texture{}, [6]float32{50, -40, 50, -40, 0, 10}, shadeTexture, BlendNormal, Color{1, 1, 1, 1})
+	w.trapezoid([6]float32{50, -40, 50, -40, 0, 10}, batchState{tex: &Texture{}, shade: shadeTexture, blend: BlendNormal}, Color{1, 1, 1, 1})
 	x0, _, u0, _ := vertexAt(w, 0)
 	x1, _, u1, _ := vertexAt(w, 1)
 	if x0 != 50 || u0 != texelTieBias || x1 != 10 || u1 != 1 {

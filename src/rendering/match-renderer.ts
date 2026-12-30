@@ -19,6 +19,7 @@ import type {
   FlowMatch,
   MatchDefs,
   SceneBody,
+  SharedSoundFile,
   SoundCue,
 } from "../wasm/core-types.ts";
 import type { StageModel } from "../wasm/stage-model-types.ts";
@@ -410,7 +411,7 @@ export function createMatchRenderer(
     prepared.audio.setSoundGains(match.soundGains);
   }
 
-  /** The sound a cue plays, from the file it names (as the native `FindCueSound`): the lifebar's, the common one, else its fighter's; undefined when the fighter has none. */
+  /** The sound a cue plays, from the file it names (as the native `FindCueSound`): the lifebar's, the common one, the GO effects', else its fighter's; undefined when the fighter has none. */
   function soundOf(
     prepared: PreparedMatch,
     match: FlowMatch,
@@ -418,6 +419,7 @@ export function createMatchRenderer(
   ): Sound | undefined {
     if (cue.lifebar) return shared(prepared, "lifebar", cue);
     if (cue.common) return shared(prepared, "common", cue);
+    if (cue.goFx) return shared(prepared, "goFx", cue);
     const fighter = match.fighters.find((f) => f.slot === cue.slot);
     if (fighter === undefined) return undefined;
     const lookup = prepared.sounds[fighter.sheet];
@@ -428,7 +430,7 @@ export function createMatchRenderer(
   /** A sound no fighter owns, the same object at each cue: the audio keeps a buffer for each. */
   function shared(
     prepared: PreparedMatch,
-    file: "common" | "lifebar",
+    file: SharedSoundFile,
     { group, sample }: SoundCue,
   ): Sound {
     const key = `${file} ${group},${sample}`;

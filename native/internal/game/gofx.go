@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/openkakutou/character"
 	"github.com/openkakutou/character/air"
 )
 
@@ -14,7 +15,7 @@ import (
 const goFxPrefix = "go"
 
 // goFxDef is the effects' file in common/, which stands for Ikemen GO's data/.
-// OpenKakutou ships none.
+// tools/common-assets makes OpenKakutou's.
 const goFxDef = "gofx/gofx.def"
 
 // GoFx are the effects of the prefix GO: those of the common states that the
@@ -27,6 +28,16 @@ type GoFx struct {
 	// Scale is the size its sprites are drawn at in the common space: fx.scale at
 	// the ratio of its localcoord (animSpriteSetup, v1.0.0, char.go:7397-7414).
 	Scale float64
+	// Sounds is its sound file.
+	Sounds *CommonSounds
+}
+
+// FindSound is the decoded sound (group, sample) of the effects; a nil GoFx has none.
+func (g *GoFx) FindSound(group, sample int) (character.Sound, bool) {
+	if g == nil {
+		return character.Sound{}, false
+	}
+	return g.Sounds.Find(group, sample)
 }
 
 // LoadGoFx reads the first effects of the prefix GO found: those the lifebar hud
@@ -69,7 +80,7 @@ func readGoFx(fsys fs.FS, def string, info, files map[string]string) *GoFx {
 	if err != nil {
 		return nil
 	}
-	return &GoFx{Anims: anims, Sprites: sprites, Scale: effectsScale(info)}
+	return &GoFx{Anims: anims, Sprites: sprites, Scale: effectsScale(info), Sounds: NewSoundFile(fsys, joinResolved(fsys, folders, files["snd"]))}
 }
 
 // effectsScale is the fx.scale of [Info], 1 without, at the ratio of its

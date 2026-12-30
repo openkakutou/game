@@ -21,6 +21,8 @@ func TestAppendScene_WritesEachOpWithOnlyTheFieldsItUses(t *testing.T) {
 			{Kind: matchview.OpSprite, Sprite: matchview.Key{Sheet: -3, Group: 2, Image: 0}, Quad: quad, Shade: matchview.ShadePalFX, Blend: game.BlendAdd, Colour: [4]float32{1, 1, 1, 1},
 				Tint: game.Tint{On: true, Mul: [3]float32{1, 0.5, 0.25}, Add: [3]float32{0, 0.125, 0}, Gray: 0.5, Hue: 0.75, Invert: true}},
 			{Kind: matchview.OpLayerTiles, Sprite: matchview.Key{Sheet: -4, Group: 0, Image: 2}, Run: matchview.TileRun{X: 10, Y: 30, StepX: 20, BottomX: 11, CountX: 2, CountY: 1, Width: 20, BottomWidth: 22, Height: 40}, Shade: matchview.ShadeGrey, Blend: game.BlendNormal, Colour: [4]float32{1, 1, 1, 0.5}},
+			{Kind: matchview.OpLayerTiles, Sprite: matchview.Key{Sheet: -4, Group: 0, Image: 2}, Run: matchview.TileRun{CountX: 1, CountY: 1, Width: 20, BottomWidth: 20, Height: 40}, Shade: matchview.ShadePalFX, Colour: [4]float32{1, 1, 1, 1},
+				Tint: game.Tint{On: true, Mul: [3]float32{1, 0, 0}, Gray: 0.75}},
 			{Kind: matchview.OpClip, Clip: [4]float32{0, 8, 320, 100}},
 			{Kind: matchview.OpNoClip},
 			{Kind: matchview.OpStageModel, Front: true},
@@ -37,6 +39,8 @@ func TestAppendScene_WritesEachOpWithOnlyTheFieldsItUses(t *testing.T) {
 		// shade 3 + 4*1 = 7, then mul, add, gray, hue, invert
 		`[1,-3,2,0,0,7,1,2,3,2,3,4,1,4,1,1,1,1,1,0.5,0.25,0,0.125,0,0.5,0.75,1],` +
 		`[2,-4,0,2,2,10,30,20,0,11,0,0,2,0,1,20,22,40,0,1,1,1,0.5],` +
+		// the tint after the colour, as a sprite's
+		`[2,-4,0,2,3,0,0,0,0,0,0,0,1,0,1,20,20,40,0,1,1,1,1,1,0,0,0,0,0,0.75,0,0],` +
 		`[3,0,8,320,100],[4],[5,1],[6,2]` +
 		`],"bodies":[[1,1,0,0,0,0,1,0,0,0,0,1,0,160,220,0,1,80,120.5,0,12]]}`
 	if got := string(appendScene(nil, l)); got != want {

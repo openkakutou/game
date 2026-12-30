@@ -1,10 +1,11 @@
 // Command common-assets generates OpenKakutou's own common effects and sounds
-// (fightfx.sff, fightfx.air, common.snd) into a folder. See README.md.
+// (fightfx.sff, fightfx.air, common.snd, and the effects of the prefix GO in gofx/) into a folder. See README.md.
 package main
 
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 
@@ -63,6 +64,17 @@ func main() {
 		os.Exit(1)
 	}
 	outputs := map[string][]byte{"fightfx.sff": files.Sff, "fightfx.air": files.Air, "common.snd": files.Snd}
+	goFx, err := BuildGoFx()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	maps.Copy(outputs, goFx)
+	err = os.MkdirAll(filepath.Join(os.Args[2], "gofx"), 0o755)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 	for name, data := range outputs {
 		err := os.WriteFile(filepath.Join(os.Args[2], name), data, 0o644)
 		if err != nil {

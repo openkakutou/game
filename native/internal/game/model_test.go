@@ -132,7 +132,7 @@ func posedOf(t testing.TB, m *Match, slot int) (Posed, bool) {
 	if !ok {
 		t.Fatalf("slot %d shows no frame", slot)
 	}
-	return m.Posed(anim.Owner, fr, m.FighterState(slot).Facing)
+	return m.Posed(anim.Owner, fr.Frame, m.FighterState(slot).Facing)
 }
 
 // Action 0 of the mannequin: Fight_Idle_Loop, ticks 0, 10, ... 50, 10 ticks each.

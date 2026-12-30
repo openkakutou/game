@@ -98,13 +98,24 @@ func (c *Core) SoundData(def string, group, sample int) SoundData {
 }
 
 // SharedSound decodes, once, the sound (group, sample) of a cue that does not
-// come from a character: from the lifebar's sound file when lifebar is set, else
-// from the common one (common/common.snd), where a hit's sound is.
-func (c *Core) SharedSound(lifebar bool, group, sample int) SoundData {
+// come from a character, from the file it names: "lifebar" for the lifebar's, "goFx" for that of the effects of the prefix
+// GO, "common" for common/common.snd, where a hit's sound is.
+func (c *Core) SharedSound(file string, group, sample int) SoundData {
 	if c.flow == nil {
 		return SoundData{Err: "no flow started"}
 	}
-	snd, err := c.flow.flow.FindCueSound(game.Cue{Group: group, Sample: sample, Common: !lifebar, Lifebar: lifebar})
+	cue := game.Cue{Group: group, Sample: sample}
+	switch file {
+	case "lifebar":
+		cue.Lifebar = true
+	case "goFx":
+		cue.GoFx = true
+	case "common":
+		cue.Common = true
+	default:
+		return SoundData{Err: "no shared sound file " + file}
+	}
+	snd, err := c.flow.flow.FindCueSound(cue)
 	if err != nil {
 		return SoundData{Err: err.Error()}
 	}

@@ -104,9 +104,10 @@ func (r *Renderer) paintMatch(f *game.Flow, l *matchview.List) {
 			}
 			run := &op.Run
 			colour := Color{op.Colour[0], op.Colour[1], op.Colour[2], op.Colour[3]}
+			state := batchState{tex: t, shade: shadeOf(op.Shade), blend: op.Blend, fx: op.Tint}
 			for ty := run.FirstY; ty < run.FirstY+run.CountY; ty++ {
 				for tx := run.FirstX; tx < run.FirstX+run.CountX; tx++ {
-					w.trapezoid(t, run.Shape(tx, ty), shadeOf(op.Shade), op.Blend, colour)
+					w.trapezoid(run.Shape(tx, ty), state, colour)
 				}
 			}
 		case matchview.OpClip:

@@ -69,7 +69,7 @@ Each one is accepted and named in a notice (`... is not supported yet, ignored`)
 | Options | Why |
 |---|---|
 | `-p3` and above, `-tmode1`, `-tmode2` | Team modes need more than one character per side in the engine. |
-| `-p<n>.lifeMax`, `.dizzyPoints`, `.guardPoints` | The engine has no per-character max life, dizzy or guard points yet. |
+| `-p<n>.lifeMax`, `.dizzyPoints`, `.guardPoints` | The game gives the engine no max life, dizzy or guard points of a player's own yet. |
 | `-p<n>.input` | No input remapping yet (backlog `022`). |
 | `-draws` | A match allows one drawn round, none in survival; the game has no option for it. |
 | `-storyboard`, `-loadmotif` | Storyboards are not played; `-loadmotif` only keeps the menus (no quick versus), as in Ikemen GO. |

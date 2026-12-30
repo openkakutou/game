@@ -5,7 +5,10 @@
 // package depends on nothing of SDL, so it is tested without a sound device.
 package musicloop
 
-import "sync/atomic"
+import (
+	"math"
+	"sync/atomic"
+)
 
 // frameBytes is the size of a frame of 16-bit stereo samples.
 const frameBytes = 4
@@ -22,13 +25,15 @@ type Options struct {
 	FreqMul                           float32
 }
 
-// Looper streams the frames of a track. Fill is for the audio thread; Done may be
+// Looper streams the frames of a track. Fill is for the audio thread; Done and SetSpeed may be
 // called from another.
 type Looper struct {
 	pcm    []byte
 	frames int
 	// pos is the position in frames, fractional at a speed other than 1.
-	pos, step float64
+	pos float64
+	// step is the bits of the speed, a float64.
+	step atomic.Uint64
 	// start and end are the loop points in frames; repeats the loops left
 	// (-1 for ever); tail is whether the track plays on to its end.
 	start, end int
@@ -46,9 +51,10 @@ type Looper struct {
 // Bgm.Open, sound.go:410-420).
 func New(pcm []byte, deviceRate int, o Options) *Looper {
 	frames := len(pcm) / frameBytes
-	l := &Looper{pcm: pcm, frames: frames, step: float64(o.FreqMul), start: 0, end: frames}
-	if o.FreqMul <= 0 {
-		l.step = 1
+	l := &Looper{pcm: pcm, frames: frames, start: 0, end: frames}
+	l.SetSpeed(1)
+	if o.FreqMul > 0 {
+		l.SetSpeed(float64(o.FreqMul))
 	}
 	if o.Loop {
 		l.repeats = -1
@@ -75,6 +81,9 @@ func New(pcm []byte, deviceRate int, o Options) *Looper {
 	return l
 }
 
+// SetSpeed changes the speed of what is left to play, 1 as in its file.
+func (l *Looper) SetSpeed(speed float64) { l.step.Store(math.Float64bits(speed)) }
+
 // Done is whether the track has played out.
 func (l *Looper) Done() bool { return l.done.Load() }
 
@@ -84,6 +93,7 @@ func (l *Looper) Done() bool { return l.done.Load() }
 // then plays on to its end once the last repeat began (Ikemen GO decides this
 // at the next call of Stream, a few milliseconds later).
 func (l *Looper) Fill(out []byte) {
+	step := math.Float64frombits(l.step.Load())
 	for at := 0; at+frameBytes <= len(out); at += frameBytes {
 		if !l.seek() {
 			clear(out[at:])
@@ -91,7 +101,7 @@ func (l *Looper) Fill(out []byte) {
 		}
 		src := int(l.pos) * frameBytes
 		copy(out[at:at+frameBytes], l.pcm[src:src+frameBytes])
-		l.pos += l.step
+		l.pos += step
 	}
 }
 

@@ -87,8 +87,10 @@ func startMatch(m enginediff.Match, content fs.FS) (*game.Match, error) {
 	}
 	setup := matchSetup(m)
 	// The recording plays with Ikemen GO's own fightfx: an Explod of an F animation
-	// it lacks is not made, so NumExplod does not count it (commitExplod).
-	setup.Effects = &game.CommonEffects{Numbers: game.FightFxNumbers(content, nil)}
+	// it lacks is not made, so NumExplod does not count it (commitExplod). The effects of the prefix GO are the
+	// game's own, which have the numbers and the lengths of Ikemen GO's: without them the engine would skip the
+	// Explods that ask for one, where the game plays them.
+	setup.Effects = &game.CommonEffects{Numbers: game.FightFxNumbers(content, nil), GoFx: game.LoadGoFx(content, nil)}
 	return game.NewMatch(fighters[0], fighters[1], st, setup)
 }
 

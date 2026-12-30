@@ -153,6 +153,15 @@ func TestLooper_AFrequencyMultiplierOfTwoSkipsEveryOtherFrame(t *testing.T) {
 	}
 }
 
+func TestLooper_SetSpeedChangesWhatIsLeftToPlay(t *testing.T) {
+	l := New(track(6), 44100, Options{SourceRate: 44100, FreqMul: 1})
+	first := play(l, 2)
+	l.SetSpeed(2)
+	if got := slices.Concat(first, play(l, 3)); !slices.Equal(got, []int{0, 1, 2, 4, -1}) {
+		t.Errorf("played %v, want 0 1 2 4 then silence", got)
+	}
+}
+
 func TestLooper_AnEmptyTrackIsDoneAtOnceWhateverItsLoop(t *testing.T) {
 	l := New(nil, 44100, opts(Options{Loop: true}))
 	if got := play(l, 3); !slices.Equal(got, []int{-1, -1, -1}) || !l.Done() {

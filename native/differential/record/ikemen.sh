@@ -45,7 +45,7 @@ fetch_ikemen() {
 	# one the game plays (its sprites aside, the .def is what matters).
 	mkdir -p "$ikemen/chars"
 	cp -r "$reference/chars/." "$ikemen/chars/"
-	fetch_kakou_pictures "$ikemen/chars"
+	fetch_own_pictures "$ikemen/chars"
 	cp "$reference/common/common1.cns" "$ikemen/data/common1.cns"
 	cp "$reference/common/common1.cns.zss" "$ikemen/data/common1.cns.zss"
 	# The stages written for the matches (Ikemen GO's own are kept, so that

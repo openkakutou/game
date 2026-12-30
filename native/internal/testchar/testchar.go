@@ -34,6 +34,9 @@ func V1Kfm(t testing.TB, reference string) fstest.MapFS {
 			t.Fatal(err)
 		}
 		for _, e := range entries {
+			if e.IsDir() {
+				continue
+			}
 			raw, err := os.ReadFile(path.Join(reference, folder, e.Name()))
 			if err != nil {
 				t.Fatal(err)

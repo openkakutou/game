@@ -312,7 +312,7 @@ func TestUpdate_CueWithKnownSamplePlaysOnAChannel(t *testing.T) {
 	if n := playing(p); n != 1 {
 		t.Errorf("playing channels = %d, want 1; warnings %v", n, *warns)
 	}
-	if c := p.samples[sampleKey{0, 5, 0, false, false}]; c == nil {
+	if c := p.samples[(sampleKey{group: 5, sample: 0})]; c == nil {
 		t.Error("the decoded sample must be cached")
 	}
 }
@@ -320,10 +320,10 @@ func TestUpdate_CueWithKnownSamplePlaysOnAChannel(t *testing.T) {
 // playUntilCached drives attacks until a sample is audible and cached.
 func playUntilCached(t *testing.T, p *Player, f *game.Flow) {
 	t.Helper()
-	for i := 0; i < 60 && (playing(p) == 0 || p.samples[sampleKey{0, 5, 0, false, false}] == nil); i++ {
+	for i := 0; i < 60 && (playing(p) == 0 || p.samples[sampleKey{group: 5, sample: 0}] == nil); i++ {
 		attackFrames(p, f, 1)
 	}
-	if playing(p) == 0 || p.samples[sampleKey{0, 5, 0, false, false}] == nil {
+	if playing(p) == 0 || p.samples[sampleKey{group: 5, sample: 0}] == nil {
 		t.Fatal("test setup: a sample should be playing and cached")
 	}
 }
@@ -354,7 +354,7 @@ func TestUpdate_RematchWithAnotherSampleBankPlaysTheNewSampleNotTheCachedOne(t *
 	f := matchFlow(t)
 	withSample(f, 0) // 1 s sample
 	playUntilCached(t, p, f)
-	if ms := soundMs(p, sampleKey{0, 5, 0, false, false}); ms < 990 || ms > 1010 {
+	if ms := soundMs(p, sampleKey{group: 5, sample: 0}); ms < 990 || ms > 1010 {
 		t.Fatalf("test setup: first chunk = %d ms, want about 1000", ms)
 	}
 	oldOwner := p.owner
@@ -379,7 +379,7 @@ func TestUpdate_RematchWithAnotherSampleBankPlaysTheNewSampleNotTheCachedOne(t *
 	}
 	waitForFight(t, f.Match)
 	playUntilCached(t, p, f)
-	if ms := soundMs(p, sampleKey{0, 5, 0, false, false}); ms < 490 || ms > 510 {
+	if ms := soundMs(p, sampleKey{group: 5, sample: 0}); ms < 490 || ms > 510 {
 		t.Errorf("cached chunk = %d ms, want about 500 (the new bank), not the previous match's 1000", ms)
 	}
 	if n := playing(p); n != 1 {
@@ -451,7 +451,7 @@ func TestUpdate_UndecodableSampleIsSkippedAndCachedAsFailure(t *testing.T) {
 	if playing(p) != 0 || len(*warns) != 1 {
 		t.Errorf("playing=%d warnings=%v, want silence and one warning", playing(p), *warns)
 	}
-	if c, ok := p.samples[sampleKey{0, 5, 0, false, false}]; !ok || c != nil {
+	if c, ok := p.samples[sampleKey{group: 5, sample: 0}]; !ok || c != nil {
 		t.Errorf("failure must be cached as a nil chunk, got %v ok=%v", c, ok)
 	}
 }
@@ -579,7 +579,7 @@ func TestUpdate_DemoPlaysTheMatchCuesWithoutTheStageMusic(t *testing.T) {
 	if mix.PlayingMusic() {
 		t.Error("the stage music plays in a demo")
 	}
-	if _, tried := p.samples[sampleKey{0, 5, 7, false, true}]; !tried {
+	if _, tried := p.samples[sampleKey{group: 5, sample: 7, lifebar: true}]; !tried {
 		t.Error("the demo match's cue was not played (its sample was never looked up)")
 	}
 	if left := f.Match.DrainCues(nil); len(left) != 0 {
@@ -593,7 +593,7 @@ func TestUpdate_DemoPlaysTheMatchCuesWithoutTheStageMusic(t *testing.T) {
 func TestUpdate_ADemoEndingForgetsTheSoundsItCached(t *testing.T) {
 	p, _ := newPlayer(t)
 	f := demoFlow(t)
-	key := sampleKey{0, 5, 7, false, true}
+	key := sampleKey{group: 5, sample: 7, lifebar: true}
 	f.Match.QueueLifebarSound(sharedlifebar.SoundRef{Group: 5, Number: 7})
 	p.Update(f)
 	if _, cached := p.samples[key]; !cached {

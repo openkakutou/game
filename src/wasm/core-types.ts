@@ -89,6 +89,8 @@ export interface SoundCue {
   channel: number;
   /** An F-prefixed PlaySnd: the sample is from common/common.snd, not the fighter's own. */
   common: boolean;
+  /** A GO-prefixed PlaySnd: the sample is from the sound file of the effects of that prefix (common/gofx/gofx.snd). */
+  goFx: boolean;
   /** Halt a sound instead of playing one: the one of `id` or, for an `id` of 0 (StopSnd), the owner's on `channel`. */
   stop: boolean;
   /** A low-priority PlaySnd, which keeps a busy channel playing. */
@@ -111,8 +113,17 @@ export interface SoundCue {
   right: number;
 }
 
-/** How loud a sound that plays is now on each side: the cue's id, left, right. */
-export type SoundGain = [id: number, left: number, right: number];
+/** How a sound that plays goes on now: the cue's id, how loud it is on each side, its speed and its priority. */
+export type SoundGain = [
+  id: number,
+  left: number,
+  right: number,
+  freqMul: number,
+  priority: number,
+];
+
+/** A sound file that no character owns. */
+export type SharedSoundFile = "common" | "lifebar" | "goFx";
 
 /** The match state to draw. */
 export interface MatchSnapshot {
@@ -221,6 +232,7 @@ export type SceneOp =
       /** The copies of a layer's sprite the view shows: see `TileRun`. */
       run: TileRun;
       colour: readonly number[];
+      tint: SceneTint | null;
     }
   | {
       kind: typeof SCENE_OP.CLIP;

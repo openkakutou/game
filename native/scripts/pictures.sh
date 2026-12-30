@@ -27,7 +27,7 @@ cp -r "$native/../common" "$work/content/common"
 cp -r "$native/testdata/reference/." "$work/content/"
 # shellcheck source=../differential/record/drawing.sh
 . "$native/differential/record/drawing.sh"
-fetch_kakou_pictures "$work/content/chars"
+fetch_own_pictures "$work/content/chars"
 put_pictures_lifebar "$work/content/data"
 
 "$here/docker.sh" go build -o .cache/pictures/game-trace ./cmd/game-trace

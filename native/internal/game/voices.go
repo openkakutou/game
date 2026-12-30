@@ -22,14 +22,30 @@ type voice struct {
 }
 
 type askedSound struct {
-	mix   evaluator.SoundMix
-	place evaluator.TargetRef
+	sample soundSample
+	mix    evaluator.SoundMix
+	place  evaluator.TargetRef
 }
 
-// VoiceGain is how loud the sound of the cue ID is now on each side: 1 as it is in its file, 0 to 2.
+// unmodified is a without what a ModifySnd changes: the volume, the speed and the priority.
+func (a askedSound) unmodified() askedSound {
+	a.mix.Volume, a.mix.FreqMul, a.mix.Priority = 0, 0, 0
+	return a
+}
+
+// soundSample is a sound of one of the files a fighter plays from.
+type soundSample struct {
+	group, sample int
+	common, goFx  bool
+}
+
+// VoiceGain is how the sound of the cue ID plays now: how loud on each side, 1 as it is in its file, 0 to 2, and the
+// speed and the priority a ModifySnd may have changed (Cue.FreqMul, Cue.Priority).
 type VoiceGain struct {
 	ID          int64
 	Left, Right float32
+	FreqMul     float64
+	Priority    int
 }
 
 // soundOwner tells apart the chars whose sounds have channels of their own: the player of a slot (helper 0) and each of
@@ -46,26 +62,33 @@ func (m *Match) startVoice(slot int, e evaluator.SoundEvent) Cue {
 	if e.AtOther {
 		v.place = e.At
 	}
-	v.asked = askedSound{v.mix, v.place}
+	v.asked = askedSound{sample: soundSample{e.Group, e.Sample, e.Common, e.GoFx}, mix: v.mix, place: v.place}
 	v = m.follow(v, e)
 	gain := m.gainOf(&v)
 	return Cue{
-		ID: v.id, Slot: slot, Owner: v.owner, Group: e.Group, Sample: e.Sample, Common: e.Common, Channel: channel, LowPriority: e.LowPriority,
+		ID: v.id, Slot: slot, Owner: v.owner, Group: e.Group, Sample: e.Sample, Common: e.Common, GoFx: e.GoFx, Channel: channel, LowPriority: e.LowPriority,
 		Priority: e.Mix.Priority, FreqMul: e.Mix.FreqMul, Plays: e.Mix.Plays, LoopStart: e.Mix.LoopStart, LoopEnd: e.Mix.LoopEnd, StartPosition: e.Mix.StartPosition,
 		Left: gain.Left, Right: gain.Right,
 	}
 }
 
 // follow gives v its id and adds it to the voices. The match does not know what the player still plays, so a sound asked
-// for on a channel whose sound it may not cut is followed beside it; asked for again and again, as a state does at each
-// tick, it is the same voice.
+// for on a channel whose sound it may not cut is followed beside it; the same sound asked for again and again, as a
+// state does at each tick, is the same voice. It takes the mix it is asked with when that changes: the engine gives a
+// sound the ModifySnd of its tick (the fading birds of common/dizzy.zss).
+// shortcut: asked for with the same mix, it keeps what an earlier ModifySnd made of it, even when it plays anew.
 func (m *Match) follow(v voice, e evaluator.SoundEvent) voice {
 	if v.channel >= 0 && e.LowPriority {
 		same := slices.IndexFunc(m.voices, func(o voice) bool {
-			return o.owner == v.owner && o.channel == v.channel && o.asked == v.asked
+			return o.owner == v.owner && o.channel == v.channel && o.asked.unmodified() == v.asked.unmodified()
 		})
 		if same >= 0 {
-			return m.voices[same]
+			followed := &m.voices[same]
+			if followed.asked != v.asked {
+				v.id = followed.id
+				*followed = v
+			}
+			return *followed
 		}
 	}
 	m.lastVoice++
@@ -90,6 +113,10 @@ func (m *Match) follow(v voice, e evaluator.SoundEvent) voice {
 func (m *Match) hasSound(e evaluator.SoundEvent, v voice) bool {
 	if e.Common {
 		return true
+	}
+	if e.GoFx {
+		_, found := m.GoFx().FindSound(e.Group, e.Sample)
+		return found
 	}
 	fighter := m.Fighter(v.owner % match.MaxPlayers)
 	if fighter == nil {
@@ -149,7 +176,7 @@ func (m *Match) gainOf(v *voice) VoiceGain {
 		gain := volume * 2 * panned
 		return float32(min(max(gain, 0), 2))
 	}
-	return VoiceGain{ID: v.id, Left: side(fromRight), Right: side(1 - fromRight)}
+	return VoiceGain{ID: v.id, Left: side(fromRight), Right: side(1 - fromRight), FreqMul: v.mix.FreqMul, Priority: v.mix.Priority}
 }
 
 // soundPlace is where the char at stands, in the common space; false once it is gone.
@@ -184,6 +211,8 @@ func (m *Match) queueStops() {
 				m.queueStop(slot, e)
 			case "SndPan":
 				m.panVoices(soundOwner(slot, e.From), e)
+			case "ModifySnd":
+				m.modifyVoices(soundOwner(slot, e.From), e)
 			}
 		}
 	}
@@ -231,7 +260,29 @@ func (m *Match) panVoices(owner int, e evaluator.ControllerEvent) {
 	}
 }
 
-// eventChannel is the channel a StopSnd or a SndPan names, -1 without one.
+// modifyVoices is a ModifySnd: the owner's sounds on its channel, all of them for -1, take the volume, the speed and
+// the priority it names (modifySnd.Run, v1.0.0, bytecode.go:13217-13350).
+func (m *Match) modifyVoices(owner int, e evaluator.ControllerEvent) {
+	channel := eventChannel(e)
+	volume, speed, priority := e.Param("volume").Values, e.Param("freqmul").Values, e.Param("priority").Values
+	for i := range m.voices {
+		v := &m.voices[i]
+		if v.owner != owner || (channel >= 0 && v.channel != channel) {
+			continue
+		}
+		if len(volume) > 0 {
+			v.mix.Volume = int(volume[0])
+		}
+		if len(speed) > 0 {
+			v.mix.FreqMul = speed[0]
+		}
+		if len(priority) > 0 {
+			v.mix.Priority = int(priority[0])
+		}
+	}
+}
+
+// eventChannel is the channel a StopSnd, a SndPan or a ModifySnd names, -1 without one.
 func eventChannel(e evaluator.ControllerEvent) int {
 	if v := e.Param("channel").Values; len(v) > 0 {
 		return int(v[0])

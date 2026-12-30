@@ -153,6 +153,7 @@ describe("the batches of a scene", () => {
           shift: 0,
         },
         colour: WHITE,
+        tint: null,
       }),
       textureOf,
     );
@@ -194,6 +195,7 @@ describe("the batches of a scene", () => {
           shift: 0,
         },
         colour: [1, 1, 1, 0.5],
+        tint: null,
       }),
       textureOf,
     );
@@ -228,6 +230,7 @@ describe("the batches of a scene", () => {
           shift: 2,
         },
         colour: WHITE,
+        tint: null,
       }),
       textureOf,
     );

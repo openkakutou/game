@@ -139,7 +139,7 @@ func TestMatch_PlacesAFightersSpriteAtItsPositionLessItsAxis(t *testing.T) {
 	if !ok {
 		t.Fatal("no frame")
 	}
-	meta, err := m.Fighter(0).Char.ResolveSprite(fr)
+	meta, err := m.Fighter(0).Char.ResolveSprite(fr.Frame)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -415,6 +415,35 @@ func TestMatch_AnExplodOfVFacingMinusOneIsUpsideDown(t *testing.T) {
 			if quad[c][0] != flipped[i][c][0] || !near(flipped[i][c][1]-axis, axis-quad[c][1]) {
 				t.Errorf("explod %d, corner %d: %v upright, %v flipped, not mirrored about row %v", i, c, quad[c], flipped[i][c], axis)
 			}
+		}
+	}
+}
+
+// An explod of angle 90 is drawn a quarter turn counter-clockwise about its axis: every side keeps its length and turns.
+func TestMatch_AnExplodIsTurnedByItsAngle(t *testing.T) {
+	v, f, _ := kfmFlow(t, 60)
+	own := func() [4][2]float32 {
+		var l List
+		v.Match(&l, f)
+		for _, op := range sprites(&l, 0) {
+			if op.Sprite.Group == 191 {
+				return op.Quad
+			}
+		}
+		t.Fatal("the intro's explod is not drawn")
+		return [4][2]float32{}
+	}
+	upright := own()
+	explods := f.Match.Explods(0)
+	for i := range explods {
+		explods[i].Angle = 90
+	}
+	turned := own()
+	for c := range upright {
+		next := (c + 1) % 4
+		x, y := upright[next][0]-upright[c][0], upright[next][1]-upright[c][1]
+		if gotX, gotY := turned[next][0]-turned[c][0], turned[next][1]-turned[c][1]; !near(gotX, y) || !near(gotY, -x) {
+			t.Errorf("side %d: %v, %v, want %v, %v", c, gotX, gotY, y, -x)
 		}
 	}
 }
@@ -1125,13 +1154,37 @@ func TestMatch_AColouredShadowIsTakenAtItsWeightTwice(t *testing.T) {
 	t.Fatal("no shadow is drawn")
 }
 
+// The stage takes the whole of a BGPalFX, its loss of colour included: the red screen of a dizziness (sinColor and
+// sinMul of dizzy.zss; stage.go:744, sprite.frag.glsl:107-123, v1.0.0).
+func TestMatch_ABGPalFXTintsTheStageAlone(t *testing.T) {
+	v, f, _ := kfmFlow(t, 60)
+	f.Match.BGPalFX = evaluator.NewPalFX(0)
+	f.Match.BGPalFX.Time, f.Match.BGPalFX.Color, f.Match.BGPalFX.Mul = 30, 0, [3]int{256, 0, 0}
+	var l List
+	v.Match(&l, f)
+	layers := 0
+	for _, op := range l.Ops {
+		if op.Kind == OpLayerTiles {
+			layers++
+			if op.Shade != ShadePalFX || op.Tint.Gray != 1 || op.Tint.Mul != [3]float32{1, 0, 0} {
+				t.Errorf("a layer is drawn with shade %v and tint %+v, want the grey of the stage times red", op.Shade, op.Tint)
+			}
+		} else if op.Shade == ShadePalFX {
+			t.Errorf("%+v takes the stage's palette effect", op)
+		}
+	}
+	if layers == 0 {
+		t.Fatal("no layer of the stage is drawn")
+	}
+}
+
 // Each copy of a turned layer turns about its own axis (src/render.go:306-345,
 // 523-531 @ v1.0.0), counter-clockwise.
 func TestAddTiles_ATurnedLayerIsOneSpriteACopy(t *testing.T) {
 	v, l := New(), List{}
 	v.list = &l
 	p := stage.BGPlacement{X: 100, Y: 50, Width: 20, Height: 10, BottomX: 100, BottomWidth: 20, CountX: 2, CountY: 1, StepX: 40, BottomStepX: 40, Angle: 90, PivotX: 100, PivotY: 50}
-	v.addTiles(Key{SheetStage, 0, 0}, &p, game.LayerPass{Weight: 1}, [3]float32{1, 1, 1}, false)
+	v.addTiles(&p, layerPaint(Key{SheetStage, 0, 0}, game.LayerPass{Weight: 1}, game.Tint{}))
 	if len(l.Ops) != 2 {
 		t.Fatalf("%d ops, want one a copy", len(l.Ops))
 	}

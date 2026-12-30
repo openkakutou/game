@@ -86,7 +86,7 @@ export interface MatchAudio {
   playSound(sound: Sound, voice: SoundVoice): void;
   /** Stops the sound of a cue's id or, for an id of 0, an owner's sound on a channel (all of its sounds under -1), every fighter's for a channel of -1, everything for an owner of -1. Never throws. */
   stopSound(stopped: Pick<SoundCue, "id" | "owner" | "channel">): void;
-  /** Gives the sounds that play the loudness they have now on each side. Never throws. */
+  /** Gives the sounds that play the loudness on each side, the speed and the priority they have now. Never throws. */
   setSoundGains(gains: readonly SoundGain[]): void;
   /**
    * Holds every sound (music and one-shots) where it is while the pause menu
@@ -367,11 +367,13 @@ export function createMatchAudio(options: MatchAudioOptions = {}): MatchAudio {
   }
 
   function setSoundGains(gains: readonly SoundGain[]): void {
-    for (const [id, left, right] of gains) {
+    for (const [id, left, right, freqMul, priority] of gains) {
       const slot = slots.find((s) => s.playing && s.id === id);
       if (!slot?.left || !slot.right) continue;
       slot.left.gain.value = left;
       slot.right.gain.value = right;
+      slot.priority = priority;
+      if (slot.source) slot.source.playbackRate.value = freqMul;
     }
   }
 

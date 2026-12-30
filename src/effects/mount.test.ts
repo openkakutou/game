@@ -16,6 +16,10 @@ function failing(ending: string) {
   };
 }
 
+const goFiles = ["def", "air", "sff", "snd"].map(
+  (extension) => `common/gofx/gofx.${extension}`,
+);
+
 describe("mountCommonEffects", () => {
   it("mounts the common hit sparks and the common sounds under common/", async () => {
     const mountFiles = vi.fn(okMount);
@@ -23,16 +27,22 @@ describe("mountCommonEffects", () => {
     expect(errors).toEqual({ sparks: "", sounds: "" });
     const mounted = mountFiles.mock.calls.flatMap(([files]) => files);
     expect(mounted).toEqual(
-      ["common/fightfx.air", "common/fightfx.sff", "common/common.snd"].map(
-        (name) => ({ name, bytes: new TextEncoder().encode(`./${name}`) }),
-      ),
+      [
+        "common/fightfx.air",
+        "common/fightfx.sff",
+        "common/common.snd",
+        ...goFiles,
+      ].map((name) => ({
+        name,
+        bytes: new TextEncoder().encode(`./${name}`),
+      })),
     );
   });
 
   it("mounts no spark when one of their files cannot be had, for an action with no sprite would draw nothing, and mounts the sounds", async () => {
     const mountFiles = vi.fn(okMount);
     const errors = await mountCommonEffects({
-      fetchBytes: failing(".sff"),
+      fetchBytes: failing("fightfx.sff"),
       mountFiles,
     });
     expect(errors).toEqual({
@@ -40,20 +50,36 @@ describe("mountCommonEffects", () => {
       sounds: "",
     });
     const mounted = mountFiles.mock.calls.flatMap(([files]) => files);
-    expect(mounted.map((file) => file.name)).toEqual(["common/common.snd"]);
+    expect(mounted.map((file) => file.name)).toEqual([
+      "common/common.snd",
+      ...goFiles,
+    ]);
   });
 
   it("mounts the sparks when the sounds cannot be had", async () => {
     const mountFiles = vi.fn(okMount);
     const errors = await mountCommonEffects({
-      fetchBytes: failing(".snd"),
+      fetchBytes: failing("common.snd"),
       mountFiles,
     });
     expect(errors).toEqual({
       sparks: "",
       sounds: "common/common.snd: 404 Not Found",
     });
-    expect(mountFiles).toHaveBeenCalledTimes(1);
+    expect(mountFiles).toHaveBeenCalledTimes(2);
+  });
+
+  it("mounts the sparks and the sounds when an effect of the prefix GO cannot be had", async () => {
+    const mountFiles = vi.fn(okMount);
+    const errors = await mountCommonEffects({
+      fetchBytes: failing("gofx.air"),
+      mountFiles,
+    });
+    expect(errors).toEqual({
+      sparks: "common/gofx/gofx.air: 404 Not Found",
+      sounds: "",
+    });
+    expect(mountFiles).toHaveBeenCalledTimes(2);
   });
 
   it("returns the core's reason when it refuses the files", async () => {

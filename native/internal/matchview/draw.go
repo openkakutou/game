@@ -28,14 +28,10 @@ func (v *View) sprite(op Op, quad [4][2]float32) {
 	v.list.Ops = append(v.list.Ops, op)
 }
 
-// looked adds sprite k, wd by ht with its top left at x, y, turned deg degrees
-// around px, py, as l says: its backdrop darkened first when l asks, then the
+// looked adds sprite k, placed p about the anchor x, y, as l says: its backdrop darkened first when l asks, then the
 // sprite, with its palette effect when it has one.
-func (v *View) looked(k Key, remaps evaluator.PalRemaps, x, y, wd, ht float32, mirror game.Mirror, l look, px, py, deg float32) {
-	quad := box(x, y, x+wd, y+ht)
-	if deg != 0 {
-		quad = turned(quad, px, py, deg)
-	}
+func (v *View) looked(k Key, remaps evaluator.PalRemaps, x, y float32, p game.Placement, l look) {
+	quad, mirror := placedQuad(p, x, y), p.Mirror
 	remap := v.usableRemap(k, v.paletteOf(k, remaps))
 	if l.darkens && l.backdrop < 1 {
 		v.sprite(Op{Sprite: k, Remap: remap, Mirror: mirror, Shade: ShadeAddPass, Blend: game.BlendDarken, Colour: [4]float32{0, 0, 0, 1 - l.backdrop}}, quad)
@@ -136,7 +132,7 @@ func (v *View) drawOwnAnim(m *game.Match, slot int, anim game.Anim, at placed, g
 // drawEffect adds the animation anim of anims, animTime ticks in, at a world
 // position and facing, with the sprites of the effects' sheet.
 func (v *View) drawEffect(sheet int, anims []air.Animation, anim, animTime int, at placed, groundY, camX float32) {
-	fr, ok := game.CurrentFrame(anims, anim, animTime)
+	fr, ok := game.ShownFrameOf(anims, anim, animTime)
 	if !ok || fr.IsBlank() {
 		return
 	}
@@ -150,15 +146,9 @@ func (v *View) drawEffect(sheet int, anims []air.Animation, anim, animTime int, 
 
 // blit adds sprite k of frame fr, whose size is size, where at places it,
 // scaled around its axis, additively when the frame asks.
-func (v *View) blit(k Key, size Size, fr air.Frame, at placed, groundY, camX float32) {
-	mirror := game.MirrorOf(at.facing, fr.Flip)
-	kx, ky := float32(at.scale[0]), float32(at.scale[1])
+func (v *View) blit(k Key, size Size, fr game.ShownFrame, at placed, groundY, camX float32) {
 	sx := ViewWidth/2 + float32(at.pos.X) - camX
 	sy := fighterScreenY(groundY, float32(at.pos.Y))
-	fix := at.fix()
-	ox := game.SpriteOffsetX(game.FrameOffset(fr.X, fix[0]), size.W, size.AxisX, at.facing, mirror)
-	oy := game.SpriteOffsetY(game.FrameOffset(fr.Y, fix[1]), size.H, size.AxisY, mirror)
-	x, y := sx+ox*kx, sy+oy*ky
-	w, h := float32(size.W)*kx, float32(size.H)*ky
-	v.looked(k, at.remaps, x, y, w, h, mirror, lookOf(at.trans, at.alpha, string(fr.Blend), at.tint), sx, sy, float32(at.angle))
+	p := fr.Place(size.byWidth(), at.facing, at.scale, at.angle, at.fix())
+	v.looked(k, at.remaps, sx, sy, p, lookOf(at.trans, at.alpha, fr, at.tint))
 }

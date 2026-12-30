@@ -5,11 +5,19 @@ Unmodified third-party files, committed whatever their licence (roadmap decision
 - Ikemen GO: github.com/ikemen-engine/Ikemen-GO @ 54d4148a728153c2097a0fb899a06812b2d3e193
 - Ikemen GO Screenpack: github.com/ikemen-engine/Ikemen-GO-Screenpack @ c3d5059a6b70f863bda906e39d1a9c8f73c4082e (Elecbyte content under Elecbyte's non-commercial terms, see its README)
 - Kakou, the project's own character: github.com/openkakutou/character-kakou @ v0.10.0 (CC BY 4.0)
+- Brakk, the project's own character: github.com/openkakutou/character-brakk @ v0.1.0 (CC BY 4.0)
 - MUGEN 1.1 install: data/common1.cns (Elecbyte)
 - Ikemen GO Elecbyte Screenpack: github.com/ikemen-engine/Ikemen_GO-Elecbyte-Screenpack @ 91e9ff0cd21def4cf1fe2780e7709e2243b82bc9 (Elecbyte fonts, CC BY-NC 3.0, test use only)
 
 | path | sha256 | source | licence |
 |---|---|---|---|
+| chars/brakk/LICENSE | 9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411 | character-brakk v0.1.0 LICENSE | CC BY 4.0, Brakk by OpenKakutou (chars/brakk/LICENSE) |
+| chars/brakk/brakk.air | 7ab61d70e6bf5ce0a8f970916064f40523c4a860e2637bd12258939a644b15a8 | character-brakk v0.1.0 brakk/brakk.air | CC BY 4.0, Brakk by OpenKakutou (chars/brakk/LICENSE) |
+| chars/brakk/brakk.cmd | 1bd90c42a34a876020cc18092430b0d1ca03a2142e41b7d647dc9322e380a4a6 | character-brakk v0.1.0 brakk/brakk.cmd | CC BY 4.0, Brakk by OpenKakutou (chars/brakk/LICENSE) |
+| chars/brakk/brakk.cns | ae0435c7abc345a91227b78bffbddae7e76c19d5febd43637c73a733d9558b45 | character-brakk v0.1.0 brakk/brakk.cns | CC BY 4.0, Brakk by OpenKakutou (chars/brakk/LICENSE) |
+| chars/brakk/brakk.def | c5c04000fb6247017b465c9fb8fe870cb029662c560faeef0b7c155ff143d458 | character-brakk v0.1.0 brakk/brakk.def | CC BY 4.0, Brakk by OpenKakutou (chars/brakk/LICENSE) |
+| chars/brakk/brakk.sff | 91b966122009b793e7edaa26fd36d5647d59914ca9d40dad531eca812411797a | written for this repository: an SFF v2 file with no picture, in place of the real one of character-brakk v0.1.0, which the comparison does not read | CC BY 4.0, Brakk by OpenKakutou (chars/brakk/LICENSE) |
+| chars/brakk/brakk.snd | 0b8ec75eaeed3a3ed59539fdf140a96ab2f6ac5b794eb2fa0d2a55b411812557 | character-brakk v0.1.0 brakk/brakk.snd | CC BY 4.0, Brakk by OpenKakutou (chars/brakk/LICENSE) |
 | chars/kakou/LICENSE | 9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411 | character-kakou v0.10.0 LICENSE | CC BY 4.0, Kakou by OpenKakutou (chars/kakou/LICENSE) |
 | chars/kakou/kakou.air | 60d54c0b246c8f6c1b80dc96f54a30625f95fca52f5a9ee75978faa5d553832e | character-kakou v0.10.0 kakou/kakou.air | CC BY 4.0, Kakou by OpenKakutou (chars/kakou/LICENSE) |
 | chars/kakou/kakou.cmd | 0767392f149ba73c70e926e103e8dac36f04411f088a641b2ba9cdd4c3feab38 | character-kakou v0.10.0 kakou/kakou.cmd | CC BY 4.0, Kakou by OpenKakutou (chars/kakou/LICENSE) |
@@ -50,6 +58,12 @@ Unmodified third-party files, committed whatever their licence (roadmap decision
 | common/functions.zss | eb93b5c79136799b21da509dbdcd7e897bd182819ee06f6683829602e9cbc00b | Ikemen GO v1.0.0 (81c6da71) data/functions.zss | MIT (LICENCE-ikemen-go.txt) |
 | common/action.zss | 5b47c678f5824806998bc0d48cd9a0fc64adcd4dda9a5dea26c3cb4349fdc60e | Ikemen GO v1.0.0 (81c6da71) data/action.zss | MIT (LICENCE-ikemen-go.txt) |
 | common/score.zss | cf8d0a8d63fe579415a9d6775e8a3cf1a353075ffdc88f2072e101ace0753707 | Ikemen GO v1.0.0 (81c6da71) data/score.zss | MIT (LICENCE-ikemen-go.txt) |
+| common/dizzy.zss | 94b43f95176e07c1daf932055903c6f6560d75c6e99d1d80473efcdc0842d82d | Ikemen GO v1.0.0 (81c6da71) data/dizzy.zss | MIT (LICENCE-ikemen-go.txt) |
+| common/gofx/gofx.air | 6ca80752739f357eb11b4b56cf37ecc22e0233a503fce79b480d023e4d0fffd7 | written for this repository: a copy of the game's common/gofx/gofx.air (common/LICENSES.md) | CC0 |
+| common/gofx/gofx.def | b9c51e4c38abca71ad40292bfe2c863a78421a1b0481c6b9b2f3fb6b17146c31 | written for this repository: a copy of the game's common/gofx/gofx.def (common/LICENSES.md) | CC0 |
+| common/gofx/gofx.sff | b5b81b9cbedfc694a41bb146d43f35481adbd03d62051ad681a4d8d93506f67e | written for this repository: a copy of the game's common/gofx/gofx.sff (common/LICENSES.md) | CC0 |
+| common/gofx/gofx.snd | b17f75728ba346291385dff9969ca8bc3f47d68ab2c732b5c3f425fd89579ab2 | written for this repository: a copy of the game's common/gofx/gofx.snd (common/LICENSES.md) | CC0 |
+| common/guardbreak.zss | 6d8a25550f491eb512128df876918e1aa91ee19d99eaace10dbc01b1e4428849 | Ikemen GO v1.0.0 (81c6da71) data/guardbreak.zss | MIT (LICENCE-ikemen-go.txt) |
 | common/common.cmd | 8a8f7700016d2ab50cfe1eba424f197ac961f068db1a16e424f767e9beed1a96 | Ikemen GO v1.0.0 (81c6da71) data/common.cmd | MIT (LICENCE-ikemen-go.txt) |
 | common/common.const | cdea2bceba6fb130be0a75bf85a13e04e782a6d74723bc6faa53a088604ffd47 | Ikemen GO v1.0.0 (81c6da71) data/common.const | MIT (LICENCE-ikemen-go.txt) |
 | LICENCE-ikemen-go-screenpack.txt | 231698bd8541d1a4503cec171bdc88c1dbbd92c146840730d5e840a1adb095f5 | Ikemen-GO-Screenpack @ c3d5059a LICENCE.txt | as stated in the file |

@@ -12,6 +12,9 @@
 | `functions.zss` | Ikemen GO, same release, `data/functions.zss`, unmodified: the functions `action.zss` and `score.zss` call, loaded with them | MIT (`LICENSE-ikemen-go.txt`) |
 | `action.zss` | Ikemen GO, same release, `data/action.zss`, unmodified: its Statedef -4 reports the lifebar's action messages ("First attack", "Counter hit"...) through the `lifebarAction` controller; loaded by the engine's action loader | MIT (`LICENSE-ikemen-go.txt`) |
 | `score.zss` | Ikemen GO, same release, `data/score.zss`, modified by OpenKakutou (the win streak bonus is given in RoundState 4, roadmap decision `061`): its Statedef -4 gives the points of the hits, the combos and the wins; loaded by the engine's action loader | MIT (`LICENSE-ikemen-go.txt`) |
+| `dizzy.zss` | Ikemen GO, same release, `data/dizzy.zss`, unmodified: the states of a dizzy fighter and what sends it there; loaded by the engine's action loader | MIT (`LICENSE-ikemen-go.txt`) |
+| `guardbreak.zss` | Ikemen GO, same release, `data/guardbreak.zss`, unmodified: the states of a fighter whose guard is broken; loaded by the engine's action loader | MIT (`LICENSE-ikemen-go.txt`) |
+| `gofx` | A folder: `gofx.def`, `gofx.air` and `gofx.snd` are original work of the OpenKakutou contributors, `gofx.sff` holds pictures of Kenney's Particle Pack (www.kenney.nl, CC0), cut, shrunk and coloured; all made by `tools/common-assets` | CC0 1.0 |
 | `LICENSE-ikemen-go.txt` | Ikemen GO's MIT license notice, same release | MIT |
 | `common.snd` | Original work of the OpenKakutou contributors, procedurally synthesised by `tools/common-assets` (no third-party samples) | CC0 1.0 |
 

@@ -74,8 +74,23 @@ play what the other matches do not. Each match shows one thing:
 | `kakou-gadgets`, `kakou-gadgets2` | the drone (a helper and its projectiles, `ModifyProjectile`), the shield, the diving kick; a throw through the shield |
 | `kakou-kfm` | against Kung Fu Man, whose space is four times smaller: throws both ways, a counter, a guarded super |
 
-The version of Kakou is fixed: `testdata/reference/chars/kakou` and `kakou_version` in `differential/record/drawing.sh`.
-With a new version, the matches that play what changed are recorded again, the others only compared. Its sprite file is replaced by one with no picture; the recorder
+## Brakk's matches
+
+Brakk is the second one ([`character-brakk`](https://github.com/openkakutou/character-brakk)), a colossus who grabs. He
+meets Kung Fu Man, and Kakou in `brakk-rage`:
+
+| match | what it shows |
+|---|---|
+| `brakk-throws` | the throw, forward and backward, the piledriver and the super: throws of several steps, the enemy bound to him, a `Gravity` given to one whose space is another |
+| `brakk-hugs` | the bear hug, broken by the buttons of the other player; the enemy comes out dizzy (`dizzy.zss`) and recovers sooner by pressing keys; a second hug too soon after leaves it steady |
+| `brakk-guard` | the strong headbutt on a guard: it breaks (`guardbreak.zss`) |
+| `brakk-rage` | the roar: red life healed, blows stronger and life better kept (`AttackMulSet`, `DefenceMulSet`); the charge goes through a strong punch; the taunt |
+| `brakk-normals` | the normal moves, the stomp |
+
+## Their versions
+
+The version of each is fixed: `testdata/reference/chars/NAME` and `own_characters` in `differential/record/drawing.sh`.
+With a new version, the matches that play what changed are recorded again, the others only compared. The sprite file is replaced by one with no picture; the recorder
 and the videos download the real one from the release.
 
 ## Recording
@@ -106,7 +121,7 @@ baseline unless `-allow-lower` is given.
 
 ## Sound
 
-`sounds.txt` of each `kakou-*` folder is the list of what the game plays, kept once the match sounds as in Ikemen GO:
+`sounds.txt` of each `kakou-*` and `brakk-*` folder is the list of what the game plays, kept once the match sounds as in Ikemen GO:
 
 ```
 221 play sound 1: own 195,0 player 1 owner 0 channel -1 left 1.600 right 0.400
@@ -119,8 +134,8 @@ own; how loud each side has become is told every 10 ticks. `TestSoundList_IsTheO
 and needs neither Ikemen GO nor a sound device. When a scenario is new or changes:
 
 1. record its loudness on Ikemen GO v1.0.0 (`differential/record/sound.sh`, below);
-2. `go run ./cmd/game-trace compare-sound -common DIR MATCHDIR`, where `DIR/common/common.snd` and `DIR/fight.snd` are
-   Ikemen GO's own files (its release's `data/common.snd` and `data/fight.snd`), so that the hits and the lifebar are compared too: find the cause of each gap;
+2. `go run ./cmd/game-trace compare-sound -common DIR MATCHDIR`, where `DIR/common/common.snd`, `DIR/fight.snd` and `DIR/gofx.snd` are
+   Ikemen GO's own files (its release's `data/common.snd`, `data/fight.snd` and `data/gofx/gofx.snd`), so that the hits, the lifebar and the common states are compared too: find the cause of each gap;
 3. `go run ./cmd/game-trace keep-sounds MATCHDIR`.
 
 `kakou-draws` has no recording of its sound: the lifebar alone speaks in it.
@@ -145,7 +160,7 @@ flowchart LR
   match --> game["the game's own cues and gains, mixed without a sound device"] --> test
 ```
 
-It shows how a sound of Ikemen GO becomes numbers a test compares. A second after each sound of the common file or of the lifebar's, and
+It shows how a sound of Ikemen GO becomes numbers a test compares. A second after each sound of the common file or of the lifebar's (a second and a half for one of the prefix GO), and
 before the fight, when the lifebar calls the round, is left out: these files of Ikemen GO are not in this repository (`compare-sound -common`
 hears them, the calls of the round excepted). In these matches the game has the level sounds of Ikemen GO's own lifebar, `recordedLifebar`.
 
@@ -166,16 +181,19 @@ What stays apart, looked at on 2026-12-29:
   `sound.go:943`). The game plays it where he stands (roadmap decision `062`); the test names these ticks.
 - With the common sounds, one window of 12 ticks each in `kakou-chain` (409), `kakou-score` (829), `kakou-zoom` (499) and
   `kakou-bars` (595) is 12 to 20 % louder than in Ikemen GO. The cause is not known.
+- With the common sounds, Brakk's matches, recorded twice on 2026-12-30: a window or a few stay 15 to 45 % apart where
+  sounds end or play over each other, in `brakk-guard` (769), `brakk-rage` (787) and `brakk-normals` (1159 to 1201). Every
+  sound is there on both sides; the late start told above would do this, which is not proven.
 
 ## Pictures
 
 The traces say where the fighters are, not what is drawn: `kakou-text` was identical at every tick while its texts were
-missing on the screen. Each match of Kakou keeps screenshots of the game in `pictures/tick-NNNN.png` (640x480), at the
+missing on the screen. Each match of Kakou and of Brakk keeps screenshots of the game in `pictures/tick-NNNN.png` (640x480), at the
 ticks where what the match shows is on the screen. The names of the files are the list of the ticks.
 
 ```mermaid
 flowchart LR
-    change["match new or changed,<br/>a new version of Kakou included"] --> film["film beside Ikemen GO v1.0.0<br/>video.sh -pictures"]
+    change["match new or changed,<br/>a new version of its characters included"] --> film["film beside Ikemen GO v1.0.0<br/>video.sh -pictures"]
     film --> look["compare every tick<br/>game-trace compare-pictures"]
     look -->|"same, or the difference is written below"| keep["keep a few ticks of the game<br/>pictures.sh -keep"]
     keep --> push["every push that touches native/ or common/, without Ikemen GO<br/>pictures.sh"]

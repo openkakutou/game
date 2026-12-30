@@ -1,7 +1,6 @@
 package matchview
 
 import (
-	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/game/native/internal/game"
 )
@@ -26,9 +25,9 @@ type Body struct {
 // shown is the sprite the fighter of slot shows for the frame fr of an animation of owner's character, facing facing:
 // its own sprite of that number, or the picture of the owner's model in the frame's pose. It reports false when there is
 // nothing to show.
-func (v *View) shown(m *game.Match, slot, owner int, fr air.Frame, facing match.Facing) (Key, Size, bool) {
+func (v *View) shown(m *game.Match, slot, owner int, fr game.ShownFrame, facing match.Facing) (Key, Size, bool) {
 	if fr.Pose != nil {
-		posed, found := m.Posed(owner, fr, facing)
+		posed, found := m.Posed(owner, fr.Frame, facing)
 		if !found {
 			return Key{}, Size{}, false
 		}

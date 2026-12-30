@@ -28,17 +28,11 @@ func (v *View) drawFighter(f *game.Flow, d game.Drawn) {
 	if hasFrame {
 		k, size, hasSprite = v.shown(m, i, d.AnimOwner, fr, fs.Facing)
 	}
-	switch fighterDrawn(hasFrame && !game.ShowsBody(fr), hasSprite) {
+	switch fighterDrawn(hasFrame && !game.ShowsBody(fr.Frame), hasSprite) {
 	case drawSprite:
-		mirror := game.MirrorOf(fs.Facing, fr.Flip)
-		ox := game.SpriteOffsetX(game.FrameOffset(fr.X, d.OffsetFix[0]), size.HeaderW, size.AxisX, fs.Facing, mirror)
-		oy := game.SpriteOffsetY(game.FrameOffset(fr.Y, d.OffsetFix[1]), size.H, size.AxisY, mirror)
-		tint := m.FighterTint(i)
 		at := angleDrawn(d.Pos, fs.Facing, m.FighterContext(i))
-		kx, ky := float32(at.scale[0]), float32(at.scale[1])
-		x, y := sx+ox*kx, sy+oy*ky
-		wd, ht := float32(size.W)*kx, float32(size.H)*ky
-		v.looked(k, m.FighterRemaps(i), x, y, wd, ht, mirror, lookOf(d.Trans, d.TransAlpha, string(fr.Blend), tint), sx, sy, float32(at.angle))
+		p := fr.Place(size.byHeader(), fs.Facing, at.scale, at.angle, d.OffsetFix)
+		v.looked(k, m.FighterRemaps(i), sx, sy, p, lookOf(d.Trans, d.TransAlpha, fr, m.FighterTint(i)))
 	case drawPlaceholder: // no sprite available: a placeholder body keeps the fighter visible
 		v.drawPlaceholder(i, sx, sy)
 	}
@@ -80,25 +74,16 @@ func (v *View) drawGhost(m *game.Match, d game.Drawn) {
 	if !found {
 		return
 	}
-	mirror := game.MirrorOf(g.Facing, fr.Flip)
 	fix := g.OffsetFix
 	if fix == ([2]float64{}) {
 		fix = [2]float64{1, 1}
 	}
-	ox := game.SpriteOffsetX(game.FrameOffset(fr.X, fix[0]), size.HeaderW, size.AxisX, g.Facing, mirror)
-	oy := game.SpriteOffsetY(game.FrameOffset(fr.Y, fix[1]), size.H, size.AxisY, mirror)
-	sx := ViewWidth/2 + float32(g.Position.X) - float32(v.camX)
-	sy := fighterScreenY(v.groundY, float32(g.Position.Y))
-	kx, ky := float32(g.Scale[0]), float32(g.Scale[1])
-	x, y := sx+ox*kx, sy+oy*ky
-	wd, ht := float32(size.W)*kx, float32(size.H)*ky
-	quad := box(x, y, x+wd, y+ht)
-	if g.Angle != 0 {
-		quad = turned(quad, sx, sy, float32(g.Angle))
-	}
+	p := fr.Place(size.byHeader(), g.Facing, g.Scale, g.Angle, fix)
+	mirror := p.Mirror
+	quad := placedQuad(p, ViewWidth/2+float32(g.Position.X)-float32(v.camX), fighterScreenY(v.groundY, float32(g.Position.Y)))
 	remap := v.usableRemap(k, v.paletteOf(k, g.Remaps))
 	trail := &m.AfterImages[d.Slot]
-	l := lookOf(trail.Trans, trail.Alpha, string(fr.Blend), game.Tint{})
+	l := lookOf(trail.Trans, trail.Alpha, fr, game.Tint{})
 	if l.darkens && l.backdrop < 1 {
 		v.sprite(Op{Sprite: k, Remap: remap, Mirror: mirror, Shade: ShadeAddPass, Blend: game.BlendDarken, Colour: [4]float32{0, 0, 0, 1 - l.backdrop}}, quad)
 	}
@@ -129,7 +114,7 @@ func (v *View) drawSpark(m *game.Match, sp game.HitSpark) {
 		}
 		anims, sheet = fighter.Char.Animations, m.SheetOf(sp.Slot)
 	}
-	fr, ok := game.CurrentFrame(anims, sp.Anim, sp.Age)
+	fr, ok := game.ShownFrameOf(anims, sp.Anim, sp.Age)
 	if !ok || fr.IsBlank() {
 		return
 	}
@@ -138,7 +123,6 @@ func (v *View) drawSpark(m *game.Match, sp game.HitSpark) {
 	if !found || !size.HasAxis {
 		return
 	}
-	mirror := game.MirrorOf(sp.Facing, fr.Flip)
 	at := game.CommonPosition(match.Position{X: sp.X, Y: sp.Y}, sp.Scl)
 	sx := ViewWidth/2 + float32(at.X) - float32(v.camX)
 	sy := fighterScreenY(v.groundY, float32(at.Y))
@@ -148,15 +132,8 @@ func (v *View) drawSpark(m *game.Match, sp game.HitSpark) {
 		// v1.0.0, char.go:7397-7414).
 		drawScl = 1
 	}
-	kx, ky := float32(drawScl*sp.Scale[0]), float32(drawScl*sp.Scale[1])
-	ox := game.SpriteOffsetX(float32(fr.X), size.W, size.AxisX, sp.Facing, mirror)
-	oy := game.SpriteOffsetY(float32(fr.Y), size.H, size.AxisY, mirror)
-	blend := game.BlendNormal
-	if game.AdditiveBlend(string(fr.Blend)) {
-		blend = game.BlendAdd
-	}
-	x, y := sx+ox*kx, sy+oy*ky
-	v.looked(k, nil, x, y, float32(size.W)*kx, float32(size.H)*ky, mirror, look{blend: blend, alpha: 1, tint: m.FillTint()}, 0, 0, 0)
+	p := fr.Place(size.byWidth(), sp.Facing, [2]float64{drawScl * sp.Scale[0], drawScl * sp.Scale[1]}, 0, [2]float64{1, 1})
+	v.looked(k, nil, sx, sy, p, lookOf("", [2]int{}, fr, m.FillTint()))
 }
 
 // drawExplod adds the explod e of slot: a common one from the fightfx sheet or
@@ -193,6 +170,7 @@ func (v *View) drawExplod(m *game.Match, d game.Drawn, e engine.Explod) {
 	}
 	at.tint = m.ExplodTint(slot, e)
 	at.remaps = m.ExplodRemaps(slot, e)
+	at.angle = e.DrawnAngle()
 	switch {
 	case e.GoFx:
 		// At the effects' own size, whatever space its fighter is written in (animSpriteSetup, v1.0.0, char.go:7397-7414).

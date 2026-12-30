@@ -6,10 +6,10 @@ github.com/golang/freetype v0.0.0-20170609003504-e2365dfdc4a0 h1:DACJavvAHhabrF0
 github.com/golang/freetype v0.0.0-20170609003504-e2365dfdc4a0/go.mod h1:E/TSTwGwJL78qG/PmXZO1EjYhfJinVAhrmmHX6Z8B9k=
 github.com/google/go-cmp v0.7.0 h1:wk8382ETsv4JYUZwIsn6YpYiWiBsYLSJiTsyBybVuN8=
 github.com/google/go-cmp v0.7.0/go.mod h1:pXiqmnSA92OHEEa9HXL2W4E7lf9JzCmGVUdgjX3N/iU=
-github.com/openkakutou/character v0.43.0 h1:/VCPwNDnZSnj0FJYVEKfe41GMJoh/cvXNEfEBoLt/QE=
-github.com/openkakutou/character v0.43.0/go.mod h1:CFwSiVqXPXemhFrpTP/VbKu+i+qfFvoYA26CBmksAWE=
-github.com/openkakutou/engine/v2 v2.130.0 h1:gNEgE34vZG/ZiKZQwb2foQtF94Nf9JTmGUheLye0Hcg=
-github.com/openkakutou/engine/v2 v2.130.0/go.mod h1:AeYkqJICvD2IHg0Hz+kwOpGlsIiQ6hPP76+nbenhxsU=
+github.com/openkakutou/character v0.44.0 h1:kLHpD9f4gczUGTKTzgat3Jk/6o/ChWrAzyCwsELZrCE=
+github.com/openkakutou/character v0.44.0/go.mod h1:CFwSiVqXPXemhFrpTP/VbKu+i+qfFvoYA26CBmksAWE=
+github.com/openkakutou/engine/v2 v2.132.0 h1:6tCQKl01YAt9OK5B6dCl8oM1WJNWZW/MH/Z10f2wk5g=
+github.com/openkakutou/engine/v2 v2.132.0/go.mod h1:AeYkqJICvD2IHg0Hz+kwOpGlsIiQ6hPP76+nbenhxsU=
 github.com/openkakutou/fnt v0.6.0 h1:YusZ5DB5gWL0k8lR9kVVtG46hHGpY4HrwW7/8MbNTRo=
 github.com/openkakutou/fnt v0.6.0/go.mod h1:PgIR/fzuIg+SGEXTsqyvu2R04t3r6F1suQkU5gtsh/4=
 github.com/openkakutou/lifebar v0.32.0 h1:S1cfKAeCQ6V1JMD4ZB2Bmlo2IGTsv/2FrAq3ytxzKPA=

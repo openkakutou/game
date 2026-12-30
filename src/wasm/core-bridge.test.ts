@@ -128,6 +128,7 @@ const loadOptions = {
 const plainCue = {
   channel: -1,
   common: false,
+  goFx: false,
   stop: false,
   lowPriority: false,
   lifebar: false,
@@ -196,7 +197,7 @@ function snapshotObject(
       },
     ],
     cues: [{ slot: 1, group: 5, sample: 0, ...plainCue }],
-    soundGains: [[1, 0.7, 1.3]],
+    soundGains: [[1, 0.7, 1.3, 1, 0]],
     scene: sceneObject(),
     ...overrides,
   };
@@ -513,7 +514,7 @@ describe("frame", () => {
       },
     ],
     ["the sound gains are missing", { soundGains: undefined }],
-    ["a sound gain has no right side", { soundGains: [[1, 1]] }],
+    ["a sound gain has no priority", { soundGains: [[1, 1, 1, 1]] }],
     ["the pause flag is missing", { paused: undefined }],
     ["the demo flag is missing", { demo: undefined }],
     ["the demo flag is not a boolean", { demo: 1 }],
@@ -2039,12 +2040,9 @@ describe("loading the core", () => {
 });
 
 describe("sharedSound", () => {
-  it.each([
-    ["common", false],
-    ["lifebar", true],
-  ] as const)(
+  it.each(["common", "lifebar", "goFx"] as const)(
     "decodes a sound of the %s file in the core when it is first read, once",
-    async (file, lifebar) => {
+    async (file) => {
       await startFlow(flowRequest, loadOptions);
       core.sharedSound.mockReturnValue({
         sampleRate: 22050,
@@ -2059,7 +2057,7 @@ describe("sharedSound", () => {
       expect([sound.group, sound.sample]).toEqual([5, 3]);
       expect(Array.from(sound.pcm)).toEqual([1, 2]);
       expect(sound.sampleRate).toBe(22050);
-      expect(core.sharedSound.mock.calls).toEqual([[lifebar, 5, 3]]);
+      expect(core.sharedSound.mock.calls).toEqual([[file, 5, 3]]);
     },
   );
 

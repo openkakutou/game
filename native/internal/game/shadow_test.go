@@ -16,7 +16,7 @@ import (
 
 // A 40 by 80 sprite with its axis at the feet, standing at x 100 on the ground.
 func TestSpriteCorners_AFighterStandingOnTheGround(t *testing.T) {
-	c := SpriteCorners(air.Frame{}, 40, 80, 20, 80, match.FacingRight, [2]float64{1, 1}, 0, 100, 0, [2]float64{1, 1})
+	c := SpriteCorners(stillFrame(air.Frame{}), SpriteSize{W: 40, H: 80, MirrorW: 40, AxisX: 20, AxisY: 80}, match.FacingRight, [2]float64{1, 1}, 0, 100, 0, [2]float64{1, 1})
 	want := [4][2]float64{{80, -80}, {120, -80}, {120, 0}, {80, 0}}
 	if c != want {
 		t.Errorf("corners = %v, want %v", c, want)
@@ -24,13 +24,13 @@ func TestSpriteCorners_AFighterStandingOnTheGround(t *testing.T) {
 }
 
 func TestSpriteCorners_FacingLeftSwapsTheTextureCornersAndScaleAndAngleTurnAboutTheAnchor(t *testing.T) {
-	c := SpriteCorners(air.Frame{}, 40, 80, 10, 80, match.FacingLeft, [2]float64{2, 1}, 0, 100, 0, [2]float64{1, 1})
+	c := SpriteCorners(stillFrame(air.Frame{}), SpriteSize{W: 40, H: 80, MirrorW: 40, AxisX: 10, AxisY: 80}, match.FacingLeft, [2]float64{2, 1}, 0, 100, 0, [2]float64{1, 1})
 	// Facing left the axis is 30 from the sprite's right edge: the sprite spans x 40..120 at scale 2... from 100-60 to 100+20.
 	want := [4][2]float64{{120, -80}, {40, -80}, {40, 0}, {120, 0}}
 	if c != want {
 		t.Errorf("left corners = %v, want %v", c, want)
 	}
-	r := SpriteCorners(air.Frame{}, 40, 80, 20, 80, match.FacingRight, [2]float64{1, 1}, 90, 100, 0, [2]float64{1, 1})
+	r := SpriteCorners(stillFrame(air.Frame{}), SpriteSize{W: 40, H: 80, MirrorW: 40, AxisX: 20, AxisY: 80}, match.FacingRight, [2]float64{1, 1}, 90, 100, 0, [2]float64{1, 1})
 	// A quarter turn counter-clockwise: the sprite's top (80 above the anchor) is now to the left.
 	if !near(r[0][0], 20) || !near(r[0][1], 20) || !near(r[2][0], 100) || !near(r[2][1], -20) {
 		t.Errorf("turned corners = %v", r)
@@ -38,7 +38,7 @@ func TestSpriteCorners_FacingLeftSwapsTheTextureCornersAndScaleAndAngleTurnAbout
 }
 
 func TestImageSpot_ShadowIsTheSpriteUpsideDownBelowTheFeetAtTheStagesScale(t *testing.T) {
-	body := SpriteCorners(air.Frame{}, 40, 80, 20, 80, match.FacingRight, [2]float64{1, 1}, 0, 100, 0, [2]float64{1, 1})
+	body := SpriteCorners(stillFrame(air.Frame{}), SpriteSize{W: 40, H: 80, MirrorW: 40, AxisX: 20, AxisY: 80}, match.FacingRight, [2]float64{1, 1}, 0, 100, 0, [2]float64{1, 1})
 	// The default shadow (y scale 0.4) of a fighter on the ground.
 	got := imageSpot{ax: 100, ay: 0, xscale: 1, yscale: 0.4}.laid(body, 100, 0)
 	want := [4][2]float64{{80, 32}, {120, 32}, {120, 0}, {80, 0}}
@@ -53,7 +53,7 @@ func TestImageSpot_ShadowIsTheSpriteUpsideDownBelowTheFeetAtTheStagesScale(t *te
 // (src/anim.go:1620-1689 @ v1.0.0): a row 80 above the feet goes 0.5 * 80 to
 // the left, and a body in the air is slanted from the ground, not from its feet.
 func TestImageSpot_AStagesXShearSlantsTheShadowFromTheGround(t *testing.T) {
-	body := SpriteCorners(air.Frame{}, 40, 80, 20, 80, match.FacingRight, [2]float64{1, 1}, 0, 100, -10, [2]float64{1, 1})
+	body := SpriteCorners(stillFrame(air.Frame{}), SpriteSize{W: 40, H: 80, MirrorW: 40, AxisX: 20, AxisY: 80}, match.FacingRight, [2]float64{1, 1}, 0, 100, -10, [2]float64{1, 1})
 	for _, yscale := range []float64{0.4, -0.4} {
 		got := imageSpot{ax: 100, ay: 4, xscale: 1, yscale: yscale, shear: 0.5, above: 10}.laid(body, 100, -10)
 		for i, want := range []float64{80 - 45, 120 - 45, 120 - 5, 80 - 5} {

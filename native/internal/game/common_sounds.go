@@ -95,8 +95,8 @@ func checkSoundFile(data []byte) error {
 var errNoSample = errors.New("no such sample")
 
 // FindCueSound returns the sample a cue plays: from the lifebar's sound file
-// for a lifebar cue, from common/common.snd for a common cue, from the cue's
-// fighter otherwise. Not found, the error says why: the sound file cannot
+// for a lifebar cue, from common/common.snd for a common cue, from the effects of
+// the prefix GO for theirs, from the cue's fighter otherwise. Not found, the error says why: the sound file cannot
 // be used, or it lacks the sample.
 func (f *Flow) FindCueSound(c Cue) (character.Sound, error) {
 	if c.Lifebar {
@@ -107,6 +107,12 @@ func (f *Flow) FindCueSound(c Cue) (character.Sound, error) {
 	}
 	if c.Common {
 		return findIn(f.CommonSounds, c)
+	}
+	if c.GoFx {
+		if f.Match == nil || f.Match.GoFx() == nil {
+			return character.Sound{}, errors.New("the content has no effects of the prefix GO")
+		}
+		return findIn(f.Match.GoFx().Sounds, c)
 	}
 	if s, ok := f.cueFighter(c).FindSound(c.Group, c.Sample); ok {
 		return s, nil

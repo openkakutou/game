@@ -25,6 +25,8 @@ type Cue struct {
 	// Common is true for an F-prefixed PlaySnd: the sample is read from
 	// common/common.snd, not from the character's own sounds.
 	Common bool
+	// GoFx is true for a GO-prefixed PlaySnd: the sample is read from the sound file of GoFx.
+	GoFx bool
 	// Channel is PlaySnd's channel, -1 when absent; LowPriority keeps a busy
 	// channel playing instead of cutting it, and so does a Priority under that of its sound (see RequestSlot).
 	Channel     int

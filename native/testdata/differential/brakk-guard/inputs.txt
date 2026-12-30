@@ -1,0 +1,26 @@
+# the guard of P2 broken by the strong headbutt, then charge and stomp guarded and not
+212 - -
+46 R -
+3 - R
+3 D R
+3 DR R
+3 Rz R
+30 - R
+120 - -
+3 D -
+3 DR -
+3 Ra -
+50 - -
+3 D -
+3 DL -
+3 Lc -
+100 - -
+3 D -
+3 DR -
+3 Rx R
+70 - R
+70 R -
+3 D -
+3 DL -
+3 Lc -
+100 - -
