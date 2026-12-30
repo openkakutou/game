@@ -54,6 +54,7 @@ func (s *flowSession) buildLifebar() {
 		s.lifebar.view.Reset()
 		s.faces = faceBoxes(f)
 	}
+	s.lifebar.view.SetPixels(s.view.W, s.view.H)
 	lifebarhud.Fill(&s.lbState, f, &s.faces)
 	s.lifebar.view.Draw(&s.lbList, &s.lbState, f.Match.Ticks())
 	s.dark.Apply(&s.lbList, f)

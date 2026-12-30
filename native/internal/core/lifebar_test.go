@@ -119,6 +119,21 @@ func TestFrame_CarriesTheLifebarMeterDrainingWithLife(t *testing.T) {
 	equalNums(t, nums(f.Lifebar.Ops[4]), 4, 42, 0, 96, 240)
 }
 
+// The page's picture is 640x480 here: the front fill is cut at one of its pixels. At 0.746 of its 128 px range, 190.98 of
+// them, it keeps 191, half a pixel of the view.
+func TestFrame_CutsTheBarsAtThePixelsOfThePage(t *testing.T) {
+	c, _ := matchOn(t, "stages/arena.def")
+	lifebarOf(t, c)
+	c.flow.flow.Match.State.Fighters[0].Health = 492
+	var f struct {
+		Lifebar *lifebarReply `json:"lifebar"`
+	}
+	if err := json.Unmarshal([]byte(c.Frame(`{"elapsedMs":16.7}`)), &f); err != nil { // one tick
+		t.Fatal(err)
+	}
+	equalNums(t, nums(f.Lifebar.Ops[4]), 4, 42.5, 0, 95.5, 240)
+}
+
 func TestFrame_ShowsTheSampleLifebarWhileTheLifebarRowIsHighlighted(t *testing.T) {
 	c := startedFlow(t)
 	enterEntry(t, c, "options")            // Options

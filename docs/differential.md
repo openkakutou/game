@@ -201,8 +201,7 @@ programs choose the pixels of a scaled sprite their own way, which moves its edg
 What stays apart, on the 16 matches of Kakou compared on 2026-12-30: of the first 999 ticks of
 each, the most a film holds, all are the same but 20, in six matches
 (`kakou-bars`, `kakou-crouching`, `kakou-gadgets`, `kakou-normals`, `kakou-score`, `kakou-zoom`), where a single square of the sparks
-or of the super's swirl differs, by the choice of pixels above. The tolerance lets one more thing pass: the end of a life
-bar is a pixel away (backlog item 201).
+or of the super's swirl differs, by the choice of pixels above.
 
 Look at the new pictures before committing them. A picture that changes while the match does not is a change of the
 drawing: say in the commit why it is right.

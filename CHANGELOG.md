@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Engine v2.130.0, lifebar v0.31.0. The flags a character gives with AssertSpecial, to itself, to another or to the whole match, are held and forgotten when Ikemen GO v1.0.0 does.
+
+### Fixed
+
+- The life, power, guard and stun bars end at the same pixel as in Ikemen GO v1.0.0, and move by one pixel of the window: they moved by steps of a 320x240 screen, three pixels in a 1280x720 window.
+
 ## [0.89.0] - 2026-12-30
 
 ### Changed

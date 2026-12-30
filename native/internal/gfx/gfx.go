@@ -14,6 +14,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"math"
 	"os"
 	"strings"
 	"unsafe"
@@ -390,10 +391,22 @@ func (w *Window) Clip(x, y, wd, ht float32) {
 	y += w.shiftY
 	sx := float32(w.view[2]) / VW
 	sy := float32(w.view[3]) / VH
-	px := w.view[0] + int32(x*sx)
-	py := w.view[1] + w.view[3] - int32((y+ht)*sy)
+	px := w.view[0] + wholePixels(x*sx)
+	py := w.view[1] + w.view[3] - wholePixels((y+ht)*sy)
 	gl.Enable(gl.SCISSOR_TEST)
-	gl.Scissor(px, py, int32(max(wd, 0)*sx), int32(max(ht, 0)*sy))
+	gl.Scissor(px, py, wholePixels(max(wd, 0)*sx), wholePixels(max(ht, 0)*sy))
+}
+
+// wholePixels is n cut to a whole number, as Ikemen GO cuts its rectangles. A number the rounding of the view's units
+// left beside a whole one is that one: 95.33 of the view, a pixel of the window, times 3.
+func wholePixels(n float32) int32 {
+	// The errors measured stay under 0.0003 pixels, for windows up to 3840 wide.
+	const rounding = 1.0 / 512
+	nearest := math.Round(float64(n))
+	if math.Abs(float64(n)-nearest) < rounding {
+		return int32(nearest)
+	}
+	return int32(n)
 }
 
 // NoClip lifts Clip.

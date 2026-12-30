@@ -232,6 +232,7 @@ func (r *Renderer) prepareLifebar(f *game.Flow) {
 		r.lifebar = newLifebarHUD(f.Lifebar, f.FS)
 	}
 	r.refreshFaces(f)
+	r.lifebar.view.SetPixels(int(r.win.view[2]), int(r.win.view[3]))
 	r.lifebar.build(f, &r.faces)
 }
 
