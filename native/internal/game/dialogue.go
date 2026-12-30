@@ -71,7 +71,14 @@ func (m *Match) BarsHidden() bool {
 
 // HidesWithBars reports that what hides with the bars is hidden: they are, or a fighter hides them (shouldHideWithBars,
 // v1.0.0, system.go:6965).
-func (m *Match) HidesWithBars() bool { return m.BarsHidden() || m.globalAsserted("nobardisplay") }
+func (m *Match) HidesWithBars() bool { return m.BarsHidden() || m.FighterHidesBars() }
+
+// FighterHidesBars reports the bars a fighter hides for all (NoBarDisplay). The calls, the combo counters and the
+// messages stay.
+func (m *Match) FighterHidesBars() bool { return m.AssertedByAny("nobardisplay") }
+
+// FighterHidesTime reports the clock a fighter hides (NoTimeDisplay).
+func (m *Match) FighterHidesTime() bool { return m.AssertedByAny("notimedisplay") }
 
 // stepDialogue follows the dialogue the engine has just played a tick of.
 func (m *Match) stepDialogue() {

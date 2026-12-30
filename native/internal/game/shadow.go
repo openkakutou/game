@@ -351,27 +351,6 @@ func (m *Match) explodCaster(slot int, e engine.Explod, priority int) caster {
 	return c
 }
 
-// AssertedByAny reports a fighter or helper asserting flag, one of the flags
-// that hold for the whole match, as globalnoshadow, which turns every shadow
-// and reflection off (GSF_globalnoshadow, system.go:3735).
-func (m *Match) AssertedByAny(flag string) bool {
-	for slot := range match.MaxPlayers {
-		if !m.Present(slot) {
-			continue
-		}
-		rt := m.runtime(slot)
-		if rt.Context.Asserted.Has(flag) {
-			return true
-		}
-		for i := range rt.Helpers {
-			if rt.Helpers[i].Context.Asserted.Has(flag) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 // castOf appends c's reflection and shadow when the stage asks for them
 // (char.go:13629-13755).
 func (m *Match) castOf(dst []Cast, c caster) []Cast {

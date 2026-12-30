@@ -1,6 +1,7 @@
 package game
 
 import (
+	"github.com/openkakutou/engine/v2"
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/round"
 	"github.com/openkakutou/game/native/internal/mode"
@@ -156,16 +157,16 @@ var finishes = map[round.Outcome]view.Finish{
 // roundfreeze, a dialogue plays or the shutter of a skipped intro closes
 // (FightScreenRound.act, fightscreen.go:3563-3632).
 func (m *Match) roundClock() (clock view.RoundClock, running bool) {
-	if m.clock() == nil || m.globalAsserted("roundfreeze") || m.dialogueActive() || m.shutterCloses() {
+	if m.clock() == nil || m.AssertedByAny("roundfreeze") || m.dialogueActive() || m.shutterCloses() {
 		return view.RoundClock{}, false
 	}
 	return view.RoundClock{
 		Intro:      m.clock().Intro(),
 		Finish:     finishes[m.DecidedResult().Outcome],
-		SkipRound:  m.globalAsserted("skiprounddisplay"),
-		SkipFight:  m.globalAsserted("skipfightdisplay"),
-		SkipFinish: m.globalAsserted("skipkodisplay"),
-		SkipWin:    m.globalAsserted("skipwindisplay"),
+		SkipRound:  m.AssertedByAny("skiprounddisplay"),
+		SkipFight:  m.AssertedByAny("skipfightdisplay"),
+		SkipFinish: m.AssertedByAny("skipkodisplay"),
+		SkipWin:    m.AssertedByAny("skipwindisplay"),
 	}, true
 }
 
@@ -191,21 +192,13 @@ func (m *Match) shutterCloses() bool {
 	return next == *clock
 }
 
-// globalAsserted reports a global AssertSpecial flag, which any fighter or
-// helper raises for all.
-func (m *Match) globalAsserted(flag string) bool {
+// AssertedByAny reports a global AssertSpecial flag, which any fighter or
+// helper raises for all. One that a pause holds raises none
+// (engine.GlobalAsserted).
+func (m *Match) AssertedByAny(flag string) bool {
 	for slot := range match.MaxPlayers {
-		if !m.Present(slot) {
-			continue
-		}
-		rt := m.runtime(slot)
-		if rt.Context.Asserted.Has(flag) {
+		if m.Present(slot) && engine.GlobalAsserted(m.runtime(slot), flag) {
 			return true
-		}
-		for i := range rt.Helpers {
-			if rt.Helpers[i].Context.Asserted.Has(flag) {
-				return true
-			}
 		}
 	}
 	return false

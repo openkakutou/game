@@ -1,8 +1,8 @@
 # Sourced by ikemen.sh and scripts/pictures.sh: what they draw with. Kakou's sprite file, which testdata/reference has
 # without its pictures (PROVENANCE.md), and the lifebar of the kept pictures. The caller sets native (the path of
 # native/) and work, an absolute folder. It needs curl, unzip and sha256sum.
-kakou_version="0.9.0"
-kakou_zip_sha="5beedd2999d905c484b2a87a64903772356e61502605ab36eb1b6ae8a06d869c"
+kakou_version="0.10.0"
+kakou_zip_sha="a0c1c0b200742bd1b2c61ea50ce7b35ca1ca3dff842f3ae57dc062737825e1e4"
 
 # fetch_kakou_pictures CHARS puts Kakou's real sprite file in the characters folder CHARS.
 fetch_kakou_pictures() {

@@ -7,9 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.89.0] - 2026-12-30
+
 ### Changed
 
-- Engine v2.128.0. The fights are the same; Reset Positions in a later round, where a mode offers it, no longer has the characters forget the rounds already won.
+- Engine v2.129.0, lifebar v0.30.0. The fights are the same; Reset Positions in a later round, where a mode offers it, no longer has the characters forget the rounds already won.
+
+### Fixed
+
+- A character that hides the bars of the screen, for all or only its own, during a super or an introduction for instance, now does so, as in Ikemen GO. The calls and the combo counters stay.
+- A stage, a foreground or the shadows a character hides show again while a pause holds that character, as in Ikemen GO.
 
 ## [0.88.0] - 2026-12-30
 
@@ -1149,7 +1156,8 @@ Fights follow the last stable release of Ikemen GO, v1.0.0, no longer a developm
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.88.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.89.0...HEAD
+[0.89.0]: https://github.com/openkakutou/game/compare/v0.88.0...v0.89.0
 [0.88.0]: https://github.com/openkakutou/game/compare/v0.87.0...v0.88.0
 [0.87.0]: https://github.com/openkakutou/game/compare/v0.86.0...v0.87.0
 [0.86.0]: https://github.com/openkakutou/game/compare/v0.85.0...v0.86.0

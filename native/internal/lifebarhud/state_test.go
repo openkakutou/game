@@ -3,6 +3,7 @@ package lifebarhud
 import (
 	"testing"
 
+	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/lifebar"
@@ -237,5 +238,29 @@ func TestFill_GivesTheRedLifeOfEachFighter(t *testing.T) {
 	Fill(&st, f, &faces)
 	if got := st.Sides[1].Fighters[0]; got.RedLife != 730 || !got.RedLifeOn {
 		t.Errorf("red life %d on %v, want 730 on", got.RedLife, got.RedLifeOn)
+	}
+}
+
+// What a fighter hides of its own is for it alone; the bars and the clock are hidden by anyone, for all.
+func TestFill_TheFightersHideTheirPartsAndTheMatchs(t *testing.T) {
+	f := teamOfTwoMatch(t, simul2, game.LoadFighter, 3)
+	var faces view.Faces
+	for _, c := range []struct {
+		flag        string
+		own, shared view.Parts
+	}{
+		{"nolifebardisplay", view.PartLife, 0}, {"nopowerbardisplay", view.PartPower, 0}, {"noguardbardisplay", view.PartGuard, 0},
+		{"nostunbardisplay", view.PartStun, 0}, {"nofacedisplay", view.PartFace, 0}, {"nonamedisplay", view.PartName, 0},
+		{"nowinicondisplay", view.PartWinIcons, 0}, {"nocombodisplay", view.PartCombo, 0}, {"nolifebaraction", view.PartMessages, 0},
+		{"nobardisplay", 0, view.PartBars}, {"notimedisplay", 0, view.PartTime}, {"nowalk", 0, 0},
+	} {
+		ctx := f.Match.FighterContext(2)
+		ctx.Asserted = evaluator.AssertFlagSet(c.flag)
+		var st view.State
+		Fill(&st, f, &faces)
+		ctx.Asserted = evaluator.AssertFlags{}
+		if own := st.Sides[0].Fighters[1].Hidden; own != c.own || st.Hidden != c.shared || st.Sides[0].Fighters[0].Hidden != 0 {
+			t.Errorf("%s: the fighter hides %b, its partner %b, the match %b, want %b, 0 and %b", c.flag, own, st.Sides[0].Fighters[0].Hidden, st.Hidden, c.own, c.shared)
+		}
 	}
 }

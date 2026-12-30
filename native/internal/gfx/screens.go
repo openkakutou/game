@@ -205,7 +205,7 @@ func (r *Renderer) drawHUD(f *game.Flow) {
 	switch {
 	case f.BarsHidden():
 	case f.Lifebar == nil:
-		if !f.Match.BarsHidden() {
+		if !f.Match.HidesWithBars() {
 			r.drawBuiltInBars(f)
 		}
 	default:

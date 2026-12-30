@@ -1,0 +1,13 @@
+# The bars Kakou hides (down and start): its life bar, its power bar, the clock, all the bars; then on the other side, while player 1 plays its super: a pause gives them back. One line per run: <frames> <p1> <p2>. The fight starts at tick 208.
+212 - -
+3 Ds -
+170 - -
+3 - Ds
+82 - -
+3 D -
+3 DR -
+3 R -
+3 D -
+3 DR -
+3 Rx -
+220 - -

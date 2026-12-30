@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # The bars a fighter hides
@@ -12,7 +12,7 @@ In Ikemen GO v1.0.0, `FightScreen.draw` (fightscreen.go:5632-5835) leaves out wi
 631 state files of the collection `ikemen-quick-versus` contain `nobardisplay` (counted with grep, 2026-12-29): supers and introductions, probably, not looked at one by one.
 
 ## Acceptance Criteria
-- [ ] `nobardisplay` hides what v1.0.0 hides, and keeps the rest, in both builds
-- [ ] Each flag of one part hides that part of the fighter who asserts it
-- [ ] The level sounds are silent under `nobardisplay` and `nopowerbardisplay`
-- [ ] A film of a match where a fighter hides the bars is the same beside v1.0.0
+- [x] `nobardisplay` hides what v1.0.0 hides, and keeps the rest, in both builds
+- [x] Each flag of one part hides that part of the fighter who asserts it
+- The game plays no level sound at all: moved to item 203
+- [x] A film of a match where a fighter hides the bars is the same beside v1.0.0

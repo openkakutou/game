@@ -1322,7 +1322,7 @@ func (m *Match) moveCamera(targets CameraTargets) {
 // cameraFrozen reports an AssertSpecial camerafreeze, a global flag any
 // fighter or helper raises (camera.go:346, compiler_functions.go:284).
 func (m *Match) cameraFrozen() bool {
-	return m.globalAsserted("camerafreeze")
+	return m.AssertedByAny("camerafreeze")
 }
 
 // cameraTargets are what the fighters' contexts give the camera, as the

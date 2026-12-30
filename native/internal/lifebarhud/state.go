@@ -29,6 +29,7 @@ func Fill(st *view.State, f *game.Flow, faces *view.Faces) {
 	// is the darkest), the engine's count its fade out.
 	st.RoundTicks, st.FadeOutTicks = m.Ticks(), m.FadeOutFrames()
 	st.BarsHidden = m.BarsHidden()
+	st.Hidden = hiddenOfMatch(m)
 	f.FillCalls(st)
 	f.FillMode(st)
 	fillTexts(st, m)
@@ -72,7 +73,46 @@ func barFighter(m *game.Match, slot int) view.Fighter {
 		LifeMax: m.LifeMaxOf(slot),
 		Power:   view.PowerLevel{Value: float64(st.Power), Max: float64(m.PowerMaxOf(slot))},
 		Sheet:   m.SheetOf(slot),
+		Hidden:  hiddenBy(ctx),
 	}
+}
+
+// partFlags are the AssertSpecial flags a fighter hides a part of its own lifebar with (FightScreen.draw, v1.0.0,
+// fightscreen.go:5632-5828).
+var partFlags = [...]struct {
+	flag string
+	part view.Parts
+}{
+	{"nolifebardisplay", view.PartLife},
+	{"nopowerbardisplay", view.PartPower},
+	{"noguardbardisplay", view.PartGuard},
+	{"nostunbardisplay", view.PartStun},
+	{"nofacedisplay", view.PartFace},
+	{"nonamedisplay", view.PartName},
+	{"nowinicondisplay", view.PartWinIcons},
+	{"nocombodisplay", view.PartCombo},
+	{"nolifebaraction", view.PartMessages},
+}
+
+// hiddenBy are the parts of its lifebar the fighter hides.
+func hiddenBy(ctx *evaluator.Context) (hidden view.Parts) {
+	for _, p := range partFlags {
+		if ctx.Asserted.Has(p.flag) {
+			hidden |= p.part
+		}
+	}
+	return hidden
+}
+
+// hiddenOfMatch are the parts any fighter hides for all: the bars (fightscreen.go:5633) and the clock (5774).
+func hiddenOfMatch(m *game.Match) (hidden view.Parts) {
+	if m.FighterHidesBars() {
+		hidden |= view.PartBars
+	}
+	if m.FighterHidesTime() {
+		hidden |= view.PartTime
+	}
+	return hidden
 }
 
 func nameOf(f *game.Fighter) string {

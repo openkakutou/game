@@ -67,6 +67,7 @@ play what the other matches do not. Each match shows one thing:
 | `kakou-score` | the moves that give points of their own (taunt, counter, drone, super, throw), with the bonuses of `score.zss` |
 | `kakou-draws` | three rounds drawn on time: nobody wins the first, each side the next two, and the match ends at 2 to 2 |
 | `kakou-text` | the texts Kakou writes on the screen (taunt, drone), on each side. The recording holds no text: its pictures do |
+| `kakou-bars` | the bars Kakou hides (down and start): its own, the clock, then all, from each side; a pause gives them back. The recording holds no bar: its pictures do |
 | `kakou-throws` | the throw, forward and backward |
 | `kakou-gadgets`, `kakou-gadgets2` | the drone (a helper and its projectiles, `ModifyProjectile`), the shield, the diving kick; a throw through the shield |
 | `kakou-kfm` | against Kung Fu Man, whose space is four times smaller: throws both ways, a counter, a guarded super |
@@ -156,8 +157,8 @@ What stays apart, looked at on 2026-12-29:
 - `kakou-kfm`, ticks 799 to 840: v1.0.0 plays the sound of the counter's hits on the wrong side. The sound follows the
   fighter hit but keeps the scale he had, and Kung Fu Man changes scale when the counter takes him (`char.go:11553`,
   `sound.go:943`). The game plays it where he stands (roadmap decision `062`); the test names these ticks.
-- With the common sounds, one window of 12 ticks each in `kakou-chain` (409), `kakou-score` (829) and `kakou-zoom` (499)
-  is 12 to 17 % louder than in Ikemen GO. The cause is not known.
+- With the common sounds, one window of 12 ticks each in `kakou-chain` (409), `kakou-score` (829), `kakou-zoom` (499) and
+  `kakou-bars` (595) is 12 to 20 % louder than in Ikemen GO. The cause is not known.
 
 ## Pictures
 
@@ -197,9 +198,9 @@ With `-pictures` both programs draw the lifebar of `testdata/pictures/lifebar` a
 window. `compare-pictures` compares the mean color of squares of 8 pixels, with a tolerance of 40 out of 255: the two
 programs choose the pixels of a scaled sprite their own way, which moves its edges by one pixel.
 
-What stays apart, on the 15 matches of Kakou compared on 2026-12-30: of the first 999 ticks of
-each, the most a film holds, all are the same but 17, in five matches
-(`kakou-crouching`, `kakou-gadgets`, `kakou-normals`, `kakou-score`, `kakou-zoom`), where a single square of the sparks
+What stays apart, on the 16 matches of Kakou compared on 2026-12-30: of the first 999 ticks of
+each, the most a film holds, all are the same but 20, in six matches
+(`kakou-bars`, `kakou-crouching`, `kakou-gadgets`, `kakou-normals`, `kakou-score`, `kakou-zoom`), where a single square of the sparks
 or of the super's swirl differs, by the choice of pixels above. The tolerance lets one more thing pass: the end of a life
 bar is a pixel away (backlog item 201).
 

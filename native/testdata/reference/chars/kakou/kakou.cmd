@@ -257,6 +257,14 @@ trigger1 = command = "BB"
 trigger1 = statetype = S
 trigger1 = ctrl
 
+[State -1, Lights out]
+type = ChangeState
+value = 196
+triggerall = command = "start"
+triggerall = command = "holddown"
+trigger1 = statetype != A
+trigger1 = ctrl
+
 [State -1, Taunt]
 type = ChangeState
 value = 195

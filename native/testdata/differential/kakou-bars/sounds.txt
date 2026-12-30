@@ -1,0 +1,191 @@
+213 play sound 1: own 195,0 player 1 owner 0 channel -1 left 1.131 right 0.869
+243 play sound 2: own 195,0 player 1 owner 0 channel -1 left 1.131 right 0.869
+273 play sound 3: own 195,0 player 1 owner 0 channel -1 left 1.131 right 0.869
+303 play sound 4: own 195,0 player 1 owner 0 channel -1 left 1.131 right 0.869
+333 play sound 5: own 195,0 player 1 owner 0 channel -1 left 1.131 right 0.869
+386 play sound 6: own 195,0 player 2 owner 1 channel -1 left 0.869 right 1.131
+416 play sound 7: own 195,0 player 2 owner 1 channel -1 left 0.869 right 1.131
+446 play sound 8: own 195,0 player 2 owner 1 channel -1 left 0.869 right 1.131
+476 play sound 9: own 195,0 player 2 owner 1 channel -1 left 0.869 right 1.131
+480 sound 1 left 1.123 right 0.877
+480 sound 2 left 1.123 right 0.877
+480 sound 3 left 1.123 right 0.877
+480 sound 4 left 1.123 right 0.877
+480 sound 5 left 1.123 right 0.877
+490 play sound 10: own 40,0 player 1 owner 0 channel -1 left 1.000 right 1.000
+536 play sound 11: own 10,1 player 1 owner 0 channel -1 left 1.106 right 0.894
+540 sound 1 left 1.038 right 0.962
+540 sound 2 left 1.038 right 0.962
+540 sound 3 left 1.038 right 0.962
+540 sound 4 left 1.038 right 0.962
+540 sound 5 left 1.038 right 0.962
+540 sound 11 left 1.038 right 0.962
+544 play sound 12: common 5,2 player 1 owner 0 channel -1 left 0.869 right 1.131
+550 sound 1 left 0.971 right 1.029
+550 sound 2 left 0.971 right 1.029
+550 sound 3 left 0.971 right 1.029
+550 sound 4 left 0.971 right 1.029
+550 sound 5 left 0.971 right 1.029
+550 sound 11 left 0.971 right 1.029
+556 play sound 13: own 10,0 player 1 owner 0 channel -1 left 0.948 right 1.052
+556 play sound 14: common 5,2 player 1 owner 0 channel -1 left 0.867 right 1.133
+560 sound 1 left 0.948 right 1.052
+560 sound 2 left 0.948 right 1.052
+560 sound 3 left 0.948 right 1.052
+560 sound 4 left 0.948 right 1.052
+560 sound 5 left 0.948 right 1.052
+560 sound 6 left 0.867 right 1.133
+560 sound 7 left 0.867 right 1.133
+560 sound 8 left 0.867 right 1.133
+560 sound 9 left 0.867 right 1.133
+560 sound 11 left 0.948 right 1.052
+560 sound 12 left 0.867 right 1.133
+570 sound 1 left 0.919 right 1.081
+570 sound 2 left 0.919 right 1.081
+570 sound 3 left 0.919 right 1.081
+570 sound 4 left 0.919 right 1.081
+570 sound 5 left 0.919 right 1.081
+570 sound 6 left 0.863 right 1.137
+570 sound 7 left 0.863 right 1.137
+570 sound 8 left 0.863 right 1.137
+570 sound 9 left 0.863 right 1.137
+570 sound 11 left 0.919 right 1.081
+570 sound 12 left 0.863 right 1.137
+570 sound 13 left 0.919 right 1.081
+570 sound 14 left 0.863 right 1.137
+571 play sound 15: own 10,1 player 1 owner 0 channel -1 left 0.917 right 1.083
+571 play sound 16: common 5,2 player 1 owner 0 channel -1 left 0.863 right 1.137
+580 sound 1 left 0.917 right 1.083
+580 sound 2 left 0.917 right 1.083
+580 sound 3 left 0.917 right 1.083
+580 sound 4 left 0.917 right 1.083
+580 sound 5 left 0.917 right 1.083
+580 sound 6 left 0.858 right 1.142
+580 sound 7 left 0.858 right 1.142
+580 sound 8 left 0.858 right 1.142
+580 sound 9 left 0.858 right 1.142
+580 sound 11 left 0.917 right 1.083
+580 sound 12 left 0.858 right 1.142
+580 sound 13 left 0.917 right 1.083
+580 sound 14 left 0.858 right 1.142
+580 sound 16 left 0.858 right 1.142
+587 play sound 17: own 10,1 player 1 owner 0 channel -1 left 0.917 right 1.083
+587 play sound 18: common 5,2 player 1 owner 0 channel -1 left 0.858 right 1.142
+600 sound 6 left 0.854 right 1.146
+600 sound 7 left 0.854 right 1.146
+600 sound 8 left 0.854 right 1.146
+600 sound 9 left 0.854 right 1.146
+600 sound 12 left 0.854 right 1.146
+600 sound 14 left 0.854 right 1.146
+600 sound 16 left 0.854 right 1.146
+600 sound 18 left 0.854 right 1.146
+605 play sound 19: own 10,1 player 1 owner 0 channel -1 left 0.917 right 1.083
+605 play sound 20: common 5,2 player 1 owner 0 channel -1 left 0.854 right 1.146
+620 sound 6 left 0.850 right 1.150
+620 sound 7 left 0.850 right 1.150
+620 sound 8 left 0.850 right 1.150
+620 sound 9 left 0.850 right 1.150
+620 sound 12 left 0.850 right 1.150
+620 sound 14 left 0.850 right 1.150
+620 sound 16 left 0.850 right 1.150
+620 sound 18 left 0.850 right 1.150
+620 sound 20 left 0.850 right 1.150
+624 play sound 21: own 10,1 player 1 owner 0 channel -1 left 0.915 right 1.085
+624 play sound 22: own 40,1 player 1 owner 0 channel -1 left 0.850 right 1.150
+630 sound 1 left 0.915 right 1.085
+630 sound 2 left 0.915 right 1.085
+630 sound 3 left 0.915 right 1.085
+630 sound 4 left 0.915 right 1.085
+630 sound 5 left 0.915 right 1.085
+630 sound 11 left 0.915 right 1.085
+630 sound 13 left 0.915 right 1.085
+630 sound 15 left 0.915 right 1.085
+630 sound 17 left 0.915 right 1.085
+630 sound 19 left 0.915 right 1.085
+650 sound 1 left 0.892 right 1.108
+650 sound 2 left 0.892 right 1.108
+650 sound 3 left 0.892 right 1.108
+650 sound 4 left 0.892 right 1.108
+650 sound 5 left 0.892 right 1.108
+650 sound 6 left 0.812 right 1.188
+650 sound 7 left 0.812 right 1.188
+650 sound 8 left 0.812 right 1.188
+650 sound 9 left 0.812 right 1.188
+650 sound 11 left 0.892 right 1.108
+650 sound 12 left 0.812 right 1.188
+650 sound 13 left 0.892 right 1.108
+650 sound 14 left 0.812 right 1.188
+650 sound 15 left 0.892 right 1.108
+650 sound 16 left 0.812 right 1.188
+650 sound 17 left 0.892 right 1.108
+650 sound 18 left 0.812 right 1.188
+650 sound 19 left 0.892 right 1.108
+650 sound 20 left 0.812 right 1.188
+650 sound 21 left 0.892 right 1.108
+650 sound 22 left 0.812 right 1.188
+660 sound 1 left 0.887 right 1.113
+660 sound 2 left 0.887 right 1.113
+660 sound 3 left 0.887 right 1.113
+660 sound 4 left 0.887 right 1.113
+660 sound 5 left 0.887 right 1.113
+660 sound 6 left 0.794 right 1.206
+660 sound 7 left 0.794 right 1.206
+660 sound 8 left 0.794 right 1.206
+660 sound 9 left 0.794 right 1.206
+660 sound 11 left 0.887 right 1.113
+660 sound 12 left 0.794 right 1.206
+660 sound 13 left 0.887 right 1.113
+660 sound 14 left 0.794 right 1.206
+660 sound 15 left 0.887 right 1.113
+660 sound 16 left 0.794 right 1.206
+660 sound 17 left 0.887 right 1.113
+660 sound 18 left 0.794 right 1.206
+660 sound 19 left 0.887 right 1.113
+660 sound 20 left 0.794 right 1.206
+660 sound 21 left 0.887 right 1.113
+660 sound 22 left 0.794 right 1.206
+670 sound 1 left 0.901 right 1.099
+670 sound 2 left 0.901 right 1.099
+670 sound 3 left 0.901 right 1.099
+670 sound 4 left 0.901 right 1.099
+670 sound 5 left 0.901 right 1.099
+670 sound 11 left 0.901 right 1.099
+670 sound 13 left 0.901 right 1.099
+670 sound 15 left 0.901 right 1.099
+670 sound 17 left 0.901 right 1.099
+670 sound 19 left 0.901 right 1.099
+670 sound 21 left 0.901 right 1.099
+680 sound 1 left 0.920 right 1.080
+680 sound 2 left 0.920 right 1.080
+680 sound 3 left 0.920 right 1.080
+680 sound 4 left 0.920 right 1.080
+680 sound 5 left 0.920 right 1.080
+680 sound 11 left 0.920 right 1.080
+680 sound 13 left 0.920 right 1.080
+680 sound 15 left 0.920 right 1.080
+680 sound 17 left 0.920 right 1.080
+680 sound 19 left 0.920 right 1.080
+680 sound 21 left 0.920 right 1.080
+690 sound 1 left 0.958 right 1.042
+690 sound 2 left 0.958 right 1.042
+690 sound 3 left 0.958 right 1.042
+690 sound 4 left 0.958 right 1.042
+690 sound 5 left 0.958 right 1.042
+690 sound 11 left 0.958 right 1.042
+690 sound 13 left 0.958 right 1.042
+690 sound 15 left 0.958 right 1.042
+690 sound 17 left 0.958 right 1.042
+690 sound 19 left 0.958 right 1.042
+690 sound 21 left 0.958 right 1.042
+697 play sound 23: common 7,1 player 2 owner 1 channel -1 left 0.794 right 1.206
+700 sound 1 left 0.979 right 1.021
+700 sound 2 left 0.979 right 1.021
+700 sound 3 left 0.979 right 1.021
+700 sound 4 left 0.979 right 1.021
+700 sound 5 left 0.979 right 1.021
+700 sound 11 left 0.979 right 1.021
+700 sound 13 left 0.979 right 1.021
+700 sound 15 left 0.979 right 1.021
+700 sound 17 left 0.979 right 1.021
+700 sound 19 left 0.979 right 1.021
+700 sound 21 left 0.979 right 1.021
