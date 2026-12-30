@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.94.0] - 2026-12-30
+
+### Added
+
+- Eleven conditions characters can read, as in Ikemen GO v1.0.0: the animation and the types before the last change, the physics, the length of the animation, whether it is another character's, the jumps made in the air, the damage multiplier, the texts shown, the left and right edges of the screen. A character that read one stopped the match.
+
+### Changed
+
+- Engine v2.135.0.
+
+### Fixed
+
+- A fighter that turns to face its opponent is seen turned by the one that acts first, in the same tick, as in Ikemen GO v1.0.0.
+- The size of the screen a character reads while it is thrown is counted in the lengths of the one that throws it, as in Ikemen GO v1.0.0.
+- A state change that names an animation shows the fighter's own, also when it was showing its opponent's, and leaves the animation as it is when the fighter does not have it, as in Ikemen GO v1.0.0.
+
 ## [0.93.0] - 2026-12-30
 
 ### Added
@@ -1223,7 +1239,8 @@ Fights follow the last stable release of Ikemen GO, v1.0.0, no longer a developm
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.93.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.94.0...HEAD
+[0.94.0]: https://github.com/openkakutou/game/compare/v0.93.0...v0.94.0
 [0.93.0]: https://github.com/openkakutou/game/compare/v0.92.0...v0.93.0
 [0.92.0]: https://github.com/openkakutou/game/compare/v0.91.0...v0.92.0
 [0.91.0]: https://github.com/openkakutou/game/compare/v0.90.0...v0.91.0

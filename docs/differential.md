@@ -102,6 +102,28 @@ for him. He meets Kung Fu Man:
 | `kage-normals` | the normal moves |
 | `kage-faces` | the portraits of the bars: his own shows him struck (`RemapSprite` with a `preset`), that of his enemy goes during the super (`redirectid`, a sprite it does not have) and comes back. The only match whose pictures have portraits (`faces.txt`) |
 
+## The probe's matches
+
+The `probe-*` folders check what triggers read, tick for tick. Each of our characters has a second definition,
+`NAME-probe.def`, which adds `probe.cns` to it: every tick this file writes a group of triggers, of the fighter then of its
+nearest enemy, in the score, which a recorded match compares. A trigger that reads something else than in Ikemen GO shows
+at once, a turn made a tick late as well.
+
+```mermaid
+flowchart LR
+  T["triggers of the fighter<br/>and of its enemy"] -->|probe.cns, ScoreAdd| S[score]
+  S --> I["ikemen.jsonl<br/>(Ikemen GO v1.0.0)"]
+  S --> G[the game's trace]
+  I --> C{the same<br/>each tick?}
+  G --> C
+```
+
+Read there: `AirJumpCount`, `AnimLength`, `AttackMul`, `InCustomAnim`, `LeftEdge`, `NumText`, `Physics`, `PrevAnim`,
+`PrevMoveType`, `PrevStateType`, `RightEdge`. The key presses are those of the match each is named after, whose pictures
+are kept there; `probe-airjump` is a match of its own, where Kung Fu Man jumps in the air. The three `probe.cns` are the
+same file: a character's files stay in its folder. To check another trigger, add a group to it and record these matches
+again.
+
 ## Their versions
 
 The version of each is fixed: `testdata/reference/chars/NAME` and `own_characters` in `differential/record/drawing.sh`.

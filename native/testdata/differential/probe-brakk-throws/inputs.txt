@@ -1,0 +1,21 @@
+# throw backward, piledriver, super
+212 - -
+58 R -
+2 - -
+3 Ly -
+150 - -
+60 L -
+3 L -
+3 DL -
+3 D -
+3 DR -
+3 Ra -
+220 - -
+50 L -
+3 D -
+3 DL -
+3 L -
+3 D -
+3 DL -
+3 Lx -
+300 - -

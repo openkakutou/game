@@ -1,0 +1,74 @@
+; The triggers of the fighter and of its nearest enemy, one group a tick, written in the score: a recorded match
+; compares the score, so a trigger that reads something else than in Ikemen GO shows at once. Not a move of the
+; characters: NAME-probe.def adds it to them. The 0.01 keeps an edge that falls on a whole number on one side of it.
+[Statedef -3]
+
+[State -3, probe 0]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 10 = 0
+value = 1 * (PrevStateType = S) + 2 * (PrevStateType = C) + 4 * (PrevStateType = A) + 8 * (PrevStateType = L) + 16 * (PrevMoveType = I) + 32 * (PrevMoveType = A) + 64 * (PrevMoveType = H) + 128 * (Physics = S) + 256 * (Physics = C) + 512 * (Physics = A) + 1024 * (Physics = N) - Score
+ignorehitpause = 1
+
+[State -3, probe 1]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 10 = 1
+value = PrevAnim - Score
+ignorehitpause = 1
+
+[State -3, probe 2]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 10 = 2
+value = (AnimLength) * 10 + (InCustomAnim) - Score
+ignorehitpause = 1
+
+[State -3, probe 3]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 10 = 3
+value = (AirJumpCount) * 100000 + floor((AttackMul) * 1000) + (NumText) * 10000 - Score
+ignorehitpause = 1
+
+[State -3, probe 4]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 10 = 4
+value = floor(LeftEdge + 0.01) * 5000 + floor(RightEdge + 0.01) - Score
+ignorehitpause = 1
+
+[State -3, probe 5]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 10 = 5
+value = 1 * (enemynear, PrevStateType = S) + 2 * (enemynear, PrevStateType = C) + 4 * (enemynear, PrevStateType = A) + 8 * (enemynear, PrevStateType = L) + 16 * (enemynear, PrevMoveType = I) + 32 * (enemynear, PrevMoveType = A) + 64 * (enemynear, PrevMoveType = H) + 128 * (enemynear, Physics = S) + 256 * (enemynear, Physics = C) + 512 * (enemynear, Physics = A) + 1024 * (enemynear, Physics = N) - Score
+ignorehitpause = 1
+
+[State -3, probe 6]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 10 = 6
+value = enemynear, PrevAnim - Score
+ignorehitpause = 1
+
+[State -3, probe 7]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 10 = 7
+value = (enemynear, AnimLength) * 10 + (enemynear, InCustomAnim) - Score
+ignorehitpause = 1
+
+[State -3, probe 8]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 10 = 8
+value = (enemynear, AirJumpCount) * 100000 + floor((enemynear, AttackMul) * 1000) + (enemynear, NumText) * 10000 - Score
+ignorehitpause = 1
+
+[State -3, probe 9]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 10 = 9
+value = floor(enemynear, LeftEdge + 0.01) * 5000 + floor(enemynear, RightEdge + 0.01) - Score
+ignorehitpause = 1

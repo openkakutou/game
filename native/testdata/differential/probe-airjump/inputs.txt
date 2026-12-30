@@ -1,0 +1,12 @@
+# P2, Kung Fu Man, jumps twice in the air, then once and falls: AirJumpCount, read by the probe on its enemy
+220 - -
+4 - U
+22 - -
+4 - U
+80 - -
+4 - UL
+22 - -
+4 - UL
+80 - -
+4 - U
+90 - -

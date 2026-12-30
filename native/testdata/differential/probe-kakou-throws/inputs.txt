@@ -1,0 +1,10 @@
+# Kakou throws Kakou forward, then backward. The fight starts at tick 208.
+212 - -
+52 R -
+3 - -
+3 Ry -
+160 - -
+67 R -
+4 - -
+3 Ly -
+200 - -
