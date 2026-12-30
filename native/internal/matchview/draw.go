@@ -67,7 +67,7 @@ func (v *View) drawPass(f *game.Flow, pass game.DrawPass) {
 			at.offsetFix = d.OffsetFix
 			at.trans, at.alpha = d.Trans, d.TransAlpha
 			if !d.Hidden {
-				v.drawOwnAnim(m, d.Slot, game.Anim{No: d.Anim, Time: d.AnimTime, Owner: d.AnimOwner}, at, v.groundY, camX)
+				v.drawOwnAnim(m, d.Slot, game.Anim{No: d.Anim, Time: d.AnimTime, Owner: d.AnimOwner, Sprites: d.Sprites}, at, v.groundY, camX)
 			}
 		case game.DrawProjectile:
 			at := unscaled(d.Pos, d.Facing, d.Scale)

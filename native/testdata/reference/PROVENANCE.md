@@ -6,6 +6,7 @@ Unmodified third-party files, committed whatever their licence (roadmap decision
 - Ikemen GO Screenpack: github.com/ikemen-engine/Ikemen-GO-Screenpack @ c3d5059a6b70f863bda906e39d1a9c8f73c4082e (Elecbyte content under Elecbyte's non-commercial terms, see its README)
 - Kakou, the project's own character: github.com/openkakutou/character-kakou @ v0.10.0 (CC BY 4.0)
 - Brakk, the project's own character: github.com/openkakutou/character-brakk @ v0.1.0 (CC BY 4.0)
+- Kagé, the project's own character: github.com/openkakutou/character-kage @ v0.1.0 (CC BY 4.0)
 - MUGEN 1.1 install: data/common1.cns (Elecbyte)
 - Ikemen GO Elecbyte Screenpack: github.com/ikemen-engine/Ikemen_GO-Elecbyte-Screenpack @ 91e9ff0cd21def4cf1fe2780e7709e2243b82bc9 (Elecbyte fonts, CC BY-NC 3.0, test use only)
 
@@ -18,6 +19,13 @@ Unmodified third-party files, committed whatever their licence (roadmap decision
 | chars/brakk/brakk.def | c5c04000fb6247017b465c9fb8fe870cb029662c560faeef0b7c155ff143d458 | character-brakk v0.1.0 brakk/brakk.def | CC BY 4.0, Brakk by OpenKakutou (chars/brakk/LICENSE) |
 | chars/brakk/brakk.sff | 91b966122009b793e7edaa26fd36d5647d59914ca9d40dad531eca812411797a | written for this repository: an SFF v2 file with no picture, in place of the real one of character-brakk v0.1.0, which the comparison does not read | CC BY 4.0, Brakk by OpenKakutou (chars/brakk/LICENSE) |
 | chars/brakk/brakk.snd | 0b8ec75eaeed3a3ed59539fdf140a96ab2f6ac5b794eb2fa0d2a55b411812557 | character-brakk v0.1.0 brakk/brakk.snd | CC BY 4.0, Brakk by OpenKakutou (chars/brakk/LICENSE) |
+| chars/kage/LICENSE | 9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411 | character-kage v0.1.0 LICENSE | CC BY 4.0, Kagé by OpenKakutou (chars/kage/LICENSE) |
+| chars/kage/kage.air | 411b2c76154c68c121f98712cffdef82322120f1ca04ea8984e4138d9a3e4624 | character-kage v0.1.0 kage/kage.air | CC BY 4.0, Kagé by OpenKakutou (chars/kage/LICENSE) |
+| chars/kage/kage.cmd | e06ad2384f3bdfbeb0e933085e6386b3436109958a1a773356612571b4be4d51 | character-kage v0.1.0 kage/kage.cmd | CC BY 4.0, Kagé by OpenKakutou (chars/kage/LICENSE) |
+| chars/kage/kage.cns | f85e688dadd05dfae19bb395ffb0b1037d960e3e3604f1057a972b07a292e3b5 | character-kage v0.1.0 kage/kage.cns | CC BY 4.0, Kagé by OpenKakutou (chars/kage/LICENSE) |
+| chars/kage/kage.def | 17c457b26425c18a0b85098c8c0159ca59239700cac8edd992d1f9620534a36d | character-kage v0.1.0 kage/kage.def | CC BY 4.0, Kagé by OpenKakutou (chars/kage/LICENSE) |
+| chars/kage/kage.sff | 91b966122009b793e7edaa26fd36d5647d59914ca9d40dad531eca812411797a | written for this repository: an SFF v2 file with no picture, in place of the real one of character-kage v0.1.0, which the comparison does not read | CC BY 4.0, Kagé by OpenKakutou (chars/kage/LICENSE) |
+| chars/kage/kage.snd | 882e305f4711f1a03138b691439fd5293c42c891bd4fe9be015042e400bfaead | character-kage v0.1.0 kage/kage.snd | CC BY 4.0, Kagé by OpenKakutou (chars/kage/LICENSE) |
 | chars/kakou/LICENSE | 9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411 | character-kakou v0.10.0 LICENSE | CC BY 4.0, Kakou by OpenKakutou (chars/kakou/LICENSE) |
 | chars/kakou/kakou.air | 60d54c0b246c8f6c1b80dc96f54a30625f95fca52f5a9ee75978faa5d553832e | character-kakou v0.10.0 kakou/kakou.air | CC BY 4.0, Kakou by OpenKakutou (chars/kakou/LICENSE) |
 | chars/kakou/kakou.cmd | 0767392f149ba73c70e926e103e8dac36f04411f088a641b2ba9cdd4c3feab38 | character-kakou v0.10.0 kakou/kakou.cmd | CC BY 4.0, Kakou by OpenKakutou (chars/kakou/LICENSE) |

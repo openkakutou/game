@@ -1,0 +1,26 @@
+# two shadows until their time is up; three, claws together, both claws, then P2 strikes Kage and they go
+212 - -
+3 D -
+3 DL -
+3 Ly -
+440 - -
+3 D -
+3 DL -
+3 Lz -
+50 - -
+38 R -
+1 x -
+60 - -
+24 R -
+1 y -
+90 - -
+12 R -
+1 z -
+120 - -
+3 D -
+3 DL -
+3 Lz -
+50 - -
+70 - L
+1 - x
+60 - -

@@ -218,34 +218,16 @@ func (m *Match) ExplodRemaps(slot int, e engine.Explod) evaluator.PalRemaps {
 	return m.heldRemaps(slot, e.PalFXOwner)
 }
 
-// heldRemaps are the remaps of the fighter holder of slot's player: 0 for the
-// player, else the serial of one of its helpers. A holder that is gone leaves
-// none.
+// heldRemaps are the remaps of the colours holder of slot's player holds: 0 for the
+// player, else the serial of one of its helpers, destroyed or not.
 func (m *Match) heldRemaps(slot, holder int) evaluator.PalRemaps {
-	if holder == 0 {
-		return m.FighterRemaps(slot)
-	}
-	helpers := m.Helpers(slot)
-	for i := range helpers {
-		if helpers[i].Serial == holder {
-			return helpers[i].Context.PalRemaps
-		}
-	}
-	return nil
+	_, remaps := m.runtime(slot).HeldColours(holder)
+	return remaps
 }
 
-// heldTint is the tint of the fighter holder of slot's player: 0 for the
-// player, else the serial of one of its helpers. A holder that is gone leaves
-// none.
+// heldTint is the tint of the colours holder of slot's player holds: 0 for the
+// player, else the serial of one of its helpers, destroyed or not.
 func (m *Match) heldTint(slot, holder int) Tint {
-	if holder == 0 {
-		return m.FighterTint(slot)
-	}
-	helpers := m.Helpers(slot)
-	for i := range helpers {
-		if helpers[i].Serial == holder {
-			return m.tintOf(helpers[i].Context.PalFX)
-		}
-	}
-	return m.FillTint()
+	palFX, _ := m.runtime(slot).HeldColours(holder)
+	return m.tintOf(palFX)
 }

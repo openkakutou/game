@@ -20,7 +20,7 @@ func (v *View) drawFighter(f *game.Flow, d game.Drawn) {
 	camX := float32(v.camX)
 	fs := m.FighterState(i)
 	sx, sy := fighterAt(m, i, v.groundY, camX)
-	anim := game.Anim{No: d.Anim, Time: d.AnimTime, Owner: d.AnimOwner}
+	anim := game.Anim{No: d.Anim, Time: d.AnimTime, Owner: d.AnimOwner, Sprites: d.Sprites}
 	fr, hasFrame := m.AnimFrame(anim)
 	var k Key
 	var size Size

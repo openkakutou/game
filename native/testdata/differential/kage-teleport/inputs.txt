@@ -1,0 +1,27 @@
+# behind the enemy, behind it again, far, above it with a claw, then P2 at the wall: in front of it
+212 - -
+3 D -
+3 DL -
+3 La -
+60 - -
+3 D -
+3 DR -
+3 Ra -
+60 - -
+3 D -
+3 DL -
+3 Lb -
+70 - -
+3 D -
+3 DL -
+3 Lc -
+32 - -
+1 z -
+50 - -
+150 - R
+3 D -
+3 DL -
+3 La -
+30 - -
+1 x -
+50 - -

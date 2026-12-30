@@ -6,6 +6,7 @@
 own_characters="
 kakou 0.10.0 a0c1c0b200742bd1b2c61ea50ce7b35ca1ca3dff842f3ae57dc062737825e1e4
 brakk 0.1.0 804f99c862f917443cec6131c98809e9234892e0e55d31f2a7d004d00340239f
+kage 0.1.0 fa95294504c98a92e83d61fec6521c0e0104e8265e6b15930bbc60ab54c0ab1e
 "
 
 # fetch_own_pictures CHARS puts their real sprite files in the characters folder CHARS.

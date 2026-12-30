@@ -16,6 +16,11 @@ const leastWindows = 300
 // counter takes him (char.go:11553, sound.go:943; roadmap decision 062).
 var soundDepartures = map[string][2]int{"kakou-kfm": {799, 840}}
 
+// soundsStartedTogether are the ticks where Ikemen GO started at the same sample two equal sounds asked for one tick
+// apart, as it starts them with the next piece of its output: added up they are 1.47 times as loud as one tick apart
+// (sound 20,1 of Kagé's shadows, asked for at the ticks 588 and 589).
+var soundsStartedTogether = map[string][2]int{"kage-shadows": {583, 600}}
+
 // How loud each side is, all along the matches whose sound was recorded (record/sound.sh).
 func TestSoundLevels_AreIkemenGOs(t *testing.T) {
 	files, err := filepath.Glob(filepath.Join(matchesDir, "*", "ikemen-sound.txt"))
@@ -49,9 +54,8 @@ func TestSoundLevels_AreIkemenGOs(t *testing.T) {
 			}
 			gaps, compared := CompareLevels(ours, recorded)
 			total += compared
-			departure := soundDepartures[name]
 			for _, gap := range gaps {
-				if gap.From < departure[0] || gap.To > departure[1] {
+				if !isWithin(gap, soundDepartures[name]) && !isWithin(gap, soundsStartedTogether[name]) {
 					t.Error(gap)
 				}
 			}
@@ -61,3 +65,5 @@ func TestSoundLevels_AreIkemenGOs(t *testing.T) {
 		t.Errorf("%d windows with a sound compared, want %d", total, leastWindows)
 	}
 }
+
+func isWithin(gap LevelGap, ticks [2]int) bool { return gap.From >= ticks[0] && gap.To <= ticks[1] }

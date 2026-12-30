@@ -151,7 +151,9 @@ func (f ShownFrame) Place(size SpriteSize, facing match.Facing, scale [2]float64
 // show its thrower's animation, so it is looked up among the animations of
 // a.Owner's character. It reports false when that character has none such.
 func (m *Match) AnimFrame(a Anim) (ShownFrame, bool) {
-	return ShownFrameOf(m.fighterAnims[a.Owner], a.No, a.Time)
+	fr, ok := ShownFrameOf(m.fighterAnims[a.Owner], a.No, a.Time)
+	fr.Group, fr.Image = a.Sprites.Shown(fr.Group, fr.Image)
+	return fr, ok
 }
 
 // ShownTime is the time of the animation of a projectile the tick draws, given
@@ -173,7 +175,7 @@ func (m *Match) drawnAnim(slot int, ctx *evaluator.Context) Anim {
 	if ctx.Drawn.FromOpponent {
 		owner = m.opponentSlot(slot)
 	}
-	return Anim{No: ctx.Drawn.No, Time: ctx.Drawn.Time, Owner: owner}
+	return Anim{No: ctx.Drawn.No, Time: ctx.Drawn.Time, Owner: owner, Sprites: ctx.SpriteRemaps}
 }
 
 // Posed is a character's 3D model in a pose: the slot of the character whose model it is, the clip and the tick of the

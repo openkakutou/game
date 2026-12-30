@@ -17,6 +17,8 @@ const maxAfterImageLength = 60
 type Anim struct {
 	No, Time int
 	Owner    int
+	// Sprites are the sprites shown in place of those it names (RemapSprite), nil for none.
+	Sprites *evaluator.SpriteRemaps
 }
 
 // Ghost is one recorded frame of an afterimage: the animation the fighter was

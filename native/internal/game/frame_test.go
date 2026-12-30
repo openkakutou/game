@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/openkakutou/character/air"
+	"github.com/openkakutou/engine/v2/evaluator"
 )
 
 func frames(times ...int) []air.Frame {
@@ -84,6 +85,7 @@ func TestMatchAnimFrame_ResolvesAmongTheOwnersAnimationsAtTheTick(t *testing.T) 
 		{"owner's last element", Anim{No: 7, Time: 8, Owner: 0}, 102, true},
 		{"the other side owns it", Anim{No: 7, Time: 5, Owner: 1}, 900, true},
 		{"owner lacks the animation", Anim{No: 8, Time: 0, Owner: 0}, 0, false},
+		{"a sprite remapped", Anim{No: 7, Time: 5, Owner: 0, Sprites: (*evaluator.SpriteRemaps)(nil).With([2]int{101, 0}, [2]int{5000, 20})}, 5000, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

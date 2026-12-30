@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.92.0] - 2026-12-30
+
+### Added
+
+- Kagé, the project's third original character, a lynx ninja, plays the reference matches of teleports, shadows that act for their owner, wall jumps and a decoy: six matches the same as Ikemen GO v1.0.0 tick for tick.
+- A character can show a sprite in place of another (`RemapSprite`), make a fighter its target (`TargetAdd`), write in the maps of its parent, its root and its team, and use `Clamp`, `Lerp`, `Sign`, `Rad`, `Deg`, `Atan2` and `ParentExist`, as in Ikemen GO v1.0.0.
+
+### Changed
+
+- Engine v2.133.0.
+
+### Fixed
+
+- An effect made by a helper that had coloured itself keeps that colour once the helper is gone, as in Ikemen GO v1.0.0.
+- A helper bound to a fighter that pushes another is drawn at its place: it was a few pixels behind.
+
 ## [0.91.0] - 2026-12-30
 
 ### Added
@@ -1191,7 +1207,8 @@ Fights follow the last stable release of Ikemen GO, v1.0.0, no longer a developm
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.91.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.92.0...HEAD
+[0.92.0]: https://github.com/openkakutou/game/compare/v0.91.0...v0.92.0
 [0.91.0]: https://github.com/openkakutou/game/compare/v0.90.0...v0.91.0
 [0.90.0]: https://github.com/openkakutou/game/compare/v0.89.0...v0.90.0
 [0.89.0]: https://github.com/openkakutou/game/compare/v0.88.0...v0.89.0

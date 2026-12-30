@@ -831,7 +831,7 @@ func (m *Match) syncAnim() {
 		if ctx.AnimFromOpponent {
 			owner = m.opponentSlot(slot)
 		}
-		m.Anim[slot] = Anim{No: ctx.Anim, Time: ctx.AnimElapsed, Owner: owner}
+		m.Anim[slot] = Anim{No: ctx.Anim, Time: ctx.AnimElapsed, Owner: owner, Sprites: ctx.SpriteRemaps}
 	}
 }
 

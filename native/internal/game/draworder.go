@@ -50,7 +50,8 @@ const (
 //
 // Anim and AnimTime say which element is drawn, at the time Ikemen GO draws it
 // (see DrawnAnim and ShownTime): a fighter's, a helper's and a projectile's are
-// the tick before their step, an explod's is its own. AnimOwner is the slot whose animations
+// the tick before their step, an explod's is its own. Sprites are the
+// ones shown in place of those (Anim.Sprites). AnimOwner is the slot whose animations
 // give the frames (a thrown fighter's or a helper's ChangeAnim2: the
 // opponent's) where Slot's sprites draw them; OffsetFix is what the frames'
 // AIR offsets are multiplied by then (AnimOffsetFix).
@@ -64,6 +65,7 @@ type Drawn struct {
 	Anim        int
 	AnimTime    int
 	AnimOwner   int
+	Sprites     *evaluator.SpriteRemaps
 	OffsetFix   [2]float64
 	// Angle is the turn of a projectile's sprite, in degrees counter-clockwise.
 	Angle float64
@@ -140,7 +142,7 @@ func (m *Match) DrawOrder(dst []Drawn) []Drawn {
 			d.Kind = DrawFighter
 			d.Index = 0
 			shown := m.DrawnAnim(c.slot)
-			d.Anim, d.AnimTime, d.AnimOwner = shown.No, shown.Time, shown.Owner
+			d.Anim, d.AnimTime, d.AnimOwner, d.Sprites = shown.No, shown.Time, shown.Owner, shown.Sprites
 			d.OffsetFix = AnimOffsetFix(c.ctx)
 			d.Trans, d.TransAlpha, d.Hidden = c.ctx.Trans, c.ctx.TransAlpha, c.ctx.Asserted.Has("invisible")
 		} else {
@@ -148,7 +150,7 @@ func (m *Match) DrawOrder(dst []Drawn) []Drawn {
 			d.Kind = DrawHelper
 			d.Pos, d.Facing, d.Scale = movedBy(drawnPosition(ctx), shakenOffset(ctx)), ctx.Facing, DrawScale(ctx)
 			shown := m.drawnAnim(c.slot, ctx)
-			d.Anim, d.AnimTime, d.AnimOwner = shown.No, shown.Time, shown.Owner
+			d.Anim, d.AnimTime, d.AnimOwner, d.Sprites = shown.No, shown.Time, shown.Owner, shown.Sprites
 			d.OffsetFix = AnimOffsetFix(ctx)
 			d.Trans, d.TransAlpha, d.Hidden = ctx.Trans, ctx.TransAlpha, ctx.Asserted.Has("invisible")
 		}

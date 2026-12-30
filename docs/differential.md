@@ -87,6 +87,20 @@ meets Kung Fu Man, and Kakou in `brakk-rage`:
 | `brakk-rage` | the roar: red life healed, blows stronger and life better kept (`AttackMulSet`, `DefenceMulSet`); the charge goes through a strong punch; the taunt |
 | `brakk-normals` | the normal moves, the stomp |
 
+## Kagé's matches
+
+Kagé is the third one ([`character-kage`](https://github.com/openkakutou/character-kage)), a lynx ninja whose shadows act
+for him. He meets Kung Fu Man:
+
+| match | what it shows |
+|---|---|
+| `kage-teleport` | behind the enemy, far from it, above it: a fighter unseen, not pushed, not held by the screen |
+| `kage-shadows` | one to three shadows, one of them called by another; they strike after him, count together (maps of the parent, the root and the team), and give him their victim (`TargetAdd` through `redirectid`); they go when he is hit |
+| `kage-walls` | jumps off the edges of the screen, the diving claws, the pounce that lands on the enemy |
+| `kage-flurry` | five claws, the counter they add to (`HitAdd`), one followed by the super |
+| `kage-decoy` | the decoy takes a blow in his place, shown struck (`RemapSprite`); the throw; the super, then a guarded one |
+| `kage-normals` | the normal moves |
+
 ## Their versions
 
 The version of each is fixed: `testdata/reference/chars/NAME` and `own_characters` in `differential/record/drawing.sh`.
@@ -121,7 +135,7 @@ baseline unless `-allow-lower` is given.
 
 ## Sound
 
-`sounds.txt` of each `kakou-*` and `brakk-*` folder is the list of what the game plays, kept once the match sounds as in Ikemen GO:
+`sounds.txt` of each `kakou-*`, `brakk-*` and `kage-*` folder is the list of what the game plays, kept once the match sounds as in Ikemen GO:
 
 ```
 221 play sound 1: own 195,0 player 1 owner 0 channel -1 left 1.600 right 0.400
@@ -144,8 +158,8 @@ and needs neither Ikemen GO nor a sound device. When a scenario is new or change
 square of its samples, 1 the loudest a file holds, `NaN` for a tick that was not heard as it should).
 `TestSoundLevels_AreIkemenGOs` plays the match, mixes the fighters' own sounds with the rules of the game (channels,
 volume, side, speed, repeats, stops) and compares both sides, 12 ticks at a time, within 10 %, a sound being up to 5
-ticks from its place. From `native/`, on a
-machine that does nothing else:
+ticks from its place. Two equal sounds asked for one tick apart may start together in Ikemen GO, and are then louder: the
+test names those ticks (`soundsStartedTogether`). From `native/`, on a machine that does nothing else:
 
 ```
 differential/record/sound.sh -w /tmp/ikemen-work testdata/differential/kakou-sounds

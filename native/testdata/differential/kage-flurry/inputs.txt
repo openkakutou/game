@@ -1,0 +1,24 @@
+# the flurry of each punch, the super after the last one
+212 - -
+58 R -
+3 D -
+3 DR -
+3 Rx -
+130 - -
+20 R -
+3 D -
+3 DR -
+3 Ry -
+150 - -
+20 R -
+3 D -
+3 DR -
+3 Rz -
+19 - -
+3 D -
+3 DR -
+3 R -
+3 D -
+3 DR -
+3 Rz -
+230 - -
