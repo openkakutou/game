@@ -304,6 +304,10 @@ func TestMatch_ResetPositionsKeepsTheRoundsPlayed(t *testing.T) {
 				t.Fatal(err)
 			}
 			stepN(t, m, 1)
+			if got, want := m.runtimes[0].Context.MatchInfo.TimeTotal, m.FightTicks(); got != want || got == 0 {
+				t.Errorf("the fighters read %d ticks of fight, want the %d of the first round", got, want)
+			}
+			stepN(t, m, 1)
 			requireRoundsWon(t, m, tt.second)
 			playRoundOut(t, m)
 			requireRoundsWon(t, m, tt.ended)

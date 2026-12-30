@@ -733,7 +733,7 @@ func (m *Match) resetRound(roundNo int, seed int32, previous *engine.RoundRunner
 		runner.Before = m.StartCount
 		if previous != nil {
 			// The round starts again: the rounds before it stay counted.
-			runner.Before = previous.Before
+			runner.Before, runner.Fight.Before = previous.Before, previous.Fight.Before
 		}
 	}
 	runner.EndsMatch = m.matchEndsWith
@@ -861,6 +861,19 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 	inHitPause := m.inHitPause()
 	m.inSuperPause = m.State.SuperTime > 0
 	cfg := engine.TickConfig{Bounds: &m.Bounds, Screen: m.Screen(), Camera: m.EngineCamera(), FollowCamera: m.followTargets, ViewLimits: m.cam.viewLimits, Tick: m.tick, ComboWindow: engine.DefaultComboWindow, HomeSide: m.Setup.HomeSide, MatchNo: m.Setup.Run.Matches + 1, Asserted: m.assertedFlags(), Ikemen100Bugs: m.Setup.Ikemen100Bugs}
+	cfg.MatchInfo = evaluator.MatchInfo{StageEdges: m.cam.stageEdges, StageTime: m.stageTicks, TimeTotal: m.Setup.Run.Ticks}
+	for side := range cfg.MatchInfo.DecisiveRound {
+		cfg.MatchInfo.DecisiveRound[side] = m.before().Wins[side] >= m.WinsNeeded(side)-1
+	}
+	if m.Setup.Training {
+		// No round runner counts the fight there: every tick is of the fight, but in a pause.
+		played := m.stageTicks
+		if !stageFrozen {
+			played++
+		}
+		cfg.MatchInfo.TimePlayed = played
+		cfg.MatchInfo.TimeTotal += played
+	}
 	sounds, err := m.advance(&in, cfg)
 	if err != nil {
 		return err

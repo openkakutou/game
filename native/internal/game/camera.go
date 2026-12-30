@@ -148,6 +148,9 @@ type StageCamera struct {
 	minLeft, maxRight, boundLeft, boundRight float64
 	// viewLimits is how far a projectile takes the view's edges to go (viewLimits).
 	viewLimits [2]float64
+	// stageEdges are the ends of where a fighter can go: the nearer of the stage's bound and of the farthest
+	// screen edge, less its margin (stageFrontEdgeDist, stageBackEdgeDist, v1.0.0, char.go:6155-6181).
+	stageEdges [2]float64
 	// minScale is the smallest scale a Zoom draws at, viewBounds what it keeps the camera's centre
 	// between at a scale of 1 (Camera.MinScale, boundL and boundR, v1.0.0, camera.go:112-119, 148-176).
 	// shortcut: an autozoom stage's minScale does not count its height.
@@ -262,6 +265,10 @@ func NewStageCamera(st *stage.Stage, tension int, scale, viewW float64) StageCam
 	c.viewBounds = viewBounds(st, zoomOut, scale)
 	halfField := half / c.field
 	c.viewLimits = [2]float64{c.viewBounds[0] - halfField, c.viewBounds[1] + halfField}
+	c.stageEdges = [2]float64{
+		max(c.viewLimits[0]+c.startX+c.screenLeft, float64(st.StageBoundaries.Left)*scale),
+		min(c.viewLimits[1]+c.startX-c.screenRight, float64(st.StageBoundaries.Right)*scale),
+	}
 	c.minScale = max(zoomOut, min(zoomIn, viewW/(viewW-c.viewBounds[0]+c.viewBounds[1])))
 	c.ground = GroundLine(st, scale, c.shift, DefaultGround)
 	if st.BGdef.YScrollSpeed != nil {

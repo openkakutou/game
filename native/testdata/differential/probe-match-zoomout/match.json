@@ -1,0 +1,26 @@
+{
+  "p1": "chars/kage/kage-probe-match.def",
+  "p2": "chars/kfm/kfm.def",
+  "stage": "stages/zoomout.def",
+  "seed": 4321,
+  "p1x": -70,
+  "p2x": 70,
+  "leftbound": -1000,
+  "rightbound": 1000,
+  "timings": {
+    "startWaitTime": 30,
+    "ctrlTime": 50,
+    "overTime": 300
+  },
+  "camera": {
+    "boundLeft": -300,
+    "boundRight": 300,
+    "tension": 60,
+    "screenMargin": 15,
+    "boundHigh": -100,
+    "boundLow": 0,
+    "verticalFollow": 0.8,
+    "floorTension": 40,
+    "groundLevel": 190
+  }
+}

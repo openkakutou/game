@@ -124,6 +124,12 @@ are kept there; `probe-airjump` is a match of its own, where Kung Fu Man jumps i
 same file: a character's files stay in its folder. To check another trigger, add a group to it and record these matches
 again.
 
+The `probe-match-*` folders do the same with `probe-match.cns` (`NAME-probe-match.def`) for `DecisiveRound`, `Defence`,
+`DefenceMul`, `FightTime`, `IsAsserted`, `LayerNo`, `SprPriority`, `StageBackEdgeDist`, `StageFrontEdgeDist`, `StageTime`,
+`TimeElapsed` and `TimeTotal`. This file also asserts three flags by turns, which it reads before and after.
+`probe-match-throws` has no time limit; 34 of its 1088 frames read a distance one lower or higher, positions being added
+up in float32 in Ikemen GO (engine backlog 143).
+
 ## Their versions
 
 The version of each is fixed: `testdata/reference/chars/NAME` and `own_characters` in `differential/record/drawing.sh`.

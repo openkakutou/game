@@ -490,3 +490,13 @@ func TestTraining_AFighterAtZeroLifeStaysOnItsFeet(t *testing.T) {
 		}
 	}
 }
+
+// Without a round runner nor a time limit, the fighters still read the time they have played.
+func TestTraining_TheFightersReadTheTimePlayed(t *testing.T) {
+	m := trainingFlow(t).Match
+	before := m.runtimes[0].Context.MatchInfo.TimePlayed
+	stepN(t, m, 10)
+	if got := m.runtimes[0].Context.MatchInfo.TimePlayed - before; got != 10 {
+		t.Errorf("10 ticks later the time played went up by %d", got)
+	}
+}

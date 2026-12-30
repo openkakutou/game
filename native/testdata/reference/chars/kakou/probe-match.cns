@@ -1,0 +1,123 @@
+; The triggers of the match itself, of the fighter's defence, drawing order and AssertSpecial flags, and those of its
+; nearest enemy, one group a tick, written in the score as probe.cns does. NAME-probe-match.def adds it to a character.
+; It asserts three flags of its own by turns, a fighter's and two of the match, which it reads before and after.
+[Statedef -3]
+
+[State -3, probe 0]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 14 = 0
+value = StageBackEdgeDist * 5000 + StageFrontEdgeDist - Score
+ignorehitpause = 1
+
+[State -3, probe 1]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 14 = 1
+value = StageTime - Score
+ignorehitpause = 1
+
+[State -3, probe 2]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 14 = 2
+value = TimeTotal + 10000 * DecisiveRound - Score
+ignorehitpause = 1
+
+[State -3, probe 3]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 14 = 3
+value = (FightTime % 4000) + 4000 * (TimeElapsed % 4000) - Score
+ignorehitpause = 1
+
+[State -3, probe 4]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 14 = 4
+value = floor(Defence * 1000 + 0.01) - Score
+ignorehitpause = 1
+
+[State -3, probe 5]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 14 = 5
+value = floor(DefenceMul * 1000 + 0.01) - Score
+ignorehitpause = 1
+
+[State -3, probe 6]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 14 = 6
+value = SprPriority * 10 + LayerNo - Score
+ignorehitpause = 1
+
+[State -3, probe 7]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 14 = 7
+value = 1 * (IsAsserted(NoShadow)) + 2 * (IsAsserted(Intro)) + 4 * (IsAsserted(Invisible)) + 8 * (IsAsserted(RoundNotOver)) + 16 * (IsAsserted(NoBarDisplay)) + 32 * (IsAsserted(NoKOSlow)) + 64 * (IsAsserted(NoStandGuard)) - Score
+ignorehitpause = 1
+
+[State -3, probe 8]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 14 = 8
+value = (enemynear, StageBackEdgeDist) * 5000 + (enemynear, StageFrontEdgeDist) - Score
+ignorehitpause = 1
+
+[State -3, probe 9]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 14 = 9
+value = floor((enemynear, Defence) * 1000 + 0.01) - Score
+ignorehitpause = 1
+
+[State -3, probe 10]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 14 = 10
+value = floor((enemynear, DefenceMul) * 1000 + 0.01) - Score
+ignorehitpause = 1
+
+[State -3, probe 11]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 14 = 11
+value = (enemynear, SprPriority) * 10 + (enemynear, LayerNo) + 10000 * (enemynear, DecisiveRound) - Score
+ignorehitpause = 1
+
+[State -3, probe 12]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 14 = 12
+value = 1 * (enemynear, IsAsserted(NoShadow)) + 2 * (enemynear, IsAsserted(Intro)) + 4 * (enemynear, IsAsserted(Invisible)) + 8 * (enemynear, IsAsserted(RoundNotOver)) + 16 * (enemynear, IsAsserted(NoBarDisplay)) + 32 * (enemynear, IsAsserted(NoKOSlow)) + 64 * (enemynear, IsAsserted(NoStandGuard)) - Score
+ignorehitpause = 1
+
+[State -3, NoShadow]
+type = AssertSpecial
+triggerall = !IsHelper
+trigger1 = GameTime % 34 < 17
+flag = NoShadow
+ignorehitpause = 1
+
+[State -3, NoBarDisplay]
+type = AssertSpecial
+triggerall = !IsHelper
+trigger1 = GameTime % 46 < 23
+flag = NoBarDisplay
+ignorehitpause = 1
+
+[State -3, NoKOSlow]
+type = AssertSpecial
+triggerall = !IsHelper
+trigger1 = GameTime % 58 < 29
+flag = NoKOSlow
+ignorehitpause = 1
+
+[State -3, probe 13]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 14 = 13
+value = 1 * (IsAsserted(NoShadow)) + 2 * (IsAsserted(Intro)) + 4 * (IsAsserted(Invisible)) + 8 * (IsAsserted(RoundNotOver)) + 16 * (IsAsserted(NoBarDisplay)) + 32 * (IsAsserted(NoKOSlow)) + 64 * (IsAsserted(NoStandGuard)) - Score
+ignorehitpause = 1
