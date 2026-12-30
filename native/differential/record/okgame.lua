@@ -8,7 +8,8 @@
 -- such option, and with OK_DUMP=module the module prints the lines itself.
 --
 -- With OK_SHOTS set it also films the match (docs/fidelity-videos.md): one
--- image per tick, that of the first frame drawn at the tick, announced with
+-- image per tick, that of the first frame drawn at the tick (in the KO slow motion the last of
+-- the frames it takes, on which the match time moves on), announced with
 -- "OKSHOT <tick>" (the Nth image of the folder is the Nth line). OK_SHOTS_AT, a
 -- list of ticks, films these only and ends the match after the last. Ikemen GO
 -- skips the drawing of a late frame, but never when the last drawing is more than
@@ -58,10 +59,11 @@ local function film()
 	if over then esc(true) end
 end
 
--- The frames before a wanted tick are paused too, so that its own is not skipped:
--- 15 ticks pass in the longest run of skipped frames (250 ms), 20 with a margin.
+-- The frames before a wanted tick are paused too, so that they are drawn: a skipped frame records no afterimage and
+-- leaves the effects as they were (System.cueDraw, v1.0.0, system.go:2767), which its picture would show. 120 ticks are
+-- more than the trails and the sparks of our characters last.
 local function shotIsNear()
-	for tick = gameTime(), gameTime() + 20 do
+	for tick = gameTime(), gameTime() + 120 do
 		if isWanted(tick) then return true end
 	end
 	return false

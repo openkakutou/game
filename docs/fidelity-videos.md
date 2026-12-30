@@ -80,7 +80,7 @@ No wall clock on either side.
   the last drawing is more than 250 ms old (`System.await`, `system.go:848` @ v1.0.0).
   With `OK_SHOTS` set, `okgame.lua` waits 260 ms in each frame drawn, in a function
   Ikemen GO calls there (the debug status, whose text is given no size), so every
-  frame is drawn; it asks for the image of the first frame of each tick and prints `OKSHOT <tick>`.
+  frame is drawn; it asks for the image of the first frame that has each match time (the last of the frames a tick takes in the KO slow motion, as the game does) and prints `OKSHOT <tick>`.
   The program numbers the images in order, so the Nth image is the Nth line. Nothing is paused: the match,
   its KO slow motion included, runs as it does unfilmed. Tick 1 alone may be without an image, when
   the loading ends late; the video then shows tick 2's. Checked on v1.0.0 (2026-12-27):

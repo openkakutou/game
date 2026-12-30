@@ -327,7 +327,7 @@ func run() error {
 		renderer.Draw(flow)
 		win.DrawTouch(fingers)
 		drawn++
-		if shotDir != "" && flow.ReplayTicks() > shotTick {
+		if shotDir != "" && flow.ReplayTicks() > shotTick && flow.ReplayTickEnds() {
 			shotTick = flow.ReplayTicks()
 			if len(shotTicks) == 0 || slices.Contains(shotTicks, shotTick) {
 				if err := win.SavePNG(filepath.Join(shotDir, fmt.Sprintf("tick-%04d.png", shotTick))); err != nil {

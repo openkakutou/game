@@ -1167,6 +1167,9 @@ func (m *Match) Advances() bool {
 	return true
 }
 
+// HoldsTick reports whether the tick shown has frames left to draw, in the KO slow motion.
+func (m *Match) HoldsTick() bool { return m.heldFrames > 0 }
+
 // CommonPosition is pos, written in a space whose ratio to the common 320-wide
 // one is scl, in the common space: where it stands there (engine
 // docs/localcoord.md).

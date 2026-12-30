@@ -130,6 +130,33 @@ The `probe-match-*` folders do the same with `probe-match.cns` (`NAME-probe-matc
 `probe-match-throws` has no time limit; 34 of its 1088 frames read a distance one lower or higher, positions being added
 up in float32 in Ikemen GO (engine backlog 143).
 
+The `probe-hit.cns` file (`NAME-probe-hit.def`) reads `AnimElemVar`, `HitByAttr` and `MoveHitVar`, and on the tick after a
+contact what lasts that tick only. `probe-hit-decoy` plays it with the keys of `kage-decoy`, where a `HitOverride` catches
+a blow; the whole fights below play it to the end.
+
+## Whole fights
+
+The matches above are short and show one thing each, as a unit test does: a red one says what is wrong. The `fight-*`
+folders are the end-to-end tests: two of our characters, full life, two rounds to win, to the last KO. What only comes with
+time is there: the life going down, the KO and its slow motion, the pose, the next round, the power kept.
+
+| match | who |
+|---|---|
+| `fight-kakou-kage` | Kakou, Kagé |
+| `fight-kage-brakk` | Kagé, Brakk |
+| `fight-brakk-kakou` | Brakk, Kakou |
+
+Their `inputs.txt` is written by the game itself: two players choose their moves by turns, by their distance.
+
+```
+go run ./cmd/game-trace fight -match testdata/differential/fight-kakou-kage -seed 3
+```
+
+The seed is on the first line of the script. When nobody wins, the command says so and leaves the folder as it was.
+
+The fight is then recorded like the others (`record.sh` refuses a recording that stops before the last round is won) and its `inputs.txt` does not change again. A few of them are enough: a new
+subject gets one short match, and a new whole fight only with a new character.
+
 ## Their versions
 
 The version of each is fixed: `testdata/reference/chars/NAME` and `own_characters` in `differential/record/drawing.sh`.
@@ -260,6 +287,13 @@ For a match that is new or changes, from `native/`:
 differential/video/video.sh -w /tmp/ikemen-work -pictures testdata/differential/kakou-text
 go run ./cmd/game-trace compare-pictures /tmp/ikemen-work/frames
 scripts/pictures.sh -keep 200,355,430,560 testdata/differential/kakou-text
+```
+
+Ikemen GO names 999 screenshots at most. To see a whole fight, name the ticks to draw, however far they are
+(the 120 ticks before each are drawn too: Ikemen GO records no afterimage on a frame it skips):
+
+```
+differential/video/video.sh -w /tmp/ikemen-work -pictures -at 1449,1600,3400,4000 testdata/differential/fight-kage-brakk
 ```
 
 With `-pictures` both programs draw the lifebar of `testdata/pictures/lifebar` (with the lines of the match's `faces.txt` in its

@@ -520,6 +520,10 @@ func (f *Flow) ReplayTicks() int {
 	return f.replay.played
 }
 
+// ReplayTickEnds reports whether the frame shown is the last of its tick: the frame on which Ikemen GO's match time moves
+// on (globalTick on tickNextFrame, v1.0.0, system.go:3190), hence the one its pictures of a tick show.
+func (f *Flow) ReplayTickEnds() bool { return f.Match == nil || !f.Match.HoldsTick() }
+
 // PlayReplay plays r on the match screen, or shows an error naming what is
 // no longer installed.
 func (f *Flow) PlayReplay(r *Replay) {

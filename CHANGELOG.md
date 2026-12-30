@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.96.0] - 2026-12-30
+
+### Added
+
+- Three more conditions characters can read, as in Ikemen GO v1.0.0: the animation element shown, the attacks that can hit now, and the last hit given. A character that read one stopped the match.
+- Whole fights between our characters, to the last KO, compared with Ikemen GO v1.0.0 on every frame.
+
+### Changed
+
+- Engine v2.137.0.
+
+### Fixed
+
+- An invulnerability or a counter that a character gives to another lasts its whole time; it could lose a tick.
+
 ## [0.95.0] - 2026-12-30
 
 ### Added
@@ -1253,7 +1268,8 @@ Fights follow the last stable release of Ikemen GO, v1.0.0, no longer a developm
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.95.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.96.0...HEAD
+[0.96.0]: https://github.com/openkakutou/game/compare/v0.95.0...v0.96.0
 [0.95.0]: https://github.com/openkakutou/game/compare/v0.94.0...v0.95.0
 [0.94.0]: https://github.com/openkakutou/game/compare/v0.93.0...v0.94.0
 [0.93.0]: https://github.com/openkakutou/game/compare/v0.92.0...v0.93.0

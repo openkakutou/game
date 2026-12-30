@@ -4,6 +4,7 @@ import (
 	"errors"
 	"math/rand/v2"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -631,5 +632,20 @@ func TestFlow_AHeldSlowMotionFrameMovesTheCameraButNothingElse(t *testing.T) {
 	}
 	if got := m.CameraY(); got == before {
 		t.Fatalf("camera y after a held frame = %v, want it to move from %v", got, before)
+	}
+}
+
+// The picture of a tick is that of its last frame, when Ikemen GO's match time moves on (v1.0.0, system.go:3190).
+func TestFlow_ATickEndsOnTheLastOfItsFrames(t *testing.T) {
+	f := teamMatchFlow(t, [2]Team{simul2, simul2}, true)
+	tickUntil(t, f, 2000, inFight(f))
+	f.Match.heldFrames = 2 // the last tick took three frames
+	var ends []bool
+	for range 3 {
+		ends = append(ends, f.ReplayTickEnds())
+		f.Tick([2]input.TickInput{})
+	}
+	if want := []bool{false, false, true}; !slices.Equal(ends, want) {
+		t.Errorf("the tick ends %v, want %v", ends, want)
 	}
 }

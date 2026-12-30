@@ -40,13 +40,26 @@ func RunGame(m enginediff.Match, content fs.FS) ([]Frame, error) {
 // KO slow motion takes several frames, so several lines, for a tick (Ikemen GO's
 // replay is read on every frame, netplay.go:1257).
 func play(m enginediff.Match, content fs.FS, after func(tick int, in [2]input.TickInput, match *game.Match)) error {
+	return playWith(m, content, func(line int, _ *game.Match) (in [2]input.TickInput, more bool) {
+		if line >= len(m.Script) {
+			return in, false
+		}
+		return [2]input.TickInput{m.Script[line][0], m.Script[line][1]}, true
+	}, after)
+}
+
+// playWith is play with the inputs of each tick given by read, from its line; none left ends it.
+func playWith(m enginediff.Match, content fs.FS, read func(line int, match *game.Match) ([2]input.TickInput, bool), after func(tick int, in [2]input.TickInput, match *game.Match)) error {
 	match, err := startMatch(m, content)
 	if err != nil {
 		return err
 	}
 	line := 0
-	for tick := 1; line < len(m.Script) && !match.Over; tick++ {
-		in := [2]input.TickInput{m.Script[line][0], m.Script[line][1]}
+	for tick := 1; !match.Over; tick++ {
+		in, more := read(line, match)
+		if !more {
+			return nil
+		}
 		if err := match.Step(in); err != nil {
 			return fmt.Errorf("tick %d: %w", tick, err)
 		}

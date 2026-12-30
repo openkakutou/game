@@ -66,9 +66,16 @@ for match in "$@"; do
 	grep -q '^IKEMEN_DUMP:' "$stdout" || { echo "$match: Ikemen GO printed no frame, see $stdout" >&2; exit 1; }
 
 	# A KO's slow motion reads several lines of the script for a tick: such a
-	# match has fewer ticks than lines.
-	[ ${#lives[@]} -eq 0 ] || frames=0
+	# match has fewer ticks than lines. A folder with a life or rounds to win may have one.
+	if [ ${#lives[@]} -ne 0 ] || [ "$rounds" -gt 1 ]; then
+		frames=0
+	fi
 	go run ./cmd/game-trace extract -in "$stdout" -out "$match/ikemen.jsonl" -frames "$frames"
+	# Without a count of frames, the rounds won tell that the program went to the end.
+	if [ "$rounds" -gt 1 ] && ! tail -n 1 "$match/ikemen.jsonl" | grep -qE "\"rw\":\[($rounds,|[0-9]+,$rounds\])"; then
+		echo "$match: the recording stops before a side has won $rounds rounds" >&2
+		exit 1
+	fi
 	{
 		printf 'commit %s\n' "$commit"
 		[ "$release" = "nightly" ] || printf 'release %s\n' "$release"

@@ -1,0 +1,130 @@
+; What the triggers of the animation element shown, of the attacks that can hit and of the last hit read, of the fighter
+; then of its nearest enemy, one group a tick, written in the score as probe.cns does; and on the tick after a contact or
+; a blow, what lasts that tick only. NAME-probe-hit.def adds it to a character.
+[Statedef -3]
+
+[State -3, probe 0]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 16 = 0
+value = (AnimElemVar(Group)) * 100 + (AnimElemVar(Image)) - Score
+ignorehitpause = 1
+
+[State -3, probe 1]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 16 = 1
+value = ((AnimElemVar(XOffset)) + 500) * 1000 + (AnimElemVar(YOffset)) + 500 - Score
+ignorehitpause = 1
+
+[State -3, probe 2]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 16 = 2
+value = (AnimElemVar(Time)) * 1000 + (AnimElemVar(NumClsn1)) * 10 + (AnimElemVar(NumClsn2)) + 100 * (AnimElemVar(HFlip)) + 200 * (AnimElemVar(VFlip)) - Score
+ignorehitpause = 1
+
+[State -3, probe 3]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 16 = 3
+value = (AnimElemVar(AlphaSource)) * 256 + (AnimElemVar(AlphaDest)) - Score
+ignorehitpause = 1
+
+[State -3, probe 4]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 16 = 4
+value = floor(((AnimElemVar(XScale))) * 100 + 0.5) * 1000 + floor(((AnimElemVar(YScale))) * 100 + 0.5) + floor((AnimElemVar(Angle))) - Score
+ignorehitpause = 1
+
+[State -3, probe 5]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 16 = 5
+value = 1 * (HitByAttr(S, NA)) + 2 * (HitByAttr(C, NT)) + 4 * (HitByAttr(A, SP)) + 8 * (HitByAttr(SCA, AA)) + 16 * (HitByAttr(SCA, AT)) + 32 * (HitByAttr(SCA, HA)) - Score
+ignorehitpause = 1
+
+[State -3, probe 6]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 16 = 6
+value = (MoveHitVar(Frame)) + 2 * (MoveHitVar(Overridden)) + 4 * (MoveHitVar(UniqHit)) + 100 * (MoveHitVar(PlayerNo)) + 1000 * (MoveHitVar(PlayerID)) - Score
+ignorehitpause = 1
+
+[State -3, probe 7]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 16 = 7
+value = floor((MoveHitVar(SparkX)) * 10 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 8]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 16 = 8
+value = floor((MoveHitVar(SparkY)) * 10 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 9]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 16 = 9
+value = floor(((MoveHitVar(CornerPush.VelOff))) * 100 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 10]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 16 = 10
+value = (enemynear, AnimElemVar(Group)) * 100 + (enemynear, AnimElemVar(Image)) - Score
+ignorehitpause = 1
+
+[State -3, probe 11]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 16 = 11
+value = (enemynear, AnimElemVar(Time)) * 1000 + (enemynear, AnimElemVar(NumClsn1)) * 10 + (enemynear, AnimElemVar(NumClsn2)) + 100 * (enemynear, AnimElemVar(HFlip)) + 200 * (enemynear, AnimElemVar(VFlip)) - Score
+ignorehitpause = 1
+
+[State -3, probe 12]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 16 = 12
+value = 1 * (enemynear, HitByAttr(S, NA)) + 2 * (enemynear, HitByAttr(C, NT)) + 4 * (enemynear, HitByAttr(A, SP)) + 8 * (enemynear, HitByAttr(SCA, AA)) + 16 * (enemynear, HitByAttr(SCA, AT)) + 32 * (enemynear, HitByAttr(SCA, HA)) - Score
+ignorehitpause = 1
+
+[State -3, probe 13]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 16 = 13
+value = (enemynear, MoveHitVar(Frame)) + 2 * (enemynear, MoveHitVar(Overridden)) + 4 * (enemynear, MoveHitVar(UniqHit)) + 100 * (enemynear, MoveHitVar(PlayerNo)) + 1000 * (enemynear, MoveHitVar(PlayerID)) - Score
+ignorehitpause = 1
+
+[State -3, probe 14]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 16 = 14
+value = floor((enemynear, MoveHitVar(SparkX)) * 10 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 15]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 16 = 15
+value = floor(((enemynear, MoveHitVar(CornerPush.VelOff))) * 100 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, contact]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = MoveHitVar(Frame)
+value = 100000 + MoveHitVar(Power) + 1000 * MoveHitVar(UniqHit) - Score
+ignorehitpause = 1
+
+[State -3, blow]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GetHitVar(Frame)
+value = 200000 + 1000 * (enemynear, MoveHitVar(Frame)) + (enemynear, MoveHitVar(Power)) - Score
+ignorehitpause = 1
