@@ -1,0 +1,47 @@
+214 play sound 1: own 10,0 player 1 owner 0 channel -1 left 1.131 right 0.869
+263 play lifebar 21,0 player 1 owner -1 channel -1 left 1.000 right 1.000
+264 play sound 2: own 10,0 player 1 owner 0 channel -1 left 1.131 right 0.869
+360 sound 1 left 1.110 right 0.890
+360 sound 2 left 1.110 right 0.890
+370 sound 1 left 1.067 right 0.933
+370 sound 2 left 1.067 right 0.933
+380 sound 1 left 1.023 right 0.977
+380 sound 2 left 1.023 right 0.977
+390 sound 1 left 0.980 right 1.020
+390 sound 2 left 0.980 right 1.020
+400 sound 1 left 0.937 right 1.063
+400 sound 2 left 0.937 right 1.063
+410 sound 1 left 0.911 right 1.089
+410 sound 2 left 0.911 right 1.089
+417 play sound 3: own 10,1 player 1 owner 0 channel -1 left 0.907 right 1.093
+420 sound 1 left 0.907 right 1.093
+420 sound 2 left 0.907 right 1.093
+422 play sound 4: common 5,1 player 1 owner 0 channel -1 left 0.851 right 1.149
+440 sound 4 left 0.809 right 1.191
+450 sound 4 left 0.801 right 1.199
+470 sound 1 left 0.873 right 1.127
+470 sound 2 left 0.873 right 1.127
+470 sound 3 left 0.873 right 1.127
+480 sound 1 left 0.849 right 1.151
+480 sound 2 left 0.849 right 1.151
+480 sound 3 left 0.849 right 1.151
+480 sound 4 left 0.794 right 1.206
+484 play sound 5: own 10,1 player 1 owner 0 channel -1 left 0.849 right 1.151
+494 play sound 6: common 5,2 player 1 owner 0 channel -1 left 0.794 right 1.206
+495 play lifebar 21,1 player 1 owner -1 channel -1 left 1.000 right 1.000
+510 sound 1 left 0.870 right 1.130
+510 sound 2 left 0.870 right 1.130
+510 sound 3 left 0.870 right 1.130
+510 sound 4 left 0.791 right 1.209
+510 sound 5 left 0.870 right 1.130
+510 sound 6 left 0.791 right 1.209
+520 sound 1 left 0.916 right 1.084
+520 sound 2 left 0.916 right 1.084
+520 sound 3 left 0.916 right 1.084
+520 sound 5 left 0.916 right 1.084
+530 sound 1 left 0.919 right 1.081
+530 sound 2 left 0.919 right 1.081
+530 sound 3 left 0.919 right 1.081
+530 sound 4 left 0.794 right 1.206
+530 sound 5 left 0.919 right 1.081
+530 sound 6 left 0.794 right 1.206

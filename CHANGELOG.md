@@ -7,13 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.90.0] - 2026-12-30
+
+### Added
+
+- The lifebar's sounds when a fighter reaches a level of power or fills its bar, as in Ikemen GO v1.0.0.
+
 ### Changed
 
-- Engine v2.130.0, lifebar v0.31.0. The flags a character gives with AssertSpecial, to itself, to another or to the whole match, are held and forgotten when Ikemen GO v1.0.0 does.
+- Engine v2.130.0, lifebar v0.32.0, snd v0.9.0. The flags a character gives with AssertSpecial, to itself, to another or to the whole match, are held and forgotten when Ikemen GO v1.0.0 does.
 
 ### Fixed
 
 - The life, power, guard and stun bars end at the same pixel as in Ikemen GO v1.0.0, and move by one pixel of the window: they moved by steps of a 320x240 screen, three pixels in a 1280x720 window.
+- A sound of 24 bits is heard, as in Ikemen GO (snd v0.9.0): two of the sounds of its own lifebar are.
 
 ## [0.89.0] - 2026-12-30
 
@@ -1164,7 +1171,8 @@ Fights follow the last stable release of Ikemen GO, v1.0.0, no longer a developm
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.89.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.90.0...HEAD
+[0.90.0]: https://github.com/openkakutou/game/compare/v0.89.0...v0.90.0
 [0.89.0]: https://github.com/openkakutou/game/compare/v0.88.0...v0.89.0
 [0.88.0]: https://github.com/openkakutou/game/compare/v0.87.0...v0.88.0
 [0.87.0]: https://github.com/openkakutou/game/compare/v0.86.0...v0.87.0

@@ -1,0 +1,14 @@
+# Player 1 reaches the first level of its power bar with two jabs in the air, then its blows fill the bar of player 2: the lifebar speaks each time. One line per run: <frames> <p1> <p2>. The fight starts at tick 208.
+212 - -
+3 x -
+47 - -
+3 x -
+90 - -
+56 R -
+4 - -
+3 y -
+44 - -
+16 R -
+4 - -
+3 z -
+120 - -

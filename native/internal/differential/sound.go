@@ -17,7 +17,7 @@ const (
 	soundRate  = 44100
 	tickFrames = soundRate / 60
 	roundFight = 2 // RoundState once the fighters may move
-	// commonSound is how many ticks a sound of the common file or the lifebar's last one before the fight lasts at most.
+	// commonSound is how many ticks a sound of the common file or of the lifebar is loud for at most.
 	commonSound = 60
 )
 
@@ -26,10 +26,24 @@ type Level struct{ Left, Right float64 }
 
 func noLevel() Level { return Level{math.NaN(), math.NaN()} }
 
+// SoundFiles are the sound files of Ikemen GO that this repository has not: nil leaves the sounds of that file out.
+type SoundFiles struct {
+	// Common is its common.snd, Lifebar the fight.snd of its own lifebar.
+	Common, Lifebar *game.CommonSounds
+}
+
+// has is whether the sound c asks for can be heard.
+func (f SoundFiles) has(c game.Cue) bool {
+	if c.Common {
+		return f.Common != nil
+	}
+	return !c.Lifebar || f.Lifebar != nil
+}
+
 // soundPlayer plays the fighters' sounds as the game's audio package does, without a sound device. It leaves out what
-// plays before the fight, when the lifebar speaks, and the common sounds without the file they are in.
+// plays before the fight, when the lifebar speaks, and the sounds without the file they are in.
 type soundPlayer struct {
-	common  *game.CommonSounds
+	files   SoundFiles
 	slots   [game.WavChannels]game.SoundSlot
 	voices  [game.WavChannels]soundVoice
 	started int64
@@ -45,15 +59,16 @@ type soundVoice struct {
 }
 
 // SoundLevels is how loud the fighters' sounds are at each tick of the match, tick 1 first, as Ikemen GO's output gives
-// them at a volume of 100; none (NaN) where a sound that is left out may be heard. common is Ikemen GO's common sound
-// file, which is not in this repository: nil leaves its sounds out.
-func SoundLevels(m enginediff.Match, content fs.FS, common *game.CommonSounds) ([]Level, error) {
+// them at a volume of 100; none (NaN) where a sound that is left out may be heard.
+func SoundLevels(m enginediff.Match, content fs.FS, files SoundFiles) ([]Level, error) {
 	var levels []Level
-	p := soundPlayer{common: common}
+	var bars game.LevelSounds
+	p := soundPlayer{files: files}
 	var unplayed error
 	err := play(m, content, func(tick int, _ [2]input.TickInput, match *game.Match) {
+		bars.Step(match, &recordedLifebar)
 		for _, c := range match.DrainCues(nil) {
-			if c.Common && common == nil {
+			if !files.has(c) {
 				p.unsure = tick + commonSound
 				continue
 			}
@@ -101,7 +116,10 @@ func (p *soundPlayer) cue(m *game.Match, c game.Cue) error {
 
 func (p *soundPlayer) find(m *game.Match, c game.Cue) (character.Sound, bool) {
 	if c.Common {
-		return p.common.Find(c.Group, c.Sample)
+		return p.files.Common.Find(c.Group, c.Sample)
+	}
+	if c.Lifebar {
+		return p.files.Lifebar.Find(c.Group, c.Sample)
 	}
 	return m.Fighter(c.Slot).FindSound(c.Group, c.Sample)
 }

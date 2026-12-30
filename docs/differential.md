@@ -68,6 +68,8 @@ play what the other matches do not. Each match shows one thing:
 | `kakou-draws` | three rounds drawn on time: nobody wins the first, each side the next two, and the match ends at 2 to 2 |
 | `kakou-text` | the texts Kakou writes on the screen (taunt, drone), on each side. The recording holds no text: its pictures do |
 | `kakou-bars` | the bars Kakou hides (down and start): its own, the clock, then all, from each side; a pause gives them back. The recording holds no bar: its pictures do |
+| `kakou-levels` | a level of power reached, then a full bar: the lifebar sounds each. Heard, not seen in the recording |
+| `kakou-levels-hidden` | a level reached while the other fighter hides all the bars: no sound |
 | `kakou-throws` | the throw, forward and backward |
 | `kakou-gadgets`, `kakou-gadgets2` | the drone (a helper and its projectiles, `ModifyProjectile`), the shield, the diving kick; a throw through the shield |
 | `kakou-kfm` | against Kung Fu Man, whose space is four times smaller: throws both ways, a counter, a guarded super |
@@ -117,8 +119,8 @@ own; how loud each side has become is told every 10 ticks. `TestSoundList_IsTheO
 and needs neither Ikemen GO nor a sound device. When a scenario is new or changes:
 
 1. record its loudness on Ikemen GO v1.0.0 (`differential/record/sound.sh`, below);
-2. `go run ./cmd/game-trace compare-sound -common DIR MATCHDIR`, where `DIR/common/common.snd` is Ikemen GO's own file
-   (its release's `data/common.snd`), so that the hits are compared too: find the cause of each gap;
+2. `go run ./cmd/game-trace compare-sound -common DIR MATCHDIR`, where `DIR/common/common.snd` and `DIR/fight.snd` are
+   Ikemen GO's own files (its release's `data/common.snd` and `data/fight.snd`), so that the hits and the lifebar are compared too: find the cause of each gap;
 3. `go run ./cmd/game-trace keep-sounds MATCHDIR`.
 
 `kakou-draws` has no recording of its sound: the lifebar alone speaks in it.
@@ -143,8 +145,13 @@ flowchart LR
   match --> game["the game's own cues and gains, mixed without a sound device"] --> test
 ```
 
-It shows how a sound of Ikemen GO becomes numbers a test compares. A second after each sound of the common file and
-before the fight, when the lifebar speaks, is left out: the game and Ikemen GO have other files there (`compare-sound -common` hears the common ones). The second that follows a late tick is left out too, as the sound
+It shows how a sound of Ikemen GO becomes numbers a test compares. A second after each sound of the common file or of the lifebar's, and
+before the fight, when the lifebar calls the round, is left out: these files of Ikemen GO are not in this repository (`compare-sound -common`
+hears them, the calls of the round excepted). In these matches the game has the level sounds of Ikemen GO's own lifebar, `recordedLifebar`.
+
+The recording is laid over the sounds of the game to find when it starts: where the game lacks a loud sound, it may be laid
+at the wrong place and look silent from then on. Listen to `sound.raw` before believing it.
+ The second that follows a late tick is left out too, as the sound
 plays on while the match waits.
 
 Two recordings of one match are not the same: Ikemen GO starts a sound up to 4 ticks late, not always by the same time,
@@ -198,7 +205,7 @@ With `-pictures` both programs draw the lifebar of `testdata/pictures/lifebar` a
 window. `compare-pictures` compares the mean color of squares of 8 pixels, with a tolerance of 40 out of 255: the two
 programs choose the pixels of a scaled sprite their own way, which moves its edges by one pixel.
 
-What stays apart, on the 16 matches of Kakou compared on 2026-12-30: of the first 999 ticks of
+What stays apart, on the 18 matches of Kakou compared on 2026-12-30: of the first 999 ticks of
 each, the most a film holds, all are the same but 20, in six matches
 (`kakou-bars`, `kakou-crouching`, `kakou-gadgets`, `kakou-normals`, `kakou-score`, `kakou-zoom`), where a single square of the sparks
 or of the super's swirl differs, by the choice of pixels above.

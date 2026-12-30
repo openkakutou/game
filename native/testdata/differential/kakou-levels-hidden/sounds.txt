@@ -1,0 +1,7 @@
+213 play sound 1: own 195,0 player 1 owner 0 channel -1 left 1.131 right 0.869
+243 play sound 2: own 195,0 player 1 owner 0 channel -1 left 1.131 right 0.869
+273 play sound 3: own 195,0 player 1 owner 0 channel -1 left 1.131 right 0.869
+303 play sound 4: own 195,0 player 1 owner 0 channel -1 left 1.131 right 0.869
+312 play sound 5: own 10,0 player 2 owner 1 channel -1 left 0.869 right 1.131
+333 play sound 6: own 195,0 player 1 owner 0 channel -1 left 1.131 right 0.869
+344 play sound 7: own 10,0 player 2 owner 1 channel -1 left 0.869 right 1.131

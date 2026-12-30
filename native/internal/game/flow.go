@@ -282,6 +282,8 @@ type Flow struct {
 	callState view.State
 	// Combos are each side's lifebar combo counter.
 	Combos [2]ComboCounter
+	// levelSounds are those of the lifebar's power bars.
+	levelSounds LevelSounds
 	// callSounds is the buffer of the lifebar calls' sounds.
 	callSounds []sharedlifebar.SoundRef
 	// Lifebars are the usable folders of lifebars/ and Packs the installed
@@ -1164,6 +1166,7 @@ func (f *Flow) start(chars [2]Entry, se Entry) {
 		m.BlackShadow = Mugen11Stage(f.FS, se.DefPath, st)
 	}
 	f.Match, f.Screen, f.announcer, f.Combos = m, ScreenMatch, view.Announcer{}, [2]ComboCounter{}
+	f.levelSounds = LevelSounds{}
 	// The CPUs draw from the flow's random source, as Ikemen GO's AI draws
 	// from its one Rand.
 	var draw func(lo, hi int) int
@@ -1402,6 +1405,9 @@ func (f *Flow) Tick(in [2]input.TickInput) {
 	if err := f.Match.StepSlots(slots); err != nil {
 		f.fail(fmt.Sprintf("The match stopped: %v", err))
 		return
+	}
+	if f.Lifebar != nil {
+		f.levelSounds.Step(f.Match, f.Lifebar.Lifebar)
 	}
 	if f.replay == nil {
 		f.randSeed = f.Match.State.RandSeed

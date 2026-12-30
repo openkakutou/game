@@ -1,0 +1,8 @@
+# Player 2 reaches the first level of its power bar with two jabs while player 1 hides all the bars (down and start): the lifebar says nothing. One line per run: <frames> <p1> <p2>. The fight starts at tick 208.
+212 - -
+3 Ds -
+95 - -
+3 - x
+29 - -
+3 - x
+120 - -

@@ -40,7 +40,7 @@ func TestSoundLevels_AreIkemenGOs(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			ours, err := SoundLevels(m, os.DirFS(referenceDir), nil)
+			ours, err := SoundLevels(m, os.DirFS(referenceDir), SoundFiles{})
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -127,7 +127,7 @@ func (f *Flow) choosePause(item PauseItem) {
 		if f.Match.RoundEnded() {
 			return
 		}
-		f.announcer = view.Announcer{}
+		f.announcer, f.levelSounds = view.Announcer{}, LevelSounds{}
 		err := f.Match.ResetPositions()
 		if err != nil {
 			f.fail(fmt.Sprintf("Could not reset the positions: %v", err))

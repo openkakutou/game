@@ -16,19 +16,20 @@ import (
 func runCompareSound(args []string, stdout io.Writer) error {
 	flags := newFlags("compare-sound")
 	content := flags.String("content", filepath.Join("testdata", "reference"), "folder holding chars/, stages/ and common/")
-	commonDir := flags.String("common", "", "folder holding common/common.snd, Ikemen GO's common sounds (none: they are not compared)")
+	commonDir := flags.String("common", "", "folder holding common/common.snd and fight.snd, the sounds of Ikemen GO and of its lifebar (none: they are not compared)")
 	if err := flags.Parse(args); err != nil {
 		return fmt.Errorf("%w: %v", errUsage, err)
 	}
 	if flags.NArg() == 0 {
 		return fmt.Errorf("%w: compare-sound needs at least one match folder", errUsage)
 	}
-	var common *game.CommonSounds
+	var files differential.SoundFiles
 	if *commonDir != "" {
-		common = game.NewCommonSounds(os.DirFS(*commonDir))
+		dir := os.DirFS(*commonDir)
+		files = differential.SoundFiles{Common: game.NewCommonSounds(dir), Lifebar: game.NewSoundFile(dir, "fight.snd")}
 	}
 	for _, dir := range flags.Args() {
-		gaps, compared, err := compareSound(dir, *content, common)
+		gaps, compared, err := compareSound(dir, *content, files)
 		if err != nil {
 			return fmt.Errorf("%s: %w", dir, err)
 		}
@@ -40,7 +41,7 @@ func runCompareSound(args []string, stdout io.Writer) error {
 	return nil
 }
 
-func compareSound(dir, content string, common *game.CommonSounds) ([]differential.LevelGap, int, error) {
+func compareSound(dir, content string, files differential.SoundFiles) ([]differential.LevelGap, int, error) {
 	f, err := os.Open(filepath.Join(dir, "ikemen-sound.txt"))
 	if err != nil {
 		return nil, 0, err
@@ -54,7 +55,7 @@ func compareSound(dir, content string, common *game.CommonSounds) ([]differentia
 	if err != nil {
 		return nil, 0, err
 	}
-	ours, err := differential.SoundLevels(m, os.DirFS(content), common)
+	ours, err := differential.SoundLevels(m, os.DirFS(content), files)
 	if err != nil {
 		return nil, 0, err
 	}

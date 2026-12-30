@@ -23,7 +23,9 @@ const gainsEvery = 10
 func SoundList(m enginediff.Match, content fs.FS) ([]string, error) {
 	var lines []string
 	gains := map[int64]string{}
+	var bars game.LevelSounds
 	err := play(m, content, func(tick int, _ [2]input.TickInput, match *game.Match) {
+		bars.Step(match, &recordedLifebar)
 		for _, c := range match.DrainCues(nil) {
 			lines = append(lines, fmt.Sprintf("%d %s", tick, cueLine(c)))
 			if c.ID != 0 && !c.Stop {
