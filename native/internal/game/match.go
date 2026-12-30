@@ -382,7 +382,9 @@ type Match struct {
 	sprites   map[*Fighter]*air.SpriteResolver
 	Bounds    stage.StageBoundaries
 	State     match.MatchState
-	Progress  round.Progress
+	// StartCount is the count of the rounds as the match starts, with its settings: those it is played to and the
+	// draws it allows. Progress is the count now.
+	StartCount round.Progress
 	// Anim is each fighter's current animation, indexed by slot (see Present).
 	Anim [match.MaxPlayers]Anim
 	// LastRound is the outcome of the round that just ended (OutcomeNone while fighting).
@@ -497,7 +499,7 @@ func newMatch(st *stage.Stage, setup Setup) (*Match, error) {
 	// (Ikemen GO scales a stage's values by its localscl): the camera, the
 	// screen edges and the stage bounds are taken into it.
 	k := FighterScale(st)
-	m := &Match{Setup: setup, timings: setup.roundTimings(), stage: st, Bounds: scaleBounds(ResolveBounds(st), k), Progress: progress, ClutchThreshold: defaultClutchThreshold}
+	m := &Match{Setup: setup, timings: setup.roundTimings(), stage: st, Bounds: scaleBounds(ResolveBounds(st), k), StartCount: progress, ClutchThreshold: defaultClutchThreshold}
 	m.depths = StageDepths(st)
 	m.winsNeeded = [2]int{progress.RoundsToWin(), progress.RoundsToWin()}
 	m.State.RandSeed = setup.Seed
@@ -727,8 +729,11 @@ func (m *Match) resetRound(roundNo int, seed int32, previous *engine.RoundRunner
 		}
 		// shortcut: NewRoundRunner has no round parameter, it starts round 1; upgrade when the engine takes one.
 		runner.State.Round = roundNo
-		// The runner counts the draws from none: it is given those the match still allows.
-		runner.MaxDraws = m.Progress.MaxDraws - m.Progress.Draws
+		runner.Before = m.StartCount
+		if previous != nil {
+			// The round starts again: the rounds before it stay counted.
+			runner.Before = previous.Before
+		}
 	}
 	runner.EndsMatch = m.matchEndsWith
 	for i := range runner.Runtimes {
@@ -854,7 +859,7 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 	held := m.heldByPause()
 	inHitPause := m.inHitPause()
 	m.inSuperPause = m.State.SuperTime > 0
-	cfg := engine.TickConfig{Bounds: &m.Bounds, Screen: m.Screen(), Camera: m.EngineCamera(), FollowCamera: m.followTargets, ViewLimits: m.cam.viewLimits, Tick: m.tick, ComboWindow: engine.DefaultComboWindow, HomeSide: m.Setup.HomeSide, MatchNo: m.Setup.Run.Matches + 1, NoKO: m.Setup.Training, Ikemen100Bugs: m.Setup.Ikemen100Bugs}
+	cfg := engine.TickConfig{Bounds: &m.Bounds, Screen: m.Screen(), Camera: m.EngineCamera(), FollowCamera: m.followTargets, ViewLimits: m.cam.viewLimits, Tick: m.tick, ComboWindow: engine.DefaultComboWindow, HomeSide: m.Setup.HomeSide, MatchNo: m.Setup.Run.Matches + 1, Asserted: m.assertedFlags(), Ikemen100Bugs: m.Setup.Ikemen100Bugs}
 	sounds, err := m.advance(&in, cfg)
 	if err != nil {
 		return err
@@ -947,6 +952,18 @@ func (m *Match) startHitShakes(events [match.MaxPlayers][]evaluator.ControllerEv
 			}
 		}
 	}
+}
+
+// trainingFlags are those Ikemen GO's training asserts for everyone (data/training.zss:41-46, v1.0.0): nobody is knocked
+// out, a fighter can have no life and the session goes on.
+var trainingFlags = evaluator.AssertFlagSet("globalnoko", "nokofall", "nokovelocity")
+
+// assertedFlags are the AssertSpecial flags the mode asserts for everyone at each tick.
+func (m *Match) assertedFlags() evaluator.AssertFlags {
+	if m.Setup.Training {
+		return trainingFlags
+	}
+	return evaluator.AssertFlags{}
 }
 
 // advance runs one tick, through the team runner, the round runner or, in
@@ -1050,9 +1067,31 @@ func (m *Match) settleRound(decided round.RoundResult, over bool) {
 	m.noteRoundWin(decided, over)
 	if over {
 		m.roundOver = true
-		m.Progress = m.Progress.RecordRoundResult(decided)
-		m.Over, m.Winner = m.outcomeOf(m.Progress)
+		m.Over, m.Winner = m.outcomeOf(m.Progress())
 	}
+}
+
+// Progress counts the rounds of the match played so far, as its engine runner keeps them: the game has no count of
+// its own, and a training session, which has no rounds, stays at the start.
+func (m *Match) Progress() round.Progress {
+	switch {
+	case m.team != nil:
+		return m.team.Progress()
+	case m.runner != nil:
+		return m.runner.Progress()
+	}
+	return m.StartCount
+}
+
+// before is Progress without the round being played, even once it is over.
+func (m *Match) before() round.Progress {
+	switch {
+	case m.team != nil:
+		return m.team.Before
+	case m.runner != nil:
+		return m.runner.Before
+	}
+	return m.StartCount
 }
 
 // outcomeOf reports whether progress decides the match: a side has the round
@@ -1071,7 +1110,7 @@ func (m *Match) outcomeOf(progress round.Progress) (decided bool, winner match.S
 
 // matchEndsWith reports whether the round result ends the match.
 func (m *Match) matchEndsWith(r round.RoundResult) bool {
-	over, _ := m.outcomeOf(m.Progress.RecordRoundResult(r))
+	over, _ := m.outcomeOf(m.before().RecordRoundResult(r))
 	return over
 }
 
@@ -1540,7 +1579,7 @@ func (m *Match) WinCounts() [2]int {
 	over, winner := m.Over, m.Winner
 	if !m.roundOver && m.winNoted && m.posing() {
 		last = m.DecidedResult()
-		over, winner = m.outcomeOf(m.Progress.RecordRoundResult(last))
+		over, winner = m.outcomeOf(m.before().RecordRoundResult(last))
 	}
 	if !over {
 		return counts

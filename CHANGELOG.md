@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Engine v2.128.0. The fights are the same; Reset Positions in a later round, where a mode offers it, no longer has the characters forget the rounds already won.
+
 ## [0.88.0] - 2026-12-30
 
 ### Changed

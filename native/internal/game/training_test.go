@@ -243,7 +243,7 @@ func TestTraining_HealthReachingZeroIsRefilledAndNoRoundEnds(t *testing.T) {
 					t.Errorf("side %d runtime health = %d, want %d", side, got, DefaultHealth)
 				}
 			}
-			if got := m.Progress; got.Wins != [2]int{} {
+			if got := m.Progress(); got.Wins != [2]int{} {
 				t.Errorf("progress = %+v, want no round recorded", got)
 			}
 		})
@@ -408,7 +408,7 @@ func TestPause_ResetPositionsAfterAKOBeforeTheRoundEndsRestartsTheRound(t *testi
 			if (phase == "slow motion") != f.Match.inSlowMotion() {
 				t.Fatalf("setup: slow motion %v in the %s", f.Match.inSlowMotion(), phase)
 			}
-			wins, roundNo := f.Match.Progress.Wins, f.Match.State.Round
+			wins, roundNo := f.Match.Progress().Wins, f.Match.State.Round
 			f.Navigate(NavPause)
 			for range slices.Index(f.PauseItems(), PauseResetPositions) {
 				f.Navigate(NavDown)
@@ -418,8 +418,8 @@ func TestPause_ResetPositionsAfterAKOBeforeTheRoundEndsRestartsTheRound(t *testi
 			if got := f.Match.DecidedResult().Outcome; got != round.OutcomeNone {
 				t.Errorf("outcome = %v after the reset, want the KO erased", got)
 			}
-			if f.Match.Progress.Wins != wins || f.Match.State.Round != roundNo {
-				t.Errorf("wins %v round %d, want %v round %d as before the round", f.Match.Progress.Wins, f.Match.State.Round, wins, roundNo)
+			if f.Match.Progress().Wins != wins || f.Match.State.Round != roundNo {
+				t.Errorf("wins %v round %d, want %v round %d as before the round", f.Match.Progress().Wins, f.Match.State.Round, wins, roundNo)
 			}
 		})
 	}

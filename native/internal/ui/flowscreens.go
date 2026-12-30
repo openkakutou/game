@@ -318,7 +318,7 @@ type resultTexts struct {
 // the rounds won, at the end of an endless run the fights won, or, at the
 // end of a timed run, its time and the best one.
 func (c *resultTexts) update(f *game.Flow) {
-	wins := f.Match.Progress.Wins
+	wins := f.Match.Progress().Wins
 	runWins, inRun := f.RunWins()
 	time, timed := f.RunTime()
 	if c.built && c.winner == f.ResultWinner && c.wins == wins && c.runWins == runWins && c.inRun == inRun && c.time == time && c.timed == timed {

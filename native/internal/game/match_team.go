@@ -55,7 +55,7 @@ func NewTeamMatch(sides [2]TeamSide, st *stage.Stage, setup Setup) (*Match, erro
 	if err != nil {
 		return nil, err
 	}
-	runner.EndsMatch, runner.MaxDraws = m.matchEndsWith, m.Progress.MaxDraws
+	runner.EndsMatch, runner.Before = m.matchEndsWith, m.StartCount
 	m.team = runner
 	for side := range sides {
 		m.winsNeeded[side] = m.winsFor(match.Side(side))
@@ -75,7 +75,7 @@ func (m *Match) winsFor(side match.Side) int {
 	if wins, ok := m.team.TurnsMatchWins(side); ok {
 		return wins
 	}
-	return m.Progress.RoundsToWin()
+	return m.StartCount.RoundsToWin()
 }
 
 // WinsNeeded is the round wins side needs to win the match: the number of its
@@ -85,7 +85,7 @@ func (m *Match) WinsNeeded(side int) int {
 	if m.team != nil {
 		return m.winsNeeded[side]
 	}
-	return m.Progress.RoundsToWin()
+	return m.StartCount.RoundsToWin()
 }
 
 // teamSetup is side's team for the engine: its members at their starts and,

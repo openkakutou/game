@@ -279,8 +279,8 @@ func TestMatch_TappingAttackKOsOpponentAndEndsBestOfOne(t *testing.T) {
 	if got := m.State.Fighters[match.SideP2].Health; got > 0 {
 		t.Errorf("loser health = %d, want <= 0", got)
 	}
-	if !m.Over || m.Winner != match.SideP1 || m.Progress.Wins[0] != 1 {
-		t.Errorf("over=%v winner=%v progress=%+v", m.Over, m.Winner, m.Progress)
+	if !m.Over || m.Winner != match.SideP1 || m.Progress().Wins[0] != 1 {
+		t.Errorf("over=%v winner=%v progress=%+v", m.Over, m.Winner, m.Progress())
 	}
 	if err := m.Step([2]input.TickInput{}); err == nil {
 		t.Error("stepping a finished match must fail")
@@ -305,8 +305,8 @@ func TestMatch_NextRoundResetsHealthAndPositions(t *testing.T) {
 	if m.State.Round != 2 || m.State.Fighters[1].Health != DefaultHealth || m.RoundEnded() {
 		t.Errorf("round not reset: %+v ended=%v", m.State, m.RoundEnded())
 	}
-	if m.Progress.Wins[0] != 1 {
-		t.Errorf("round win lost on reset: %+v", m.Progress)
+	if m.Progress().Wins[0] != 1 {
+		t.Errorf("round win lost on reset: %+v", m.Progress())
 	}
 }
 
@@ -409,7 +409,7 @@ func TestFlow_FullPathSelectionToResultAndRematch(t *testing.T) {
 		t.Fatalf("screen=%v winner=%v", f.Screen, f.ResultWinner)
 	}
 	f.Navigate(NavConfirm) // rematch
-	if f.Screen != ScreenMatch || f.Match.State.Round != 1 || f.Match.Progress.RoundsPlayed != 0 {
+	if f.Screen != ScreenMatch || f.Match.State.Round != 1 || f.Match.Progress().RoundsPlayed != 0 {
 		t.Errorf("rematch did not start fresh: screen=%v", f.Screen)
 	}
 	f.Navigate(NavPause)   // pause

@@ -184,7 +184,7 @@ func TestScreens_TheSetupRowsFollowTheChoices(t *testing.T) {
 func TestScreens_TheResultNamesTheWinnerAndShowsTheScoreAndChoices(t *testing.T) {
 	f := testFlow(t)
 	f.Screen, f.Match, f.ResultWinner = game.ScreenResult, &game.Match{}, match.SideP2
-	f.Match.Progress.Wins = [2]int{1, 2}
+	f.Match.StartCount.Wins = [2]int{1, 2}
 	got := shownTexts(filled(t, f))
 	want := []string{"PLAYER 2 WINS", "1 - 2", "Rematch", "Back to selection"}
 	if !containsInOrder(got, want) {
@@ -195,7 +195,7 @@ func TestScreens_TheResultNamesTheWinnerAndShowsTheScoreAndChoices(t *testing.T)
 func TestScreens_TheResultOfADrawNamesNobody(t *testing.T) {
 	f := testFlow(t)
 	f.Screen, f.Match, f.ResultWinner = game.ScreenResult, &game.Match{}, round.NoWinner
-	f.Match.Progress.Wins = [2]int{2, 2}
+	f.Match.StartCount.Wins = [2]int{2, 2}
 	got := shownTexts(filled(t, f))
 	want := []string{"DRAW GAME", "2 - 2", "Rematch", "Back to selection"}
 	if !containsInOrder(got, want) {

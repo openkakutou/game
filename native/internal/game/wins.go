@@ -143,7 +143,8 @@ func (m *Match) noteRoundWin(decided round.RoundResult, over bool) {
 	}
 	m.winNoted = true
 	m.winsBefore = [2]int{len(m.Wins[0]), len(m.Wins[1])}
-	for side, won := range decided.Winners(m.Progress.Draws, m.Progress.MaxDraws) {
+	before := m.before()
+	for side, won := range decided.Winners(before.Draws, before.MaxDraws) {
 		if won {
 			m.Wins[side] = append(m.Wins[side], m.roundWin[side])
 		}

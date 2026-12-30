@@ -276,29 +276,55 @@ func TestFlow_ASurvivalFightThatEndsInADraw(t *testing.T) {
 	}
 }
 
-// The fighters read the rounds won of a second draw the game counts, though the round it ends was started again.
-func TestMatch_ResetPositionsKeepsTheDrawsPlayed(t *testing.T) {
-	p1, p2 := kfmPairWithShippedCommon(t)
-	m, err := NewMatch(p1, p2, closeStage(), Setup{Rounds: 3, TimeLimitSeconds: 5})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for roundNo := 1; roundNo <= 2; roundNo++ {
-		if roundNo == 2 {
+// A round started again keeps the rounds before it counted, and the fighters read the count the game shows, won rounds and
+// drawn ones: the second round is a draw here, won by both sides after another draw.
+func TestMatch_ResetPositionsKeepsTheRoundsPlayed(t *testing.T) {
+	for _, tt := range []struct {
+		name          string
+		loserLife     int
+		second, ended [2]int // the rounds won in the second round started again, and at its end
+	}{
+		{"after a drawn round", 0, [2]int{}, [2]int{1, 1}},
+		{"after a won round", 500, [2]int{1, 0}, [2]int{1, 0}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			p1, p2 := kfmPairWithShippedCommon(t)
+			m, err := NewMatch(p1, p2, closeStage(), Setup{Rounds: 3, TimeLimitSeconds: 5})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tt.loserLife > 0 {
+				setHealth(m, 1, tt.loserLife)
+			}
+			playRoundOut(t, m)
 			if err := m.NextRound(); err != nil {
 				t.Fatal(err)
 			}
 			if err := m.ResetPositions(); err != nil {
 				t.Fatal(err)
 			}
-		}
-		for i := 0; i < 20000 && !m.RoundEnded(); i++ {
-			if err := m.Step([2]input.TickInput{}); err != nil {
-				t.Fatal(err)
-			}
+			stepN(t, m, 1)
+			requireRoundsWon(t, m, tt.second)
+			playRoundOut(t, m)
+			requireRoundsWon(t, m, tt.ended)
+		})
+	}
+}
+
+// playRoundOut steps m, nobody pressing anything, until its round ends.
+func playRoundOut(t *testing.T, m *Match) {
+	t.Helper()
+	for i := 0; i < 20000 && !m.RoundEnded(); i++ {
+		if err := m.Step([2]input.TickInput{}); err != nil {
+			t.Fatal(err)
 		}
 	}
-	if read := m.FighterContext(0).RoundEnd.Wins; m.Progress.Wins != [2]int{1, 1} || read != [2]int{1, 1} {
-		t.Errorf("rounds won: %v counted, %v read by the fighters, want one each", m.Progress.Wins, read)
+}
+
+// requireRoundsWon checks the rounds won as the game counts them and as a fighter reads them.
+func requireRoundsWon(t *testing.T, m *Match, want [2]int) {
+	t.Helper()
+	if read := m.FighterContext(0).RoundEnd.Wins; m.Progress().Wins != want || read != want {
+		t.Errorf("rounds won: %v counted, %v read by the fighters, want %v", m.Progress().Wins, read, want)
 	}
 }

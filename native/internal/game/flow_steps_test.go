@@ -87,7 +87,7 @@ func TestVersusMode_WalksSelectStageSetupVersusMatchResults(t *testing.T) {
 		t.Fatalf("screen=%v winner=%v, want results won by P1", f.Screen, f.ResultWinner)
 	}
 	f.Navigate(NavConfirm) // rematch: same characters and stage, straight to the match
-	if f.Screen != ScreenMatch || f.Match.Progress.RoundsPlayed != 0 {
+	if f.Screen != ScreenMatch || f.Match.Progress().RoundsPlayed != 0 {
 		t.Fatalf("rematch: screen=%v", f.Screen)
 	}
 	if f.lastChars[0].Name != "fighter" || f.lastChars[1].Name != "rival" {

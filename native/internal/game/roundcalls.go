@@ -58,12 +58,12 @@ func (f *Flow) FillCalls(st *view.State) {
 		// (persistRoundCount, system.go:2495-2497).
 		st.Round += m.Setup.Run.Matches
 	}
-	st.Draws = m.Progress.Draws
+	st.Draws = m.Progress().Draws
 	for side := range st.Sides {
 		st.Sides[side].Team = m.Team(side).lifebar()
 		st.Wins[side] = append(st.Wins[side][:0], m.WinsShown(side)...)
 		st.WinsNeeded[side] = m.WinsNeeded(side)
-		st.MaxDraws[side] = m.Progress.MaxDraws
+		st.MaxDraws[side] = m.Progress().MaxDraws
 		st.AILevels[side] = float32(f.computerLevel(side))
 	}
 	st.WinnerNames, st.LoserNames = st.WinnerNames[:0], st.LoserNames[:0]

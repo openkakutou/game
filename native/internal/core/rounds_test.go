@@ -108,6 +108,14 @@ func attack(t *testing.T, c *Core, until func(frameOf) bool) frameOf {
 	return f
 }
 
+// winFirstRound has player 1 knock the other out and leaves the match at the start of round 2, one win from its end.
+func winFirstRound(t *testing.T, c *Core) {
+	t.Helper()
+	c.flow.flow.Match.State.Fighters[1].Health = 1
+	attack(t, c, roundEnded)
+	playUntil(t, c, `{`+fiveTicks+`}`, 4000, func(f frameOf) bool { return f.Match["round"] == 2.0 })
+}
+
 func TestRounds_AKnockoutGivesTheRoundAndEndsTheMatchOnTheLastWin(t *testing.T) {
 	c := shortMatch(t)
 	c.flow.flow.Match.State.Fighters[1].Health = 1
@@ -229,8 +237,8 @@ func TestMatchOwner_TheFramesKeepTheMatchWhereNativeKeepsItsMusic(t *testing.T) 
 
 func TestMatchOwner_TheResultScreenIsDrawnOverTheMatch(t *testing.T) {
 	c := shortMatch(t)
+	winFirstRound(t, c)
 	c.flow.flow.Match.State.Fighters[1].Health = 1
-	c.flow.flow.Match.Progress.Wins[0] = 1 // one win from the match
 	f := attack(t, c, roundEnded)
 	if f.Match["over"] != true {
 		t.Fatalf("match = %v, want it over", f.Match)
@@ -348,8 +356,8 @@ func TestMatchIdentity_PlainFramesKeepItAndARematchOrARestartChangeIt(t *testing
 	}
 
 	// A rematch from the results screen too.
+	winFirstRound(t, c)
 	c.flow.flow.Match.State.Fighters[1].Health = 1
-	c.flow.flow.Match.Progress.Wins[0] = 1
 	attack(t, c, roundEnded)
 	f := frame(t, c, `{}`)
 	for i := 0; i < 3000 && f.Screen != "results"; i++ {

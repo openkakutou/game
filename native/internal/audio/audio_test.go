@@ -178,7 +178,7 @@ func TestUpdate_StartsStageMusicOnMatchAndLoopsItAcrossRoundsAndResult(t *testin
 	owner := p.owner
 	tickUntil(t, f, func() bool { return f.Match.RoundEnded() })
 	p.Update(f)
-	tickUntil(t, f, func() bool { return f.Match.Progress.RoundsPlayed == 1 && !f.Match.RoundEnded() })
+	tickUntil(t, f, func() bool { return f.Match.Progress().RoundsPlayed == 1 && !f.Match.RoundEnded() })
 	p.Update(f)
 	if !mix.PlayingMusic() || p.owner != owner {
 		t.Error("music must keep playing, unchanged, into the next round")

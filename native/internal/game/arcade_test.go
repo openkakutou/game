@@ -293,7 +293,7 @@ func TestArcade_ContinueYes_FightsTheSameOpponentAgainOnTheSameStage(t *testing.
 	opponent, stageNo := f.Picks[1], f.StageNo
 	*loaded = nil
 	f.Navigate(NavConfirm)
-	if f.Screen != ScreenMatch || f.Match == nil || f.Match.Progress.RoundsPlayed != 0 {
+	if f.Screen != ScreenMatch || f.Match == nil || f.Match.Progress().RoundsPlayed != 0 {
 		t.Fatalf("screen = %v (%q), want a fresh match", f.Screen, f.Message)
 	}
 	if f.Picks[1] != opponent || f.StageNo != stageNo || !slices.Equal(*loaded, []string{"a", arcadeChars[opponent].DefPath}) {

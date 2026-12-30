@@ -44,7 +44,7 @@ func versusReplayFlowOf(t *testing.T, cpu2 bool, rounds int) *Flow {
 // state, the round, its clock and the score.
 func matchPrint(m *Match) string {
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "round %d timer %d phase %d over %v winner %v wins %v|", m.State.Round, m.State.RoundTimer, m.RoundState(), m.Over, m.Winner, m.Progress.Wins)
+	fmt.Fprintf(&sb, "round %d timer %d phase %d over %v winner %v wins %v|", m.State.Round, m.State.RoundTimer, m.RoundState(), m.Over, m.Winner, m.Progress().Wins)
 	for slot := range match.MaxPlayers {
 		if m.Present(slot) {
 			fmt.Fprintf(&sb, "%d:%+v|", slot, m.FighterState(slot))

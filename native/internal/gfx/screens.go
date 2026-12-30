@@ -289,7 +289,7 @@ func (r *Renderer) drawBuiltInBars(f *game.Flow) {
 		}
 		for k := 0; k < m.WinsNeeded(i); k++ {
 			c := panel
-			if k < m.Progress.Wins[i] {
+			if k < m.Progress().Wins[i] {
 				c = gold
 			}
 			px := x + float32(k)*10

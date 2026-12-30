@@ -55,9 +55,9 @@ func (s *session) appendSnapshot(b []byte, id int, hud bool) []byte {
 	b = appendInt(b, "winner", winner)
 	b = appendInt(b, "roundWinner", roundWinner)
 	b = append(b, `,"wins":[`...)
-	b = strconv.AppendInt(b, int64(m.Progress.Wins[0]), 10)
+	b = strconv.AppendInt(b, int64(m.Progress().Wins[0]), 10)
 	b = append(b, ',')
-	b = strconv.AppendInt(b, int64(m.Progress.Wins[1]), 10)
+	b = strconv.AppendInt(b, int64(m.Progress().Wins[1]), 10)
 	b = append(b, `],"fighters":[`...)
 	first := true
 	for slot := range match.MaxPlayers {
