@@ -1,0 +1,18 @@
+# P2 strikes Kage, a light then a strong kick: his portrait is that of one struck; the super on P2, whose portrait goes until it is over
+212 - -
+58 R L
+30 - -
+1 - x
+70 - -
+2 - c
+110 - -
+30 R -
+3 D -
+3 DR -
+3 R -
+3 D -
+3 DR -
+3 Rz -
+260 - -
+1 - x
+60 - -

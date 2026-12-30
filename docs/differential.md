@@ -100,6 +100,7 @@ for him. He meets Kung Fu Man:
 | `kage-flurry` | five claws, the counter they add to (`HitAdd`), one followed by the super |
 | `kage-decoy` | the decoy takes a blow in his place, shown struck (`RemapSprite`); the throw; the super, then a guarded one |
 | `kage-normals` | the normal moves |
+| `kage-faces` | the portraits of the bars: his own shows him struck (`RemapSprite` with a `preset`), that of his enemy goes during the super (`redirectid`, a sprite it does not have) and comes back. The only match whose pictures have portraits (`faces.txt`) |
 
 ## Their versions
 
@@ -233,7 +234,8 @@ go run ./cmd/game-trace compare-pictures /tmp/ikemen-work/frames
 scripts/pictures.sh -keep 200,355,430,560 testdata/differential/kakou-text
 ```
 
-With `-pictures` both programs draw the lifebar of `testdata/pictures/lifebar` and the effects of `common/`, in a 4:3
+With `-pictures` both programs draw the lifebar of `testdata/pictures/lifebar` (with the lines of the match's `faces.txt` in its
+`[Face]`, when it has one) and the effects of `common/`, in a 4:3
 window. `compare-pictures` compares the mean color of squares of 8 pixels, with a tolerance of 40 out of 255: the two
 programs choose the pixels of a scaled sprite their own way, which moves its edges by one pixel.
 

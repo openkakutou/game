@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"io/fs"
+	"slices"
 	"strconv"
 
 	"github.com/openkakutou/game/native/internal/game"
@@ -52,10 +53,11 @@ func (s *flowSession) buildLifebar() {
 	if changed || s.lbMatch != f.Match {
 		s.lbMatch = f.Match
 		s.lifebar.view.Reset()
-		s.faces = faceBoxes(f)
+		s.faces.forget()
 	}
+	s.faces.follow(f)
 	s.lifebar.view.SetPixels(s.view.W, s.view.H)
-	lifebarhud.Fill(&s.lbState, f, &s.faces)
+	lifebarhud.Fill(&s.lbState, f, &s.faces.boxes)
 	s.lifebar.view.Draw(&s.lbList, &s.lbState, f.Match.Ticks())
 	s.dark.Apply(&s.lbList, f)
 	s.shown = f.Lifebar
@@ -67,28 +69,54 @@ func (s *flowSession) shiftLifebar(dy float32) {
 	}
 }
 
-// faceBoxes is the size and axis of each lifebar portrait; a fighter without
-// the sprite has a zero Face.
-func faceBoxes(f *game.Flow) view.Faces {
-	var out view.Faces
-	for i := range out {
-		face, err := lifebarhud.LoadFace(f, i, game.Remap{})
-		if err == nil {
-			out[i] = face.Face
+// faces are the portraits of the match shown: what each shows, its number for
+// the page, and its size and axis (a zero Face without the sprite).
+type faces struct {
+	palettes lifebarhud.PaletteCache
+	keys     [view.Portraits]int
+	boxes    view.Faces
+	// seen are the looks met in the match, whose place plus one is the key: 0 is no sprite named.
+	seen []seenFace
+}
+
+type seenFace struct {
+	portrait int
+	look     lifebarhud.FaceLook
+	box      view.Face
+}
+
+// forget drops what belongs to a match that is over.
+func (p *faces) forget() { p.seen = p.seen[:0] }
+
+// follow notes what each portrait of f's match shows now, each look decoded once.
+func (p *faces) follow(f *game.Flow) {
+	for portrait := range p.keys {
+		look := p.palettes.FaceLook(f, portrait)
+		if look.Sprite.Group < 0 {
+			p.keys[portrait], p.boxes[portrait] = 0, view.Face{}
+			continue
 		}
+		at := slices.IndexFunc(p.seen, func(s seenFace) bool { return s.portrait == portrait && s.look == look })
+		if at < 0 {
+			at = len(p.seen)
+			p.seen = append(p.seen, seenFace{portrait: portrait, look: look})
+			face, err := lifebarhud.LoadFace(f, portrait, look)
+			if err == nil {
+				p.seen[at].box = face.Face
+			}
+		}
+		p.keys[portrait], p.boxes[portrait] = at+1, p.seen[at].box
 	}
-	return out
 }
 
 // LifebarFace is the straight-alpha RGBA pixels of lifebar portrait number
-// portrait (view.Portrait) of the match shown: the sprite the
-// lifebar's face.spr or teammate.face.spr names, in the fighter's palette.
+// portrait (view.Portrait) of the match shown, as it is now.
 func (c *Core) LifebarFace(portrait int) SpritePixels {
 	s := c.flow
 	if s == nil {
 		return SpritePixels{Err: "no flow started"}
 	}
-	face, err := lifebarhud.LoadFace(s.flow, portrait, s.palettes.FaceRemap(s.flow, portrait))
+	face, err := lifebarhud.LoadFace(s.flow, portrait, s.faces.palettes.FaceLook(s.flow, portrait))
 	if err != nil {
 		return SpritePixels{Err: err.Error()}
 	}
@@ -119,18 +147,11 @@ func (c *Core) LifebarGlyph(font, bank int, r rune) SpritePixels {
 	return SpritePixels{Pixels: rgbaBytes(pixels), Width: w, Height: h}
 }
 
-// faceKey is 0 for no remap, else 1 + group * 65536 + item, so that a remap to
-// the palette 0,0 is not taken for none.
-func faceKey(remap game.Remap) int {
-	if !remap.On {
-		return 0
-	}
-	return 1 + remap.Group*65536 + remap.Item
-}
-
-// appendFaceKeys writes `,"faces":[0,65538,...]`: for each portrait 0, or the
-// palette (1 + group * 65536 + item) its fighter's last remap draws it with, so the
-// page draws a portrait again when its key changes (lifebarFace gives the pixels).
+// appendFaceKeys writes `,"faces":[1,2,...]`: for each portrait the number of
+// what it shows (a sprite in a palette), the same number for the same look all
+// through a match, so the page draws a portrait again when its number changes
+// (lifebarFace gives the pixels). 0 for a portrait the lifebar names no sprite
+// for, and in a lifebar that is not a match's.
 func (s *flowSession) appendFaceKeys(b []byte) []byte {
 	b = append(b, `,"faces":[`...)
 	for portrait := range view.Portraits {
@@ -139,7 +160,7 @@ func (s *flowSession) appendFaceKeys(b []byte) []byte {
 		}
 		key := 0
 		if s.shown == s.lifebar.hud && s.flow.Match != nil {
-			key = faceKey(s.palettes.FaceRemap(s.flow, portrait))
+			key = s.faces.keys[portrait]
 		}
 		b = strconv.AppendInt(b, int64(key), 10)
 	}

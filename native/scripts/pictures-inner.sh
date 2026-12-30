@@ -13,11 +13,12 @@ export DISPLAY=:96 LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2
 sleep 1
 
 draw() { # match ticks: draws them in $out/match
-  local match="testdata/differential/$1" shots="$out/$1"
+  local match="testdata/differential/$1" shots="$out/$1" fight=data/fight.def
+  [ ! -f "$work/content/data/$1.def" ] || fight="data/$1.def"
   rm -rf "$shots"; mkdir -p "$shots"
   rm -f "$work/$1.replay"
   "$work/game-trace" replay -match "$match" -content testdata/reference -out "$work/$1.replay" >/dev/null || return 1
-  timeout 600 dist/openkakutou-linux-amd64 -content "$work/content" -fight data/fight.def -width 640 -height 480 \
+  timeout 600 dist/openkakutou-linux-amd64 -content "$work/content" -fight "$fight" -width 640 -height 480 \
     -nosound -nojoy -replay "$work/$1.replay" -shots "$shots" -shotticks "$2" >"$shots/run.log" 2>&1 ||
     { echo "$1: the game stopped" >&2; tail -5 "$shots/run.log" >&2; return 1; }
 }

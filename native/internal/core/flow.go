@@ -50,15 +50,14 @@ type flowSession struct {
 	portraits     *portraitSizes
 	// lifebar builds the match's lifebar draw list, sample the appearance
 	// screen's; lbList is the list of the frame, drawn from shown (nil when the
-	// frame has none), with the face sizes of lbMatch.
+	// frame has none), with the portraits of lbMatch.
 	lifebar, sample lifebarViewOf
 	lbList          view.List
 	lbState         view.State
 	lbWire          []byte
-	palettes        lifebarhud.PaletteCache
 	dark            lifebarhud.Darkener
 	lbMatch         *game.Match
-	faces           view.Faces
+	faces           faces
 	shown           *game.HUDLifebar
 	// storyboard is the storyboard of the frame, drawn on ScreenStoryboard.
 	storyboard storyboardFrame

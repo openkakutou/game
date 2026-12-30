@@ -6,9 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
+	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/lifebar"
+	"github.com/openkakutou/lifebar/view"
 	"github.com/openkakutou/sff"
 )
 
@@ -22,7 +25,7 @@ func faceFlow(t *testing.T) *game.Flow {
 }
 
 func TestLoadFace_ReturnsThePixelsSizeAndAxisOfTheFaceSprite(t *testing.T) {
-	got, err := LoadFace(faceFlow(t), 1, game.Remap{})
+	got, err := LoadFace(faceFlow(t), 1, FaceLook{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,9 +35,6 @@ func TestLoadFace_ReturnsThePixelsSizeAndAxisOfTheFaceSprite(t *testing.T) {
 }
 
 func TestLoadFace_ReportsWhyThereIsNoFace(t *testing.T) {
-	missing := faceFlow(t)
-	missing.Lifebar = fullHUD(t)
-	missing.Lifebar.Face[0].FaceSprite = lifebar.SpriteRef{Group: 9999}
 	noSheet := faceFlow(t)
 	noSheet.Fighters[0] = &game.Fighter{SffPath: "chars/gone/gone.sff"}
 	noSpr := faceFlow(t)
@@ -45,17 +45,18 @@ func TestLoadFace_ReportsWhyThereIsNoFace(t *testing.T) {
 		name     string
 		f        *game.Flow
 		portrait int
+		look     FaceLook
 		want     string
 	}{
-		{"sheet without a fighter", faceFlow(t), 2, "no fighter 2"},
-		{"portrait out of range", faceFlow(t), 16, "no portrait 16"},
-		{"negative portrait", faceFlow(t), -1, "no portrait -1"},
-		{"no lifebar", noLifebar, 0, "no lifebar"},
-		{"face.spr not named", noSpr, 0, "no face sprite"},
-		{"sprite not in the sheet", missing, 0, ""},
-		{"fighter sheet missing", noSheet, 0, ""},
+		{"sheet without a fighter", faceFlow(t), 2, FaceLook{}, "no fighter 2"},
+		{"portrait out of range", faceFlow(t), 16, FaceLook{}, "no portrait 16"},
+		{"negative portrait", faceFlow(t), -1, FaceLook{}, "no portrait -1"},
+		{"no lifebar", noLifebar, 0, FaceLook{}, "no lifebar"},
+		{"face.spr not named", noSpr, 0, FaceLook{}, "no face sprite"},
+		{"sprite not in the sheet", faceFlow(t), 0, FaceLook{Sprite: lifebar.SpriteRef{Group: 9999}}, ""},
+		{"fighter sheet missing", noSheet, 0, FaceLook{}, ""},
 	} {
-		got, err := LoadFace(c.f, c.portrait, game.Remap{})
+		got, err := LoadFace(c.f, c.portrait, c.look)
 		if err == nil || got.Pixels != nil {
 			t.Errorf("%s: got %+v, err %v; want an error", c.name, got, err)
 			continue
@@ -95,22 +96,68 @@ func opaque(px []color.RGBA) color.RGBA {
 	return color.RGBA{}
 }
 
-// The face is drawn again with the fighter's last remap (Ikemen GO's face
-// step, fightscreen.go:1924-1927): a RemapPal of 1,1 to 1,2 shows the
-// portrait in the second palette, a RemapPal of 1,1 to itself in the first.
-func TestFaceRemap_FollowsTheFightersRemapOfItsPalette(t *testing.T) {
+// The face is drawn again with the sprite its fighter shows in place of
+// face.spr and with its last remap of the palettes (FightScreenFace.step,
+// v1.0.0, fightscreen.go:1801-1819).
+func TestFaceLook_FollowsTheFightersRemaps(t *testing.T) {
 	f := twoPaletteMatch(t)
 	f.Lifebar.Face[0].FaceSprite = lifebar.SpriteRef{Group: 0, Image: 0}
+	f.Lifebar.Face[0].Teammate.FaceSprite = lifebar.SpriteRef{Group: 0, Image: 0}
 	var cache PaletteCache
-	if got := cache.FaceRemap(f, 0); got != (game.Remap{}) {
-		t.Fatalf("remap before any RemapPal = %+v, want none", got)
+	wantLook := func(when string, portrait int, want FaceLook) {
+		t.Helper()
+		if got := cache.FaceLook(f, portrait); got != want {
+			t.Errorf("%s: %+v, want %+v", when, got, want)
+		}
 	}
+	named := lifebar.SpriteRef{Group: 0, Image: 0}
+	wantLook("before any remap", 0, FaceLook{Sprite: named})
 	ctx := f.Match.FighterContext(0)
 	ctx.PalRemaps = evaluator.PalRemaps(nil).AfterRemapPal([2]int{1, 1}, [2]int{1, 2})
-	want := game.Remap{On: true, Group: 1, Item: 2}
-	if got := cache.FaceRemap(f, 0); got != want {
-		t.Fatalf("remap after 1,1 to 1,2 = %+v, want %+v", got, want)
+	second := game.Remap{On: true, Group: 1, Item: 2}
+	wantLook("RemapPal 1,1 to 1,2", 0, FaceLook{Sprite: named, Palette: second})
+	ctx.SpriteRemaps = ctx.SpriteRemaps.With([2]int{0, 0}, [2]int{9999, 5})
+	wantLook("RemapSprite to a sprite the sheet lacks", 0, FaceLook{Sprite: lifebar.SpriteRef{Group: 9999, Image: 5}})
+	wantLook("the face of a teammate", view.Portrait(0, true), FaceLook{Sprite: named})
+	wantLook("no portrait", 99, FaceLook{Sprite: lifebar.SpriteRef{Group: -1}})
+}
+
+// The second member of a Turns side fights in the slot of the first, with a portrait of its own: that one follows its
+// remaps, the first one's no longer does.
+func TestFaceLook_FollowsTheMemberOfATurnsSideOnTheField(t *testing.T) {
+	f := teamOfTwoMatch(t, turns2, game.LoadTurnsFighter, 3)
+	knockOutTheFirst(t, f.Match)
+	if got := f.Match.SheetOf(0); got != 2 {
+		t.Fatalf("slot 0 shows the sheet %d, want that of the second member, 2", got)
 	}
+	ctx := f.Match.FighterContext(0)
+	ctx.SpriteRemaps = ctx.SpriteRemaps.With([2]int{0, 0}, [2]int{9, 9})
+	var cache PaletteCache
+	for portrait, want := range map[int]lifebar.SpriteRef{2: {Group: 9, Image: 9}, 0: {}, view.Portrait(0, true): {}, view.Portrait(2, true): {}} {
+		if got := cache.FaceLook(f, portrait).Sprite; got != want {
+			t.Errorf("portrait %d shows %v, want %v", portrait, got, want)
+		}
+	}
+}
+
+// knockOutTheFirst has the enemy take the life of the first member of side 1, and the next round begin.
+func knockOutTheFirst(t *testing.T, m *game.Match) {
+	t.Helper()
+	deadly := evaluator.RedirectedOp{Controller: cns.Controller{Type: "LifeAdd", Parameters: map[string]string{"value": "-9999", "absolute": "1"}}}
+	for range 5000 {
+		if m.RoundEnded() {
+			if err := m.NextRound(); err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+		foe := m.FighterContext(1)
+		foe.RedirectedOps = append(foe.RedirectedOps, deadly)
+		if err := m.Step([2]input.TickInput{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Fatal("the round does not end")
 }
 
 // A portrait remapped to the palette 1,2 of an SFF v1 sheet is drawn with the
@@ -121,11 +168,11 @@ func TestLoadFace_DrawsThePortraitInTheRemappedPalette(t *testing.T) {
 	fighter.SheetV1 = true
 	fighter.Acts[0] = colourful(color.RGBA{R: 200, A: 255})
 	fighter.Acts[1] = colourful(color.RGBA{G: 100, A: 255})
-	plain, err := LoadFace(f, 0, game.Remap{})
+	plain, err := LoadFace(f, 0, FaceLook{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	remapped, err := LoadFace(f, 0, game.Remap{On: true, Group: 1, Item: 2})
+	remapped, err := LoadFace(f, 0, FaceLook{Palette: game.Remap{On: true, Group: 1, Item: 2}})
 	if err != nil {
 		t.Fatal(err)
 	}

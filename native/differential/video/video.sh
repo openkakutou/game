@@ -82,6 +82,9 @@ fight=data/fight.def
 if [ -n "$pictures" ]; then
 	fight=data/pictures/fight.def
 	put_pictures_lifebar "$ikemen/data/pictures"
+	if [ -f "$match/faces.txt" ]; then
+		add_match_faces "$match" "$native/testdata/pictures/lifebar/fight.def" "$ikemen/$fight"
+	fi
 	cp "$native/../common/gofx/"* "$ikemen/data/gofx/"
 	lifebar_args=(-fight "$fight")
 fi
@@ -97,7 +100,10 @@ cp -r "$native/../common" "$content/common" # the sparks and the action messages
 cp -r "$reference/chars" "$reference/stages" "$reference/common" "$content/"
 cp -r "$ikemen/data" "$ikemen/font" "$content/"
 fetch_own_pictures "$content/chars"
-[ -z "$pictures" ] || put_pictures_lifebar "$content/data/pictures"
+if [ -n "$pictures" ]; then
+	rm -rf "$content/data/pictures"
+	cp -r "$ikemen/data/pictures" "$content/data/pictures"
+fi
 go run ./cmd/game-trace replay -match "$match" -content "$reference" -out "$work/game.replay"
 # With a Go workspace (GOWORK), the game is built on the libraries it names, each mounted at its own path.
 source_dir=/src/native

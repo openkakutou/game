@@ -8,9 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/openkakutou/engine/v2/evaluator"
-	"github.com/openkakutou/game/native/internal/game"
-	"github.com/openkakutou/game/native/internal/lifebarhud"
 	"github.com/openkakutou/lifebar"
 	"github.com/openkakutou/sff"
 )
@@ -270,33 +267,25 @@ func TestFrame_CarriesEveryOpKindWithTheFieldOrderTheWebReads(t *testing.T) {
 	equalNums(t, glyphs[1], 2, 1, 0, 57, 160.5, 10, 9, 13)
 }
 
-// The frame tells, for each portrait, the palette its fighter's last remap
-// draws it with (1 + group * 65536 + item), 0 for its own, so the page draws a
-// portrait again when it changes.
-func TestFrame_TellsEachPortraitsRemappedPalette(t *testing.T) {
+// The frame gives each portrait the number of what it shows, a new one for each
+// new look and the old one again when it comes back, and draws it at the size of
+// the sprite shown, or not at all when the sheet lacks it.
+func TestFrame_NumbersWhatEachPortraitShows(t *testing.T) {
 	c := matchOnFullLifebar(t)
-	match := c.flow.flow.Match
-	fighter := c.flow.flow.Fighters[0]
-	var first, second sff.Palette
-	fighter.Acts[0], fighter.Acts[1] = &first, &second
-	c.flow.palettes = lifebarhud.PaletteCache{} // the frames of matchOn read the sheet before the palettes were set
-	if lb := lifebarOf(t, c); len(lb.Faces) != 16 || lb.Faces[0] != 0 {
-		t.Fatalf("faces before a remap = %v, want 16 zeros", lb.Faces)
+	ctx := c.flow.flow.Match.FighterContext(0)
+	facesDrawn := func(lb *lifebarReply) int { return len(opsOfCode(lb, 1)) }
+	first := lifebarOf(t, c)
+	if len(first.Faces) != 16 || facesDrawn(first) != 2 {
+		t.Fatalf("%d portraits, %d drawn; want 16 and 2", len(first.Faces), facesDrawn(first))
 	}
-	match.FighterContext(0).PalRemaps = evaluator.PalRemaps(nil).AfterRemapPal([2]int{1, 1}, [2]int{1, 2})
-	lb := lifebarOf(t, c)
-	if lb.Faces[0] != 1+1*65536+2 || lb.Faces[1] != 0 {
-		t.Errorf("faces after 1,1 to 1,2 on fighter 0 = %v, want [65539 0 ...]", lb.Faces)
+	ctx.SpriteRemaps = ctx.SpriteRemaps.With([2]int{0, 0}, [2]int{9999, 0})
+	gone := lifebarOf(t, c)
+	if gone.Faces[0] == first.Faces[0] || gone.Faces[1] != first.Faces[1] || facesDrawn(gone) != 1 {
+		t.Errorf("with 0,0 shown as a sprite the sheet lacks: %v, %d drawn; want a new first number and 1 drawn", gone.Faces, facesDrawn(gone))
 	}
-}
-
-// A remap to the palette 0,0 is a remap: its key is not the key of no remap.
-func TestFaceKey_ARemapToPaletteZeroIsNotNoRemap(t *testing.T) {
-	none := faceKey(game.Remap{})
-	zero := faceKey(game.Remap{On: true})
-	other := faceKey(game.Remap{On: true, Group: 1, Item: 2})
-	if none != 0 || zero == none || zero == other || other != 1+65536+2 {
-		t.Errorf("keys none %d, palette 0,0 %d, palette 1,2 %d; want 0, a different one, 65539", none, zero, other)
+	ctx.SpriteRemaps = nil
+	if back := lifebarOf(t, c); back.Faces[0] != first.Faces[0] || facesDrawn(back) != 2 {
+		t.Errorf("without the remap: %v, want the first numbers %v", back.Faces, first.Faces)
 	}
 }
 

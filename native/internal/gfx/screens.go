@@ -48,10 +48,10 @@ type Renderer struct {
 	// matchView composes the match into matchList, which the renderer paints.
 	matchView *matchview.View
 	matchList matchview.List
-	// faces are the fighters' lifebar portraits.
-	faces [view.Portraits]faceSprite
-	// faceRemap is the palette each face was drawn with, palettes the sheets'.
-	faceRemap [view.Portraits]game.Remap
+	// faces are the fighters' lifebar portraits as they are now, faceLooks
+	// every look uploaded in the match, palettes the sheets'.
+	faces     [view.Portraits]faceSprite
+	faceLooks map[portraitLook]faceSprite
 	palettes  lifebarhud.PaletteCache
 	// remapped are the sprites drawn with another palette of their sheet
 	// (RemapPal), decoded on first use; sheets are the sprite files they are
@@ -169,27 +169,21 @@ type faceSprite struct {
 	scl float64
 }
 
-// loadFaces uploads each portrait: the sprite the lifebar's face.spr (or
-// teammate.face.spr) names in its character's sheet, in its palette.
-func (r *Renderer) loadFaces(f *game.Flow) {
-	for i := range r.faces {
-		if r.faces[i].tex != nil {
-			r.faces[i].tex.Delete()
+// portraitLook is a portrait and what it shows.
+type portraitLook struct {
+	portrait int
+	look     lifebarhud.FaceLook
+}
+
+// forgetFaces frees the portraits of the match that is over.
+func (r *Renderer) forgetFaces() {
+	for _, face := range r.faceLooks {
+		if face.tex != nil {
+			face.tex.Delete()
 		}
-		r.faces[i] = faceSprite{}
 	}
-	if f.Lifebar == nil {
-		return
-	}
-	for i := range r.faces {
-		remap := r.palettes.FaceRemap(f, i)
-		r.faceRemap[i] = remap
-		face, err := lifebarhud.LoadFace(f, i, remap)
-		if err != nil {
-			continue
-		}
-		r.faces[i] = faceSprite{tex: NewTexture(face.Pixels, face.Size[0], face.Size[1]), axis: face.Axis, scl: face.Scl}
-	}
+	r.faceLooks = map[portraitLook]faceSprite{}
+	r.faces = [view.Portraits]faceSprite{}
 }
 
 // openSprites reads the sprite file name of fsys, to hand to the sff reader.
@@ -236,24 +230,21 @@ func (r *Renderer) prepareLifebar(f *game.Flow) {
 	r.lifebar.build(f, &r.faces)
 }
 
-// refreshFaces draws a portrait again when its fighter's last remap of the
-// palette changed (Ikemen GO's face step, fightscreen.go:1924-1927).
+// refreshFaces gives each portrait what it shows now (PaletteCache.FaceLook),
+// each look uploaded once a match; one whose sprite is not in the sheet has no
+// picture.
 func (r *Renderer) refreshFaces(f *game.Flow) {
 	for i := range r.faces {
-		if r.faces[i].tex == nil {
-			continue
+		key := portraitLook{portrait: i, look: r.palettes.FaceLook(f, i)}
+		face, isLoaded := r.faceLooks[key]
+		if !isLoaded {
+			pixels, err := lifebarhud.LoadFace(f, i, key.look)
+			if err == nil {
+				face = faceSprite{tex: NewTexture(pixels.Pixels, pixels.Size[0], pixels.Size[1]), axis: pixels.Axis, scl: pixels.Scl}
+			}
+			r.faceLooks[key] = face
 		}
-		remap := r.palettes.FaceRemap(f, i)
-		if remap == r.faceRemap[i] {
-			continue
-		}
-		r.faceRemap[i] = remap
-		face, err := lifebarhud.LoadFace(f, i, remap)
-		if err != nil {
-			continue
-		}
-		r.faces[i].tex.Delete()
-		r.faces[i].tex = NewTexture(face.Pixels, face.Size[0], face.Size[1])
+		r.faces[i] = face
 	}
 }
 

@@ -43,7 +43,7 @@ func (r *Renderer) loadMatch(f *game.Flow) {
 		r.sprites[k] = NewTexture(px, wd, ht)
 	})
 	r.loadStageModel()
-	r.loadFaces(f)
+	r.forgetFaces()
 }
 
 // loadBodies uploads the model of every fighter of the match, once, and frees

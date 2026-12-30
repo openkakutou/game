@@ -6,7 +6,7 @@
 own_characters="
 kakou 0.10.0 a0c1c0b200742bd1b2c61ea50ce7b35ca1ca3dff842f3ae57dc062737825e1e4
 brakk 0.1.0 804f99c862f917443cec6131c98809e9234892e0e55d31f2a7d004d00340239f
-kage 0.1.0 fa95294504c98a92e83d61fec6521c0e0104e8265e6b15930bbc60ab54c0ab1e
+kage 0.2.0 fb8dad6384d8ca4e89e96ab4fe97f0a6bd874b37a26da0b48ead6225ee9b3ff0
 "
 
 # fetch_own_pictures CHARS puts their real sprite files in the characters folder CHARS.
@@ -29,4 +29,10 @@ put_pictures_lifebar() {
 	mkdir -p "$1"
 	cp "$native/testdata/pictures/lifebar/"* "$native/testdata/reference/fonts/jg.fnt" "$1/"
 	cp "$native/../common/fightfx.sff" "$native/../common/fightfx.air" "$native/../common/common.snd" "$1/"
+}
+
+# add_match_faces MATCHDIR FROM TO writes FROM, the pictures' fight.def, as TO with the portraits of that match: its
+# faces.txt are the lines of [Face], which the lifebar of the other matches leaves empty.
+add_match_faces() {
+	sed "/^\[Face\]/r $1/faces.txt" "$2" >"$3"
 }

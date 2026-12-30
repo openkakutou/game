@@ -24,12 +24,17 @@ type FacePixels struct {
 	view.Face
 }
 
-// LoadFace decodes the sprite the lifebar names for portrait (see view.Portrait)
-// in the sheet of its fighter in f's match: the layout's face.spr, or its
-// teammate.face.spr for a teammate face. It is in the fighter's own palette, or
-// in remap's when that is on (see PaletteCache.FaceRemap).
-func LoadFace(f *game.Flow, portrait int, remap game.Remap) (FacePixels, error) {
-	fighter, ref, err := faceSource(f, portrait)
+// FaceLook is what a portrait shows of its fighter's sheet: a sprite, in the
+// fighter's own palette or in Palette when that is on.
+type FaceLook struct {
+	Sprite  lifebar.SpriteRef
+	Palette game.Remap
+}
+
+// LoadFace decodes portrait (see view.Portrait) as look shows it (see
+// PaletteCache.FaceLook), from the sheet of its fighter in f's match.
+func LoadFace(f *game.Flow, portrait int, look FaceLook) (FacePixels, error) {
+	fighter, _, err := faceSource(f, portrait)
 	if err != nil {
 		return FacePixels{}, err
 	}
@@ -38,6 +43,7 @@ func LoadFace(f *game.Flow, portrait int, remap game.Remap) (FacePixels, error) 
 		return FacePixels{}, err
 	}
 	file := bytes.NewReader(data)
+	ref, remap := look.Sprite, look.Palette
 	var pixels []color.RGBA
 	var w, h int
 	if remap.On {
@@ -84,21 +90,38 @@ type PaletteCache struct {
 	sheets map[*game.Fighter]*game.SheetPalettes
 }
 
-// FaceRemap is the palette portrait's sprite is drawn with under the last
-// remap (RemapPal) of its fighter, the zero Remap for the fighter's own: Ikemen
-// GO draws the face again with the fighter's last remap (FightScreenFace.step,
-// fightscreen.go:1924-1927). The zero Remap too when the portrait has no face
-// or the match has no such fighter.
-func (c *PaletteCache) FaceRemap(f *game.Flow, portrait int) game.Remap {
+// FaceLook is what portrait shows now: the sprite the lifebar names for it (the
+// layout's face.spr, or teammate.face.spr), or the one its fighter shows in its
+// place (RemapSprite), in the palette of its fighter's last remap (RemapPal):
+// FightScreenFace.step, v1.0.0, fightscreen.go:1801-1819. A teammate face, or
+// that of a fighter that is not on the field, follows no remap
+// (drawTeammates, fightscreen.go:1915-1995). The sprite of a portrait without a face has a negative group.
+func (c *PaletteCache) FaceLook(f *game.Flow, portrait int) FaceLook {
 	fighter, ref, err := faceSource(f, portrait)
-	if err != nil || f.Match == nil {
-		return game.Remap{}
+	if err != nil {
+		return FaceLook{Sprite: lifebar.SpriteRef{Group: -1}}
 	}
-	sheet := portrait % match.MaxPlayers
-	if !f.Match.Present(sheet) {
-		return game.Remap{}
+	slot, isOnField := slotOfPortrait(f, portrait)
+	if !isOnField {
+		return FaceLook{Sprite: ref}
 	}
-	return c.SpriteRemap(f.Match, sheet, fighter, f.FS, ref.Group, ref.Image)
+	ref.Group, ref.Image = f.Match.FighterContext(slot).SpriteRemaps.Shown(ref.Group, ref.Image)
+	return FaceLook{Sprite: ref, Palette: c.SpriteRemap(f.Match, slot, fighter, f.FS, ref.Group, ref.Image)}
+}
+
+// slotOfPortrait is the slot where the fighter of portrait fights, false for a
+// teammate face and for a fighter that is not on the field. A portrait is a
+// sheet's: the second member of a Turns side fights in the slot of the first.
+func slotOfPortrait(f *game.Flow, portrait int) (int, bool) {
+	if f.Match == nil {
+		return 0, false
+	}
+	for slot := range match.MaxPlayers {
+		if f.Match.Present(slot) && f.Match.SheetOf(slot) == portrait {
+			return slot, true
+		}
+	}
+	return 0, false
 }
 
 // SpriteRemap is the palette a sprite of fighter, which fights in slot, is drawn with under its last remap (RemapPal),

@@ -70,6 +70,9 @@ down.bounce.yaccel = 1.6
 down.bounce.groundlevel = 48
 down.friction.threshold = .2
 
+[RemapPreset Struck]
+9000,0 = 9000,2
+
 [Quotes]
 victory1 = "Which one of us did you hit?"
 victory2 = "My shadow did most of the work."
@@ -2764,6 +2767,19 @@ trigger1 = 1
 value = SCA
 time = 1
 
+[State 3020, the shadows take its face: a portrait it does not have]
+type = RemapSprite
+trigger1 = Time = 0
+redirectid = enemynear, ID
+source = 9000, 0
+dest = 9000, 99
+
+[State 3020, and it is known]
+type = MapSet
+trigger1 = Time = 0
+map = "faceless"
+value = enemynear, ID
+
 [State 3020, the light stays where it was]
 type = ExplodBindTime
 trigger1 = Time = 0
@@ -3035,6 +3051,35 @@ triggerall = Power >= 100
 trigger1 = InGuardDist
 trigger1 = RandomRange(0, 99) < 3
 value = 1400
+
+[State -2, struck, his portrait shows it]
+type = RemapSprite
+triggerall = !IsHelper
+trigger1 = MoveType = H
+preset = "Struck"
+ignorehitpause = 1
+
+[State -2, himself again]
+type = RemapSprite
+triggerall = !IsHelper
+trigger1 = MoveType != H
+source = 9000, 0
+dest = 9000, 0
+
+[State -2, the super is over, the enemy has its face again]
+type = RemapSprite
+trigger1 = map(faceless)
+trigger1 = StateNo != [3000, 3099]
+redirectid = map(faceless)
+source = 9000, 0
+dest = 9000, 0
+
+[State -2, and it is known]
+type = MapSet
+trigger1 = map(faceless)
+trigger1 = StateNo != [3000, 3099]
+map = "faceless"
+value = 0
 
 [State -2, a new round, nothing is counted]
 type = MapReset

@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # The portrait of the bars follows RemapSprite
@@ -10,4 +10,7 @@ Found by reading, in the review of Kagé's matches (2026-12-30). In Ikemen GO v1
 Not seen in a match: no character of the project remaps its portrait. Whether one of the collection does was not checked.
 
 ## Acceptance Criteria
-- [ ] A character that remaps its portrait shows the new one in the bars, in both builds, as in a match recorded on Ikemen GO v1.0.0
+- [x] A character that remaps its portrait shows the new one in the bars, in both builds, as in a match recorded on Ikemen GO v1.0.0
+
+## Done
+Shown by the match `kage-faces` (Kagé v0.2.0), recorded on Ikemen GO v1.0.0; with the `preset` and `redirectid` of `RemapSprite`, and no KO mark without a portrait.

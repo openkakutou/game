@@ -29,6 +29,10 @@ cp -r "$native/testdata/reference/." "$work/content/"
 . "$native/differential/record/drawing.sh"
 fetch_own_pictures "$work/content/chars"
 put_pictures_lifebar "$work/content/data"
+for name in "${names[@]}"; do
+  match="$native/testdata/differential/$name"
+  [ ! -f "$match/faces.txt" ] || add_match_faces "$match" "$work/content/data/fight.def" "$work/content/data/$name.def"
+done
 
 "$here/docker.sh" go build -o .cache/pictures/game-trace ./cmd/game-trace
 exec "$here/docker.sh" bash scripts/pictures-inner.sh "$keep" "${names[@]}"

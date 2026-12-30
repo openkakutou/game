@@ -468,7 +468,7 @@ export interface LifebarFrame {
   sheet: string;
   /** The lifebar draws its own round and KO calls. */
   calls: boolean;
-  /** For each of the 16 portraits, 0 or the palette (1 + group * 65536 + item) its fighter's last remap draws it with: a portrait is drawn again when its number changes. */
+  /** For each of the 16 portraits, the number of what it shows (a sprite in a palette): a portrait is drawn again when its number changes. */
   faces: number[];
   ops: LifebarOp[];
   /** Runs of `ops` on one layer of Ikemen GO's passes over the fight screen, `[layer, from, to]` (from included, to excluded), in order and without a gap; layer -1 to 2. */

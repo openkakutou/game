@@ -3,7 +3,6 @@ package lifebarhud
 import (
 	"math"
 
-	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/lifebar"
 	"github.com/openkakutou/lifebar/view"
@@ -46,14 +45,15 @@ func (d *Darkener) Apply(l *view.List, f *game.Flow) {
 
 // sharesDarkening reports that portrait, a fighter's own, is left out of the darkening its fighter is left out of.
 func sharesDarkening(f *game.Flow, portrait int) bool {
-	if portrait >= match.MaxPlayers || !f.Match.Present(portrait) {
+	slot, isOnField := slotOfPortrait(f, portrait)
+	if !isOnField {
 		return false
 	}
 	face := faceOf(f, portrait)
 	if face == nil || !face.FaceDarkenShare {
 		return false
 	}
-	return f.Match.FighterContext(portrait).UndarkenedTime > 0
+	return f.Match.FighterContext(slot).UndarkenedTime > 0
 }
 
 // recolour rewrites l's ops: every sprite, glyph and portrait is drawn with what change makes of its palette effect, or

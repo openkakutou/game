@@ -271,7 +271,7 @@ function spriteKey(group: number, image: number): number {
   return group * 65536 + image;
 }
 
-/** A portrait in the palette its fighter's last remap draws it with (the frame's `faces`). */
+/** A portrait as it is in this frame (the frame's `faces`). */
 function faceImageKey(lifebar: LifebarFrame, portrait: number): number {
   return portrait + 16 * (lifebar.faces[portrait] ?? 0);
 }
