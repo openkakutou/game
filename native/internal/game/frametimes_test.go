@@ -1,6 +1,7 @@
 package game
 
 import (
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -98,5 +99,70 @@ func TestParseTimes_RefusesAFileWithoutRenderer(t *testing.T) {
 	_, err := ParseTimes([]byte(`{"frames_ms":[5,5]}`))
 	if err == nil || !strings.Contains(err.Error(), "renderer") {
 		t.Errorf("error %v, want the missing renderer named", err)
+	}
+}
+
+// gapsOf is n animation frames a period apart, with the gaps of the late ones put in place.
+func gapsOf(n int, late map[int]float64) []float64 {
+	gaps := make([]float64, n)
+	for i := range gaps {
+		gaps[i] = 1000.0 / 60
+		if gap, ok := late[i]; ok {
+			gaps[i] = gap
+		}
+	}
+	return gaps
+}
+
+func TestMissedFrames_AreThePeriodsWithNoAnimationFrame(t *testing.T) {
+	// A frame 33.3 ms after the last leaves one period empty, one 50 ms after leaves two.
+	got := MissedFrames([]float64{1000.0 / 60, 2000.0 / 60, 3000.0 / 60, 1000.0 / 60})
+	want := Missed{Missed: 3, Periods: 7, Share: 3.0 / 7}
+	if got.Missed != want.Missed || got.Periods != want.Periods || math.Abs(got.Share-want.Share) > 1e-9 {
+		t.Errorf("MissedFrames = %+v, want %+v", got, want)
+	}
+}
+
+func TestMissedFrames_ToleratesTheJitterOfAFrameOnTime(t *testing.T) {
+	got := MissedFrames([]float64{15.9, 17.4, 16.1, 16.9})
+	if got.Missed != 0 || got.Periods != 4 {
+		t.Errorf("MissedFrames = %+v, want none missed in 4 periods", got)
+	}
+}
+
+func TestMissed_VerdictAcceptsTwoPercentAndNotOneMore(t *testing.T) {
+	// 100 periods: 98 frames on time and one 50 ms after the last (2 missed) is 2 %.
+	ok := MissedFrames(gapsOf(98, map[int]float64{0: 50}))
+	if ok.Periods != 100 || ok.Missed != 2 {
+		t.Fatalf("setup: %+v", ok)
+	}
+	if got := ok.Verdict("brakk-brakk web"); got != "" {
+		t.Errorf("2 of 100: verdict %q, want none", got)
+	}
+	over := MissedFrames(gapsOf(97, map[int]float64{0: 66.7}))
+	want := "brakk-brakk web: 3 of 100 display periods of 60 Hz had no animation frame (3.0 %), over the 2 % allowed"
+	if got := over.Verdict("brakk-brakk web"); got != want {
+		t.Errorf("3 of 100: verdict %q, want %q", got, want)
+	}
+}
+
+func TestMissed_VerdictOfNoFrameIsAFailure(t *testing.T) {
+	if got := MissedFrames(nil).Verdict("kage web"); got != "kage web: no animation frame after the first round" {
+		t.Errorf("verdict %q", got)
+	}
+}
+
+func TestTimes_KeepTheWaitAndTheAnimationFrames(t *testing.T) {
+	want := Times{Renderer: "r", Browser: "Chromium 130", FramesMS: []float64{5}, WaitMS: []float64{2.5}, AnimationGapsMS: []float64{16.7, 33.3}}
+	data, err := EncodeTimes(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := ParseTimes(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got.WaitMS, want.WaitMS) || !slices.Equal(got.AnimationGapsMS, want.AnimationGapsMS) {
+		t.Errorf("parsed %+v, want %+v", got, want)
 	}
 }

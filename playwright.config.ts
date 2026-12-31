@@ -16,6 +16,8 @@ export default defineConfig({
     // caught by it. See `.vibe/decisions/008`.
     expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.005 } },
   }),
+  // The frame check has its own configuration and port (playwright.framecheck.config.ts).
+  testIgnore: "**/match-times.spec.ts",
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
     // Self-contained: prepares the fixture WASM copy and rebuilds the

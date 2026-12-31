@@ -181,7 +181,12 @@ interface Harness {
   deps: {
     [K in keyof DrawListDeps]: ReturnType<typeof vi.fn> & DrawListDeps[K];
   };
-  tintCanvases: { ctx: FakeContext; width: number; height: number }[];
+  tintCanvases: {
+    ctx: FakeContext;
+    width: number;
+    height: number;
+    canvas: unknown;
+  }[];
 }
 
 function harness(bitmaps: Record<string, FakeBitmap> = {}): Harness {
@@ -216,7 +221,7 @@ function harness(bitmaps: Record<string, FakeBitmap> = {}): Harness {
         height,
         getContext: () => ctx,
       };
-      tintCanvases.push({ ctx, width, height });
+      tintCanvases.push({ ctx, width, height, canvas });
       return canvas as unknown as HTMLCanvasElement;
     }),
     onAssetError: vi.fn(),
@@ -382,6 +387,30 @@ describe("image ops", () => {
     expect(ctx.calls("scale")[0].args).toEqual([100 / 64, 50 / 32]);
     expect(fills[0].args).toEqual([0, 0, 192, 64]);
     expect(ctx.calls("drawImage")).toHaveLength(0);
+  });
+
+  it("makes the pattern from a canvas copy of the image, once, not from the bitmap", async () => {
+    const grid64 = bitmap("grid", 64, 32);
+    const { deps, tintCanvases } = harness({ "images/grid.png": grid64 });
+    const painter = createDrawListPainter(deps);
+    const grid = frameOf([
+      image({ path: "images/grid.png", w: 300, h: 100, u1: 3, v1: 2 }),
+    ]);
+    painter.paint(asContext(ctx), grid);
+    await settle();
+
+    painter.paint(asContext(ctx), grid);
+    painter.paint(asContext(ctx), grid);
+
+    // Chromium takes a 2D canvas off the graphics card for good when it fills a pattern made from an
+    // ImageBitmap, which makes every WebGL canvas drawn on it afterwards a read-back (backlog item 208).
+    expect(ctx.patterns).toHaveLength(1);
+    expect(ctx.patterns[0].image).not.toBe(grid64);
+    expect(deps.createCanvas).toHaveBeenCalledTimes(1);
+    expect(deps.createCanvas).toHaveBeenCalledWith(64, 32);
+    const tile = tintCanvases[0];
+    expect(ctx.patterns[0].image).toBe(tile.canvas);
+    expect(tile.ctx.calls("drawImage")[0].args).toEqual([grid64, 0, 0]);
   });
 
   it("starts the pattern at the region's own corner", async () => {

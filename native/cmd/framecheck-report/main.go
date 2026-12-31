@@ -1,6 +1,7 @@
 // Command framecheck-report judges the frame times of the matches on the reference machine and writes the table
 // of the release's checks (docs/testing.md). Each argument is label=file, the file being what the native
-// program's -benchout or the browser check wrote (game.Times).
+// program's -benchout or the browser check wrote (game.Times). A native run is judged on the share of its frames over
+// 16.6 ms, a browser run on the share of 60 Hz animation frames it missed (decision 212).
 //
 //	go run ./cmd/framecheck-report -out table.md "brakk-brakk native=a.json" ...
 //
@@ -49,8 +50,8 @@ func main() {
 		return
 	}
 	table := []string{
-		"| match | platform | fps | mean ms | p50 ms | p95 ms | p99 ms | max ms | over 16.6 ms | renderer |",
-		"|---|---|---|---|---|---|---|---|---|---|",
+		"| match | platform | fps | mean ms | p50 ms | p95 ms | p99 ms | max ms | over 16.6 ms | wait for the card, mean ms | missed 60 Hz frames | renderer |",
+		"|---|---|---|---|---|---|---|---|---|---|---|---|",
 	}
 	var verdicts []string
 	for _, arg := range flag.Args() {
@@ -107,7 +108,29 @@ func rowOf(label, file string) (row, verdict string, err error) {
 	}
 	s := frames.Stats()
 	match, platform, _ := strings.Cut(label, " ")
-	row = fmt.Sprintf("| %s | %s | %.1f | %.2f | %.2f | %.2f | %.2f | %.2f | %d of %d (%.1f %%) | %s |",
-		match, platform, s.FPS, s.MeanMS, s.P50MS, s.P95MS, s.P99MS, s.MaxMS, s.Over, s.Frames, 100*s.OverShare, times.Renderer)
-	return row, s.Verdict(label), nil
+	wait := "-"
+	missedCell := "-"
+	verdict = s.Verdict(label)
+	if times.Browser != "" {
+		wait = fmt.Sprintf("%.2f", mean(times.WaitMS))
+		missed := game.MissedFrames(times.AnimationGapsMS)
+		missedCell = fmt.Sprintf("%d of %d (%.1f %%)", missed.Missed, missed.Periods, 100*missed.Share)
+		// The player sees the animation frames that come, not the time each one took: a browser run is judged on those.
+		verdict = missed.Verdict(label)
+	}
+	row = fmt.Sprintf("| %s | %s | %.1f | %.2f | %.2f | %.2f | %.2f | %.2f | %d of %d (%.1f %%) | %s | %s | %s |",
+		match, platform, s.FPS, s.MeanMS, s.P50MS, s.P95MS, s.P99MS, s.MaxMS, s.Over, s.Frames, 100*s.OverShare, wait, missedCell, times.Renderer)
+	return row, verdict, nil
+}
+
+// mean is the mean of values, 0 for none.
+func mean(values []float64) float64 {
+	if len(values) == 0 {
+		return 0
+	}
+	total := 0.0
+	for _, v := range values {
+		total += v
+	}
+	return total / float64(len(values))
 }

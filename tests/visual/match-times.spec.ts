@@ -1,6 +1,6 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import {
   MATCHES,
   type MatchFiles,
@@ -13,14 +13,22 @@ import {
 
 /**
  * The frame times of the two matches in Chromium on the machine's own graphics
- * card, for `native/scripts/framecheck.sh` (backlog item 207, docs/testing.md);
- * skipped unless FRAMECHECK_TIMES names the folder to write the times to.
+ * card, for `native/scripts/framecheck.sh` (backlog items 207 and 208,
+ * docs/testing.md, decision 212); skipped unless FRAMECHECK_TIMES names the
+ * folder to write the times to. Run it with `playwright.framecheck.config.ts`,
+ * which serves the page on a port of its own.
  *
- * A frame is timed from the moment the page is given its animation frame to the
- * moment the page has asked for the next one and the graphics card has finished
- * what was drawn (`gl.finish()` on every context): the core's tick and frame, the
- * page's reading of the reply and its drawing. The browser's own presentation of
- * the canvas to the screen is not in it.
+ * Each match is played twice, in two pages one after the other:
+ * - timed: a frame is timed from the moment the page is given its animation
+ *   frame to the moment the page has asked for the next one and the graphics
+ *   card has finished what was drawn (read back, since `gl.finish()` is only a
+ *   flush in Chromium): the core's tick and frame, the page's reading of the
+ *   reply and its drawing, then the wait for the card, noted apart. The
+ *   browser's own presentation of the canvas to the screen is not in it. These
+ *   times are shown; they are not what the page is judged on.
+ * - live: the page is left to the browser's own animation frames and each gap
+ *   between two of them is noted, without any wait of ours. The page is judged
+ *   on the 60 Hz periods in which it gave no frame (`framecheck-report`).
  */
 
 const folder = process.env.FRAMECHECK_TIMES;
@@ -52,18 +60,30 @@ test.beforeAll(() => {
 });
 
 for (const name of MATCHES) {
-  test(`${name} frame times`, async ({ page, browser }) => {
-    await openMatch(page, { files, name, rounds: ROUNDS, timed: true });
+  test(`${name} frame times`, async ({ page, context, browser }) => {
+    await openMatch(page, { files, name, rounds: ROUNDS, mode: "timed" });
     checkRenderer(await rendererOf(page));
-    const probed = await playMatch(page);
+    const timed = await playMatch(page);
+    await page.close();
+    const livePage = await context.newPage();
+    await openMatch(livePage, { files, name, rounds: ROUNDS, mode: "live" });
+    const liveRenderer = await rendererOf(livePage);
+    checkRenderer(liveRenderer);
+    expect(
+      liveRenderer,
+      `the live run drew with "${liveRenderer}", the timed run with "${timed.renderer}"`,
+    ).toBe(timed.renderer);
+    const live = await playMatch(livePage);
     const dir = timesFolder();
     mkdirSync(dir, { recursive: true });
     writeFileSync(
       path.join(dir, `${name}-web.json`),
       JSON.stringify({
-        renderer: probed.renderer,
+        renderer: timed.renderer,
         browser: `Chromium ${browser.version()}`,
-        frames_ms: probed.times,
+        frames_ms: timed.times,
+        wait_ms: timed.waits,
+        animation_gaps_ms: live.gaps,
       }),
     );
   });

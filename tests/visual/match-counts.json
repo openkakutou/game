@@ -13,16 +13,16 @@
       "buffers_alive": [1, 1, 1]
     },
     "kakou-kage-hall3d": {
-      "draws_milli": 7013,
-      "draws_peak": 18,
-      "buffer_bytes_milli": 1735396,
-      "buffer_bytes_peak": 4104,
+      "draws_milli": 15979,
+      "draws_peak": 27,
+      "buffer_bytes_milli": 1518574,
+      "buffer_bytes_peak": 3888,
       "uploads": 169,
       "upload_bytes": 73776860,
       "partials": 0,
       "partial_bytes": 0,
-      "textures_alive": [234, 400, 403],
-      "buffers_alive": [1, 1, 1]
+      "textures_alive": [237, 403, 406],
+      "buffers_alive": [3, 3, 3]
     }
   }
 }

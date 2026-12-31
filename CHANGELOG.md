@@ -7,8 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The check made before a release judges the page on the 60 Hz frames it misses, 2 % at most, in a match left to the browser's own clock, and measures the match of the 3D stage with its stage (decision 212).
+
 ### Fixed
 
+- In Chromium on Linux with an AMD card, a match no longer costs about 10 ms more a frame: the pattern of the title screen took the page's canvas off the graphics card for good.
 - A player sees at once the command the computer gives to its helper, and `root, map(x) := 3` writes the map of the player, as in Ikemen GO v1.0.0 (engine v2.142.0).
 
 ## [0.100.0] - 2026-12-31

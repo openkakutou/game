@@ -3,6 +3,8 @@ import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { type Page, expect } from "@playwright/test";
+import { followingClock } from "../framecheck/animation-clock";
+import { type Answer, missingFilesProblem } from "../framecheck/missing-files";
 
 /**
  * Plays one of the two matches of `native/internal/framecheck` in the page, as
@@ -12,6 +14,13 @@ import { type Page, expect } from "@playwright/test";
  * tick of the core later than the last, and waits until the page has drawn it
  * and asked for the next. The same frames come in the same order on every
  * machine, and it fails when a frame did not tick the core exactly once.
+ *
+ * The "live" mode is the one exception: once the match has started the page is
+ * left to the browser's own animation frames, and the probe only notes when
+ * each one came (decision 212).
+ *
+ * It fails when the page asked for a file the server did not have: a match
+ * played without its 3D stage is not the match meant to be measured.
  */
 
 /** The matches, the names of `framecheck.Specs`: writeMatchFiles fails when the Go program names others. */
@@ -36,11 +45,21 @@ export interface Probed {
   partialBytes: number;
   /** At the end of each round: the textures and the buffers alive, the Go heap in use and the linear memory of core.wasm, in bytes. */
   rounds: { textures: number; buffers: number; heap: number; memory: number }[];
-  /** The time of each frame counted, in milliseconds, when asked. */
+  /** The time of each frame counted, in milliseconds, with the wait for the graphics card included, in the "timed" mode. */
   times: number[];
+  /** Of each time above, what the wait for the graphics card took. */
+  waits: number[];
+  /** In the "live" mode, for each frame counted, the time since the page's previous animation frame, in milliseconds. */
+  gaps: number[];
   /** The WebGL renderer the page drew with. */
   renderer: string;
 }
+
+/**
+ * What the run measures: "counts" (what is sent to WebGL, draw calls not made), "timed" (each frame is timed, and
+ * ends with the graphics card done) or "live" (the page runs on the browser's own animation frames).
+ */
+export type Mode = "counts" | "timed" | "live";
 
 interface Options {
   replayName: string;
@@ -48,13 +67,16 @@ interface Options {
   seed: number;
   fault: Fault | null;
   rounds: number;
-  /** The frames are timed: each ends with the graphics card done. */
-  timed: boolean;
+  mode: Mode;
+  /** The source of `followingClock`, which the page cannot import. */
+  clockSource: string;
 }
 
 interface ProbeApi {
   play(): Promise<Probed>;
   pump(frames: number): Promise<void>;
+  /** Hands the page's animation frames to the browser's own clock, for the "live" mode. */
+  release(): void;
   /** The WebGL renderer the page draws with, "" before it has a context. */
   renderer(): string;
 }
@@ -108,7 +130,7 @@ function installProbe(options: Options) {
       const perPixel = type === WebGL2RenderingContext.FLOAT ? 16 : 4;
       return width * height * perPixel;
     };
-    // The counts do not need the pixels: unless the frames are timed, a draw call is counted and not made,
+    // The counts do not need the pixels: in the "counts" mode a draw call is counted and not made,
     // which a software WebGL (SwiftShader) would take most of a frame to do.
     const wrap = <K extends keyof WebGL2RenderingContext>(
       name: K,
@@ -132,10 +154,11 @@ function installProbe(options: Options) {
         self.drawArrays(self.TRIANGLES, 0, 3);
       }
     };
-    wrap("drawArrays", draw, options.timed);
-    wrap("drawElements", draw, options.timed);
-    wrap("drawArraysInstanced", draw, options.timed);
-    wrap("drawElementsInstanced", draw, options.timed);
+    const drawn = options.mode !== "counts";
+    wrap("drawArrays", draw, drawn);
+    wrap("drawElements", draw, drawn);
+    wrap("drawArraysInstanced", draw, drawn);
+    wrap("drawElementsInstanced", draw, drawn);
     wrap("bufferData", (_self, args) => {
       sent.buffer += bytesOf(args[1]);
     });
@@ -183,8 +206,15 @@ function installProbe(options: Options) {
       drawOneMore: () => {
         drawAgain = true;
       },
-      finish: () => {
-        for (const gl of contexts) gl.finish();
+      /**
+       * Waits until the graphics card has done what was drawn. `gl.finish()` does not: in Chromium it is a
+       * flush, that returns at once. Reading one pixel does wait for the result.
+       */
+      waitForCard: () => {
+        const pixel = new Uint8Array(4);
+        for (const gl of contexts) {
+          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        }
       },
       renderer: () => {
         const gl = [...contexts][0];
@@ -270,6 +300,8 @@ function installProbe(options: Options) {
       },
       onFrame(reply: string) {
         const played = JSON.parse(reply) as Played;
+        // An answer that is not a frame (the core's error) goes to the page as it is, which shows its message.
+        if (typeof played.screen !== "string") return;
         ticks.see(played.match);
         const inMatch = played.screen === "match" && played.match !== null;
         let ended = false;
@@ -333,12 +365,16 @@ function installProbe(options: Options) {
     };
     const atEnds: Probed["rounds"] = [];
     const times: number[] = [];
+    const waits: number[] = [];
+    const gaps: number[] = [];
     return {
       times,
+      waits,
+      gaps,
       total,
       atEnds,
-      /** Closes the frame the page has drawn: what it sent, and at the end of a round the memory. */
-      closeFrame(core: Core | null) {
+      /** Closes the frame the page has drawn: what it sent. */
+      closeFrame() {
         if (match.counting()) {
           const draws = sent.draws - mark.draws;
           const buffer = sent.buffer - mark.buffer;
@@ -352,15 +388,20 @@ function installProbe(options: Options) {
           total.partials += sent.partials - mark.partials;
           total.partialBytes += sent.partialBytes - mark.partialBytes;
         }
-        if (core !== null && match.takeSnapshotDue()) {
-          atEnds.push({
-            textures: sent.made - sent.deleted,
-            buffers: sent.buffersMade - sent.buffersDeleted,
-            heap: core.liveHeap(),
-            memory: memory.bytes(),
-          });
-        }
         mark = { ...sent };
+      },
+      /**
+       * At the end of a round, the memory. Asked between two frames, never inside one: it makes the Go
+       * collector run twice, which no player's frame has.
+       */
+      snapshotIfDue(core: Core | null) {
+        if (core === null || !match.takeSnapshotDue()) return;
+        atEnds.push({
+          textures: sent.made - sent.deleted,
+          buffers: sent.buffersMade - sent.buffersDeleted,
+          heap: core.liveHeap(),
+          memory: memory.bytes(),
+        });
       },
     };
   }
@@ -382,7 +423,7 @@ function installProbe(options: Options) {
               }),
             ),
           frame: (request: string) => {
-            recorder.closeFrame(core);
+            recorder.closeFrame();
             if (core !== null) putFault(core);
             const reply = value.frame(request);
             match.onFrame(reply);
@@ -403,10 +444,46 @@ function installProbe(options: Options) {
    */
   function makeFrames() {
     const queue: FrameRequestCallback[] = [];
-    window.requestAnimationFrame = (callback) => queue.push(callback);
+    const browsersOwn = window.requestAnimationFrame.bind(window);
+    let released = false;
+    let lastStamp: number | null = null;
+    let clock: ((stamp: number) => number) | null = null;
+    let lastCall = performance.now();
+    window.requestAnimationFrame = (callback) => {
+      if (released) return browsersOwn(stamped(callback));
+      return queue.push(callback);
+    };
     window.cancelAnimationFrame = () => {};
     const step = Math.ceil((1000 / 60) * 2 ** 20) / 2 ** 20;
     let given = 0;
+
+    /** The callback, noting when the browser called it: the gap to the previous animation frame, for the frames counted. */
+    const stamped = (callback: FrameRequestCallback): FrameRequestCallback => {
+      return (stamp) => {
+        if (lastStamp !== null && match.counting()) {
+          recorder.gaps.push(stamp - lastStamp);
+        }
+        lastStamp = stamp;
+        lastCall = performance.now();
+        let shown = stamp;
+        if (clock !== null) shown = clock(stamp);
+        callback(shown);
+      };
+    };
+    const release = () => {
+      released = true;
+      // The page's clock goes on from the made-up one the pump gave it: the browser's stamps may be lower.
+      const followingClockOf = new Function(`return ${options.clockSource}`)();
+      clock = followingClockOf(1000 + given * step, step);
+      lastCall = performance.now();
+      for (const callback of queue.splice(0)) browsersOwn(stamped(callback));
+    };
+
+    /** Fails with the page's own message when it has stopped its loop: nothing more will be asked of the probe. */
+    const failIfStopped = () => {
+      const text = document.querySelector(".app-status")?.textContent ?? "";
+      if (text.startsWith("The game stopped")) throw new Error(text);
+    };
 
     const yieldToPage = () =>
       new Promise<void>((resolve) => {
@@ -417,6 +494,7 @@ function installProbe(options: Options) {
     const waitForFrameRequest = async () => {
       const deadline = performance.now() + 60_000;
       while (queue.length === 0) {
+        failIfStopped();
         if (performance.now() > deadline) {
           throw new Error("the page asked for no animation frame within 60 s");
         }
@@ -424,21 +502,36 @@ function installProbe(options: Options) {
       }
     };
 
-    return async (frames: number) => {
+    const pump = async (frames: number) => {
       for (let i = 0; i < frames; i++) {
         await waitForFrameRequest();
         given++;
-        const timed = options.timed && match.counting();
+        const timed = options.mode === "timed" && match.counting();
         const begin = performance.now();
         for (const callback of queue.splice(0)) callback(1000 + given * step);
         await waitForFrameRequest();
         if (timed) {
-          webgl.finish();
-          recorder.times.push(performance.now() - begin);
+          const worked = performance.now();
+          webgl.waitForCard();
+          const done = performance.now();
+          recorder.waits.push(done - worked);
+          recorder.times.push(done - begin);
         }
+        recorder.snapshotIfDue(core.current());
       }
     };
+    /** Fails with the page's own message when it has stopped, else when no animation frame reached it for 30 s. */
+    const checkAnimating = () => {
+      failIfStopped();
+      if (performance.now() - lastCall > 30_000) {
+        throw new Error("no animation frame reached the page for 30 s");
+      }
+    };
+    return { pump, release, checkAnimating };
   }
+
+  const sleep = (ms: number) =>
+    new Promise<void>((resolve) => setTimeout(resolve, ms));
 
   localStorage.setItem(
     `game-save:save/replays/${options.replayName}.replay`,
@@ -449,24 +542,35 @@ function installProbe(options: Options) {
   const match = watchMatch();
   const recorder = makeRecorder();
   const core = hookCore();
-  const pump = makeFrames();
+  const frames = makeFrames();
 
   window.probe = {
-    pump,
+    pump: frames.pump,
+    release: frames.release,
     renderer: webgl.renderer,
     async play() {
-      while (match.rounds() < options.rounds) await pump(1);
-      recorder.closeFrame(core.current());
-      const wrong = match.tickProblems();
-      if (wrong.length > 0) {
-        throw new Error(
-          `${wrong.length} frames did not tick the core once: ${wrong.join(", ")}`,
-        );
+      if (options.mode === "live") {
+        frames.release();
+        while (match.rounds() < options.rounds) {
+          await sleep(100);
+          frames.checkAnimating();
+        }
+      } else {
+        while (match.rounds() < options.rounds) await frames.pump(1);
+        const wrong = match.tickProblems();
+        if (wrong.length > 0) {
+          throw new Error(
+            `${wrong.length} frames did not tick the core once: ${wrong.join(", ")}`,
+          );
+        }
       }
+      recorder.closeFrame();
       return {
         ...recorder.total,
         rounds: recorder.atEnds,
         times: recorder.times,
+        waits: recorder.waits,
+        gaps: recorder.gaps,
         renderer: webgl.renderer(),
       };
     },
@@ -538,10 +642,14 @@ export interface Setup {
   name: MatchName;
   rounds: number;
   fault?: Fault;
-  timed?: boolean;
+  /** What the run measures; "counts" when not given. */
+  mode?: Mode;
 }
 
 const SEED = 1;
+
+/** What the server answered to each request of each page opened by `openMatch`. */
+const answered = new WeakMap<Page, Answer[]>();
 
 /** Opens the page on the replay of the match, and mounts the files its characters and stage need. */
 export async function openMatch(page: Page, setup: Setup): Promise<void> {
@@ -552,10 +660,26 @@ export async function openMatch(page: Page, setup: Setup): Promise<void> {
     seed: SEED,
     fault: setup.fault ?? null,
     rounds: setup.rounds,
-    timed: setup.timed ?? false,
+    mode: setup.mode ?? "counts",
+    clockSource: followingClock.toString(),
   };
   await page.addInitScript(installProbe, options);
   const names = listFiles(path.join(files.dir, "content"));
+  const answers: Answer[] = [];
+  answered.set(page, answers);
+  page.on("response", (response) => {
+    answers.push({ url: response.url(), status: response.status() });
+  });
+  // The page fetches the files of the match from the site, at the path the match's own files give them (the
+  // 3D stage's model, the common files), not from the folder the others come from: the fixture site has none.
+  const served = new Set(names);
+  await page.route(
+    (url) => served.has(url.pathname.replace(/^\//, "")),
+    (route) => {
+      const file = new URL(route.request().url()).pathname.replace(/^\//, "");
+      return route.fulfill({ path: path.join(files.dir, "content", file) });
+    },
+  );
   await page.route("**/framecheck/**", (route) => {
     const url = new URL(route.request().url());
     const file = decodeURIComponent(url.pathname.split("/framecheck/")[1]);
@@ -592,7 +716,9 @@ export async function rendererOf(page: Page): Promise<string> {
   return page.evaluate(() => window.probe.renderer());
 }
 
-/** Plays the match to the end of its last round and returns what it counted. */
+/** Plays the match to the end of its last round and returns what it counted; fails when a file the page asked for was not found. */
 export async function playMatch(page: Page): Promise<Probed> {
-  return page.evaluate(() => window.probe.play());
+  const probed = await page.evaluate(() => window.probe.play());
+  expect(missingFilesProblem(answered.get(page) ?? [])).toBe("");
+  return probed;
 }

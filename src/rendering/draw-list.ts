@@ -368,7 +368,13 @@ export function createDrawListPainter(
     }
     let pattern = patterns.get(source);
     if (pattern === undefined) {
-      pattern = ctx.createPattern(source, "repeat") ?? undefined;
+      // The pattern is made from a canvas copy, once per image (the cache below), and never from the
+      // ImageBitmap itself: Chromium takes a 2D canvas off the graphics card for good when it fills a
+      // pattern whose image is not a texture, and every WebGL canvas drawn on it afterwards is then
+      // copied back to main memory each frame (about 10 ms a frame, backlog item 208).
+      const tile = deps.createCanvas(width, height);
+      tile.getContext("2d")?.drawImage(source, 0, 0);
+      pattern = ctx.createPattern(tile, "repeat") ?? undefined;
       if (pattern === undefined) return;
       patterns.set(source, pattern);
     }

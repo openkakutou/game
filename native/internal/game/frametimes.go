@@ -74,6 +74,46 @@ func (s Stats) Verdict(label string) string {
 		label, s.Over, s.Frames, 100*s.OverShare, 100*MaxOverShare)
 }
 
+// period60 is the time between two displays of a 60 Hz screen, in milliseconds.
+const period60 = 1000.0 / 60
+
+// Missed is how many of the display periods of a 60 Hz screen went by with no animation frame of the page.
+type Missed struct {
+	Missed, Periods int
+	// Share is Missed of Periods.
+	Share float64
+}
+
+// MissedFrames counts, from the time between each animation frame of a page and the one before it (the page
+// runs on the browser's own clock), the periods of 60 Hz in which the page gave the screen nothing new: a frame
+// that comes a period after the last misses none, one that comes three periods after misses two. A gap is
+// rounded to the nearest period, so that the jitter of a frame on time is not a miss.
+func MissedFrames(gapsMS []float64) Missed {
+	var m Missed
+	for _, gap := range gapsMS {
+		periods := max(1, int(math.Round(gap/period60)))
+		m.Periods += periods
+		m.Missed += periods - 1
+	}
+	if m.Periods > 0 {
+		m.Share = float64(m.Missed) / float64(m.Periods)
+	}
+	return m
+}
+
+// Verdict is empty when few enough periods were missed (at most MaxOverShare of them), else says what is wrong
+// with the page of label.
+func (m Missed) Verdict(label string) string {
+	if m.Periods == 0 {
+		return label + ": no animation frame after the first round"
+	}
+	if m.Share <= MaxOverShare {
+		return ""
+	}
+	return fmt.Sprintf("%s: %d of %d display periods of 60 Hz had no animation frame (%.1f %%), over the %.0f %% allowed",
+		label, m.Missed, m.Periods, 100*m.Share, 100*MaxOverShare)
+}
+
 // Millis are the frames added, in milliseconds.
 func (f *FrameTimes) Millis() []float64 {
 	out := make([]float64, len(f.frames))
@@ -102,6 +142,12 @@ type Times struct {
 	// Browser is the browser of a web run, empty for the native program.
 	Browser  string    `json:"browser,omitempty"`
 	FramesMS []float64 `json:"frames_ms"`
+	// WaitMS is, for each frame of a web run, the time spent waiting for the graphics card after the page's own
+	// work, which FramesMS includes: shown, not judged.
+	WaitMS []float64 `json:"wait_ms,omitempty"`
+	// AnimationGapsMS is, for each frame of a web run left to the browser's own clock, the time since the
+	// previous animation frame: what MissedFrames counts, and what a web run is judged on.
+	AnimationGapsMS []float64 `json:"animation_gaps_ms,omitempty"`
 }
 
 // EncodeTimes is the file's content for times.
