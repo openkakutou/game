@@ -146,6 +146,11 @@ The `probe-redirect.cns` file (`NAME-probe-redirect.def`) reads what is behind a
 `probe-redirect` (the first 700 ticks of the same keys) found that a helper lying down draws one when its player presses a
 key.
 
+The `probe-stage.cns` file (`NAME-probe-stage.def`) reads every key of `StageVar`, then `StageConst` and `StageTime`, on
+`stages/reads.def`, which gives each key a value of its own. `probe-stage` plays two short rounds with a pause in the
+first: the stage's clock and its moving background stand still in the pause and go on in the second round (`resetbg = 0`).
+Its last tick is the one Ikemen GO plays once the match is over, as in `kfm-ko`.
+
 ## Whole fights
 
 The matches above are short and show one thing each, as a unit test does: a red one says what is wrong. The `fight-*`

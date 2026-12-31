@@ -531,14 +531,21 @@ func orderCasts(dst []Cast) []Cast {
 // version 2.01, and it has no 3D model (stage.go:1232-1233, 1478-1502). Such
 // a stage's shadow is black whatever colour it writes (stage.go:1578-1581).
 func Mugen11Stage(fsys fs.FS, defPath string, st *stage.Stage) bool {
-	if st.BGdef.ModelFile != "" {
-		return false
-	}
-	mugen, ikemen := st.Versions()
+	mugen, ikemen := stageVersions(fsys, defPath, st)
+	return mugen == [2]int{1, 1} && ikemen[0] == 0 && ikemen[1] == 0
+}
+
+// stageVersions are the versions Ikemen GO takes the stage for: those it writes, but at least MUGEN 1.1 for a sprite
+// sheet of version 2.01 and Ikemen GO 1.0 for a 3D model (v1.0.0, stage.go:1308-1334).
+func stageVersions(fsys fs.FS, defPath string, st *stage.Stage) (mugen [2]int, ikemen [3]int) {
+	mugen, ikemen = st.Versions()
 	if path := StageSpritePath(fsys, defPath, st); path != "" {
 		if sheet, err := fs.ReadFile(fsys, path); err == nil && len(sheet) >= 16 && sheet[12] == 0 && sheet[13] == 1 && sheet[14] == 0 && sheet[15] == 2 {
 			mugen = [2]int{1, 1}
 		}
 	}
-	return mugen == [2]int{1, 1} && ikemen[0] == 0 && ikemen[1] == 0
+	if st.BGdef.ModelFile != "" && ikemen[0] == 0 && ikemen[1] == 0 {
+		ikemen[0] = 1
+	}
+	return mugen, ikemen
 }

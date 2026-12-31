@@ -1,0 +1,96 @@
+; A test stage for what a character reads of its stage: every key StageVar and StageConst read has a value of its own.
+; Its moving floor keeps going from one round to the next (resetbg 0). Its art is the training stage's (stage0.sff).
+[Info]
+name = "Reading Room"
+displayname = "The Reading Room"
+mugenversion = 1.1
+ikemenversion = 1.0
+author = "OpenKakutou test stage"
+
+[Camera]
+startx = 0
+starty = 0
+boundleft = -301
+boundright = 303
+boundhigh = -51
+boundlow = 0
+verticalfollow = .4
+floortension = 21
+tension = 91
+tensionvel = 1.5
+cuthigh = 3
+cutlow = 5
+zoomindelay = 12
+zoominspeed = .5
+zoomoutspeed = .75
+yscrollspeed = .9
+autocenter = 0
+lowestcap = 1
+
+[PlayerInfo]
+p1startx = -141
+p1starty = 0
+p1facing = 1
+p2startx = 143
+p2starty = 0
+p2facing = -1
+leftbound = -1301
+rightbound = 1303
+
+[Bound]
+screenleft = 31
+screenright = 31
+
+[StageInfo]
+zoffset = 10
+zoffsetlink = 7
+autoturn = 1
+resetbg = 0
+localcoord = 640, 480
+xscale = 2
+yscale = 2
+
+[Constants]
+SlowDown = 1.25
+other = -3
+
+[Shadow]
+intensity = 97
+color = 10,20,30
+yscale = .3
+ydelta = .8
+fade.range = -401,-103
+xshear = .1
+offset = 3,5
+
+[Reflection]
+intensity = 40
+color = 210,220,230
+yscale = .9
+ydelta = .7
+fade.range = -301,-53
+xshear = .2
+offset = 7,9
+
+[Music]
+bgmusic =
+
+[BGdef]
+spr = stage0.sff
+debugbg = 0
+
+[BG Back]
+type = normal
+spriteno = 0, 0
+start = 0, 0
+delta = 1, 1
+velocity = 1, 0
+tile = 1, 0
+
+[BG Floor]
+type = normal
+id = 7
+spriteno = 0, 1
+start = 0, 185
+delta = 1, 1
+tile = 1, 0

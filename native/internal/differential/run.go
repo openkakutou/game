@@ -104,7 +104,12 @@ func startMatch(m enginediff.Match, content fs.FS) (*game.Match, error) {
 	// game's own, which have the numbers and the lengths of Ikemen GO's: without them the engine would skip the
 	// Explods that ask for one, where the game plays them.
 	setup.Effects = &game.CommonEffects{Numbers: game.FightFxNumbers(content, nil), GoFx: game.LoadGoFx(content, nil)}
-	return game.NewMatch(fighters[0], fighters[1], st, setup)
+	started, err := game.NewMatch(fighters[0], fighters[1], st, setup)
+	if err != nil {
+		return nil, err
+	}
+	started.ReadStageFiles(content, m.Stage)
+	return started, nil
 }
 
 // matchSetup is the setup the match folder is played with: its rounds (one

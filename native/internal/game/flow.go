@@ -1163,7 +1163,7 @@ func (f *Flow) start(chars [2]Entry, se Entry) {
 		m.ClutchThreshold = f.Lifebar.Round.ClutchThreshold
 	}
 	if f.FS != nil {
-		m.BlackShadow = Mugen11Stage(f.FS, se.DefPath, st)
+		m.ReadStageFiles(f.FS, se.DefPath)
 	}
 	f.Match, f.Screen, f.announcer, f.Combos = m, ScreenMatch, view.Announcer{}, [2]ComboCounter{}
 	f.levelSounds = LevelSounds{}

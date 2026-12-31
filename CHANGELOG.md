@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.98.0] - 2026-12-31
+
+### Added
+
+- The characters read the stage they fight on, as in Ikemen GO v1.0.0: its name, its author, its limits, its camera, its shadows and its own constants. A character that behaves its own way on some stages now does so.
+
+### Changed
+
+- Engine v2.139.0, stage v0.43.0.
+
+### Fixed
+
+- A stage that writes no limits for the fighters has those of Ikemen GO v1.0.0 whatever its size; they were too narrow on a wide one.
+- A background goes on from one round to the next when its stage asks for it (`resetbg = 0`); it started again each round.
+- The moving backgrounds stand still during a pause or a super move's pause, as in Ikemen GO v1.0.0.
+
 ## [0.97.0] - 2026-12-31
 
 ### Added
@@ -1285,7 +1301,8 @@ Fights follow the last stable release of Ikemen GO, v1.0.0, no longer a developm
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.97.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.98.0...HEAD
+[0.98.0]: https://github.com/openkakutou/game/compare/v0.97.0...v0.98.0
 [0.97.0]: https://github.com/openkakutou/game/compare/v0.96.0...v0.97.0
 [0.96.0]: https://github.com/openkakutou/game/compare/v0.95.0...v0.96.0
 [0.95.0]: https://github.com/openkakutou/game/compare/v0.94.0...v0.95.0

@@ -368,6 +368,8 @@ type Match struct {
 	Setup Setup
 	// stage is the match's stage: where its fighters start a round.
 	stage *stage.Stage
+	// stageInfo is what the characters read of it.
+	stageInfo *evaluator.StageInfo
 	// depths is the depth of the stage each slot fights at.
 	depths [match.MaxPlayers]StageDepth
 	// BlackShadow is set for a stage Ikemen GO takes for a MUGEN 1.1 one
@@ -464,6 +466,8 @@ type Match struct {
 	tick      int
 	// stageTicks is the round's ticks the stage was not frozen in (see StageTicks).
 	stageTicks int
+	// trainingTicks is the training's ticks since the places were last put back, the paused ones left out.
+	trainingTicks int
 	// inSuperPause is that a SuperPause held the tick shown (see Brightness).
 	inSuperPause bool
 	// Training life tracking, per side: the full life, the life seen last
@@ -501,6 +505,7 @@ func newMatch(st *stage.Stage, setup Setup) (*Match, error) {
 	// screen edges and the stage bounds are taken into it.
 	k := FighterScale(st)
 	m := &Match{Setup: setup, timings: setup.roundTimings(), stage: st, Bounds: scaleBounds(ResolveBounds(st), k), StartCount: progress, ClutchThreshold: defaultClutchThreshold}
+	m.stageInfo = stageInfoOf(st)
 	m.depths = StageDepths(st)
 	m.winsNeeded = [2]int{progress.RoundsToWin(), progress.RoundsToWin()}
 	m.State.RandSeed = setup.Seed
@@ -656,8 +661,10 @@ func (m *Match) startRound() {
 	m.silence()
 	m.roundOver, m.winNoted = false, false
 	m.heldFrames = 0
-	m.tick = 0
-	m.stageTicks = 0
+	m.tick, m.trainingTicks = 0, 0
+	if m.stageResets() {
+		m.stageTicks = 0
+	}
 	m.inSuperPause = false
 	// Ikemen GO's Camera.Init puts the camera at its start; the first follow
 	// snaps it (system.go:2543, camera.go:200-216).
@@ -861,18 +868,17 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 	inHitPause := m.inHitPause()
 	m.inSuperPause = m.State.SuperTime > 0
 	cfg := engine.TickConfig{Bounds: &m.Bounds, Screen: m.Screen(), Camera: m.EngineCamera(), FollowCamera: m.followTargets, ViewLimits: m.cam.viewLimits, Tick: m.tick, ComboWindow: engine.DefaultComboWindow, HomeSide: m.Setup.HomeSide, MatchNo: m.Setup.Run.Matches + 1, Asserted: m.assertedFlags(), Ikemen100Bugs: m.Setup.Ikemen100Bugs}
-	cfg.MatchInfo = evaluator.MatchInfo{StageEdges: m.cam.stageEdges, StageTime: m.stageTicks, TimeTotal: m.Setup.Run.Ticks}
+	cfg.MatchInfo = evaluator.MatchInfo{StageEdges: m.cam.stageEdges, StageTime: m.stageTicks, TimeTotal: m.Setup.Run.Ticks, Stage: m.stageInfo}
 	for side := range cfg.MatchInfo.DecisiveRound {
 		cfg.MatchInfo.DecisiveRound[side] = m.before().Wins[side] >= m.WinsNeeded(side)-1
 	}
 	if m.Setup.Training {
 		// No round runner counts the fight there: every tick is of the fight, but in a pause.
-		played := m.stageTicks
 		if !stageFrozen {
-			played++
+			m.trainingTicks++
 		}
-		cfg.MatchInfo.TimePlayed = played
-		cfg.MatchInfo.TimeTotal += played
+		cfg.MatchInfo.TimePlayed = m.trainingTicks
+		cfg.MatchInfo.TimeTotal += m.trainingTicks
 	}
 	sounds, err := m.advance(&in, cfg)
 	if err != nil {
@@ -1556,11 +1562,17 @@ func (m *Match) FightTicks() int { return m.fightTicks }
 // Ticks is how many ticks the current round has simulated.
 func (m *Match) Ticks() int { return m.tick }
 
-// StageTicks is how many ticks the current round has run the stage's own
-// clock, which a 3D stage's animations follow: every tick but those that began
-// under a pause or a super pause (Ikemen GO's Stage.action does not step then,
-// system.go:2866 and stage.go:2030), counted from the round's start since a
-// stage resets with each round (stage resetBG at its default of 1).
+// stageResets is whether the stage starts again with the round: resetbg, true
+// when absent (v1.0.0, system.go:2503-2505).
+func (m *Match) stageResets() bool {
+	return m.stage == nil || m.stage.BGdef.ResetBG == nil || *m.stage.BGdef.ResetBG
+}
+
+// StageTicks is how many ticks the stage's own clock has run, which its
+// backgrounds and a 3D stage's animations follow: every tick but those that
+// began under a pause or a super pause (Ikemen GO's Stage.action does not step
+// then, v1.0.0, stage.go:1811-1865), counted from the round's start, or from
+// the match's for a stage of resetbg 0.
 // shortcut: the Pause and SuperPause controllers' pausebg 0, which keeps the
 // stage running, is not modelled by the engine; upgrade when it is.
 func (m *Match) StageTicks() int { return m.stageTicks }
