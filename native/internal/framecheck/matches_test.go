@@ -1,9 +1,7 @@
 package framecheck
 
 import (
-	"encoding/json"
 	"flag"
-	"os"
 	"sync"
 	"testing"
 
@@ -17,33 +15,13 @@ var update = flag.Bool(updateFlag, false, "write the recorded figures of the mat
 
 const figuresFile = "testdata/figures.json"
 
-// record is the figures file: per match, what the composition of a frame asks for.
-type record struct {
-	Matches map[string]Figures `json:"matches"`
-}
-
 func readRecord(t *testing.T) map[string]Figures {
 	t.Helper()
-	data, err := os.ReadFile(figuresFile)
+	figures, err := ReadRecord[Figures](figuresFile)
 	if err != nil {
 		t.Fatalf("%v: run %s", err, updateCommand)
 	}
-	var r record
-	if err := json.Unmarshal(data, &r); err != nil {
-		t.Fatalf("%s: %v", figuresFile, err)
-	}
-	return r.Matches
-}
-
-func writeRecord(t *testing.T, figures map[string]Figures) {
-	t.Helper()
-	data, err := json.MarshalIndent(record{Matches: figures}, "", "  ")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(figuresFile, append(data, '\n'), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	return figures
 }
 
 var (
@@ -76,7 +54,9 @@ func TestMatches_StayWithinTheRecordedFigures(t *testing.T) {
 		}
 	}
 	if *update {
-		writeRecord(t, measured)
+		if err := WriteRecord(figuresFile, measured); err != nil {
+			t.Fatal(err)
+		}
 		return
 	}
 	for _, problem := range problems(readRecord(t), measured) {

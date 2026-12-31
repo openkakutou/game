@@ -1,0 +1,24 @@
+{
+  "matches": {
+    "brakk-brakk": {
+      "draws_milli": 8258,
+      "draws_peak": 9,
+      "buffer_bytes_milli": 62835060,
+      "buffer_bytes_peak": 80784,
+      "uploads": 0,
+      "upload_bytes": 0,
+      "partials": 0,
+      "partial_bytes": 0
+    },
+    "kakou-kage-hall3d": {
+      "draws_milli": 17109,
+      "draws_peak": 28,
+      "buffer_bytes_milli": 54736191,
+      "buffer_bytes_peak": 73224,
+      "uploads": 8,
+      "upload_bytes": 1628944,
+      "partials": 0,
+      "partial_bytes": 0
+    }
+  }
+}

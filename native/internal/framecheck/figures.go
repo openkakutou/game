@@ -104,8 +104,13 @@ func tooHigh(got, recorded uint64) bool {
 }
 
 func overMessage(name, what string, got, recorded, margin uint64) string {
+	return overMessageWith(updateCommand, name, what, got, recorded, margin)
+}
+
+// overMessageWith is overMessage for the check whose figures command records.
+func overMessageWith(command, name, what string, got, recorded, margin uint64) string {
 	return fmt.Sprintf("%s: %s is %d, the recorded figure is %d (margin %d%%); if the change is meant, run %s",
-		name, what, got, recorded, margin, updateCommand)
+		name, what, got, recorded, margin, command)
 }
 
 // leakProblem says that the live heap grew from the end of round 2 to the end of the last round by more than the

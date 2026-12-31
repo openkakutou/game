@@ -77,46 +77,67 @@ func Measure(s Spec) (Result, error) {
 }
 
 func measure(s Spec, st steps) (Result, error) {
-	r, err := replayOf(s)
-	if err != nil {
-		return Result{}, err
-	}
-	f := game.NewFlow(s.Content, nil, nil, game.DefaultLoader(s.Content, "common"), nil)
-	f.PlayReplay(r)
-	if f.Match == nil {
-		return Result{}, fmt.Errorf("%s: no match: screen %v, %q", s.Name, f.Screen, f.Message)
-	}
 	view := matchview.New()
 	var list matchview.List
 	// Everything the measures need is made before the first frame: they must not count as a leak.
 	res := Result{Heaps: make([]uint64, 0, s.Rounds)}
 	m := &meter{}
-	roundOver := false
-	for f.Screen == game.ScreenMatch && len(res.Heaps) < s.Rounds {
-		st.tick(f)
-		if f.Screen != game.ScreenMatch {
-			break
-		}
+	frame := func(f *game.Flow, warm bool) {
 		if !view.LoadedFor(f.Match) {
 			view.Load(f, func(matchview.Key, []color.RGBA, int, int) {})
 		}
-		if len(res.Heaps) == 0 {
+		if warm {
 			st.compose(view, &list, f)
-		} else {
-			m.frame(func() { st.compose(view, &list, f) }, &list)
-			look(&res.Seen, f, &list)
+			return
 		}
+		m.frame(func() { st.compose(view, &list, f) }, &list)
+		look(&res.Seen, f, &list)
+	}
+	roundEnd := func() { res.Heaps = append(res.Heaps, liveHeap()) }
+	if err := play(s, st.tick, frame, roundEnd); err != nil {
+		return Result{}, err
+	}
+	var err error
+	res.Figures, err = m.figures(s.Name)
+	return res, err
+}
+
+// Play plays the match as the program does, a tick of the flow at a time. After each tick it calls frame, with warm
+// true during the first round, and after the last frame of each round roundEnd. It is an error when the match or
+// the script ends before the rounds asked.
+func Play(s Spec, frame func(f *game.Flow, warm bool), roundEnd func()) error {
+	return play(s, plainSteps().tick, frame, roundEnd)
+}
+
+func play(s Spec, tick func(f *game.Flow), frame func(f *game.Flow, warm bool), roundEnd func()) error {
+	r, err := replayOf(s)
+	if err != nil {
+		return err
+	}
+	f := game.NewFlow(s.Content, nil, nil, game.DefaultLoader(s.Content, "common"), nil)
+	f.PlayReplay(r)
+	if f.Match == nil {
+		return fmt.Errorf("%s: no match: screen %v, %q", s.Name, f.Screen, f.Message)
+	}
+	rounds := 0
+	roundOver := false
+	for f.Screen == game.ScreenMatch && rounds < s.Rounds {
+		tick(f)
+		if f.Screen != game.ScreenMatch {
+			break
+		}
+		frame(f, rounds == 0)
 		ended := f.Match.RoundEnded()
 		if ended && !roundOver {
-			res.Heaps = append(res.Heaps, liveHeap())
+			rounds++
+			roundEnd()
 		}
 		roundOver = ended
 	}
-	if len(res.Heaps) < s.Rounds {
-		return Result{}, fmt.Errorf("%s: %d rounds played, want %d: the match or the script ends first", s.Name, len(res.Heaps), s.Rounds)
+	if rounds < s.Rounds {
+		return fmt.Errorf("%s: %d rounds played, want %d: the match or the script ends first", s.Name, rounds, s.Rounds)
 	}
-	res.Figures, err = m.figures(s.Name)
-	return res, err
+	return nil
 }
 
 // liveHeap is the heap held once what is garbage is gone.
