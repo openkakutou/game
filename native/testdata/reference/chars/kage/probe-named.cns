@@ -1,0 +1,3604 @@
+; Each scenario: a fighter runs a controller whose redirectid names another, mostly its enemy, and what changed is read, in
+; Ikemen GO v1.0.0 and in the game. Kakou runs it on Kage, who has not acted yet in the tick, then Kage on Kakou, who has;
+; Kage's space is twice as coarse (localcoord 640, 480), so that a length given to the other has to be converted.
+; Scenario N writes N * 10000 + what is read: in the score of the one that runs it, before (next ticks) or after it acts; in the
+; score of the other, by the helper of the other, which acts after everybody. Both are 0 on the other ticks. Cond(TeamSide = 1, a, b)
+; is a when Kakou runs it, b when Kage does. On the last tick of a scenario both fighters put themselves back as they were.
+; The numbers are names, not an order. NAME-probe-named.def adds this file to a character. The comment of each scenario gives its first tick and what v1.0.0 writes.
+[Statedef -3]
+
+[State -3, the score is 0 between two readings]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = 1
+value = -Score
+ignorehitpause = 1
+
+[State -3, no intro]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = RoundState < 2
+trigger1 = StateNo = 191
+value = 0
+ignorehitpause = 1
+
+[State -3, the helper that reads last]
+type = Helper
+triggerall = !IsHelper
+trigger1 = NumHelper(990) = 0
+id = 990
+stateno = 9990
+postype = p1
+ownpal = 1
+ignorehitpause = 1
+
+[State -3, the last tick of a scenario]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = 1
+v = 59
+value = 0
+ignorehitpause = 1
+
+[State -3, the last tick of a scenario]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = 119
+trigger2 = GameTime = [120, 539] && (GameTime - 120) % 5 = 4
+trigger3 = GameTime = [540, 553] && (GameTime - 540) % 7 = 6
+trigger4 = GameTime = [554, 703] && (GameTime - 554) % 5 = 4
+trigger5 = GameTime = [704, 745] && (GameTime - 704) % 7 = 6
+trigger6 = GameTime = [746, 815] && (GameTime - 746) % 5 = 4
+trigger7 = GameTime = [816, 905] && (GameTime - 816) % 9 = 8
+trigger8 = GameTime = [906, 941] && (GameTime - 906) % 18 = 17
+trigger9 = GameTime = [942, 977] && (GameTime - 942) % 9 = 8
+trigger10 = GameTime = [978, 1109] && (GameTime - 978) % 22 = 21
+trigger11 = GameTime = [1110, 1157] && (GameTime - 1110) % 24 = 23
+trigger12 = GameTime = [1158, 1205] && (GameTime - 1158) % 12 = 11
+v = 59
+value = 1
+ignorehitpause = 1
+
+;--- the scenarios
+
+; 60. 30 controllers, redirectid = 99999. From tick 120. read at once: 0, then 0 for Kage; read on tick +1: 169, then 1873 for Kage.
+[State -3, 60, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 121 + 5 * (TeamSide = 2)
+value = 600000 + (RandomRange(0, 4999)) - Score
+ignorehitpause = 1
+
+[State -3, 60, act]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = 120 + 5 * (TeamSide = 2)
+redirectid = 99999
+v = 10
+value = 1 + RandomRange(0, 9)
+ignorehitpause = 1
+
+[State -3, 60, act]
+type = VarRandom
+triggerall = !IsHelper
+trigger1 = GameTime = 120 + 5 * (TeamSide = 2)
+redirectid = 99999
+v = 10
+range = 1, 9
+ignorehitpause = 1
+
+[State -3, 60, act]
+type = MapSet
+triggerall = !IsHelper
+trigger1 = GameTime = 120 + 5 * (TeamSide = 2)
+redirectid = 99999
+map = "named"
+value = 1
+ignorehitpause = 1
+
+[State -3, 60, act]
+type = VelSet
+triggerall = !IsHelper
+trigger1 = GameTime = 120 + 5 * (TeamSide = 2)
+redirectid = 99999
+x = 5
+ignorehitpause = 1
+
+[State -3, 60, act]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = GameTime = 120 + 5 * (TeamSide = 2)
+redirectid = 99999
+x = 0
+ignorehitpause = 1
+
+[State -3, 60, act]
+type = PosAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 120 + 5 * (TeamSide = 2)
+redirectid = 99999
+x = 9
+ignorehitpause = 1
+
+[State -3, 60, act]
+type = Turn
+triggerall = !IsHelper
+trigger1 = GameTime = 120 + 5 * (TeamSide = 2)
+redirectid = 99999
+ignorehitpause = 1
+
+[State -3, 60, act]
+type = PosFreeze
+triggerall = !IsHelper
+trigger1 = GameTime = 120 + 5 * (TeamSide = 2)
+redirectid = 99999
+value = 1
+ignorehitpause = 1
+
+[State -3, 60, act]
+type = LifeSet
+triggerall = !IsHelper
+trigger1 = GameTime = 120 + 5 * (TeamSide = 2)
+redirectid = 99999
+value = 1
+ignorehitpause = 1
+
+[State -3, 60, act]
+type = PowerAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 120 + 5 * (TeamSide = 2)
+redirectid = 99999
+value = 9
+ignorehitpause = 1
+
+[State -3, 60, act]
+type = CtrlSet
+triggerall = !IsHelper
+trigger1 = GameTime = 120 + 5 * (TeamSide = 2)
+redirectid = 99999
+value = 0
+ignorehitpause = 1
+
+[State -3, 60, act]
+type = DizzySet
+triggerall = !IsHelper
+trigger1 = GameTime = 120 + 5 * (TeamSide = 2)
+redirectid = 99999
+value = 1
+ignorehitpause = 1
+
+[State -3, 60, act]
+type = AttackMulSet
+triggerall = !IsHelper
+trigger1 = GameTime = 120 + 5 * (TeamSide = 2)
+redirectid = 99999
+value = 2
+ignorehitpause = 1
+
+[State -3, 60, act]
+type = NotHitBy
+triggerall = !IsHelper
+trigger1 = GameTime = 120 + 5 * (TeamSide = 2)
+redirectid = 99999
+value = SCA
+ignorehitpause = 1
+
+[State -3, 60, act]
+type = StateTypeSet
+triggerall = !IsHelper
+trigger1 = GameTime = 120 + 5 * (TeamSide = 2)
+redirectid = 99999
+statetype = C
+ignorehitpause = 1
+
+[State -3, 60, act]
+type = GetHitVarSet
+triggerall = !IsHelper
+trigger1 = GameTime = 120 + 5 * (TeamSide = 2)
+redirectid = 99999
+xvel = 5
+ignorehitpause = 1
+
+[State -3, 60, act]
+type = AngleDraw
+triggerall = !IsHelper
+trigger1 = GameTime = 120 + 5 * (TeamSide = 2)
+redirectid = 99999
+value = 9
+ignorehitpause = 1
+
+[State -3, 60, act]
+type = ChangeAnim
+triggerall = !IsHelper
+trigger1 = GameTime = 120 + 5 * (TeamSide = 2)
+redirectid = 99999
+value = 200
+ignorehitpause = 1
+
+[State -3, 60, act]
+type = Explod
+triggerall = !IsHelper
+trigger1 = GameTime = 120 + 5 * (TeamSide = 2)
+redirectid = 99999
+anim = 0
+id = 7001
+ignorehitpause = 1
+
+[State -3, 60, act]
+type = Text
+triggerall = !IsHelper
+trigger1 = GameTime = 120 + 5 * (TeamSide = 2)
+redirectid = 99999
+id = 7005
+text = "A"
+font = F1
+ignorehitpause = 1
+
+[State -3, 60, act]
+type = PlaySnd
+triggerall = !IsHelper
+trigger1 = GameTime = 120 + 5 * (TeamSide = 2)
+redirectid = 99999
+value = S10, 0
+ignorehitpause = 1
+
+[State -3, 60, act]
+type = HitDef
+triggerall = !IsHelper
+trigger1 = GameTime = 120 + 5 * (TeamSide = 2)
+redirectid = 99999
+damage = 9, 0
+attr = S, NA
+ignorehitpause = 1
+
+[State -3, 60, act]
+type = Projectile
+triggerall = !IsHelper
+trigger1 = GameTime = 120 + 5 * (TeamSide = 2)
+redirectid = 99999
+projid = 7
+projanim = 200
+damage = 9, 0
+attr = S, NP
+ignorehitpause = 1
+
+[State -3, 60, act]
+type = Helper
+triggerall = !IsHelper
+trigger1 = GameTime = 120 + 5 * (TeamSide = 2)
+redirectid = 99999
+id = 991
+stateno = 9921
+ignorehitpause = 1
+
+[State -3, 60, act]
+type = DestroySelf
+triggerall = !IsHelper
+trigger1 = GameTime = 120 + 5 * (TeamSide = 2)
+redirectid = 99999
+ignorehitpause = 1
+
+[State -3, 60, act]
+type = Pause
+triggerall = !IsHelper
+trigger1 = GameTime = 120 + 5 * (TeamSide = 2)
+redirectid = 99999
+time = 3
+ignorehitpause = 1
+
+[State -3, 60, act]
+type = SuperPause
+triggerall = !IsHelper
+trigger1 = GameTime = 120 + 5 * (TeamSide = 2)
+redirectid = 99999
+time = 3
+ignorehitpause = 1
+
+[State -3, 60, act]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = GameTime = 120 + 5 * (TeamSide = 2)
+redirectid = 99999
+lifemax = 1
+ignorehitpause = 1
+
+[State -3, 60, act]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = GameTime = 120 + 5 * (TeamSide = 2)
+redirectid = 99999
+value = 9930
+ignorehitpause = 1
+
+[State -3, 60, act]
+type = SelfState
+triggerall = !IsHelper
+trigger1 = GameTime = 120 + 5 * (TeamSide = 2)
+redirectid = 99999
+value = 9930
+ignorehitpause = 1
+
+[State -3, 60, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 120 + 5 * (TeamSide = 2)
+value = 600000 + (((EnemyNear, Var(10)) + (EnemyNear, Map(named)) + (EnemyNear, Dizzy) + ((EnemyNear, AttackMul) != 1) + !(EnemyNear, HitByAttr(S, NA)) + (EnemyNear, StateType = C) + ((EnemyNear, Angle) != 0) + (EnemyNear, NumExplod) + (EnemyNear, NumText) + (EnemyNear, NumProj) + ((EnemyNear, NumHelper) != 1) + (EnemyNear, PauseTime) + ((EnemyNear, LifeMax) < 900)) + 100 * ((Var(10)) + (Map(named)) + (Dizzy) + ((AttackMul) != 1) + !(HitByAttr(S, NA)) + (StateType = C) + ((Angle) != 0) + (NumExplod) + (NumText) + (NumProj) + ((NumHelper) != 1) + (PauseTime) + ((LifeMax) < 900))) - Score
+ignorehitpause = 1
+
+; 81. the same, redirectid = -1. From tick 130. read at once: 0, then 0 for Kage; read on tick +1: 4852, then 4136 for Kage.
+[State -3, 81, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 131 + 5 * (TeamSide = 2)
+value = 810000 + (RandomRange(0, 4999)) - Score
+ignorehitpause = 1
+
+[State -3, 81, act]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = 130 + 5 * (TeamSide = 2)
+redirectid = -1
+v = 10
+value = 1 + RandomRange(0, 9)
+ignorehitpause = 1
+
+[State -3, 81, act]
+type = VarRandom
+triggerall = !IsHelper
+trigger1 = GameTime = 130 + 5 * (TeamSide = 2)
+redirectid = -1
+v = 10
+range = 1, 9
+ignorehitpause = 1
+
+[State -3, 81, act]
+type = MapSet
+triggerall = !IsHelper
+trigger1 = GameTime = 130 + 5 * (TeamSide = 2)
+redirectid = -1
+map = "named"
+value = 1
+ignorehitpause = 1
+
+[State -3, 81, act]
+type = VelSet
+triggerall = !IsHelper
+trigger1 = GameTime = 130 + 5 * (TeamSide = 2)
+redirectid = -1
+x = 5
+ignorehitpause = 1
+
+[State -3, 81, act]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = GameTime = 130 + 5 * (TeamSide = 2)
+redirectid = -1
+x = 0
+ignorehitpause = 1
+
+[State -3, 81, act]
+type = PosAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 130 + 5 * (TeamSide = 2)
+redirectid = -1
+x = 9
+ignorehitpause = 1
+
+[State -3, 81, act]
+type = Turn
+triggerall = !IsHelper
+trigger1 = GameTime = 130 + 5 * (TeamSide = 2)
+redirectid = -1
+ignorehitpause = 1
+
+[State -3, 81, act]
+type = PosFreeze
+triggerall = !IsHelper
+trigger1 = GameTime = 130 + 5 * (TeamSide = 2)
+redirectid = -1
+value = 1
+ignorehitpause = 1
+
+[State -3, 81, act]
+type = LifeSet
+triggerall = !IsHelper
+trigger1 = GameTime = 130 + 5 * (TeamSide = 2)
+redirectid = -1
+value = 1
+ignorehitpause = 1
+
+[State -3, 81, act]
+type = PowerAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 130 + 5 * (TeamSide = 2)
+redirectid = -1
+value = 9
+ignorehitpause = 1
+
+[State -3, 81, act]
+type = CtrlSet
+triggerall = !IsHelper
+trigger1 = GameTime = 130 + 5 * (TeamSide = 2)
+redirectid = -1
+value = 0
+ignorehitpause = 1
+
+[State -3, 81, act]
+type = DizzySet
+triggerall = !IsHelper
+trigger1 = GameTime = 130 + 5 * (TeamSide = 2)
+redirectid = -1
+value = 1
+ignorehitpause = 1
+
+[State -3, 81, act]
+type = AttackMulSet
+triggerall = !IsHelper
+trigger1 = GameTime = 130 + 5 * (TeamSide = 2)
+redirectid = -1
+value = 2
+ignorehitpause = 1
+
+[State -3, 81, act]
+type = NotHitBy
+triggerall = !IsHelper
+trigger1 = GameTime = 130 + 5 * (TeamSide = 2)
+redirectid = -1
+value = SCA
+ignorehitpause = 1
+
+[State -3, 81, act]
+type = StateTypeSet
+triggerall = !IsHelper
+trigger1 = GameTime = 130 + 5 * (TeamSide = 2)
+redirectid = -1
+statetype = C
+ignorehitpause = 1
+
+[State -3, 81, act]
+type = GetHitVarSet
+triggerall = !IsHelper
+trigger1 = GameTime = 130 + 5 * (TeamSide = 2)
+redirectid = -1
+xvel = 5
+ignorehitpause = 1
+
+[State -3, 81, act]
+type = AngleDraw
+triggerall = !IsHelper
+trigger1 = GameTime = 130 + 5 * (TeamSide = 2)
+redirectid = -1
+value = 9
+ignorehitpause = 1
+
+[State -3, 81, act]
+type = ChangeAnim
+triggerall = !IsHelper
+trigger1 = GameTime = 130 + 5 * (TeamSide = 2)
+redirectid = -1
+value = 200
+ignorehitpause = 1
+
+[State -3, 81, act]
+type = Explod
+triggerall = !IsHelper
+trigger1 = GameTime = 130 + 5 * (TeamSide = 2)
+redirectid = -1
+anim = 0
+id = 7001
+ignorehitpause = 1
+
+[State -3, 81, act]
+type = Text
+triggerall = !IsHelper
+trigger1 = GameTime = 130 + 5 * (TeamSide = 2)
+redirectid = -1
+id = 7005
+text = "A"
+font = F1
+ignorehitpause = 1
+
+[State -3, 81, act]
+type = PlaySnd
+triggerall = !IsHelper
+trigger1 = GameTime = 130 + 5 * (TeamSide = 2)
+redirectid = -1
+value = S10, 0
+ignorehitpause = 1
+
+[State -3, 81, act]
+type = HitDef
+triggerall = !IsHelper
+trigger1 = GameTime = 130 + 5 * (TeamSide = 2)
+redirectid = -1
+damage = 9, 0
+attr = S, NA
+ignorehitpause = 1
+
+[State -3, 81, act]
+type = Projectile
+triggerall = !IsHelper
+trigger1 = GameTime = 130 + 5 * (TeamSide = 2)
+redirectid = -1
+projid = 7
+projanim = 200
+damage = 9, 0
+attr = S, NP
+ignorehitpause = 1
+
+[State -3, 81, act]
+type = Helper
+triggerall = !IsHelper
+trigger1 = GameTime = 130 + 5 * (TeamSide = 2)
+redirectid = -1
+id = 991
+stateno = 9921
+ignorehitpause = 1
+
+[State -3, 81, act]
+type = DestroySelf
+triggerall = !IsHelper
+trigger1 = GameTime = 130 + 5 * (TeamSide = 2)
+redirectid = -1
+ignorehitpause = 1
+
+[State -3, 81, act]
+type = Pause
+triggerall = !IsHelper
+trigger1 = GameTime = 130 + 5 * (TeamSide = 2)
+redirectid = -1
+time = 3
+ignorehitpause = 1
+
+[State -3, 81, act]
+type = SuperPause
+triggerall = !IsHelper
+trigger1 = GameTime = 130 + 5 * (TeamSide = 2)
+redirectid = -1
+time = 3
+ignorehitpause = 1
+
+[State -3, 81, act]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = GameTime = 130 + 5 * (TeamSide = 2)
+redirectid = -1
+lifemax = 1
+ignorehitpause = 1
+
+[State -3, 81, act]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = GameTime = 130 + 5 * (TeamSide = 2)
+redirectid = -1
+value = 9930
+ignorehitpause = 1
+
+[State -3, 81, act]
+type = SelfState
+triggerall = !IsHelper
+trigger1 = GameTime = 130 + 5 * (TeamSide = 2)
+redirectid = -1
+value = 9930
+ignorehitpause = 1
+
+[State -3, 81, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 130 + 5 * (TeamSide = 2)
+value = 810000 + (((EnemyNear, Var(10)) + (EnemyNear, Map(named)) + (EnemyNear, Dizzy) + ((EnemyNear, AttackMul) != 1) + !(EnemyNear, HitByAttr(S, NA)) + (EnemyNear, StateType = C) + ((EnemyNear, Angle) != 0) + (EnemyNear, NumExplod) + (EnemyNear, NumText) + (EnemyNear, NumProj) + ((EnemyNear, NumHelper) != 1) + (EnemyNear, PauseTime) + ((EnemyNear, LifeMax) < 900)) + 100 * ((Var(10)) + (Map(named)) + (Dizzy) + ((AttackMul) != 1) + !(HitByAttr(S, NA)) + (StateType = C) + ((Angle) != 0) + (NumExplod) + (NumText) + (NumProj) + ((NumHelper) != 1) + (PauseTime) + ((LifeMax) < 900))) - Score
+ignorehitpause = 1
+
+; 61. the same, redirectid = a helper that went earlier in the tick. From tick 140. read at once on tick +1: 11, then 11 for Kage; read at once on tick +2: 0, then 0 for Kage; read on tick +3: 436, then 613 for Kage.
+[State -3, 61, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 143 + 5 * (TeamSide = 2)
+value = 610000 + (RandomRange(0, 4999)) - Score
+ignorehitpause = 1
+
+[State -3, 61, act]
+type = Helper
+triggerall = !IsHelper
+trigger1 = GameTime = 140 + 5 * (TeamSide = 2)
+id = 993
+stateno = 9922
+postype = p1
+ownpal = 1
+ignorehitpause = 1
+
+[State -3, 61, act]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = 141 + 5 * (TeamSide = 2)
+v = 12
+value = Helper(993), ID
+ignorehitpause = 1
+
+[State -3, 61, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 141 + 5 * (TeamSide = 2)
+value = 610000 + (PlayerIDExist(Var(12)) + 10 * (Var(12) = (Helper(993), ID))) - Score
+ignorehitpause = 1
+
+[State -3, 61, act]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = 142 + 5 * (TeamSide = 2)
+redirectid = Var(12)
+v = 10
+value = 1 + RandomRange(0, 9)
+ignorehitpause = 1
+
+[State -3, 61, act]
+type = VarRandom
+triggerall = !IsHelper
+trigger1 = GameTime = 142 + 5 * (TeamSide = 2)
+redirectid = Var(12)
+v = 10
+range = 1, 9
+ignorehitpause = 1
+
+[State -3, 61, act]
+type = MapSet
+triggerall = !IsHelper
+trigger1 = GameTime = 142 + 5 * (TeamSide = 2)
+redirectid = Var(12)
+map = "named"
+value = 1
+ignorehitpause = 1
+
+[State -3, 61, act]
+type = VelSet
+triggerall = !IsHelper
+trigger1 = GameTime = 142 + 5 * (TeamSide = 2)
+redirectid = Var(12)
+x = 5
+ignorehitpause = 1
+
+[State -3, 61, act]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = GameTime = 142 + 5 * (TeamSide = 2)
+redirectid = Var(12)
+x = 0
+ignorehitpause = 1
+
+[State -3, 61, act]
+type = PosAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 142 + 5 * (TeamSide = 2)
+redirectid = Var(12)
+x = 9
+ignorehitpause = 1
+
+[State -3, 61, act]
+type = Turn
+triggerall = !IsHelper
+trigger1 = GameTime = 142 + 5 * (TeamSide = 2)
+redirectid = Var(12)
+ignorehitpause = 1
+
+[State -3, 61, act]
+type = PosFreeze
+triggerall = !IsHelper
+trigger1 = GameTime = 142 + 5 * (TeamSide = 2)
+redirectid = Var(12)
+value = 1
+ignorehitpause = 1
+
+[State -3, 61, act]
+type = LifeSet
+triggerall = !IsHelper
+trigger1 = GameTime = 142 + 5 * (TeamSide = 2)
+redirectid = Var(12)
+value = 1
+ignorehitpause = 1
+
+[State -3, 61, act]
+type = PowerAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 142 + 5 * (TeamSide = 2)
+redirectid = Var(12)
+value = 9
+ignorehitpause = 1
+
+[State -3, 61, act]
+type = CtrlSet
+triggerall = !IsHelper
+trigger1 = GameTime = 142 + 5 * (TeamSide = 2)
+redirectid = Var(12)
+value = 0
+ignorehitpause = 1
+
+[State -3, 61, act]
+type = DizzySet
+triggerall = !IsHelper
+trigger1 = GameTime = 142 + 5 * (TeamSide = 2)
+redirectid = Var(12)
+value = 1
+ignorehitpause = 1
+
+[State -3, 61, act]
+type = AttackMulSet
+triggerall = !IsHelper
+trigger1 = GameTime = 142 + 5 * (TeamSide = 2)
+redirectid = Var(12)
+value = 2
+ignorehitpause = 1
+
+[State -3, 61, act]
+type = NotHitBy
+triggerall = !IsHelper
+trigger1 = GameTime = 142 + 5 * (TeamSide = 2)
+redirectid = Var(12)
+value = SCA
+ignorehitpause = 1
+
+[State -3, 61, act]
+type = StateTypeSet
+triggerall = !IsHelper
+trigger1 = GameTime = 142 + 5 * (TeamSide = 2)
+redirectid = Var(12)
+statetype = C
+ignorehitpause = 1
+
+[State -3, 61, act]
+type = GetHitVarSet
+triggerall = !IsHelper
+trigger1 = GameTime = 142 + 5 * (TeamSide = 2)
+redirectid = Var(12)
+xvel = 5
+ignorehitpause = 1
+
+[State -3, 61, act]
+type = AngleDraw
+triggerall = !IsHelper
+trigger1 = GameTime = 142 + 5 * (TeamSide = 2)
+redirectid = Var(12)
+value = 9
+ignorehitpause = 1
+
+[State -3, 61, act]
+type = ChangeAnim
+triggerall = !IsHelper
+trigger1 = GameTime = 142 + 5 * (TeamSide = 2)
+redirectid = Var(12)
+value = 200
+ignorehitpause = 1
+
+[State -3, 61, act]
+type = Explod
+triggerall = !IsHelper
+trigger1 = GameTime = 142 + 5 * (TeamSide = 2)
+redirectid = Var(12)
+anim = 0
+id = 7001
+ignorehitpause = 1
+
+[State -3, 61, act]
+type = Text
+triggerall = !IsHelper
+trigger1 = GameTime = 142 + 5 * (TeamSide = 2)
+redirectid = Var(12)
+id = 7005
+text = "A"
+font = F1
+ignorehitpause = 1
+
+[State -3, 61, act]
+type = PlaySnd
+triggerall = !IsHelper
+trigger1 = GameTime = 142 + 5 * (TeamSide = 2)
+redirectid = Var(12)
+value = S10, 0
+ignorehitpause = 1
+
+[State -3, 61, act]
+type = HitDef
+triggerall = !IsHelper
+trigger1 = GameTime = 142 + 5 * (TeamSide = 2)
+redirectid = Var(12)
+damage = 9, 0
+attr = S, NA
+ignorehitpause = 1
+
+[State -3, 61, act]
+type = Projectile
+triggerall = !IsHelper
+trigger1 = GameTime = 142 + 5 * (TeamSide = 2)
+redirectid = Var(12)
+projid = 7
+projanim = 200
+damage = 9, 0
+attr = S, NP
+ignorehitpause = 1
+
+[State -3, 61, act]
+type = Helper
+triggerall = !IsHelper
+trigger1 = GameTime = 142 + 5 * (TeamSide = 2)
+redirectid = Var(12)
+id = 991
+stateno = 9921
+ignorehitpause = 1
+
+[State -3, 61, act]
+type = DestroySelf
+triggerall = !IsHelper
+trigger1 = GameTime = 142 + 5 * (TeamSide = 2)
+redirectid = Var(12)
+ignorehitpause = 1
+
+[State -3, 61, act]
+type = Pause
+triggerall = !IsHelper
+trigger1 = GameTime = 142 + 5 * (TeamSide = 2)
+redirectid = Var(12)
+time = 3
+ignorehitpause = 1
+
+[State -3, 61, act]
+type = SuperPause
+triggerall = !IsHelper
+trigger1 = GameTime = 142 + 5 * (TeamSide = 2)
+redirectid = Var(12)
+time = 3
+ignorehitpause = 1
+
+[State -3, 61, act]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = GameTime = 142 + 5 * (TeamSide = 2)
+redirectid = Var(12)
+lifemax = 1
+ignorehitpause = 1
+
+[State -3, 61, act]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = GameTime = 142 + 5 * (TeamSide = 2)
+redirectid = Var(12)
+value = 9930
+ignorehitpause = 1
+
+[State -3, 61, act]
+type = SelfState
+triggerall = !IsHelper
+trigger1 = GameTime = 142 + 5 * (TeamSide = 2)
+redirectid = Var(12)
+value = 9930
+ignorehitpause = 1
+
+[State -3, 61, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 142 + 5 * (TeamSide = 2)
+value = 610000 + (((EnemyNear, Var(10)) + (EnemyNear, Map(named)) + (EnemyNear, Dizzy) + ((EnemyNear, AttackMul) != 1) + !(EnemyNear, HitByAttr(S, NA)) + (EnemyNear, StateType = C) + ((EnemyNear, Angle) != 0) + (EnemyNear, NumExplod) + (EnemyNear, NumText) + (EnemyNear, NumProj) + ((EnemyNear, NumHelper) != 1) + (EnemyNear, PauseTime) + ((EnemyNear, LifeMax) < 900)) + 100 * ((Var(10)) + (Map(named)) + (Dizzy) + ((AttackMul) != 1) + !(HitByAttr(S, NA)) + (StateType = C) + ((Angle) != 0) + (NumExplod) + (NumText) + (NumProj) + ((NumHelper) != 1) + (PauseTime) + ((LifeMax) < 900))) - Score
+ignorehitpause = 1
+
+; 5. VarRandom, then the next draw. From tick 150. read at once: 12, then 10 for Kage; read on tick +1: 1872, then 4040 for Kage.
+[State -3, 5, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 151 + 5 * (TeamSide = 2)
+value = 50000 + (RandomRange(0, 4999)) - Score
+ignorehitpause = 1
+
+[State -3, 5, act]
+type = VarRandom
+triggerall = !IsHelper
+trigger1 = GameTime = 150 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+v = 10
+range = 1, 40
+ignorehitpause = 1
+
+[State -3, 5, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 150 + 5 * (TeamSide = 2)
+value = 50000 + ((EnemyNear, Var(10)) + 100 * (Var(10))) - Score
+ignorehitpause = 1
+
+; 1. VarSet. From tick 160. read at once: 7, then 8 for Kage; read by the other: 7, then 8 for Kage.
+[State -3, 1, act]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = 160 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+v = 10
+value = Cond(TeamSide = 1, 7, 8)
+ignorehitpause = 1
+
+[State -3, 1, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 160 + 5 * (TeamSide = 2)
+value = 10000 + ((EnemyNear, Var(10)) + 100 * (Var(10))) - Score
+ignorehitpause = 1
+
+; 2. VarAdd, VarRangeSet. From tick 170. read at once: 7, then 10 for Kage.
+[State -3, 2, act]
+type = VarAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 170 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+v = 10
+value = Cond(TeamSide = 1, 3, 4)
+ignorehitpause = 1
+
+[State -3, 2, act]
+type = VarRangeSet
+triggerall = !IsHelper
+trigger1 = GameTime = 170 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+first = 11
+last = 12
+value = Cond(TeamSide = 1, 2, 3)
+ignorehitpause = 1
+
+[State -3, 2, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 170 + 5 * (TeamSide = 2)
+value = 20000 + (((EnemyNear, Var(10)) + (EnemyNear, Var(11)) + (EnemyNear, Var(12))) + 100 * ((Var(10)) + (Var(11)) + (Var(12)))) - Score
+ignorehitpause = 1
+
+; 3. ParentVarSet on the enemy's helper. From tick 180. read at once: 4, then 6 for Kage.
+[State -3, 3, act]
+type = ParentVarSet
+triggerall = !IsHelper
+trigger1 = GameTime = 180 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, Helper(990), ID
+v = 10
+value = Cond(TeamSide = 1, 4, 6)
+ignorehitpause = 1
+
+[State -3, 3, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 180 + 5 * (TeamSide = 2)
+value = 30000 + ((EnemyNear, Var(10)) + 100 * (Var(10))) - Score
+ignorehitpause = 1
+
+; 62. RootVarSet on the enemy's helper. From tick 190. read at once: 5, then 7 for Kage.
+[State -3, 62, act]
+type = RootVarSet
+triggerall = !IsHelper
+trigger1 = GameTime = 190 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, Helper(990), ID
+v = 10
+value = Cond(TeamSide = 1, 5, 7)
+ignorehitpause = 1
+
+[State -3, 62, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 190 + 5 * (TeamSide = 2)
+value = 620000 + ((EnemyNear, Var(10)) + 100 * (Var(10))) - Score
+ignorehitpause = 1
+
+; 4. RootVarSet and ParentVarSet on the enemy, a player: it has neither. From tick 200. read at once: 0, then 0 for Kage.
+[State -3, 4, act]
+type = RootVarSet
+triggerall = !IsHelper
+trigger1 = GameTime = 200 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+v = 10
+value = 4
+ignorehitpause = 1
+
+[State -3, 4, act]
+type = ParentVarSet
+triggerall = !IsHelper
+trigger1 = GameTime = 200 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+v = 10
+value = 4
+ignorehitpause = 1
+
+[State -3, 4, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 200 + 5 * (TeamSide = 2)
+value = 40000 + ((EnemyNear, Var(10)) + 100 * (Var(10))) - Score
+ignorehitpause = 1
+
+; 63. RootVarSet without redirectid, by a player. From tick 210. read at once: 0, then 0 for Kage.
+[State -3, 63, act]
+type = RootVarSet
+triggerall = !IsHelper
+trigger1 = GameTime = 210 + 5 * (TeamSide = 2)
+v = 10
+value = 4
+ignorehitpause = 1
+
+[State -3, 63, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 210 + 5 * (TeamSide = 2)
+value = 630000 + ((EnemyNear, Var(10)) + 100 * (Var(10))) - Score
+ignorehitpause = 1
+
+; 6. MapSet. From tick 220. read at once: 6, then 8 for Kage.
+[State -3, 6, act]
+type = MapSet
+triggerall = !IsHelper
+trigger1 = GameTime = 220 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+map = "named"
+value = Cond(TeamSide = 1, 6, 8)
+ignorehitpause = 1
+
+[State -3, 6, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 220 + 5 * (TeamSide = 2)
+value = 60000 + ((EnemyNear, Map(named)) + 100 * (Map(named))) - Score
+ignorehitpause = 1
+
+; 64. RootMapSet on the enemy's helper. From tick 230. read at once: 7, then 9 for Kage.
+[State -3, 64, act]
+type = RootMapSet
+triggerall = !IsHelper
+trigger1 = GameTime = 230 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, Helper(990), ID
+map = "named"
+value = Cond(TeamSide = 1, 7, 9)
+ignorehitpause = 1
+
+[State -3, 64, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 230 + 5 * (TeamSide = 2)
+value = 640000 + ((EnemyNear, Map(named)) + 100 * (Map(named))) - Score
+ignorehitpause = 1
+
+; 7. VelSet. From tick 240. read at once: 40, then 24 for Kage; read by the other: 20, then 48 for Kage.
+[State -3, 7, act]
+type = VelSet
+triggerall = !IsHelper
+trigger1 = GameTime = 240 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+x = Cond(TeamSide = 1, 40, 24)
+ignorehitpause = 1
+
+[State -3, 7, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 240 + 5 * (TeamSide = 2)
+value = 70000 + ((EnemyNear, Vel X) + 100 * (Vel X)) - Score
+ignorehitpause = 1
+
+; 8. VelAdd, VelMul. From tick 250. read at once: 12, then 20 for Kage; read by the other: 6, then 40 for Kage.
+[State -3, 8, act]
+type = VelAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 250 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+x = Cond(TeamSide = 1, 6, 10)
+ignorehitpause = 1
+
+[State -3, 8, act]
+type = VelMul
+triggerall = !IsHelper
+trigger1 = GameTime = 250 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+x = 2
+ignorehitpause = 1
+
+[State -3, 8, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 250 + 5 * (TeamSide = 2)
+value = 80000 + ((EnemyNear, Vel X) + 100 * (Vel X)) - Score
+ignorehitpause = 1
+
+; 9. PosSet. From tick 260. read at once: 100, then 40 for Kage; read by the other: 50, then 80 for Kage; read on tick +1: 100, then 40 for Kage.
+[State -3, 9, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 261 + 5 * (TeamSide = 2)
+value = 90000 + ((EnemyNear, Pos X + CameraPos X) + 1000 * (Abs(Pos X + CameraPos X - Cond(TeamSide = 1, -280, 140)) > .5)) - Score
+ignorehitpause = 1
+
+[State -3, 9, act]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = GameTime = 260 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+x = Cond(TeamSide = 1, 100, 40) - CameraPos X
+ignorehitpause = 1
+
+[State -3, 9, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 260 + 5 * (TeamSide = 2)
+value = 90000 + ((EnemyNear, Pos X + CameraPos X) + 1000 * (Abs(Pos X + CameraPos X - Cond(TeamSide = 1, -280, 140)) > .5)) - Score
+ignorehitpause = 1
+
+; 10. PosAdd. From tick 270. read at once: 260, then -116 for Kage; read by the other: 130, then -232 for Kage; read on tick +1: 260, then -116 for Kage.
+[State -3, 10, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 271 + 5 * (TeamSide = 2)
+value = 100000 + ((EnemyNear, Pos X + CameraPos X) + 1000 * (Abs(Pos X + CameraPos X - Cond(TeamSide = 1, -280, 140)) > .5)) - Score
+ignorehitpause = 1
+
+[State -3, 10, act]
+type = PosAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 270 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+x = Cond(TeamSide = 1, 20, 24)
+ignorehitpause = 1
+
+[State -3, 10, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 270 + 5 * (TeamSide = 2)
+value = 100000 + ((EnemyNear, Pos X + CameraPos X) + 1000 * (Abs(Pos X + CameraPos X - Cond(TeamSide = 1, -280, 140)) > .5)) - Score
+ignorehitpause = 1
+
+; 11. Turn. From tick 280. read at once: 11, then -11 for Kage; read by the other: 1, then -1 for Kage.
+[State -3, 11, act]
+type = Turn
+triggerall = !IsHelper
+trigger1 = GameTime = 280 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+ignorehitpause = 1
+
+[State -3, 11, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 280 + 5 * (TeamSide = 2)
+value = 110000 + ((EnemyNear, Facing) + 10 * (Facing)) - Score
+ignorehitpause = 1
+
+; 12. Gravity. From tick 290. read at once: 368, then 88 for Kage; read by the other: 184, then 176 for Kage.
+[State -3, 12, act]
+type = Gravity
+triggerall = !IsHelper
+trigger1 = GameTime = 290 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+ignorehitpause = 1
+
+[State -3, 12, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 290 + 5 * (TeamSide = 2)
+value = 120000 + (Floor(100 * (EnemyNear, Vel Y) + 1000 * (Vel Y)* 1 + .5)) - Score
+ignorehitpause = 1
+
+; 13. PosFreeze. From tick 300. read by the other: 130, then -270 for Kage; read by the other on tick +1: 130, then -260 for Kage; read by the other on tick +2: 120, then -250 for Kage.
+[State -3, 13, the other]
+type = VelSet
+triggerall = !IsHelper
+trigger1 = GameTime = 300 + 5 * (TeamSide = 1)
+x = 10
+ignorehitpause = 1
+
+[State -3, 13, act]
+type = PosFreeze
+triggerall = !IsHelper
+trigger1 = GameTime = 301 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = 1
+ignorehitpause = 1
+
+; 15. PlayerPush. From tick 310. read on tick +2: 40, then -20 for Kage.
+[State -3, 15, the other]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = GameTime = 311 + 5 * (TeamSide = 1)
+x = (EnemyNear, Pos X) + 40 * (EnemyNear, Facing) / Cond(TeamSide = 1, 1, 2)
+ignorehitpause = 1
+
+[State -3, 15, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 312 + 5 * (TeamSide = 2)
+value = 150000 + ((EnemyNear, Pos X) - (Pos X)) - Score
+ignorehitpause = 1
+
+[State -3, 15, act]
+type = PlayerPush
+triggerall = !IsHelper
+trigger1 = GameTime = 311 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = 0
+ignorehitpause = 1
+
+; 17. Height. From tick 320. read at once on tick +1: 10, then 10 for Kage.
+[State -3, 17, act]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = GameTime = 321 + 5 * (TeamSide = 2)
+x = (EnemyNear, Pos X)
+y = Cond(TeamSide = 1, -520, -160)
+ignorehitpause = 1
+
+[State -3, 17, act]
+type = Height
+triggerall = !IsHelper
+trigger1 = GameTime = 321 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = Cond(TeamSide = 1, 70, 35), 0
+ignorehitpause = 1
+
+[State -3, 17, act]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = 321 + 5 * (TeamSide = 2)
+v = 11
+value = ClsnOverlap(size, EnemyNear, ID, size)
+ignorehitpause = 1
+
+[State -3, 17, act]
+type = Height
+triggerall = !IsHelper
+trigger1 = GameTime = 321 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = Cond(TeamSide = 1, 50, 25), 0
+ignorehitpause = 1
+
+[State -3, 17, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 321 + 5 * (TeamSide = 2)
+value = 170000 + (10 * Var(11) + ClsnOverlap(size, (EnemyNear, ID), size)) - Score
+ignorehitpause = 1
+
+; 65. Offset. From tick 330. read at once: 10, then 12 for Kage; read by the other: 5, then 24 for Kage.
+[State -3, 65, act]
+type = Offset
+triggerall = !IsHelper
+trigger1 = GameTime = 330 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+x = Cond(TeamSide = 1, 10, 12)
+ignorehitpause = 1
+
+[State -3, 65, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 330 + 5 * (TeamSide = 2)
+value = 650000 + ((EnemyNear, Offset X) + 100 * (Offset X)) - Score
+ignorehitpause = 1
+
+; 18. AttackDist. From tick 340. read at once on tick +1: 100, then 120 for Kage; read by the other on tick +1: 50, then 240 for Kage.
+[State -3, 18, both]
+type = StateTypeSet
+triggerall = !IsHelper
+trigger1 = GameTime = 340
+trigger2 = GameTime = 345
+movetype = A
+ignorehitpause = 1
+
+[State -3, 18, the other]
+type = HitDef
+triggerall = !IsHelper
+trigger1 = GameTime = 340 + 5 * (TeamSide = 1)
+damage = 10, 0
+attr = S, NA
+hitflag = MAF
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = 0
+ignorehitpause = 1
+
+[State -3, 18, act]
+type = AttackDist
+triggerall = !IsHelper
+trigger1 = GameTime = 341 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = Cond(TeamSide = 1, 100, 120)
+ignorehitpause = 1
+
+[State -3, 18, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 341 + 5 * (TeamSide = 2)
+value = 180000 + ((EnemyNear, HitDefVar(guard.dist.width.front))) - Score
+ignorehitpause = 1
+
+; 19. LifeSet, RedLifeSet. From tick 350. read at once: 500, then 400 for Kage; read by the other: 600, then 650 for Kage.
+[State -3, 19, act]
+type = LifeSet
+triggerall = !IsHelper
+trigger1 = GameTime = 350 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = Cond(TeamSide = 1, 500, 400)
+ignorehitpause = 1
+
+[State -3, 19, act]
+type = RedLifeSet
+triggerall = !IsHelper
+trigger1 = GameTime = 350 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = Cond(TeamSide = 1, 600, 650)
+ignorehitpause = 1
+
+[State -3, 19, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 350 + 5 * (TeamSide = 2)
+value = 190000 + ((EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+; 20. PowerSet, PowerAdd. From tick 360. read at once: 320, then 340 for Kage; read by the other: 320, then 340 for Kage.
+[State -3, 20, act]
+type = PowerSet
+triggerall = !IsHelper
+trigger1 = GameTime = 360 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = Cond(TeamSide = 1, 300, 310)
+ignorehitpause = 1
+
+[State -3, 20, act]
+type = PowerAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 360 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = Cond(TeamSide = 1, 20, 30)
+ignorehitpause = 1
+
+[State -3, 20, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 360 + 5 * (TeamSide = 2)
+value = 200000 + ((EnemyNear, Power) + 10 * (Power)) - Score
+ignorehitpause = 1
+
+; 21. PowerAdd by a helper on its player. From tick 370. read on tick +1: 500, then 500 for Kage.
+[State -3, 21, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 371 + 5 * (TeamSide = 2)
+value = 210000 + ((EnemyNear, Power) + 10 * (Power)) - Score
+ignorehitpause = 1
+
+; 66. PowerAdd by a helper on the enemy. From tick 380. read on tick +1: 40, then 40 for Kage.
+[State -3, 66, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 381 + 5 * (TeamSide = 2)
+value = 660000 + ((EnemyNear, Power) + 10 * (Power)) - Score
+ignorehitpause = 1
+
+; 22. CtrlSet. From tick 390. read at once: 10, then 10 for Kage; read by the other: 0, then 0 for Kage.
+[State -3, 22, act]
+type = CtrlSet
+triggerall = !IsHelper
+trigger1 = GameTime = 390 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = 0
+ignorehitpause = 1
+
+[State -3, 22, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 390 + 5 * (TeamSide = 2)
+value = 220000 + ((EnemyNear, Ctrl) + 10 * (Ctrl)) - Score
+ignorehitpause = 1
+
+; 24. DizzySet, GuardBreakSet. From tick 400. read at once: 3, then 3 for Kage; read by the other: 3, then 3 for Kage.
+[State -3, 24, act]
+type = DizzySet
+triggerall = !IsHelper
+trigger1 = GameTime = 400 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = 1
+ignorehitpause = 1
+
+[State -3, 24, act]
+type = GuardBreakSet
+triggerall = !IsHelper
+trigger1 = GameTime = 400 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = 1
+ignorehitpause = 1
+
+[State -3, 24, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 400 + 5 * (TeamSide = 2)
+value = 240000 + (((EnemyNear, Dizzy) + 2 * (EnemyNear, GuardBreak)) + 10 * ((Dizzy) + 2 * (GuardBreak))) - Score
+ignorehitpause = 1
+
+; 25. AttackMulSet, DefenceMulSet without onhit nor multype: 1 / 2, once struck only, for Kakou, 2 at once for Kage. From tick 410. read at once: 200, then 300 for Kage; read by the other on tick +1: 100, then 200 for Kage; read by the other on tick +2: 50, then 200 for Kage.
+[State -3, 25, both]
+type = StateTypeSet
+triggerall = !IsHelper
+trigger1 = GameTime = 411
+trigger2 = GameTime = 416
+movetype = H
+ignorehitpause = 1
+
+[State -3, 25, act]
+type = AttackMulSet
+triggerall = !IsHelper
+trigger1 = GameTime = 410 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = Cond(TeamSide = 1, 2, 3)
+ignorehitpause = 1
+
+[State -3, 25, act]
+type = DefenceMulSet
+triggerall = !IsHelper
+trigger1 = GameTime = 410 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = 2
+ignorehitpause = 1
+
+[State -3, 25, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 410 + 5 * (TeamSide = 2)
+value = 250000 + (Floor(100 * (EnemyNear, AttackMul) + .5)) - Score
+ignorehitpause = 1
+
+; 26. NotHitBy. From tick 420. read at once: 10, then 10 for Kage; read by the other: 0, then 0 for Kage; read by the other on tick +1: 0, then 0 for Kage; read by the other on tick +2: 1, then 1 for Kage.
+[State -3, 26, act]
+type = NotHitBy
+triggerall = !IsHelper
+trigger1 = GameTime = 420 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = S, NA
+time = 2
+ignorehitpause = 1
+
+[State -3, 26, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 420 + 5 * (TeamSide = 2)
+value = 260000 + ((EnemyNear, HitByAttr(S, NA)) + 10 * (HitByAttr(S, NA))) - Score
+ignorehitpause = 1
+
+; 67. HitBy. From tick 430. read at once: 10, then 10 for Kage; read by the other: 0, then 0 for Kage.
+[State -3, 67, act]
+type = HitBy
+triggerall = !IsHelper
+trigger1 = GameTime = 430 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = A, HP
+time = 2
+ignorehitpause = 1
+
+[State -3, 67, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 430 + 5 * (TeamSide = 2)
+value = 670000 + ((EnemyNear, HitByAttr(S, NA)) + 10 * (HitByAttr(S, NA))) - Score
+ignorehitpause = 1
+
+; 29. StateTypeSet. From tick 440. read at once: 1, then 1 for Kage; read by the other: 1, then 1 for Kage.
+[State -3, 29, act]
+type = StateTypeSet
+triggerall = !IsHelper
+trigger1 = GameTime = 440 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+statetype = C
+ignorehitpause = 1
+
+[State -3, 29, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 440 + 5 * (TeamSide = 2)
+value = 290000 + ((EnemyNear, StateType = C) + 10 * (StateType = C)) - Score
+ignorehitpause = 1
+
+; 30. GetHitVarSet. From tick 450. read at once on tick +1: 8, then 12 for Kage; read by the other on tick +1: 304, then 2024 for Kage.
+[State -3, 30, both]
+type = StateTypeSet
+triggerall = !IsHelper
+trigger1 = GameTime = 450
+trigger2 = GameTime = 455
+movetype = H
+ignorehitpause = 1
+
+[State -3, 30, act]
+type = GetHitVarSet
+triggerall = !IsHelper
+trigger1 = GameTime = 451 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+xvel = Cond(TeamSide = 1, 8, 12)
+fall.yvel = Cond(TeamSide = 1, -6, -10)
+ignorehitpause = 1
+
+[State -3, 30, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 451 + 5 * (TeamSide = 2)
+value = 300000 + ((EnemyNear, GetHitVar(xvel))) - Score
+ignorehitpause = 1
+
+; 68. HitVelSet, then HitFallVel. From tick 460. read at once on tick +1: -100, then 25 for Kage; read by the other on tick +1: -5, then 5 for Kage; read by the other on tick +2: 73, then 73 for Kage.
+[State -3, 68, both]
+type = StateTypeSet
+triggerall = !IsHelper
+trigger1 = GameTime = 460
+trigger2 = GameTime = 465
+movetype = H
+ignorehitpause = 1
+
+[State -3, 68, the other]
+type = GetHitVarSet
+triggerall = !IsHelper
+trigger1 = GameTime = 460 + 5 * (TeamSide = 1)
+xvel = 5
+fall.xvel = 3
+fall.yvel = -7
+ignorehitpause = 1
+
+[State -3, 68, act]
+type = HitVelSet
+triggerall = !IsHelper
+trigger1 = GameTime = 461 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+x = 1
+ignorehitpause = 1
+
+[State -3, 68, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 461 + 5 * (TeamSide = 2)
+value = 680000 + (Floor(10 * (EnemyNear, Vel X) + .5)) - Score
+ignorehitpause = 1
+
+[State -3, 68, act]
+type = HitFallVel
+triggerall = !IsHelper
+trigger1 = GameTime = 462 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+ignorehitpause = 1
+
+; 85. HitFallDamage. From tick 470. read at once on tick +1: 15, then 15 for Kage.
+[State -3, 85, both]
+type = StateTypeSet
+triggerall = !IsHelper
+trigger1 = GameTime = 470
+trigger2 = GameTime = 475
+movetype = H
+ignorehitpause = 1
+
+[State -3, 85, the other]
+type = GetHitVarSet
+triggerall = !IsHelper
+trigger1 = GameTime = 470 + 5 * (TeamSide = 1)
+fall.damage = 15
+ignorehitpause = 1
+
+[State -3, 85, act]
+type = HitFallDamage
+triggerall = !IsHelper
+trigger1 = GameTime = 471 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+ignorehitpause = 1
+
+[State -3, 85, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 471 + 5 * (TeamSide = 2)
+value = 850000 + (((EnemyNear, LifeMax) - (EnemyNear, Life)) + 100 * ((LifeMax) - (Life))) - Score
+ignorehitpause = 1
+
+; 31. HitFallSet, nobody holding the enemy as a target. From tick 480. read by the other on tick +1: 21, then 21 for Kage.
+[State -3, 31, both]
+type = StateTypeSet
+triggerall = !IsHelper
+trigger1 = GameTime = 480
+trigger2 = GameTime = 485
+movetype = H
+ignorehitpause = 1
+
+[State -3, 31, the other]
+type = GetHitVarSet
+triggerall = !IsHelper
+trigger1 = GameTime = 480 + 5 * (TeamSide = 1)
+fall.xvel = 2
+fall.yvel = -2
+ignorehitpause = 1
+
+[State -3, 31, act]
+type = HitFallSet
+triggerall = !IsHelper
+trigger1 = GameTime = 481 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = 1
+xvel = Cond(TeamSide = 1, 5, 7)
+ignorehitpause = 1
+
+; 69. HitFallSet, the enemy a target. From tick 490. read by the other on tick +1: 51, then 71 for Kage.
+[State -3, 69, both]
+type = StateTypeSet
+triggerall = !IsHelper
+trigger1 = GameTime = 490
+trigger2 = GameTime = 495
+movetype = H
+ignorehitpause = 1
+
+[State -3, 69, the other]
+type = GetHitVarSet
+triggerall = !IsHelper
+trigger1 = GameTime = 490 + 5 * (TeamSide = 1)
+fall.xvel = 2
+fall.yvel = -2
+ignorehitpause = 1
+
+[State -3, 69, act]
+type = TargetAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 491 + 5 * (TeamSide = 2)
+playerid = EnemyNear, ID
+ignorehitpause = 1
+
+[State -3, 69, act]
+type = HitFallSet
+triggerall = !IsHelper
+trigger1 = GameTime = 491 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = 1
+xvel = Cond(TeamSide = 1, 5, 7)
+ignorehitpause = 1
+
+; 56. ModifyPlayer. From tick 500. read at once: 700, then 650 for Kage; read by the other: 1000, then 900 for Kage.
+[State -3, 56, act]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = GameTime = 500 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+lifemax = Cond(TeamSide = 1, 700, 650)
+ignorehitpause = 1
+
+[State -3, 56, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 500 + 5 * (TeamSide = 2)
+value = 560000 + ((EnemyNear, LifeMax)) - Score
+ignorehitpause = 1
+
+; 32. AngleSet, AngleAdd, AngleMul, AngleDraw. From tick 510. read at once: 30, then 40 for Kage; read by the other: 30, then 40 for Kage.
+[State -3, 32, act]
+type = AngleSet
+triggerall = !IsHelper
+trigger1 = GameTime = 510 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = Cond(TeamSide = 1, 10, 15)
+ignorehitpause = 1
+
+[State -3, 32, act]
+type = AngleAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 510 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = 5
+ignorehitpause = 1
+
+[State -3, 32, act]
+type = AngleMul
+triggerall = !IsHelper
+trigger1 = GameTime = 510 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = 2
+ignorehitpause = 1
+
+[State -3, 32, act]
+type = AngleDraw
+triggerall = !IsHelper
+trigger1 = GameTime = 510 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+ignorehitpause = 1
+
+[State -3, 32, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 510 + 5 * (TeamSide = 2)
+value = 320000 + ((EnemyNear, Angle) + 10 * (Angle)) - Score
+ignorehitpause = 1
+
+; 33. Trans, SprPriority. From tick 520. read at once: 100, then 120 for Kage; read by the other: 31, then 39 for Kage.
+[State -3, 33, act]
+type = Trans
+triggerall = !IsHelper
+trigger1 = GameTime = 520 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+trans = add
+alpha = Cond(TeamSide = 1, 100, 120), 50
+ignorehitpause = 1
+
+[State -3, 33, act]
+type = SprPriority
+triggerall = !IsHelper
+trigger1 = GameTime = 520 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = Cond(TeamSide = 1, 3, 4)
+layerno = Cond(TeamSide = 1, 1, -1)
+ignorehitpause = 1
+
+[State -3, 33, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 520 + 5 * (TeamSide = 2)
+value = 330000 + ((EnemyNear, Alpha source)) - Score
+ignorehitpause = 1
+
+; 34. ChangeAnim, an animation the enemy alone has. From tick 530. read at once: 1020, then 1220 for Kage; read by the other: 0, then 0 for Kage.
+[State -3, 34, act]
+type = ChangeAnim
+triggerall = !IsHelper
+trigger1 = GameTime = 530 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = Cond(TeamSide = 1, 1020, 1220)
+ignorehitpause = 1
+
+[State -3, 34, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 530 + 5 * (TeamSide = 2)
+value = 340000 + ((EnemyNear, Anim)) - Score
+ignorehitpause = 1
+
+; 35. ChangeAnim2 on the enemy in a state of the runner. From tick 540. read at once on tick +1: 1220, then 1020 for Kage; read by the other on tick +1: 11, then 22 for Kage.
+[State -3, 35, act]
+type = TargetAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 540 + 7 * (TeamSide = 2)
+playerid = EnemyNear, ID
+ignorehitpause = 1
+
+[State -3, 35, act]
+type = TargetState
+triggerall = !IsHelper
+trigger1 = GameTime = 540 + 7 * (TeamSide = 2)
+value = 9920
+ignorehitpause = 1
+
+[State -3, 35, act]
+type = ChangeAnim2
+triggerall = !IsHelper
+trigger1 = GameTime = 541 + 7 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = Cond(TeamSide = 1, 1220, 1020)
+ignorehitpause = 1
+
+[State -3, 35, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 541 + 7 * (TeamSide = 2)
+value = 350000 + ((EnemyNear, Anim)) - Score
+ignorehitpause = 1
+
+; 42. Explod. From tick 554. read at once: 1, then 1 for Kage; read by the other on tick +1: 135, then -220 for Kage.
+[State -3, 42, act]
+type = Explod
+triggerall = !IsHelper
+trigger1 = GameTime = 554 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+anim = 0
+id = 7001
+pos = Cond(TeamSide = 1, 10, 30), 0
+postype = p1
+removetime = 4
+ownpal = 1
+ignorehitpause = 1
+
+[State -3, 42, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 554 + 5 * (TeamSide = 2)
+value = 420000 + ((EnemyNear, NumExplod(7001)) + 10 * (NumExplod(7001))) - Score
+ignorehitpause = 1
+
+; 43. ModifyExplod; its pos is not read without a postype, for Kakou, who has no ikemenversion. From tick 564. read at once on tick +1: 13, then 14 for Kage; read by the other on tick +2: 140, then -160 for Kage.
+[State -3, 43, both]
+type = Explod
+triggerall = !IsHelper
+trigger1 = GameTime = 564
+trigger2 = GameTime = 569
+anim = 0
+id = 7002
+pos = 0, 0
+postype = p1
+bindtime = 1
+removetime = 5
+sprpriority = 1
+ownpal = 1
+ignorehitpause = 1
+
+[State -3, 43, act]
+type = ModifyExplod
+triggerall = !IsHelper
+trigger1 = GameTime = 565 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+id = 7002
+sprpriority = Cond(TeamSide = 1, 3, 4)
+pos = Cond(TeamSide = 1, 40, 60), 0
+ignorehitpause = 1
+
+[State -3, 43, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 565 + 5 * (TeamSide = 2)
+value = 430000 + ((EnemyNear, ExplodVar(7002, 0, sprpriority)) + 10 * (ExplodVar(7002, 0, sprpriority))) - Score
+ignorehitpause = 1
+
+; 70. ExplodBindTime. From tick 574. read at once on tick +1: 5, then 6 for Kage.
+[State -3, 70, both]
+type = Explod
+triggerall = !IsHelper
+trigger1 = GameTime = 574
+trigger2 = GameTime = 579
+anim = 0
+id = 7002
+pos = 0, 0
+postype = p1
+bindtime = 1
+removetime = 5
+sprpriority = 1
+ownpal = 1
+ignorehitpause = 1
+
+[State -3, 70, act]
+type = ExplodBindTime
+triggerall = !IsHelper
+trigger1 = GameTime = 575 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+id = 7002
+time = Cond(TeamSide = 1, 5, 6)
+ignorehitpause = 1
+
+[State -3, 70, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 575 + 5 * (TeamSide = 2)
+value = 700000 + ((EnemyNear, ExplodVar(7002, 0, bindtime))) - Score
+ignorehitpause = 1
+
+; 71. RemoveExplod. From tick 584. read at once on tick +1: 10, then 10 for Kage; read by the other on tick +2: 10, then 10 for Kage.
+[State -3, 71, both]
+type = Explod
+triggerall = !IsHelper
+trigger1 = GameTime = 584
+trigger2 = GameTime = 589
+anim = 0
+id = 7002
+pos = 0, 0
+postype = p1
+bindtime = 1
+removetime = 5
+sprpriority = 1
+ownpal = 1
+ignorehitpause = 1
+
+[State -3, 71, act]
+type = RemoveExplod
+triggerall = !IsHelper
+trigger1 = GameTime = 585 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+id = 7002
+ignorehitpause = 1
+
+[State -3, 71, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 585 + 5 * (TeamSide = 2)
+value = 710000 + ((EnemyNear, NumExplod(7002)) + 10 * (NumExplod(7002))) - Score
+ignorehitpause = 1
+
+; 44. GameMakeAnim. From tick 594. read at once: 1, then 1 for Kage.
+[State -3, 44, act]
+type = GameMakeAnim
+triggerall = !IsHelper
+trigger1 = GameTime = 594 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = S7000
+pos = 10, 0
+ignorehitpause = 1
+
+[State -3, 44, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 594 + 5 * (TeamSide = 2)
+value = 440000 + ((EnemyNear, NumExplod(0)) + 10 * (NumExplod(0))) - Score
+ignorehitpause = 1
+
+; 45. Text. From tick 604. read at once: 1, then 1 for Kage.
+[State -3, 45, act]
+type = Text
+triggerall = !IsHelper
+trigger1 = GameTime = 604 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+id = 7005
+text = "A"
+font = F1
+pos = 100, 100
+removetime = 4
+ignorehitpause = 1
+
+[State -3, 45, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 604 + 5 * (TeamSide = 2)
+value = 450000 + ((EnemyNear, NumText(7005)) + 10 * (NumText(7005))) - Score
+ignorehitpause = 1
+
+; 72. RemoveText. From tick 614. read at once on tick +1: 10, then 10 for Kage.
+[State -3, 72, both]
+type = Text
+triggerall = !IsHelper
+trigger1 = GameTime = 614
+trigger2 = GameTime = 619
+id = 7005
+text = "A"
+font = F1
+pos = 100, 100
+removetime = 4
+ignorehitpause = 1
+
+[State -3, 72, act]
+type = RemoveText
+triggerall = !IsHelper
+trigger1 = GameTime = 615 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+id = 7005
+ignorehitpause = 1
+
+[State -3, 72, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 615 + 5 * (TeamSide = 2)
+value = 720000 + ((EnemyNear, NumText(7005)) + 10 * (NumText(7005))) - Score
+ignorehitpause = 1
+
+; 46. FallEnvShake. From tick 624. read at once on tick +1: 9, then 9 for Kage; read by the other on tick +1: 4, then 16 for Kage.
+[State -3, 46, both]
+type = StateTypeSet
+triggerall = !IsHelper
+trigger1 = GameTime = 624
+trigger2 = GameTime = 629
+movetype = H
+ignorehitpause = 1
+
+[State -3, 46, the other]
+type = GetHitVarSet
+triggerall = !IsHelper
+trigger1 = GameTime = 624 + 5 * (TeamSide = 1)
+fall.envshake.time = 9
+fall.envshake.ampl = -8
+ignorehitpause = 1
+
+[State -3, 46, act]
+type = FallEnvShake
+triggerall = !IsHelper
+trigger1 = GameTime = 625 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+ignorehitpause = 1
+
+[State -3, 46, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 625 + 5 * (TeamSide = 2)
+value = 460000 + (EnvShakeVar(time) + 100 * (EnemyNear, GetHitVar(fall.envshake.time))) - Score
+ignorehitpause = 1
+
+; 58. EnvShake, redirectid = 99999: not read. From tick 634. read at once on tick +2: 5, then 7 for Kage.
+[State -3, 58, act]
+type = EnvShake
+triggerall = !IsHelper
+trigger1 = GameTime = 636 + 5 * (TeamSide = 2)
+redirectid = 99999
+time = Cond(TeamSide = 1, 5, 7)
+ampl = -4
+ignorehitpause = 1
+
+[State -3, 58, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 636 + 5 * (TeamSide = 2)
+value = 580000 + (EnvShakeVar(time)) - Score
+ignorehitpause = 1
+
+; 59. Zoom, redirectid = 99999: not read. From tick 644. read on tick +1: 125, then 150 for Kage.
+[State -3, 59, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 645 + 5 * (TeamSide = 2)
+value = 590000 + (Floor(100 * ZoomVar(scale) + .5)) - Score
+ignorehitpause = 1
+
+[State -3, 59, act]
+type = Zoom
+triggerall = !IsHelper
+trigger1 = GameTime = 644 + 5 * (TeamSide = 2)
+redirectid = 99999
+scale = Cond(TeamSide = 1, 1.25, 1.5)
+time = 2
+ignorehitpause = 1
+
+; 73. ModifyStageVar, redirectid = the enemy: not read. From tick 654. read at once: 100, then 110 for Kage.
+[State -3, 73, act]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = 654 + 5 * (TeamSide = 2)
+v = 12
+value = StageVar(shadow.intensity)
+ignorehitpause = 1
+
+[State -3, 73, act]
+type = ModifyStageVar
+triggerall = !IsHelper
+trigger1 = GameTime = 654 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+shadow.intensity = Cond(TeamSide = 1, 100, 110)
+ignorehitpause = 1
+
+[State -3, 73, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 654 + 5 * (TeamSide = 2)
+value = 730000 + (StageVar(shadow.intensity)) - Score
+ignorehitpause = 1
+
+[State -3, 73, act]
+type = ModifyStageVar
+triggerall = !IsHelper
+trigger1 = GameTime = 655 + 5 * (TeamSide = 2)
+shadow.intensity = Var(12)
+ignorehitpause = 1
+
+; 37. ChangeState. From tick 664. read at once: 30, then 30 for Kage; read by the other: 111, then 110 for Kage; read by the other on tick +1: 230, then 130 for Kage.
+[State -3, 37, act]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = GameTime = 664 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = 9930
+ignorehitpause = 1
+
+[State -3, 37, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 664 + 5 * (TeamSide = 2)
+value = 370000 + (((EnemyNear, StateNo) - 9900) + 100 * ((StateNo) - 9900)) - Score
+ignorehitpause = 1
+
+; 38. ChangeState, continue = 0: the runner stops. From tick 674. read on tick +1: 30, then 30 for Kage.
+[State -3, 38, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 675 + 5 * (TeamSide = 2)
+value = 380000 + (((EnemyNear, StateNo) - 9900) + 100 * Var(11) + 1000 * ((StateNo) - 9900)) - Score
+ignorehitpause = 1
+
+[State -3, 38, act]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = GameTime = 674 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = 9930
+continue = 0
+ignorehitpause = 1
+
+[State -3, 38, act]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = 674 + 5 * (TeamSide = 2)
+v = 11
+value = 1
+ignorehitpause = 1
+
+; 83. ChangeState with anim and ctrl. From tick 684. read at once: 1020, then 1220 for Kage; read by the other: 30, then 30 for Kage.
+[State -3, 83, act]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = GameTime = 684 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = 9930
+anim = Cond(TeamSide = 1, 1020, 1220)
+ctrl = 0
+ignorehitpause = 1
+
+[State -3, 83, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 684 + 5 * (TeamSide = 2)
+value = 830000 + ((EnemyNear, Anim)) - Score
+ignorehitpause = 1
+
+; 84. ChangeState, redirectid = oneself: the runner stops. From tick 694. read on tick +1: 30, then 30 for Kage.
+[State -3, 84, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 695 + 5 * (TeamSide = 2)
+value = 840000 + (((StateNo) - 9900) + 100 * Var(11) + 1000 * ((EnemyNear, StateNo) - 9900)) - Score
+ignorehitpause = 1
+
+[State -3, 84, act]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = GameTime = 694 + 5 * (TeamSide = 2)
+redirectid = ID
+value = 9930
+ignorehitpause = 1
+
+[State -3, 84, act]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = 694 + 5 * (TeamSide = 2)
+v = 11
+value = 1
+ignorehitpause = 1
+
+; 39. ChangeState on the enemy in a state of the runner. From tick 704. read by the other on tick +1: 130, then 230 for Kage.
+[State -3, 39, act]
+type = TargetAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 704 + 7 * (TeamSide = 2)
+playerid = EnemyNear, ID
+ignorehitpause = 1
+
+[State -3, 39, act]
+type = TargetState
+triggerall = !IsHelper
+trigger1 = GameTime = 704 + 7 * (TeamSide = 2)
+value = 9920
+ignorehitpause = 1
+
+[State -3, 39, act]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = GameTime = 705 + 7 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = 9930
+ignorehitpause = 1
+
+; 40. SelfState on the enemy in a state of the runner. From tick 718. read by the other on tick +1: 230, then 130 for Kage.
+[State -3, 40, act]
+type = TargetAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 718 + 7 * (TeamSide = 2)
+playerid = EnemyNear, ID
+ignorehitpause = 1
+
+[State -3, 40, act]
+type = TargetState
+triggerall = !IsHelper
+trigger1 = GameTime = 718 + 7 * (TeamSide = 2)
+value = 9920
+ignorehitpause = 1
+
+[State -3, 40, act]
+type = SelfState
+triggerall = !IsHelper
+trigger1 = GameTime = 719 + 7 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = 9930
+ignorehitpause = 1
+
+; 41. SelfState, readplayerid = the runner. From tick 732. read by the other: 130, then 230 for Kage.
+[State -3, 41, act]
+type = SelfState
+triggerall = !IsHelper
+trigger1 = GameTime = 732 + 7 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = 9930
+readplayerid = ID
+ignorehitpause = 1
+
+; 74. SelfState, readplayerid = 99999. From tick 746. read by the other: 230, then 130 for Kage.
+[State -3, 74, act]
+type = SelfState
+triggerall = !IsHelper
+trigger1 = GameTime = 746 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = 9930
+readplayerid = 99999
+ignorehitpause = 1
+
+; 51. Helper. From tick 756. read at once: 1, then 1 for Kage; read by the other: 130, then -220 for Kage; read on tick +1: 202, then 101 for Kage.
+[State -3, 51, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 757 + 5 * (TeamSide = 2)
+value = 510000 + (100 * (EnemyNear, Helper(991), StateOwner, TeamSide) + (EnemyNear, Helper(991), Parent, TeamSide)) - Score
+ignorehitpause = 1
+
+[State -3, 51, act]
+type = Helper
+triggerall = !IsHelper
+trigger1 = GameTime = 756 + 5 * (TeamSide = 2)
+id = 991
+stateno = 9921
+postype = p1
+ownpal = 1
+redirectid = EnemyNear, ID
+pos = Cond(TeamSide = 1, 20, 30), 0
+ignorehitpause = 1
+
+[State -3, 51, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 756 + 5 * (TeamSide = 2)
+value = 510000 + ((EnemyNear, NumHelper(991)) + 10 * (NumHelper(991))) - Score
+ignorehitpause = 1
+
+; 52. DestroySelf on the enemy's helper. From tick 766. read at once on tick +1: 110, then 110 for Kage.
+[State -3, 52, both]
+type = Helper
+triggerall = !IsHelper
+trigger1 = GameTime = 766
+trigger2 = GameTime = 771
+id = 992
+stateno = 9921
+postype = p1
+ownpal = 1
+ignorehitpause = 1
+
+[State -3, 52, act]
+type = DestroySelf
+triggerall = !IsHelper
+trigger1 = GameTime = 767 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, Helper(992), ID
+ignorehitpause = 1
+
+[State -3, 52, act]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = 767 + 5 * (TeamSide = 2)
+v = 10
+value = 1
+ignorehitpause = 1
+
+[State -3, 52, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 767 + 5 * (TeamSide = 2)
+value = 520000 + ((EnemyNear, NumHelper(992)) + 10 * (NumHelper(992)) + 100 * Var(10)) - Score
+ignorehitpause = 1
+
+; 75. DestroySelf on one's own helper. From tick 776. read at once on tick +1: 101, then 101 for Kage.
+[State -3, 75, both]
+type = Helper
+triggerall = !IsHelper
+trigger1 = GameTime = 776
+trigger2 = GameTime = 781
+id = 992
+stateno = 9921
+postype = p1
+ownpal = 1
+ignorehitpause = 1
+
+[State -3, 75, act]
+type = DestroySelf
+triggerall = !IsHelper
+trigger1 = GameTime = 777 + 5 * (TeamSide = 2)
+redirectid = Helper(992), ID
+ignorehitpause = 1
+
+[State -3, 75, act]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = 777 + 5 * (TeamSide = 2)
+v = 10
+value = 1
+ignorehitpause = 1
+
+[State -3, 75, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 777 + 5 * (TeamSide = 2)
+value = 750000 + ((EnemyNear, NumHelper(992)) + 10 * (NumHelper(992)) + 100 * Var(10)) - Score
+ignorehitpause = 1
+
+; 55. BindToParent on the enemy's helper. From tick 786. read on tick +2: 250, then -90 for Kage.
+[State -3, 55, both]
+type = Helper
+triggerall = !IsHelper
+trigger1 = GameTime = 786
+trigger2 = GameTime = 791
+id = 992
+stateno = 9921
+postype = p1
+ownpal = 1
+ignorehitpause = 1
+
+[State -3, 55, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 788 + 5 * (TeamSide = 2)
+value = 550000 + (Floor((EnemyNear, Helper(992), Pos X + CameraPos X) + .5)) - Score
+ignorehitpause = 1
+
+[State -3, 55, act]
+type = BindToParent
+triggerall = !IsHelper
+trigger1 = GameTime = 787 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, Helper(992), ID
+pos = Cond(TeamSide = 1, 30, 50), -10
+time = 2
+ignorehitpause = 1
+
+; 76. BindToRoot on the enemy's helper. From tick 796. read on tick +2: 250, then -90 for Kage.
+[State -3, 76, both]
+type = Helper
+triggerall = !IsHelper
+trigger1 = GameTime = 796
+trigger2 = GameTime = 801
+id = 992
+stateno = 9921
+postype = p1
+ownpal = 1
+ignorehitpause = 1
+
+[State -3, 76, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 798 + 5 * (TeamSide = 2)
+value = 760000 + (Floor((EnemyNear, Helper(992), Pos X + CameraPos X) + .5)) - Score
+ignorehitpause = 1
+
+[State -3, 76, act]
+type = BindToRoot
+triggerall = !IsHelper
+trigger1 = GameTime = 797 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, Helper(992), ID
+pos = Cond(TeamSide = 1, 30, 50), -10
+time = 2
+ignorehitpause = 1
+
+; 77. BindToRoot on the enemy, a player: nothing. From tick 806. read on tick +1: 280, then -140 for Kage.
+[State -3, 77, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 807 + 5 * (TeamSide = 2)
+value = 770000 + ((EnemyNear, Pos X + CameraPos X) + 1000 * (Abs(Pos X + CameraPos X - Cond(TeamSide = 1, -280, 140)) > .5)) - Score
+ignorehitpause = 1
+
+[State -3, 77, act]
+type = BindToRoot
+triggerall = !IsHelper
+trigger1 = GameTime = 806 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+pos = 30, -10
+time = 2
+ignorehitpause = 1
+
+; 47. HitDef: the enemy strikes the runner. From tick 816. read at once on tick +1: 31, then 37 for Kage; read by the other on tick +1: -3, then -5 for Kage; read on tick +3: 31, then 37 for Kage.
+[State -3, 47, both]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = GameTime = 816
+trigger2 = GameTime = 825
+x = Cond(TeamSide = 1, -95, 47.5) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 47, both]
+type = StateTypeSet
+triggerall = !IsHelper
+trigger1 = GameTime = 816
+trigger2 = GameTime = 825
+movetype = A
+ignorehitpause = 1
+
+[State -3, 47, the other]
+type = ChangeAnim
+triggerall = !IsHelper
+trigger1 = GameTime = 817 + 9 * (TeamSide = 1)
+value = 200
+elem = 2
+ignorehitpause = 1
+
+[State -3, 47, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 819 + 9 * (TeamSide = 2)
+value = 470000 + (((LifeMax) - (Life)) + 100 * ((EnemyNear, LifeMax) - (EnemyNear, Life))) - Score
+ignorehitpause = 1
+
+[State -3, 47, act]
+type = HitDef
+triggerall = !IsHelper
+trigger1 = GameTime = 817 + 9 * (TeamSide = 2)
+damage = Cond(TeamSide = 1, 31, 37), 0
+attr = S, NA
+hitflag = MAF
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+redirectid = EnemyNear, ID
+ground.velocity = Cond(TeamSide = 1, -3, -5)
+ignorehitpause = 1
+
+[State -3, 47, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 817 + 9 * (TeamSide = 2)
+value = 470000 + ((EnemyNear, HitDefVar(hitdamage))) - Score
+ignorehitpause = 1
+
+; 48. ReversalDef: the enemy counters the runner's blow. From tick 834. read at once on tick +1: 1, then 1 for Kage; read on tick +3: 11, then 11 for Kage.
+[State -3, 48, both]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = GameTime = 834
+trigger2 = GameTime = 843
+x = Cond(TeamSide = 1, -95, 47.5) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 48, both]
+type = StateTypeSet
+triggerall = !IsHelper
+trigger1 = GameTime = 834
+trigger2 = GameTime = 843
+movetype = A
+ignorehitpause = 1
+
+[State -3, 48, both]
+type = ChangeAnim
+triggerall = !IsHelper
+trigger1 = GameTime = 835
+trigger2 = GameTime = 844
+value = 200
+elem = 2
+ignorehitpause = 1
+
+[State -3, 48, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 837 + 9 * (TeamSide = 2)
+value = 480000 + ((MoveReversed > 0) + 10 * (((EnemyNear, StateNo) = 9930)) + 100 * ((EnemyNear, LifeMax) - (EnemyNear, Life))) - Score
+ignorehitpause = 1
+
+[State -3, 48, act]
+type = HitDef
+triggerall = !IsHelper
+trigger1 = GameTime = 835 + 9 * (TeamSide = 2)
+damage = 40, 0
+attr = S, NA
+hitflag = MAF
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = 0
+ignorehitpause = 1
+
+[State -3, 48, act]
+type = ReversalDef
+triggerall = !IsHelper
+trigger1 = GameTime = 835 + 9 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+reversal.attr = SCA, AA
+pausetime = 0, 0
+sparkno = -1
+p1stateno = 9930
+ignorehitpause = 1
+
+[State -3, 48, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 835 + 9 * (TeamSide = 2)
+value = 480000 + ((EnemyNear, ReversalDefAttr = SCA, NA)) - Score
+ignorehitpause = 1
+
+; 27. HitOverride on the enemy, struck by the runner. From tick 852. read on tick +3: 10, then 10 for Kage.
+[State -3, 27, both]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = GameTime = 852
+trigger2 = GameTime = 861
+x = Cond(TeamSide = 1, -95, 47.5) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 27, both]
+type = StateTypeSet
+triggerall = !IsHelper
+trigger1 = GameTime = 852
+trigger2 = GameTime = 861
+movetype = A
+ignorehitpause = 1
+
+[State -3, 27, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 855 + 9 * (TeamSide = 2)
+value = 270000 + (((EnemyNear, StateNo) - 9900) + 100 * ((EnemyNear, LifeMax) - (EnemyNear, Life))) - Score
+ignorehitpause = 1
+
+[State -3, 27, act]
+type = ChangeAnim
+triggerall = !IsHelper
+trigger1 = GameTime = 853 + 9 * (TeamSide = 2)
+value = 200
+elem = 2
+ignorehitpause = 1
+
+[State -3, 27, act]
+type = HitDef
+triggerall = !IsHelper
+trigger1 = GameTime = 853 + 9 * (TeamSide = 2)
+damage = 40, 0
+attr = S, NA
+hitflag = MAF
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = 0
+ignorehitpause = 1
+
+[State -3, 27, act]
+type = HitOverride
+triggerall = !IsHelper
+trigger1 = GameTime = 853 + 9 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+attr = SCA, AA, AT, AP
+stateno = 9910
+time = 3
+ignorehitpause = 1
+
+; 28. MoveHitReset on the enemy, who has struck the runner. From tick 870. read on tick +2: 1, then 1 for Kage; read at once on tick +3: 400, then 400 for Kage.
+[State -3, 28, both]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = GameTime = 870
+trigger2 = GameTime = 879
+x = Cond(TeamSide = 1, -95, 47.5) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 28, both]
+type = StateTypeSet
+triggerall = !IsHelper
+trigger1 = GameTime = 870
+trigger2 = GameTime = 879
+movetype = A
+ignorehitpause = 1
+
+[State -3, 28, the other]
+type = ChangeAnim
+triggerall = !IsHelper
+trigger1 = GameTime = 871 + 9 * (TeamSide = 1)
+value = 200
+elem = 2
+ignorehitpause = 1
+
+[State -3, 28, the other]
+type = HitDef
+triggerall = !IsHelper
+trigger1 = GameTime = 871 + 9 * (TeamSide = 1)
+damage = 40, 0
+attr = S, NA
+hitflag = MAF
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = 0
+ignorehitpause = 1
+
+[State -3, 28, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 872 + 9 * (TeamSide = 2)
+value = 280000 + (((EnemyNear, MoveContact) > 0)) - Score
+ignorehitpause = 1
+
+[State -3, 28, act]
+type = MoveHitReset
+triggerall = !IsHelper
+trigger1 = GameTime = 873 + 9 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+ignorehitpause = 1
+
+[State -3, 28, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 873 + 9 * (TeamSide = 2)
+value = 280000 + ((EnemyNear, MoveContact) + 10 * ((LifeMax) - (Life))) - Score
+ignorehitpause = 1
+
+; 78. ChangeAnim gives the enemy the box of its blow. From tick 888. read on tick +3: 40, then 40 for Kage.
+[State -3, 78, both]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = GameTime = 888
+trigger2 = GameTime = 897
+x = Cond(TeamSide = 1, -95, 47.5) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 78, both]
+type = StateTypeSet
+triggerall = !IsHelper
+trigger1 = GameTime = 888
+trigger2 = GameTime = 897
+movetype = A
+ignorehitpause = 1
+
+[State -3, 78, the other]
+type = HitDef
+triggerall = !IsHelper
+trigger1 = GameTime = 889 + 9 * (TeamSide = 1)
+damage = 40, 0
+attr = S, NA
+hitflag = MAF
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = 0
+ignorehitpause = 1
+
+[State -3, 78, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 891 + 9 * (TeamSide = 2)
+value = 780000 + (((LifeMax) - (Life))) - Score
+ignorehitpause = 1
+
+[State -3, 78, act]
+type = ChangeAnim
+triggerall = !IsHelper
+trigger1 = GameTime = 889 + 9 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = 200
+elem = 2
+ignorehitpause = 1
+
+; 49. Projectile thrown by the enemy. From tick 906. read at once on tick +1: 1, then 1 for Kage; read by the other on tick +1: 2, then 12 for Kage; read on tick +9: 21, then 27 for Kage.
+[State -3, 49, both]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = GameTime = 906
+trigger2 = GameTime = 924
+x = Cond(TeamSide = 1, -95, 47.5) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 49, both]
+type = StateTypeSet
+triggerall = !IsHelper
+trigger1 = GameTime = 906
+trigger2 = GameTime = 924
+movetype = A
+ignorehitpause = 1
+
+[State -3, 49, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 915 + 18 * (TeamSide = 2)
+value = 490000 + (((LifeMax) - (Life))) - Score
+ignorehitpause = 1
+
+[State -3, 49, act]
+type = Projectile
+triggerall = !IsHelper
+trigger1 = GameTime = 907 + 18 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+projid = 7
+projanim = 200
+projremovetime = 9
+offset = 0, 0
+postype = p1
+projhits = 1
+velocity = Cond(TeamSide = 1, 4, 6)
+damage = Cond(TeamSide = 1, 21, 27), 0
+attr = S, NA
+hitflag = MAF
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = 0
+ignorehitpause = 1
+
+[State -3, 49, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 907 + 18 * (TeamSide = 2)
+value = 490000 + ((EnemyNear, NumProj) + 10 * (NumProj)) - Score
+ignorehitpause = 1
+
+; 50. ModifyProjectile. From tick 942. read at once on tick +1: 104, then 106 for Kage; read by the other on tick +1: 2, then 12 for Kage.
+[State -3, 50, both]
+type = Projectile
+triggerall = !IsHelper
+trigger1 = GameTime = 942
+trigger2 = GameTime = 951
+projid = 7
+projanim = 200
+projremovetime = 9
+offset = 0, 0
+postype = p1
+projhits = 1
+velocity = 1
+damage = 1, 0
+attr = S, NA
+hitflag = MAF
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = 0
+ignorehitpause = 1
+
+[State -3, 50, act]
+type = ModifyProjectile
+triggerall = !IsHelper
+trigger1 = GameTime = 943 + 9 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+id = 7
+velocity = Cond(TeamSide = 1, 4, 6)
+ignorehitpause = 1
+
+[State -3, 50, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 943 + 9 * (TeamSide = 2)
+value = 500000 + ((EnemyNear, ProjVar(7, 0, vel x)) + 100 * (ProjVar(7, 0, vel x))) - Score
+ignorehitpause = 1
+
+; 79. ModifyProjectile on the enemy's helper: nothing. From tick 960. read by the other on tick +1: 1, then 1 for Kage.
+[State -3, 79, both]
+type = Projectile
+triggerall = !IsHelper
+trigger1 = GameTime = 960
+trigger2 = GameTime = 969
+projid = 7
+projanim = 200
+projremovetime = 9
+offset = 0, 0
+postype = p1
+projhits = 1
+velocity = 1
+damage = 1, 0
+attr = S, NA
+hitflag = MAF
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = 0
+ignorehitpause = 1
+
+[State -3, 79, act]
+type = ModifyProjectile
+triggerall = !IsHelper
+trigger1 = GameTime = 961 + 9 * (TeamSide = 2)
+redirectid = EnemyNear, Helper(990), ID
+id = 7
+velocity = Cond(TeamSide = 1, 4, 6)
+ignorehitpause = 1
+
+; 14. Width, edge: the enemy at the edge of the screen. From tick 978. read by the other on tick +1: 270, then -580 for Kage; read by the other on tick +2: 260, then -460 for Kage.
+[State -3, 14, both]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = GameTime = [982, 998]
+trigger2 = GameTime = [1004, 1020]
+x = Cond(TeamSide = 1, -560, 280) - CameraPos X
+ignorehitpause = 1
+
+[State -3, 14, the other]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = GameTime = 979 + 22 * (TeamSide = 1)
+x = Cond(TeamSide = 1, -640, 320.0)
+ignorehitpause = 1
+
+[State -3, 14, act]
+type = Width
+triggerall = !IsHelper
+trigger1 = GameTime = 979 + 22 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+edge = Cond(TeamSide = 1, 40, 60), Cond(TeamSide = 1, 40, 60)
+ignorehitpause = 1
+
+; 16. ScreenBound: the enemy past the edge. From tick 1022. read by the other on tick +1: 350, then -580 for Kage; read on tick +2: 700, then -290 for Kage.
+[State -3, 16, both]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = GameTime = [1026, 1042]
+trigger2 = GameTime = [1048, 1064]
+x = Cond(TeamSide = 1, -560, 280) - CameraPos X
+ignorehitpause = 1
+
+[State -3, 16, the other]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = GameTime = 1023 + 22 * (TeamSide = 1)
+x = Cond(TeamSide = 1, -700, 350.0)
+ignorehitpause = 1
+
+[State -3, 16, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 1024 + 22 * (TeamSide = 2)
+value = 160000 + (Floor((EnemyNear, Pos X) + .5)) - Score
+ignorehitpause = 1
+
+[State -3, 16, act]
+type = ScreenBound
+triggerall = !IsHelper
+trigger1 = GameTime = 1023 + 22 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = 0
+movecamera = 0, 0
+ignorehitpause = 1
+
+; 82. ScreenBound, then PosSet past the edge: the enemy moved after its own turn. From tick 1066. read by the other: 350, then -700 for Kage; read on tick +1: 700, then -290 for Kage.
+[State -3, 82, both]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = GameTime = [1070, 1086]
+trigger2 = GameTime = [1092, 1108]
+x = Cond(TeamSide = 1, -560, 280) - CameraPos X
+ignorehitpause = 1
+
+[State -3, 82, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 1067 + 22 * (TeamSide = 2)
+value = 820000 + (Floor((EnemyNear, Pos X) + .5)) - Score
+ignorehitpause = 1
+
+[State -3, 82, act]
+type = ScreenBound
+triggerall = !IsHelper
+trigger1 = GameTime = 1066 + 22 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = 0
+movecamera = 0, 0
+ignorehitpause = 1
+
+[State -3, 82, act]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = GameTime = 1066 + 22 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+x = Cond(TeamSide = 1, 700, -350)
+ignorehitpause = 1
+
+; 80. PosSet: the camera follows the enemy. From tick 1110. read on tick +1: 210, then -125 for Kage.
+[State -3, 80, both]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = GameTime = [1114, 1132]
+trigger2 = GameTime = [1138, 1156]
+x = Cond(TeamSide = 1, -560, 280) - CameraPos X
+ignorehitpause = 1
+
+[State -3, 80, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 1111 + 24 * (TeamSide = 2)
+value = 800000 + (Floor(10 * (CameraPos X) + .5)) - Score
+ignorehitpause = 1
+
+[State -3, 80, act]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = GameTime = 1110 + 24 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+x = Cond(TeamSide = 1, 620, -310)
+ignorehitpause = 1
+
+; 53. Pause: the enemy moves for 3 more ticks. From tick 1158. read on tick +9: 160, then -105 for Kage; read by the other on tick +8: -125, then 220 for Kage.
+[State -3, 53, both]
+type = VelSet
+triggerall = !IsHelper
+trigger1 = GameTime = 1158
+trigger2 = GameTime = 1170
+x = 10
+ignorehitpause = 1
+
+[State -3, 53, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 1167 + 12 * (TeamSide = 2)
+value = 530000 + (Floor((EnemyNear, Pos X + CameraPos X) + .5)) - Score
+ignorehitpause = 1
+
+[State -3, 53, act]
+type = Pause
+triggerall = !IsHelper
+trigger1 = GameTime = 1159 + 12 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+time = 6
+movetime = 3
+ignorehitpause = 1
+
+; 54. SuperPause. From tick 1182. read at once on tick +1: 70, then 90 for Kage; read on tick +9: 160, then -105 for Kage; read by the other on tick +8: -125, then 220 for Kage.
+[State -3, 54, both]
+type = VelSet
+triggerall = !IsHelper
+trigger1 = GameTime = 1182
+trigger2 = GameTime = 1194
+x = 10
+ignorehitpause = 1
+
+[State -3, 54, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 1191 + 12 * (TeamSide = 2)
+value = 540000 + (Floor((EnemyNear, Pos X + CameraPos X) + .5)) - Score
+ignorehitpause = 1
+
+[State -3, 54, act]
+type = SuperPause
+triggerall = !IsHelper
+trigger1 = GameTime = 1183 + 12 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+time = 6
+movetime = 3
+poweradd = Cond(TeamSide = 1, 70, 90)
+anim = -1
+darken = 0
+ignorehitpause = 1
+
+[State -3, 54, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 1183 + 12 * (TeamSide = 2)
+value = 540000 + ((EnemyNear, Power) + 10 * (Power)) - Score
+ignorehitpause = 1
+
+;--- the last tick of a scenario: each fighter is as before
+
+[State -3, back]
+type = VarRangeSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+first = 10
+last = 20
+value = 0
+ignorehitpause = 1
+
+[State -3, back]
+type = MapReset
+triggerall = !IsHelper
+trigger1 = Var(59)
+ignorehitpause = 1
+
+[State -3, back]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = Var(59)
+lifemax = Const(Data.Life)
+ignorehitpause = 1
+
+[State -3, back]
+type = LifeSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = LifeMax
+ignorehitpause = 1
+
+[State -3, back]
+type = RedLifeSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = LifeMax
+ignorehitpause = 1
+
+[State -3, back]
+type = PowerSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = 0
+ignorehitpause = 1
+
+[State -3, back]
+type = DizzySet
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = 0
+ignorehitpause = 1
+
+[State -3, back]
+type = GuardBreakSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = 0
+ignorehitpause = 1
+
+[State -3, back]
+type = DizzyPointsSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = DizzyPointsMax
+ignorehitpause = 1
+
+[State -3, back]
+type = GuardPointsSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = GuardPointsMax
+ignorehitpause = 1
+
+[State -3, back]
+type = AttackMulSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = 1
+ignorehitpause = 1
+
+[State -3, back]
+type = DefenceMulSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = 1
+multype = 1
+onhit = 0
+ignorehitpause = 1
+
+[State -3, back]
+type = AngleSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = 0
+ignorehitpause = 1
+
+[State -3, back]
+type = SprPriority
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = 0
+layerno = 0
+ignorehitpause = 1
+
+[State -3, back]
+type = GetHitVarSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+xvel = 0
+fall.xvel = 0
+fall.yvel = 0
+fall.envshake.time = 0
+fall = 0
+ignorehitpause = 1
+
+[State -3, back]
+type = TargetDrop
+triggerall = !IsHelper
+trigger1 = Var(59)
+ignorehitpause = 1
+
+[State -3, back]
+type = RemoveExplod
+triggerall = !IsHelper
+trigger1 = Var(59)
+ignorehitpause = 1
+
+[State -3, back]
+type = RemoveText
+triggerall = !IsHelper
+trigger1 = Var(59)
+ignorehitpause = 1
+
+[State -3, back]
+type = MoveHitReset
+triggerall = !IsHelper
+trigger1 = Var(59)
+ignorehitpause = 1
+
+[State -3, back]
+type = Turn
+triggerall = !IsHelper
+trigger1 = Var(59)
+trigger1 = Facing != Cond(TeamSide = 1, 1, -1)
+ignorehitpause = 1
+
+[State -3, back]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+x = Cond(TeamSide = 1, -280, 140) - CameraPos X
+y = 0
+ignorehitpause = 1
+
+[State -3, back]
+type = VelSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+x = 0
+y = 0
+ignorehitpause = 1
+
+[State -3, back]
+type = ChangeAnim
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = 0
+ignorehitpause = 1
+
+[State -3, back]
+type = SelfState
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = 9900
+ctrl = 1
+ignorehitpause = 1
+
+; Where both stand between two controllers: nothing happens there.
+[Statedef 9900]
+type = S
+movetype = I
+physics = N
+
+[State 9900, nothing]
+type = Null
+trigger1 = 0
+ignorehitpause = 1
+
+; The state a HitOverride leads to.
+[Statedef 9910]
+type = S
+movetype = I
+physics = N
+
+[State 9910, nothing]
+type = Null
+trigger1 = 0
+ignorehitpause = 1
+
+; The state its enemy is given.
+[Statedef 9920]
+type = S
+movetype = I
+physics = N
+
+[State 9920, nothing]
+type = Null
+trigger1 = 0
+ignorehitpause = 1
+
+[State 9920, a fighter in a state of the other does not run its own -3: it comes back here]
+type = SelfState
+trigger1 = Time = 2
+value = 9900
+ctrl = 1
+ignorehitpause = 1
+
+; The state asked for by ChangeState and SelfState.
+[Statedef 9930]
+type = S
+movetype = I
+physics = N
+
+[State 9930, nothing]
+type = Null
+trigger1 = 0
+ignorehitpause = 1
+
+[State 9930, a fighter in a state of the other does not run its own -3: it comes back here]
+type = SelfState
+trigger1 = Time = 2
+value = 9900
+ctrl = 1
+ignorehitpause = 1
+
+; A helper made by a scenario.
+[Statedef 9921]
+type = S
+movetype = I
+physics = N
+anim = 0
+
+[State 9921, unseen]
+type = AssertSpecial
+trigger1 = 1
+flag = Invisible
+ignorehitpause = 1
+
+[State 9921, not hit]
+type = NotHitBy
+trigger1 = 1
+value = SCA, AA, AT, AP
+time = 1
+ignorehitpause = 1
+
+[State 9921, gone]
+type = DestroySelf
+trigger1 = Time = 3
+ignorehitpause = 1
+
+; The one that goes before its player acts.
+[Statedef 9922]
+type = S
+movetype = I
+physics = N
+anim = 0
+
+[State 9922, unseen]
+type = AssertSpecial
+trigger1 = 1
+flag = Invisible
+flag2 = RunFirst
+ignorehitpause = 1
+
+[State 9922, not hit]
+type = NotHitBy
+trigger1 = 1
+value = SCA, AA, AT, AP
+time = 1
+ignorehitpause = 1
+
+[State 9922, gone]
+type = DestroySelf
+trigger1 = Time = 2
+ignorehitpause = 1
+
+; The helper that acts after everybody: it reads its player when the enemy runs a scenario.
+[Statedef 9990]
+type = S
+movetype = I
+physics = N
+anim = 0
+
+[State 9990, unseen]
+type = AssertSpecial
+trigger1 = 1
+flag = Invisible
+flag2 = RunLast
+ignorehitpause = 1
+
+[State 9990, not hit]
+type = NotHitBy
+trigger1 = 1
+value = SCA, AA, AT, AP
+time = 1
+ignorehitpause = 1
+
+[State 9990, 21, act]
+type = PowerAdd
+trigger1 = GameTime = 370 + 5 * (TeamSide = 2)
+redirectid = Root, ID
+value = 50
+ignorehitpause = 1
+
+[State 9990, 66, act]
+type = PowerAdd
+trigger1 = GameTime = 380 + 5 * (TeamSide = 2)
+redirectid = EnemyNear, ID
+value = 40
+ignorehitpause = 1
+
+[State 9990, 1, read]
+type = ScoreAdd
+trigger1 = GameTime = 160 + 5 * (TeamSide = 1)
+value = 10000 + ((Root, Var(10))) - Score
+ignorehitpause = 1
+
+[State 9990, 7, read]
+type = ScoreAdd
+trigger1 = GameTime = 240 + 5 * (TeamSide = 1)
+value = 70000 + ((Root, Vel X)) - Score
+ignorehitpause = 1
+
+[State 9990, 8, read]
+type = ScoreAdd
+trigger1 = GameTime = 250 + 5 * (TeamSide = 1)
+value = 80000 + ((Root, Vel X)) - Score
+ignorehitpause = 1
+
+[State 9990, 9, read]
+type = ScoreAdd
+trigger1 = GameTime = 260 + 5 * (TeamSide = 1)
+value = 90000 + ((Root, Pos X + CameraPos X)) - Score
+ignorehitpause = 1
+
+[State 9990, 10, read]
+type = ScoreAdd
+trigger1 = GameTime = 270 + 5 * (TeamSide = 1)
+value = 100000 + ((Root, Pos X + CameraPos X)) - Score
+ignorehitpause = 1
+
+[State 9990, 11, read]
+type = ScoreAdd
+trigger1 = GameTime = 280 + 5 * (TeamSide = 1)
+value = 110000 + ((Root, Facing)) - Score
+ignorehitpause = 1
+
+[State 9990, 12, read]
+type = ScoreAdd
+trigger1 = GameTime = 290 + 5 * (TeamSide = 1)
+value = 120000 + (Floor(100 * (Root, Vel Y) + .5)) - Score
+ignorehitpause = 1
+
+[State 9990, 13, read]
+type = ScoreAdd
+trigger1 = GameTime = 300 + 5 * (TeamSide = 1)
+value = 130000 + ((Root, Pos X + CameraPos X)) - Score
+ignorehitpause = 1
+
+[State 9990, 13, read]
+type = ScoreAdd
+trigger1 = GameTime = 301 + 5 * (TeamSide = 1)
+value = 130000 + ((Root, Pos X + CameraPos X)) - Score
+ignorehitpause = 1
+
+[State 9990, 13, read]
+type = ScoreAdd
+trigger1 = GameTime = 302 + 5 * (TeamSide = 1)
+value = 130000 + ((Root, Pos X + CameraPos X)) - Score
+ignorehitpause = 1
+
+[State 9990, 65, read]
+type = ScoreAdd
+trigger1 = GameTime = 330 + 5 * (TeamSide = 1)
+value = 650000 + ((Root, Offset X)) - Score
+ignorehitpause = 1
+
+[State 9990, 18, read]
+type = ScoreAdd
+trigger1 = GameTime = 341 + 5 * (TeamSide = 1)
+value = 180000 + ((Root, HitDefVar(guard.dist.width.front))) - Score
+ignorehitpause = 1
+
+[State 9990, 19, read]
+type = ScoreAdd
+trigger1 = GameTime = 350 + 5 * (TeamSide = 1)
+value = 190000 + ((Root, RedLife)) - Score
+ignorehitpause = 1
+
+[State 9990, 20, read]
+type = ScoreAdd
+trigger1 = GameTime = 360 + 5 * (TeamSide = 1)
+value = 200000 + ((Root, Power)) - Score
+ignorehitpause = 1
+
+[State 9990, 22, read]
+type = ScoreAdd
+trigger1 = GameTime = 390 + 5 * (TeamSide = 1)
+value = 220000 + ((Root, Ctrl)) - Score
+ignorehitpause = 1
+
+[State 9990, 24, read]
+type = ScoreAdd
+trigger1 = GameTime = 400 + 5 * (TeamSide = 1)
+value = 240000 + (((Root, Dizzy) + 2 * (Root, GuardBreak))) - Score
+ignorehitpause = 1
+
+[State 9990, 25, read]
+type = ScoreAdd
+trigger1 = GameTime = 411 + 5 * (TeamSide = 1)
+value = 250000 + (Floor(100 * (Root, DefenceMul) + .5)) - Score
+ignorehitpause = 1
+
+[State 9990, 25, read]
+type = ScoreAdd
+trigger1 = GameTime = 412 + 5 * (TeamSide = 1)
+value = 250000 + (Floor(100 * (Root, DefenceMul) + .5)) - Score
+ignorehitpause = 1
+
+[State 9990, 26, read]
+type = ScoreAdd
+trigger1 = GameTime = 420 + 5 * (TeamSide = 1)
+value = 260000 + ((Root, HitByAttr(S, NA))) - Score
+ignorehitpause = 1
+
+[State 9990, 26, read]
+type = ScoreAdd
+trigger1 = GameTime = 421 + 5 * (TeamSide = 1)
+value = 260000 + ((Root, HitByAttr(S, NA))) - Score
+ignorehitpause = 1
+
+[State 9990, 26, read]
+type = ScoreAdd
+trigger1 = GameTime = 422 + 5 * (TeamSide = 1)
+value = 260000 + ((Root, HitByAttr(S, NA))) - Score
+ignorehitpause = 1
+
+[State 9990, 67, read]
+type = ScoreAdd
+trigger1 = GameTime = 430 + 5 * (TeamSide = 1)
+value = 670000 + ((Root, HitByAttr(S, NA))) - Score
+ignorehitpause = 1
+
+[State 9990, 29, read]
+type = ScoreAdd
+trigger1 = GameTime = 440 + 5 * (TeamSide = 1)
+value = 290000 + ((Root, StateType = C)) - Score
+ignorehitpause = 1
+
+[State 9990, 30, read]
+type = ScoreAdd
+trigger1 = GameTime = 451 + 5 * (TeamSide = 1)
+value = 300000 + ((Root, GetHitVar(xvel)) - 100 * (Root, GetHitVar(fall.yvel))) - Score
+ignorehitpause = 1
+
+[State 9990, 68, read]
+type = ScoreAdd
+trigger1 = GameTime = 461 + 5 * (TeamSide = 1)
+value = 680000 + ((Root, Vel X)) - Score
+ignorehitpause = 1
+
+[State 9990, 68, read]
+type = ScoreAdd
+trigger1 = GameTime = 462 + 5 * (TeamSide = 1)
+value = 680000 + ((Root, Vel X) - 10 * (Root, Vel Y)) - Score
+ignorehitpause = 1
+
+[State 9990, 31, read]
+type = ScoreAdd
+trigger1 = GameTime = 481 + 5 * (TeamSide = 1)
+value = 310000 + ((Root, GetHitVar(fall)) + 10 * (Root, GetHitVar(fall.xvel))) - Score
+ignorehitpause = 1
+
+[State 9990, 69, read]
+type = ScoreAdd
+trigger1 = GameTime = 491 + 5 * (TeamSide = 1)
+value = 690000 + ((Root, GetHitVar(fall)) + 10 * (Root, GetHitVar(fall.xvel))) - Score
+ignorehitpause = 1
+
+[State 9990, 56, read]
+type = ScoreAdd
+trigger1 = GameTime = 500 + 5 * (TeamSide = 1)
+value = 560000 + ((EnemyNear, LifeMax)) - Score
+ignorehitpause = 1
+
+[State 9990, 32, read]
+type = ScoreAdd
+trigger1 = GameTime = 510 + 5 * (TeamSide = 1)
+value = 320000 + ((Root, Angle)) - Score
+ignorehitpause = 1
+
+[State 9990, 33, read]
+type = ScoreAdd
+trigger1 = GameTime = 520 + 5 * (TeamSide = 1)
+value = 330000 + (10 * (Root, SprPriority) + (Root, LayerNo)) - Score
+ignorehitpause = 1
+
+[State 9990, 34, read]
+type = ScoreAdd
+trigger1 = GameTime = 530 + 5 * (TeamSide = 1)
+value = 340000 + ((EnemyNear, Anim)) - Score
+ignorehitpause = 1
+
+[State 9990, 35, read]
+type = ScoreAdd
+trigger1 = GameTime = 541 + 7 * (TeamSide = 1)
+value = 350000 + ((Root, AnimPlayerNo) + 10 * (Root, StateOwner, TeamSide)) - Score
+ignorehitpause = 1
+
+[State 9990, 42, read]
+type = ScoreAdd
+trigger1 = GameTime = 555 + 5 * (TeamSide = 1)
+value = 420000 + (Floor((Root, ExplodVar(7001, 0, pos x) + CameraPos X) + .5)) - Score
+ignorehitpause = 1
+
+[State 9990, 43, read]
+type = ScoreAdd
+trigger1 = GameTime = 566 + 5 * (TeamSide = 1)
+value = 430000 + (Floor((Root, ExplodVar(7002, 0, pos x)) + CameraPos X + .5)) - Score
+ignorehitpause = 1
+
+[State 9990, 71, read]
+type = ScoreAdd
+trigger1 = GameTime = 586 + 5 * (TeamSide = 1)
+value = 710000 + ((Root, NumExplod(7002)) + 10 * (EnemyNear, NumExplod(7002))) - Score
+ignorehitpause = 1
+
+[State 9990, 46, read]
+type = ScoreAdd
+trigger1 = GameTime = 625 + 5 * (TeamSide = 1)
+value = 460000 + (Floor(EnvShakeVar(ampl) + .5)) - Score
+ignorehitpause = 1
+
+[State 9990, 37, read]
+type = ScoreAdd
+trigger1 = GameTime = 664 + 5 * (TeamSide = 1)
+value = 370000 + (((Root, Time) + 10 * (Root, Ctrl) + 100 * (Root, PrevStateNo = 9900))) - Score
+ignorehitpause = 1
+
+[State 9990, 37, read]
+type = ScoreAdd
+trigger1 = GameTime = 665 + 5 * (TeamSide = 1)
+value = 370000 + (((Root, StateNo) - 9900 + 100 * (Root, Time))) - Score
+ignorehitpause = 1
+
+[State 9990, 83, read]
+type = ScoreAdd
+trigger1 = GameTime = 684 + 5 * (TeamSide = 1)
+value = 830000 + (((Root, StateNo) - 9900 + 100 * (Root, Ctrl))) - Score
+ignorehitpause = 1
+
+[State 9990, 39, read]
+type = ScoreAdd
+trigger1 = GameTime = 705 + 7 * (TeamSide = 1)
+value = 390000 + (((Root, StateNo) - 9900 + 100 * (Root, StateOwner, TeamSide))) - Score
+ignorehitpause = 1
+
+[State 9990, 40, read]
+type = ScoreAdd
+trigger1 = GameTime = 719 + 7 * (TeamSide = 1)
+value = 400000 + (((Root, StateNo) - 9900 + 100 * (Root, StateOwner, TeamSide))) - Score
+ignorehitpause = 1
+
+[State 9990, 41, read]
+type = ScoreAdd
+trigger1 = GameTime = 732 + 7 * (TeamSide = 1)
+value = 410000 + (((Root, StateNo) - 9900 + 100 * (Root, StateOwner, TeamSide))) - Score
+ignorehitpause = 1
+
+[State 9990, 74, read]
+type = ScoreAdd
+trigger1 = GameTime = 746 + 5 * (TeamSide = 1)
+value = 740000 + (((Root, StateNo) - 9900 + 100 * (Root, StateOwner, TeamSide))) - Score
+ignorehitpause = 1
+
+[State 9990, 51, read]
+type = ScoreAdd
+trigger1 = GameTime = 756 + 5 * (TeamSide = 1)
+value = 510000 + (Floor((Root, Helper(991), Pos X + CameraPos X) + .5)) - Score
+ignorehitpause = 1
+
+[State 9990, 47, read]
+type = ScoreAdd
+trigger1 = GameTime = 817 + 9 * (TeamSide = 1)
+value = 470000 + ((Root, HitDefVar(ground.velocity.x))) - Score
+ignorehitpause = 1
+
+[State 9990, 49, read]
+type = ScoreAdd
+trigger1 = GameTime = 907 + 18 * (TeamSide = 1)
+value = 490000 + ((Root, ProjVar(7, 0, vel x))) - Score
+ignorehitpause = 1
+
+[State 9990, 50, read]
+type = ScoreAdd
+trigger1 = GameTime = 943 + 9 * (TeamSide = 1)
+value = 500000 + ((Root, ProjVar(7, 0, vel x))) - Score
+ignorehitpause = 1
+
+[State 9990, 79, read]
+type = ScoreAdd
+trigger1 = GameTime = 961 + 9 * (TeamSide = 1)
+value = 790000 + ((Root, ProjVar(7, 0, vel x))) - Score
+ignorehitpause = 1
+
+[State 9990, 14, read]
+type = ScoreAdd
+trigger1 = GameTime = 979 + 22 * (TeamSide = 1)
+value = 140000 + (Floor((Root, Pos X) + .5)) - Score
+ignorehitpause = 1
+
+[State 9990, 14, read]
+type = ScoreAdd
+trigger1 = GameTime = 980 + 22 * (TeamSide = 1)
+value = 140000 + (Floor((Root, Pos X) + .5)) - Score
+ignorehitpause = 1
+
+[State 9990, 16, read]
+type = ScoreAdd
+trigger1 = GameTime = 1023 + 22 * (TeamSide = 1)
+value = 160000 + (Floor((Root, Pos X) + .5)) - Score
+ignorehitpause = 1
+
+[State 9990, 82, read]
+type = ScoreAdd
+trigger1 = GameTime = 1066 + 22 * (TeamSide = 1)
+value = 820000 + (Floor((Root, Pos X) + .5)) - Score
+ignorehitpause = 1
+
+[State 9990, 53, read]
+type = ScoreAdd
+trigger1 = GameTime = 1166 + 12 * (TeamSide = 1)
+value = 530000 + (Floor((EnemyNear, Pos X + CameraPos X) + .5)) - Score
+ignorehitpause = 1
+
+[State 9990, 54, read]
+type = ScoreAdd
+trigger1 = GameTime = 1190 + 12 * (TeamSide = 1)
+value = 540000 + (Floor((EnemyNear, Pos X + CameraPos X) + .5)) - Score
+ignorehitpause = 1

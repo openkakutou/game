@@ -154,6 +154,22 @@ read 3), and the files say what each does. `probe-act` plays them with the keys 
 Player 2 dies on tick 631, for the scenario of the time where no damage is taken: `p2life`, which is Kagé's own, tells
 `record.sh` that the slow motion makes fewer ticks than the script has lines.
 
+The `probe-named.cns` file (`NAME-probe-named.def`) checks that a controller acts on the fighter its `redirectid` names,
+not on the one that runs it. `probe-named` plays its 82 scenarios without any key pressed. Kakou runs each one on Kagé, who
+has not acted yet in the tick, then Kagé on Kakou, who has: what another changes must not be wiped by the fighter's own turn,
+nor come too late when that turn is over. Kagé has there half his `localcoord`, so that a length is converted from one space
+to the other, and an `ikemenversion`, as some defaults follow the version of the one that runs the controller. The score says
+which scenario it is and what was read, as in `probe-act`; both fighters put themselves back at the end of each. The first
+scenarios name nobody (99999, -1, a helper gone earlier in the tick): nothing changes, and the next random number tells that
+nothing was drawn. Three others give a `redirectid` to a controller which has none in v1.0.0 (`EnvShake`, `Zoom`,
+`ModifyStageVar`): it acts all the same, and `record.sh` shows a warning for each. What the recording does not hold
+(sounds, drawing) is in `probe-named-seen`.
+
+`probe-named-seen` (`probe-named-seen.cns`) is the same meeting for the ear and the eye: each fighter plays a sound in a channel
+of the other, moves it to the other side, slows it and stops it, while a stop that names nobody or its own channel leaves it
+alone (`sounds.txt`, `ikemen-sound.txt`); then each gives the other a trail, a turn, a transparency, an offset, a colour, dust, a
+text and a shadow, with a value of its own (`pictures/`).
+
 The `probe-stage.cns` file (`NAME-probe-stage.def`) reads every key of `StageVar`, then `StageConst` and `StageTime`, on
 `stages/reads.def`, which gives each key a value of its own. `probe-stage` plays two short rounds with a pause in the
 first: the stage's clock and its moving background stand still in the pause and go on in the second round (`resetbg = 0`).

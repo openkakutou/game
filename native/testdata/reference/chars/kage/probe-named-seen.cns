@@ -1,0 +1,182 @@
+; What a fighter does to the sound and to the drawing of another with redirectid: the recording holds neither, so its sound is
+; compared (ikemen-sound.txt) and its pictures were. Both fighters of the match probe-named, one facing the other.
+; Sound, ticks 240 to 420: Kakou plays a sound of Kage's file in Kage's channel 3, on Kage's side, moves it, slows it and stops
+; it; a stop that names nobody and a stop of his own channel 3 leave it alone. Kage does the same to Kakou 200 ticks later.
+; Drawing, from tick 640: each changes the other, 60 ticks a time, with a value of its own.
+[Statedef -3]
+
+[State -3, no intro]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = RoundState < 2
+trigger1 = StateNo = 191
+value = 0
+ignorehitpause = 1
+
+[State -3, both stand still]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = RoundState = 2 && StateNo != 9900
+value = 9900
+ignorehitpause = 1
+
+[State -3, a sound of the other]
+type = PlaySnd
+triggerall = !IsHelper
+trigger1 = GameTime = 240 + Cond(TeamSide = 1, 0, 200)
+redirectid = EnemyNear, ID
+value = S20, 0
+channel = 3
+volumescale = 100
+loop = 1
+ignorehitpause = 1
+
+[State -3, moved to the other side]
+type = SndPan
+triggerall = !IsHelper
+trigger1 = GameTime = 280 + Cond(TeamSide = 1, 0, 200)
+redirectid = EnemyNear, ID
+channel = 3
+abspan = Cond(TeamSide = 1, -100, 100)
+ignorehitpause = 1
+
+[State -3, slower and lower]
+type = ModifySnd
+triggerall = !IsHelper
+trigger1 = GameTime = 310 + Cond(TeamSide = 1, 0, 200)
+redirectid = EnemyNear, ID
+channel = 3
+freqmul = .75
+volumescale = 50
+ignorehitpause = 1
+
+[State -3, nobody has this id]
+type = StopSnd
+triggerall = !IsHelper
+trigger1 = GameTime = 340 + Cond(TeamSide = 1, 0, 200)
+redirectid = 99999
+channel = 3
+ignorehitpause = 1
+
+[State -3, his own channel]
+type = StopSnd
+triggerall = !IsHelper
+trigger1 = GameTime = 360 + Cond(TeamSide = 1, 0, 200)
+channel = 3
+ignorehitpause = 1
+
+[State -3, stopped]
+type = StopSnd
+triggerall = !IsHelper
+trigger1 = GameTime = 390 + Cond(TeamSide = 1, 0, 200)
+redirectid = EnemyNear, ID
+channel = 3
+ignorehitpause = 1
+
+[State -3, trail]
+type = AfterImage
+triggerall = !IsHelper
+trigger1 = GameTime = 640
+redirectid = EnemyNear, ID
+time = 40
+length = 16
+timegap = 1
+framegap = 5
+palcolor = 255
+palbright = Cond(TeamSide = 1, 200, 0), 0, Cond(TeamSide = 1, 0, 200)
+palcontrast = 128, 128, 128
+trans = add1
+ignorehitpause = 1
+
+[State -3, trail, it moves]
+type = VelSet
+triggerall = !IsHelper
+trigger1 = GameTime = 640
+x = Cond(TeamSide = 1, -3, -1.5)
+ignorehitpause = 1
+
+[State -3, trail, it stops]
+type = VelSet
+triggerall = !IsHelper
+trigger1 = GameTime = 680
+x = 0
+ignorehitpause = 1
+
+[State -3, turned]
+type = AngleDraw
+triggerall = !IsHelper
+trigger1 = GameTime = [700, 749]
+redirectid = EnemyNear, ID
+value = Cond(TeamSide = 1, 30, -20)
+scale = Cond(TeamSide = 1, 0.75, 1.25), 1
+ignorehitpause = 1
+
+[State -3, see-through]
+type = Trans
+triggerall = !IsHelper
+trigger1 = GameTime = [760, 809]
+redirectid = EnemyNear, ID
+trans = add
+alpha = Cond(TeamSide = 1, 160, 64), Cond(TeamSide = 1, 96, 192)
+ignorehitpause = 1
+
+[State -3, moved]
+type = Offset
+triggerall = !IsHelper
+trigger1 = GameTime = [820, 869]
+redirectid = EnemyNear, ID
+x = Cond(TeamSide = 1, 60, 40)
+y = Cond(TeamSide = 1, -40, -30)
+ignorehitpause = 1
+
+[State -3, coloured]
+type = PalFX
+triggerall = !IsHelper
+trigger1 = GameTime = 880
+redirectid = EnemyNear, ID
+time = 50
+add = Cond(TeamSide = 1, 120, 0), 0, Cond(TeamSide = 1, 0, 120)
+mul = 256, 256, 256
+ignorehitpause = 1
+
+[State -3, dust]
+type = MakeDust
+triggerall = !IsHelper
+trigger1 = GameTime = [940, 989]
+redirectid = EnemyNear, ID
+pos = Cond(TeamSide = 1, -60, -30), 0
+spacing = 4
+ignorehitpause = 1
+
+[State -3, text]
+type = Text
+triggerall = !IsHelper
+trigger1 = GameTime = 1000
+redirectid = EnemyNear, ID
+id = 7005
+text = "named"
+font = F1
+pos = Cond(TeamSide = 1, 300, 330), Cond(TeamSide = 1, 200, 130)
+removetime = 50
+ignorehitpause = 1
+
+[State -3, shadow]
+type = ModifyShadow
+triggerall = !IsHelper
+trigger1 = GameTime = [1060, 1109]
+redirectid = EnemyNear, ID
+color = Cond(TeamSide = 1, 255, 0), 0, Cond(TeamSide = 1, 0, 255)
+yscale = Cond(TeamSide = 1, 0.6, 1.2)
+ignorehitpause = 1
+
+; Where both stand.
+[Statedef 9900]
+type = S
+movetype = I
+physics = N
+anim = 0
+ctrl = 0
+
+[State 9900, nothing]
+type = Null
+trigger1 = 0

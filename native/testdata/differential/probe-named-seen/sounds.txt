@@ -1,0 +1,10 @@
+241 play sound 1: own 20,0 player 2 owner 1 channel 3 left 0.869 right 1.131 plays -1
+290 sound 1 left 0.906 right 1.094
+320 sound 1 left 0.453 right 0.547 speed 0.750
+361 stop owner 0 channel 3
+391 stop owner 1 channel 3
+441 play sound 2: own 20,0 player 1 owner 0 channel 3 left 1.131 right 0.869 plays -1
+490 sound 2 left 0.953 right 1.047
+520 sound 2 left 0.477 right 0.523 speed 0.750
+561 stop owner 1 channel 3
+591 stop owner 0 channel 3

@@ -1,0 +1,2 @@
+# no key is pressed: probe-named-seen.cns plays alone
+1130 - -
