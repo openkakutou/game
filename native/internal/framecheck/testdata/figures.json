@@ -1,0 +1,16 @@
+{
+  "matches": {
+    "brakk-brakk": {
+      "ops_milli": 7258,
+      "ops_peak": 8,
+      "bytes_per_frame": 4,
+      "allocs_milli": 258
+    },
+    "kakou-kage-hall3d": {
+      "ops_milli": 9147,
+      "ops_peak": 20,
+      "bytes_per_frame": 357,
+      "allocs_milli": 2157
+    }
+  }
+}
