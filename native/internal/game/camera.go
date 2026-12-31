@@ -206,10 +206,11 @@ type CameraState struct {
 	Leftest, Rightest, Highest, Lowest float64
 	// ZoomWait is the ticks left before the zoom in goes on (zoomindelaytime).
 	ZoomWait float64
-	// Stepped is whether the camera has stepped once: Ikemen GO sets its
-	// ground level's zoffset in that first step's Update, so the first
-	// step's ground is the stage's alignment alone. Rounds keep it.
-	Stepped bool
+	// Ground is how far under the stage's alignment the ground was at the last
+	// step, which the next one works from: Ikemen GO sets its ground level's
+	// zoffset at a step's end (Camera.Update, camera.go:245-247 @ v1.0.0), so the
+	// first step's ground is the alignment alone. Rounds keep it.
+	Ground float64
 }
 
 // CameraTargets are what the fighters the camera follows give it for a tick:
@@ -226,7 +227,7 @@ type CameraTargets struct {
 // NewStageCamera is st's camera, tension in stage units, scale the fighter
 // units per stage unit and viewW the view's width.
 func NewStageCamera(st *stage.Stage, tension int, scale, viewW float64) StageCamera {
-	zoom := stage.ResolveCameraZoom(st.BGdef)
+	zoom := cameraZoom(st)
 	zoomOut := zoom.ZoomOut
 	if zoomOut <= 0 {
 		zoomOut = 1
@@ -260,28 +261,32 @@ func NewStageCamera(st *stage.Stage, tension int, scale, viewW float64) StageCam
 		screenLeft: margins[0] * scale, screenRight: margins[1] * scale,
 		verticalFollow: follow, floorTension: float64(st.BGdef.FloorTension) * scale, boundHigh: high * scale, boundLow: low * scale,
 		yScrollSpeed: stage.DefaultYScrollSpeed, lowestCap: st.BGdef.LowestCap,
-		shift: StageGroundShift(st, scale, cameraViewHeight), field: fieldScale(stage.ResolveScaling(*st)),
+		shift: StageGroundShift(st, scale, cameraViewHeight), field: fieldScale(st.Scaling),
 	}
 	c.viewBounds = viewBounds(st, zoomOut, scale)
 	halfField := half / c.field
 	c.viewLimits = [2]float64{c.viewBounds[0] - halfField, c.viewBounds[1] + halfField}
-	c.stageEdges = [2]float64{
-		max(c.viewLimits[0]+c.startX+c.screenLeft, float64(st.StageBoundaries.Left)*scale),
-		min(c.viewLimits[1]+c.startX-c.screenRight, float64(st.StageBoundaries.Right)*scale),
-	}
+	c.stageEdges = c.edgesWithin([2]float64{float64(st.StageBoundaries.Left) * scale, float64(st.StageBoundaries.Right) * scale})
 	c.minScale = max(zoomOut, min(zoomIn, viewW/(viewW-c.viewBounds[0]+c.viewBounds[1])))
 	c.ground = GroundLine(st, scale, c.shift, DefaultGround)
 	if st.BGdef.YScrollSpeed != nil {
 		c.yScrollSpeed = *st.BGdef.YScrollSpeed
 	}
-	c.tensionFollow = follow < 0
+	c.tensionFollow = follow < 0 || st.BGdef.TensionLow != nil
 	if st.BGdef.TensionLow != nil {
-		c.tensionFollow = true
 		c.tensionLowRaw = float64(*st.BGdef.TensionLow)
 		c.tensionLow = c.tensionLowRaw * scale
-		c.tensionHigh = float64(st.BGdef.TensionHigh) * scale
 	}
+	c.tensionHigh = float64(st.BGdef.TensionHigh) * scale
 	return c
+}
+
+// edgesWithin is how far a fighter goes on a stage of these limits: to them, or to the last edge of the screen.
+func (c StageCamera) edgesWithin(limits [2]float64) [2]float64 {
+	return [2]float64{
+		max(c.viewLimits[0]+c.startX+c.screenLeft, limits[0]),
+		min(c.viewLimits[1]+c.startX-c.screenRight, limits[1]),
+	}
 }
 
 // viewBounds is Ikemen GO's sys.cam.boundL and boundR (v1.0.0, camera.go:112-119). Half a view farther are
@@ -346,10 +351,7 @@ func (c StageCamera) Step(s CameraState, t CameraTargets, snap bool) CameraState
 	if t.HasY {
 		s.Highest, s.Lowest = t.Highest, t.Lowest
 	}
-	ground := c.ground
-	if !s.Stepped {
-		ground = c.shift
-	}
+	ground := c.shift + s.Ground
 	lowest := s.Lowest
 	if c.lowestCap {
 		lowest = math.Max(lowest, c.boundHigh-(cameraViewHeight-ground-c.tensionLowRaw)/c.zoomOut)
@@ -393,7 +395,7 @@ func (c StageCamera) Step(s CameraState, t CameraTargets, snap bool) CameraState
 	newLeft, newRight, newScale = c.slowZoom(newLeft, newRight, newScale, oldLeft, oldRight, s)
 	newY = c.scrollSlowly(newY, s.Y)
 	newY = c.boundY(newY, newScale, ground)
-	s.X, s.Y, s.Scale, s.Free, s.Stepped = (newLeft+newRight)/2, newY, newScale, free, true
+	s.X, s.Y, s.Scale, s.Free, s.Ground = (newLeft+newRight)/2, newY, newScale, free, c.ground-c.shift
 	return s
 }
 

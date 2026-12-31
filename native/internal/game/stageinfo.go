@@ -18,10 +18,14 @@ func stageInfoOf(st *stage.Stage) *evaluator.StageInfo {
 	info.Numbers = map[string]float64{}
 	mugen, ikemen := st.Versions()
 	addVersions(info.Numbers, mugen, ikemen)
-	addCamera(info.Numbers, st)
-	addPlaces(info.Numbers, st)
-	addDrawing(info.Numbers, st)
+	addSettings(info.Numbers, st)
 	return info
+}
+
+func addSettings(n map[string]float64, st *stage.Stage) {
+	addCamera(n, st)
+	addPlaces(n, st)
+	addDrawing(n, st)
 }
 
 // ReadStageFiles completes what the match knows of its stage with its files: the versions they make it, and the shadow
@@ -29,12 +33,9 @@ func stageInfoOf(st *stage.Stage) *evaluator.StageInfo {
 func (m *Match) ReadStageFiles(fsys fs.FS, defPath string) {
 	mugen, ikemen := stageVersions(fsys, defPath, m.stage)
 	addVersions(m.stageInfo.Numbers, mugen, ikemen)
-	m.BlackShadow = Mugen11Stage(fsys, defPath, m.stage)
-	if !m.BlackShadow {
-		return
-	}
-	for _, channel := range []string{"r", "g", "b"} {
-		m.stageInfo.Numbers["shadow.color."+channel] = 0
+	if Mugen11Stage(fsys, defPath, m.stage) {
+		m.stage.Shadow.Color = stage.RGB{}
+		addSettings(m.stageInfo.Numbers, m.stage)
 	}
 }
 
@@ -44,7 +45,7 @@ func addVersions(n map[string]float64, mugen [2]int, ikemen [3]int) {
 }
 
 func addCamera(n map[string]float64, st *stage.Stage) {
-	b, zoom := st.BGdef, stage.ResolveCameraZoom(st.BGdef)
+	b, zoom := st.BGdef, cameraZoom(st)
 	n["camera.boundleft"], n["camera.boundright"] = float64(st.CameraBounds.Left), float64(st.CameraBounds.Right)
 	n["camera.boundhigh"], n["camera.boundlow"] = float64(st.CameraBounds.High), float64(st.CameraBounds.Low)
 	n["camera.autocenter"], n["camera.lowestcap"] = yesNo(b.AutoCenter), yesNo(b.LowestCap)
@@ -57,13 +58,14 @@ func addCamera(n map[string]float64, st *stage.Stage) {
 	if b.CutLow != nil {
 		n["camera.cutlow"] = float64(*b.CutLow)
 	}
+	n["camera.ytension.enable"] = yesNo(b.TensionLow != nil)
+	n["camera.tensionlow"], n["camera.tensionhigh"] = 0, float64(b.TensionHigh)
 	if b.TensionLow != nil {
-		n["camera.ytension.enable"] = 1
-		n["camera.tensionlow"], n["camera.tensionhigh"] = float64(*b.TensionLow), float64(b.TensionHigh)
+		n["camera.tensionlow"] = float64(*b.TensionLow)
 	}
 	n["camera.startzoom"], n["camera.zoomin"], n["camera.zoomout"] = zoom.StartZoom, zoom.ZoomIn, zoom.ZoomOut
 	n["camera.zoomindelay"], n["camera.zoominspeed"], n["camera.zoomoutspeed"] = zoom.InDelay, zoom.InSpeed, zoom.OutSpeed
-	scaling := stage.ResolveScaling(*st)
+	scaling := st.Scaling
 	n["scaling.topz"], n["scaling.botz"] = scaling.TopZ, scaling.BottomZ
 	n["scaling.topscale"], n["scaling.botscale"] = scaling.TopScale, scaling.BottomScale
 }

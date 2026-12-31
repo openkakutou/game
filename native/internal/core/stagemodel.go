@@ -5,7 +5,6 @@ import (
 	"io/fs"
 	"time"
 
-	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/game/native/internal/model3d"
 )
 
@@ -34,7 +33,6 @@ type StageModelData struct {
 // updated into.
 type stageSession struct {
 	model  *model3d.Stage
-	view   model3d.StageView
 	worlds []float32
 	rows   int
 	frame  StageFrameData // what StageFrame returns, kept from frame to frame
@@ -96,10 +94,9 @@ func (c *Core) StepStageModel(budget time.Duration) (bool, float64, error) {
 	}
 	parsed := s.stageParser.Stage()
 	s.stageParser = nil
-	view := game.StageView3D(s.flow.Stage)
-	s.match.view.SetStageModel(parsed, view)
+	s.match.view.SetStageModel(parsed)
 	rows := (parsed.MatrixCount() + model3d.StageMatricesPerRow - 1) / model3d.StageMatricesPerRow
-	s.stage = &stageSession{model: parsed, view: view, rows: rows, worlds: make([]float32, 16*model3d.StageMatricesPerRow*rows)}
+	s.stage = &stageSession{model: parsed, rows: rows, worlds: make([]float32, 16*model3d.StageMatricesPerRow*rows)}
 	return true, 1, nil
 }
 
@@ -146,7 +143,7 @@ func (c *Core) StageFrame() *StageFrameData {
 	st := c.flow.stage
 	draw := c.flow.match.list.Stage
 	out := &st.frame
-	out.ViewProj = st.view.Matrix(draw.Camera)
+	out.ViewProj = draw.View.Matrix(draw.Camera)
 	out.Mul, out.Add = draw.Mul, draw.Add
 	out.Worlds, out.Rows = nil, nil
 	if st.model.Update(draw.Ticks, st.worlds) {

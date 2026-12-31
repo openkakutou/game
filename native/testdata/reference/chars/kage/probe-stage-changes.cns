@@ -1,0 +1,698 @@
+; How a character changes the settings of its stage with ModifyStageVar, and what it reads of them with StageVar, one
+; value a tick written in the score as probe.cns does. NAME-probe-stage-changes.def adds it to a character.
+[Statedef -3]
+
+[State -3, probe 0]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 0
+value = (StageVar(info.ikemenversion.major)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 1]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 1
+value = (StageVar(info.ikemenversion.minor)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 2]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 2
+value = (StageVar(info.ikemenversion.patch)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 3]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 3
+value = (StageVar(info.mugenversion.major)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 4]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 4
+value = (StageVar(info.mugenversion.minor)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 5]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 5
+value = (StageVar(camera.boundleft)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 6]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 6
+value = (StageVar(camera.boundright)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 7]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 7
+value = (StageVar(camera.boundhigh)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 8]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 8
+value = (StageVar(camera.boundlow)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 9]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 9
+value = (StageVar(camera.verticalfollow)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 10]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 10
+value = (StageVar(camera.floortension)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 11]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 11
+value = (StageVar(camera.tensionhigh)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 12]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 12
+value = (StageVar(camera.tensionlow)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 13]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 13
+value = (StageVar(camera.tension)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 14]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 14
+value = (StageVar(camera.tensionvel)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 15]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 15
+value = (StageVar(camera.cuthigh)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 16]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 16
+value = (StageVar(camera.cutlow)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 17]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 17
+value = (StageVar(camera.startzoom)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 18]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 18
+value = (StageVar(camera.zoomout)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 19]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 19
+value = (StageVar(camera.zoomin)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 20]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 20
+value = (StageVar(camera.zoomindelay)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 21]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 21
+value = (StageVar(camera.zoominspeed)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 22]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 22
+value = (StageVar(camera.zoomoutspeed)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 23]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 23
+value = (StageVar(camera.yscrollspeed)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 24]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 24
+value = (StageVar(camera.ytension.enable)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 25]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 25
+value = (StageVar(camera.autocenter)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 26]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 26
+value = (StageVar(camera.lowestcap)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 27]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 27
+value = (StageVar(playerinfo.leftbound)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 28]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 28
+value = (StageVar(playerinfo.rightbound)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 29]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 29
+value = (StageVar(playerinfo.topbound)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 30]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 30
+value = (StageVar(playerinfo.botbound)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 31]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 31
+value = (StageVar(playerinfo.p1startx)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 32]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 32
+value = (StageVar(playerinfo.p2startx)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 33]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 33
+value = (StageVar(playerinfo.p1starty)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 34]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 34
+value = (StageVar(playerinfo.p2starty)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 35]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 35
+value = (StageVar(playerinfo.p1startz)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 36]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 36
+value = (StageVar(playerinfo.p2startz)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 37]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 37
+value = (StageVar(playerinfo.p1facing)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 38]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 38
+value = (StageVar(playerinfo.p2facing)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 39]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 39
+value = (StageVar(scaling.topz)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 40]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 40
+value = (StageVar(scaling.botz)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 41]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 41
+value = (StageVar(scaling.topscale)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 42]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 42
+value = (StageVar(scaling.botscale)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 43]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 43
+value = (StageVar(bound.screenleft)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 44]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 44
+value = (StageVar(bound.screenright)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 45]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 45
+value = (StageVar(stageinfo.autoturn)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 46]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 46
+value = (StageVar(stageinfo.localcoord.x)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 47]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 47
+value = (StageVar(stageinfo.localcoord.y)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 48]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 48
+value = (StageVar(stageinfo.resetbg)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 49]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 49
+value = (StageVar(stageinfo.zoffset)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 50]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 50
+value = (StageVar(stageinfo.zoffsetlink)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 51]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 51
+value = (StageVar(stageinfo.xscale)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 52]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 52
+value = (StageVar(stageinfo.yscale)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 53]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 53
+value = (StageVar(shadow.intensity)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 54]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 54
+value = (StageVar(shadow.color.r)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 55]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 55
+value = (StageVar(shadow.color.g)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 56]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 56
+value = (StageVar(shadow.color.b)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 57]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 57
+value = (StageVar(shadow.yscale)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 58]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 58
+value = (StageVar(shadow.ydelta)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 59]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 59
+value = (StageVar(shadow.fade.range.begin)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 60]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 60
+value = (StageVar(shadow.fade.range.end)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 61]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 61
+value = (StageVar(shadow.xshear)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 62]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 62
+value = (StageVar(shadow.offset.x)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 63]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 63
+value = (StageVar(shadow.offset.y)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 64]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 64
+value = (StageVar(reflection.intensity)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 65]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 65
+value = (StageVar(reflection.yscale)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 66]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 66
+value = (StageVar(reflection.ydelta)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 67]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 67
+value = (StageVar(reflection.fade.range.begin)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 68]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 68
+value = (StageVar(reflection.fade.range.end)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 69]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 69
+value = (StageVar(reflection.offset.x)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 70]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 70
+value = (StageVar(reflection.offset.y)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 71]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 71
+value = (StageVar(reflection.xshear)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 72]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 72
+value = (StageVar(reflection.color.r)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 73]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 73
+value = (StageVar(reflection.color.g)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 74]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 75 = 74
+value = (StageVar(reflection.color.b)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, a wider arena]
+type = ModifyStageVar
+triggerall = !IsHelper
+trigger1 = GameTime = 120 && TeamSide = 1
+camera.boundleft = -500
+camera.boundright = 520
+playerinfo.leftbound = -900
+playerinfo.rightbound = 910
+ignorehitpause = 1
+
+[State -3, the camera follows otherwise]
+type = ModifyStageVar
+triggerall = !IsHelper
+trigger1 = GameTime = 200 && TeamSide = 1
+camera.tension = 150
+camera.verticalfollow = .7
+camera.floortension = 10
+camera.yscrollspeed = .5
+camera.boundhigh = -160
+camera.tensionvel = 2
+ignorehitpause = 1
+
+[State -3, the shadow]
+type = ModifyStageVar
+triggerall = !IsHelper
+trigger1 = GameTime = 280 && TeamSide = 1
+shadow.intensity = 200
+shadow.color = 200,40,10
+shadow.yscale = .5
+shadow.xshear = -.3
+shadow.fade.range = -300,-20
+shadow.offset = 6,4
+ignorehitpause = 1
+
+[State -3, the reflection]
+type = ModifyStageVar
+triggerall = !IsHelper
+trigger1 = GameTime = 310 && TeamSide = 1
+reflection.intensity = 120
+reflection.ydelta = .6
+reflection.xshear = .4
+reflection.offset = 10,12
+ignorehitpause = 1
+
+[State -3, a narrow arena]
+type = ModifyStageVar
+triggerall = !IsHelper
+trigger1 = GameTime = 420 && TeamSide = 1
+camera.boundleft = -40
+camera.boundright = 44
+bound.screenleft = 60
+bound.screenright = 50
+ignorehitpause = 1
+
+[State -3, nobody turns]
+type = ModifyStageVar
+triggerall = !IsHelper
+trigger1 = GameTime = 520 && TeamSide = 1
+stageinfo.autoturn = 0
+ignorehitpause = 1
+
+[State -3, they turn again]
+type = ModifyStageVar
+triggerall = !IsHelper
+trigger1 = GameTime = 640 && TeamSide = 1
+stageinfo.autoturn = 1
+camera.lowestcap = 0
+camera.cuthigh = 8
+camera.cutlow = 9
+ignorehitpause = 1
+
+[State -3, the ground lower]
+type = ModifyStageVar
+triggerall = !IsHelper
+trigger1 = GameTime = 700 && TeamSide = 1
+stageinfo.zoffset = 40
+stageinfo.resetbg = 1
+stageinfo.zoffsetlink = -1
+ignorehitpause = 1
+
+[State -3, other starts]
+type = ModifyStageVar
+triggerall = !IsHelper
+trigger1 = GameTime = 760 && TeamSide = 1
+playerinfo.p1startx = -60
+playerinfo.p2startx = 90
+playerinfo.p1facing = 1
+ignorehitpause = 1
+
+[State -3, followed by the tensions]
+type = ModifyStageVar
+triggerall = !IsHelper
+trigger1 = GameTime = 1300 && TeamSide = 1
+camera.ytension.enable = 1
+camera.tensionlow = 30
+camera.tensionhigh = 40
+stageinfo.zoffset = 215
+ignorehitpause = 1
+
+[State -3, the tensions kept, not used]
+type = ModifyStageVar
+triggerall = !IsHelper
+trigger1 = GameTime = 1420 && TeamSide = 1
+camera.ytension.enable = 0
+camera.boundleft = -200.6
+camera.zoomindelay = 12.5
+ignorehitpause = 1
+
+[State -3, a stage in perspective]
+type = ModifyStageVar
+triggerall = !IsHelper
+trigger1 = GameTime = 1470 && TeamSide = 1
+scaling.topz = -50
+scaling.botz = 50
+scaling.topscale = .8
+scaling.botscale = 1.2
+ignorehitpause = 1
+
+[State -3, nothing of the camera]
+type = ModifyStageVar
+triggerall = !IsHelper
+trigger1 = GameTime = 1500 && TeamSide = 1
+shadow.intensity = 90
+ignorehitpause = 1
+
+[State -3, the camera takes the perspective]
+type = ModifyStageVar
+triggerall = !IsHelper
+trigger1 = GameTime = 1530 && TeamSide = 1
+camera.tension = 60
+scaling.topscale = .9
+ignorehitpause = 1
+
+[State -3, a closed arena]
+type = ModifyStageVar
+triggerall = !IsHelper
+trigger1 = GameTime = 1620 && TeamSide = 1
+playerinfo.leftbound = 30
+playerinfo.rightbound = 30
+ignorehitpause = 1
+
+[State -3, open again]
+type = ModifyStageVar
+triggerall = !IsHelper
+trigger1 = GameTime = 1700 && TeamSide = 1
+playerinfo.leftbound = -500
+playerinfo.rightbound = 500
+ignorehitpause = 1
+
+[State -3, the ground at the top]
+type = ModifyStageVar
+triggerall = !IsHelper
+trigger1 = GameTime = 1800 && TeamSide = 1
+stageinfo.zoffset = 0
+ignorehitpause = 1
+
+[State -3, and back]
+type = ModifyStageVar
+triggerall = !IsHelper
+trigger1 = GameTime = 1850 && TeamSide = 1
+stageinfo.zoffset = 200
+ignorehitpause = 1
+
+[State -3, the round ends]
+type = LifeSet
+triggerall = !IsHelper
+trigger1 = RoundState = 2 && TeamSide = 2 && (GameTime = 800 || GameTime = 1950)
+value = 0
+ignorehitpause = 1

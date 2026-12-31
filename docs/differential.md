@@ -151,6 +151,13 @@ The `probe-stage.cns` file (`NAME-probe-stage.def`) reads every key of `StageVar
 first: the stage's clock and its moving background stand still in the pause and go on in the second round (`resetbg = 0`).
 Its last tick is the one Ikemen GO plays once the match is over, as in `kfm-ko`.
 
+The `probe-background.cns` file changes the moving background of `stages/changes.def` with `ModifyStageBG` and
+`ModifyBGCtrl`, and reads it with `StageBGVar`; `probe-stage-changes.cns` changes the settings of the stage with
+`ModifyStageVar` (the arena, the camera, the shadow, the reflection, the ground, the places the fighters start from) while
+they walk and jump, and reads them with `StageVar`; the second round closes the arena on itself, gives it a perspective
+and puts its ground at 0. Both go on into the next round, which keeps what was changed. The
+colour of the reflection is not in the match: ours is not that of v1.0.0, on purpose (decision 206).
+
 ## Whole fights
 
 The matches above are short and show one thing each, as a unit test does: a red one says what is wrong. The `fight-*`

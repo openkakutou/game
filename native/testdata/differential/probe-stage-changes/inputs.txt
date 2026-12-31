@@ -1,0 +1,27 @@
+# the characters walk, jump and cross each other while one changes the settings of their stage
+130 - -
+60 L R
+50 R L
+20 UR -
+60 - UL
+60 L R
+80 R -
+30 UR -
+60 - -
+40 - L
+40 UL -
+60 L R
+60 R L
+60 - UR
+500 - -
+40 UR -
+60 - UL
+50 R L
+70 L R
+40 R UL
+60 R L
+40 L R
+60 L R
+60 R R
+60 UL -
+900 - -

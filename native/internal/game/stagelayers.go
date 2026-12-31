@@ -31,6 +31,8 @@ type StageLayers struct {
 	front  []int
 	// below is how many of the first elements of behind are of a layer under 0.
 	below int
+	// layers are the layers behind and front were sorted by.
+	layers []int
 }
 
 // NewStageLayers starts the simulation of st's controllers. The match makes
@@ -42,13 +44,38 @@ func NewStageLayers(st *stage.Stage) *StageLayers {
 		refs: make([]stage.SpriteRef, n), frames: make([]stage.BGSprite, n), placed: make([]stage.BGPlacement, n),
 		anims: make([]stage.BGAnimation, n), plays: make([]bool, n),
 	}
-	l.behind, l.front = SplitLayers(st.Elements)
+	l.order()
+	return l
+}
+
+// order sorts the elements by layer, again only once one has changed.
+func (l *StageLayers) order() {
+	if l.isOrdered() {
+		return
+	}
+	l.layers = l.layers[:0]
+	for i := range l.st.Elements {
+		l.layers = append(l.layers, l.st.Elements[i].LayerNo)
+	}
+	l.behind, l.front = SplitLayers(l.st.Elements)
+	l.below = 0
 	for _, i := range l.behind {
-		if st.Elements[i].LayerNo < 0 {
+		if l.layers[i] < 0 {
 			l.below++
 		}
 	}
-	return l
+}
+
+func (l *StageLayers) isOrdered() bool {
+	if len(l.layers) != len(l.st.Elements) {
+		return false
+	}
+	for i := range l.st.Elements {
+		if l.layers[i] != l.st.Elements[i].LayerNo {
+			return false
+		}
+	}
+	return true
 }
 
 // AddSprite records the size and axis of a sprite of the stage's sheet.
@@ -65,17 +92,24 @@ func (l *StageLayers) Front() []int  { return l.front }
 // before the sprites of layer -1; the rest of behind is drawn after them.
 func (l *StageLayers) Below() []int { return l.behind[:l.below] }
 
-// StepMatch places every element for the match's camera and the last tick its
-// stage ran, the first being the simulation's tick 0: a pause holds the stage.
+// StepMatch places every element for the match's camera, as the match's own
+// background shows them: a pause holds it, a character may have changed it.
 func (l *StageLayers) StepMatch(m *Match) {
 	camera := m.DrawnCamera()
-	l.Step(m.StageTicks()-1, ViewCamX(m), camera.Y*ViewW/FighterSpace, camera.Scale)
+	l.st = m.stage
+	l.order()
+	l.states = m.background.States()
+	l.place(ViewCamX(m), camera.Y*ViewW/FighterSpace, camera.Scale)
 }
 
 // Step places every element for the tick, with the match's camera: x and y in
 // view pixels (the height already multiplied by the zoom) and the zoom.
 func (l *StageLayers) Step(tick int, camX, camY, zoom float64) {
 	l.states = l.sim.StateInto(l.states, tick)
+	l.place(camX, camY, zoom)
+}
+
+func (l *StageLayers) place(camX, camY, zoom float64) {
 	for i := range l.st.Elements {
 		l.refs[i], l.frames[i] = l.spriteOf(i)
 	}

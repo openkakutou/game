@@ -1,0 +1,161 @@
+; A test stage whose background the characters read and change (StageBGVar, ModifyStageBG, ModifyBGCtrl): two blocks
+; of one id, one that follows another, an animated one and controllers named by an sctrlid. Its background starts again
+; each round (resetbg 1). Its art is the training stage's (stage0.sff).
+[Info]
+name = "Changing Room"
+displayname = "The Changing Room"
+mugenversion = 1.1
+ikemenversion = 1.0
+author = "OpenKakutou test stage"
+
+[Camera]
+startx = 0
+starty = 0
+boundleft = -301
+boundright = 303
+boundhigh = -51
+boundlow = 0
+verticalfollow = .4
+floortension = 21
+tension = 91
+tensionvel = 1.5
+cuthigh = 3
+cutlow = 5
+zoomindelay = 12
+zoominspeed = .5
+zoomoutspeed = .75
+yscrollspeed = .9
+autocenter = 0
+lowestcap = 1
+
+[PlayerInfo]
+p1startx = -141
+p1starty = 0
+p1facing = 1
+p2startx = 143
+p2starty = 0
+p2facing = -1
+leftbound = -1301
+rightbound = 1303
+
+[Bound]
+screenleft = 31
+screenright = 31
+
+[StageInfo]
+zoffset = 10
+zoffsetlink = 7
+autoturn = 1
+resetbg = 1
+localcoord = 640, 480
+xscale = 2
+yscale = 2
+
+[Shadow]
+intensity = 97
+color = 10,20,30
+yscale = .3
+ydelta = .8
+fade.range = -401,-103
+xshear = .1
+offset = 3,5
+
+[Reflection]
+intensity = 40
+color = 210,220,230
+yscale = .9
+ydelta = .7
+fade.range = -301,-53
+xshear = .2
+offset = 7,9
+
+[Music]
+bgmusic =
+
+[BGdef]
+spr = stage0.sff
+debugbg = 0
+
+[BG Back]
+type = normal
+id = 1
+spriteno = 0, 0
+start = 0, 0
+delta = 1, 1
+tile = 1, 0
+
+[BG Floor]
+type = normal
+id = 7
+spriteno = 0, 1
+start = 0, 185
+delta = 1, 1
+tile = 1, 0
+
+[BG Block A]
+type = normal
+id = 5
+spriteno = 0, 1
+start = -110, 40
+delta = .75, .75
+velocity = .25, 0
+scalestart = .1, .3
+
+[BG Block B]
+type = normal
+id = 5
+spriteno = 0, 1
+start = 20, 40
+delta = 1, 1
+scalestart = .1, .3
+
+[BG Follower]
+type = normal
+id = 6
+spriteno = 0, 1
+positionlink = 1
+start = 30, 40
+scalestart = .05, .3
+
+[BG Pillar]
+type = anim
+id = 101
+actionno = 10
+start = 90, 60
+delta = 1, 1
+scalestart = .1, .5
+
+[Begin Action 10]
+0,1, 0,0, 20
+0,1, 0,-10, 20
+
+[Begin Action 11]
+0,1, 0,30, 15
+0,1, 10,30, 15
+0,1, 20,30, -1
+
+[BGCtrlDef Hide]
+looptime = -1
+ctrlID = 6
+
+[BGCtrl Hide visible]
+type = visible
+time = 5000
+value = 0
+sctrlid = 301
+
+[BGCtrlDef Wave]
+looptime = 200
+ctrlID = 5
+
+[BGCtrl Wave sin]
+type = sinx
+time = 0
+value = 4, 60, 0
+sctrlid = 302
+
+[BGCtrl Wave jump]
+type = posadd
+time = 50
+x = 2
+sctrlid = 303

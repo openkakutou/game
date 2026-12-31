@@ -475,7 +475,7 @@ func TestMatch_RoundStartLeavesTheSnapToTheFirstFollow(t *testing.T) {
 	m := teamMatchFlow(t, [2]Team{simul2, simul2}, true).Match
 	st := verticalStage(nil, 0, -150, 0)
 	st.BGdef.CameraStartY = -40
-	m.cam = NewStageCamera(st, 50, 1, 320)
+	m.stage = st
 	m.camState = CameraState{X: 33, Y: -20, Free: -20, Highest: -100, Scale: 1}
 
 	m.startRound()
@@ -502,7 +502,7 @@ func TestMatch_RoundStartLeavesTheSnapToTheFirstFollow(t *testing.T) {
 // pause.go: Reset Positions in training starts the round again, camera included.
 func TestTraining_ResetPositionsLeavesTheSnapToTheNextFollow(t *testing.T) {
 	m := trainingMatch(t, true)
-	m.cam = NewStageCamera(verticalStage(nil, 0, -150, 0), 50, 1, 320)
+	m.stage = verticalStage(nil, 0, -150, 0)
 	m.camState = CameraState{Y: -20, Free: -20, Highest: -100, Scale: 1}
 	if err := m.ResetPositions(); err != nil {
 		t.Fatal(err)
@@ -613,7 +613,7 @@ func TestStageCamera_TensionLowFollowsFromTheFirstTickWithTheGroundNotSetYet(t *
 // 321.6, a zoom of 320 / 321.6, Ikemen GO's cameraZoom 0.99503.
 func TestStageCamera_ZoomsOutAsFastAsTheFightersLeaveTheTensionZone(t *testing.T) {
 	cam := NewStageCamera(subwayStage(), 60, 1, 320)
-	s := CameraState{Scale: 1, Y: -24, Free: 110, Stepped: true}
+	s := CameraState{Scale: 1, Y: -24, Free: 110, Ground: cam.ground - cam.shift}
 	targets := CameraTargets{Leftest: -100.8, Rightest: 100.8, LeftVel: -2.2, RightVel: 2.2, HasX: true}
 
 	got := cam.Step(s, targets, false)
@@ -631,7 +631,7 @@ func TestStageCamera_ZoomsOutAsFastAsTheFightersLeaveTheTensionZone(t *testing.T
 // times the zoom.
 func TestStageCamera_StaysAtZoomOutWithTheFightersAtTheScreenEdges(t *testing.T) {
 	cam := NewStageCamera(subwayStage(), 60, 1, 320)
-	s := CameraState{Scale: 0.8, Y: -19.2, Free: 160, Stepped: true}
+	s := CameraState{Scale: 0.8, Y: -19.2, Free: 160, Ground: cam.ground - cam.shift}
 	targets := CameraTargets{Leftest: -185, Rightest: 185, HasX: true, HasY: true}
 
 	got := cam.Step(s, targets, false)
@@ -725,7 +725,7 @@ func TestStageCamera_LowestCapKeepsTheZoomFromGoingInOnFightersFarAbove(t *testi
 		st := subwayStage()
 		st.BGdef.ZoomOut, st.BGdef.ZoomIn, st.BGdef.LowestCap = 0.5, 1.5, capped
 		cam := NewStageCamera(st, 60, 1, 320)
-		s := CameraState{Scale: 1, Stepped: true}
+		s := CameraState{Scale: 1, Ground: cam.ground - cam.shift}
 		targets := CameraTargets{Leftest: -10, Rightest: 10, Highest: -700, Lowest: -700, HasX: true, HasY: true}
 		return cam.Step(s, targets, true).Scale
 	}
@@ -955,7 +955,7 @@ func TestMatch_TheEngineSeesTheCameraWithItsGroundAndAspectCorrection(t *testing
 	m.camState = CameraState{X: 30, Y: -8, Scale: 0.8}
 
 	before := m.EngineCamera()
-	m.camState.Stepped = true
+	m.camState.Ground = m.cam.ground - m.cam.shift
 	after := m.EngineCamera()
 
 	if before.GroundLevel != 60 || after.GroundLevel != 210 {

@@ -98,6 +98,7 @@ func (v *View) stageModel(m *game.Match, front bool) {
 	// shortcut: during a Zoom, a model with zoomanchor is anchored for the zoom drawn, not for that of the camera
 	// (zoomanchorcorrection, v1.0.0, model.go:2349): no stage of the collection has one.
 	v.list.Stage = StageDraw{
+		View:   game.StageView3D(m.Stage()),
 		Camera: model3d.StageCamera{X: float32(v.camX), Y: float32(m.DrawnCamera().Y * game.ViewW / game.FighterSpace), Zoom: float32(m.DrawnCamera().Scale), Shake: float32(-m.Shake.Offset())},
 		Mul:    mul, Add: add, Ticks: m.StageTicks(),
 	}

@@ -3,6 +3,8 @@ package game
 import (
 	"testing"
 	"testing/fstest"
+
+	"github.com/openkakutou/stage"
 )
 
 // The rest is compared with Ikemen GO on every key by the match probe-stage.
@@ -70,8 +72,8 @@ func TestReadStageFiles_TheSheetMakesAMugen11Stage(t *testing.T) {
 	if minor := m.stageInfo.Numbers["info.mugenversion.minor"]; minor != 1 {
 		t.Errorf("mugen version 1.%v, want 1.1", minor)
 	}
-	if red := m.stageInfo.Numbers["shadow.color.r"]; red != 0 || !m.BlackShadow {
-		t.Errorf("shadow red = %v, black %v, want 0 and true", red, m.BlackShadow)
+	if red := m.stageInfo.Numbers["shadow.color.r"]; red != 0 || m.Stage().Shadow.Color != (stage.RGB{}) {
+		t.Errorf("shadow red = %v, drawn %v, want black", red, m.Stage().Shadow.Color)
 	}
 }
 

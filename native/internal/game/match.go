@@ -370,11 +370,17 @@ type Match struct {
 	stage *stage.Stage
 	// stageInfo is what the characters read of it.
 	stageInfo *evaluator.StageInfo
+	// background is the stage's, which the characters may change.
+	background *stage.BGPlay
+	// startZ is where the round's fighters started in depth, camTopScale the topscale the camera last read, and
+	// groundSet that a character has set the ground: a change of the first two shows later than others.
+	startZ      stage.PlayerStartZ
+	camTopScale float64
+	groundSet   bool
+	// byTension is whether the camera follows height by the stage's tensions: a file says so by writing tensionlow.
+	byTension bool
 	// depths is the depth of the stage each slot fights at.
 	depths [match.MaxPlayers]StageDepth
-	// BlackShadow is set for a stage Ikemen GO takes for a MUGEN 1.1 one
-	// (Mugen11Stage): its shadows are black whatever colour it writes.
-	BlackShadow bool
 	// casterBuf and sprites are Casts' scratch: the bodies of a slot and each
 	// character's sprite index, kept so a frame allocates nothing.
 	casterBuf []caster
@@ -384,7 +390,9 @@ type Match struct {
 	ghostBuf  [match.MaxPlayers][]GhostDraw
 	sprites   map[*Fighter]*air.SpriteResolver
 	Bounds    stage.StageBoundaries
-	State     match.MatchState
+	// limits are the ends of Bounds with their decimals, in fighter units.
+	limits [2]float64
+	State  match.MatchState
 	// StartCount is the count of the rounds as the match starts, with its settings: those it is played to and the
 	// draws it allows. Progress is the count now.
 	StartCount round.Progress
@@ -504,15 +512,24 @@ func newMatch(st *stage.Stage, setup Setup) (*Match, error) {
 	// (Ikemen GO scales a stage's values by its localscl): the camera, the
 	// screen edges and the stage bounds are taken into it.
 	k := FighterScale(st)
+	// The characters may change the stage: the match has its own.
+	own := settledStage(*st)
+	st = &own
 	m := &Match{Setup: setup, timings: setup.roundTimings(), stage: st, Bounds: scaleBounds(ResolveBounds(st), k), StartCount: progress, ClutchThreshold: defaultClutchThreshold}
+	m.startZ, m.camTopScale = st.PlayerStartZ, st.Scaling.TopScale
+	bounds := ResolveBounds(st)
+	m.limits = [2]float64{float64(bounds.Left) * k, float64(bounds.Right) * k}
+	m.byTension = st.BGdef.TensionLow != nil
 	m.stageInfo = stageInfoOf(st)
-	m.depths = StageDepths(st)
+	m.background = stage.NewBGPlay(*st)
+	st.Elements = m.background.Elements()
 	m.winsNeeded = [2]int{progress.RoundsToWin(), progress.RoundsToWin()}
 	m.State.RandSeed = setup.Seed
 	if setup.Effects != nil {
 		m.effects = *setup.Effects
 	}
-	m.cam = NewStageCamera(st, CameraTension(st), k, mugenLocalWidth)
+	m.cam = m.stageCamera()
+	m.depths = StageDepths(st, m.startZ, m.cam.field)
 	m.camState = m.cam.Start(CameraState{})
 	return m, nil
 }
@@ -664,10 +681,14 @@ func (m *Match) startRound() {
 	m.tick, m.trainingTicks = 0, 0
 	if m.stageResets() {
 		m.stageTicks = 0
+		m.background.StartRound()
 	}
 	m.inSuperPause = false
 	// Ikemen GO's Camera.Init puts the camera at its start; the first follow
 	// snaps it (system.go:2543, camera.go:200-216).
+	m.startZ, m.camTopScale = m.stage.PlayerStartZ, m.stage.Scaling.TopScale
+	m.cam = m.stageCamera()
+	m.depths = StageDepths(m.stage, m.startZ, m.cam.field)
 	m.camState, m.camFrames = m.cam.Start(m.camState), nil
 	m.camSnap = true
 	m.Sparks.Live = m.Sparks.Live[:0]
@@ -867,8 +888,12 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 	held := m.heldByPause()
 	inHitPause := m.inHitPause()
 	m.inSuperPause = m.State.SuperTime > 0
-	cfg := engine.TickConfig{Bounds: &m.Bounds, Screen: m.Screen(), Camera: m.EngineCamera(), FollowCamera: m.followTargets, ViewLimits: m.cam.viewLimits, Tick: m.tick, ComboWindow: engine.DefaultComboWindow, HomeSide: m.Setup.HomeSide, MatchNo: m.Setup.Run.Matches + 1, Asserted: m.assertedFlags(), Ikemen100Bugs: m.Setup.Ikemen100Bugs}
-	cfg.MatchInfo = evaluator.MatchInfo{StageEdges: m.cam.stageEdges, StageTime: m.stageTicks, TimeTotal: m.Setup.Run.Ticks, Stage: m.stageInfo}
+	cfg := engine.TickConfig{Bounds: &m.Bounds, Limits: &m.limits, Screen: m.Screen(), Camera: m.EngineCamera(), FollowCamera: m.followTargets, ViewLimits: m.cam.viewLimits, Tick: m.tick, ComboWindow: engine.DefaultComboWindow, HomeSide: m.Setup.HomeSide, MatchNo: m.Setup.Run.Matches + 1, Asserted: m.assertedFlags(), Ikemen100Bugs: m.Setup.Ikemen100Bugs}
+	cfg.MatchInfo = evaluator.MatchInfo{StageEdges: m.cam.stageEdges, StageTime: m.stageTicks, TimeTotal: m.Setup.Run.Ticks, Stage: m.stageInfo, Background: background{m.background}, ChangeStage: m.changeStage}
+	if !stageFrozen {
+		// The stage moves before the characters (v1.0.0, system.go): they read and change the tick it shows.
+		m.background.Step()
+	}
 	for side := range cfg.MatchInfo.DecisiveRound {
 		cfg.MatchInfo.DecisiveRound[side] = m.before().Wins[side] >= m.WinsNeeded(side)-1
 	}
@@ -1300,14 +1325,10 @@ func (m *Match) nextCameraFrame() {
 // (bytecode.go:2539). The ground is the stage's alignment alone until the first
 // step has set zoff (camera.go:276-284).
 func (m *Match) EngineCamera() evaluator.Camera {
-	ground := m.cam.ground
-	if !m.camState.Stepped {
-		ground = m.cam.shift
-	}
 	return evaluator.Camera{
 		Pos:         [2]float64{m.camState.X, m.camState.Y},
 		Zoom:        m.camState.Scale * m.cam.field,
-		GroundLevel: ground,
+		GroundLevel: m.cam.shift + m.camState.Ground,
 		YCorrection: -m.cam.shift,
 	}
 }
@@ -1648,3 +1669,6 @@ func (m *Match) warmSounds() {
 		}
 	}
 }
+
+// Stage is the match's own stage, as the characters have left it. Only a character changes it, through ModifyStageVar.
+func (m *Match) Stage() *stage.Stage { return m.stage }

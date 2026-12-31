@@ -64,7 +64,6 @@ func newStageProgram() (stageProgram, error) {
 // stageModel is a 3D stage uploaded to the GPU.
 type stageModel struct {
 	src           *model3d.Stage
-	view          model3d.StageView
 	vao, vbo, ibo uint32
 	textures      []*Texture
 	// matrixTex holds the frame's matrices; worlds is its reused source, padded
@@ -121,8 +120,8 @@ func halve(img *image.RGBA) *image.RGBA {
 // uploadStage uploads the vertices, the indices and the textures of s, which
 // it releases the decoded images of. It runs when a match is prepared, never
 // in a frame.
-func (w *Window) uploadStage(s *model3d.Stage, view model3d.StageView) *stageModel {
-	m := &stageModel{src: s, view: view}
+func (w *Window) uploadStage(s *model3d.Stage) *stageModel {
+	m := &stageModel{src: s}
 	gl.GenVertexArrays(1, &m.vao)
 	gl.BindVertexArray(m.vao)
 	gl.GenBuffers(1, &m.vbo)
@@ -223,14 +222,14 @@ func deleteStage(m *stageModel) {
 	}
 }
 
-// StageModel draws m for the camera cam, over what is drawn: the stage's
+// StageModel draws m for the camera's matrix viewProj, over what is drawn: the stage's
 // PalFX is tint (multiplication and addition), applied after the gamma. The
 // layers -1 and 0 are drawn behind the fighters, layer 1 in front of them
 // (front). The depth is its own: it is cleared first. The state the sprite
 // batch draws with is restored. ticks is the stage's own clock (Match.StageTicks):
 // the model's animations are played to it, and the matrices and the morphed
 // vertices go to the GPU only when something moved.
-func (w *Window) StageModel(m *stageModel, cam model3d.StageCamera, mul, add [3]float32, front bool, ticks int) {
+func (w *Window) StageModel(m *stageModel, viewProj [16]float32, mul, add [3]float32, front bool, ticks int) {
 	groups := m.src.Between(model3d.StageLayerFirst, 0)
 	if front {
 		groups = m.src.Between(model3d.StageLayerLast, model3d.StageLayerLast)
@@ -240,7 +239,6 @@ func (w *Window) StageModel(m *stageModel, cam model3d.StageCamera, mul, add [3]
 	}
 	w.Flush()
 	m.src.Update(ticks, m.worlds)
-	viewProj := m.view.Matrix(cam)
 	gl.UseProgram(w.stage.program)
 	gl.UniformMatrix4fv(w.stage.viewProj, 1, false, &viewProj[0])
 	gl.Uniform4f(w.stage.tintMul, mul[0], mul[1], mul[2], 1)

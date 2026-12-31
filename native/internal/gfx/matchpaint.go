@@ -75,9 +75,9 @@ func (r *Renderer) loadStageModel() {
 		deleteStage(r.stage)
 		r.stage = nil
 	}
-	model, view := r.matchView.StageModel()
+	model := r.matchView.StageModel()
 	if model != nil {
-		r.stage = r.win.uploadStage(model, view)
+		r.stage = r.win.uploadStage(model)
 	}
 }
 
@@ -116,7 +116,7 @@ func (r *Renderer) paintMatch(f *game.Flow, l *matchview.List) {
 			w.NoClip()
 		case matchview.OpStageModel:
 			s := &l.Stage
-			w.StageModel(r.stage, s.Camera, s.Mul, s.Add, op.Front, s.Ticks)
+			w.StageModel(r.stage, s.View.Matrix(s.Camera), s.Mul, s.Add, op.Front, s.Ticks)
 		case matchview.OpLifebar:
 			r.lifebar.paintLayer(w, op.Layer, &r.faces)
 		}

@@ -36,6 +36,8 @@ type lazyLoad struct {
 	effects map[int]*effectsSheet
 	// missing are the sprites that could not be decoded, tried once.
 	missing map[Key]struct{}
+	// decodesAtOnce is for a host that waits for a stage sprite's pixels, where another queues them.
+	decodesAtOnce bool
 	// stageFile and stageAxes are the stage's sprite sheet and the axis of each
 	// of its sprites, when its pixels are decoded where they are first drawn.
 	stageFile *bytes.Reader
@@ -186,9 +188,14 @@ func (l *lazyLoad) loadStageSprite(v *View, k Key) bool {
 	if !found || size[0] == 0 || size[1] == 0 {
 		return false
 	}
+	if l.decodesAtOnce && !l.decodeStageSprite(k) {
+		return false
+	}
 	axis := l.stageAxes[ref]
 	v.sizes[k] = Size{W: size[0], H: size[1], HeaderW: size[0], AxisX: axis[0], AxisY: axis[1], HasAxis: true}
-	l.stageQueue = append(l.stageQueue, k)
+	if !l.decodesAtOnce {
+		l.stageQueue = append(l.stageQueue, k)
+	}
 	return true
 }
 
@@ -253,8 +260,9 @@ func (v *View) DecodeStage(budget time.Duration) int {
 }
 
 // decodeStageSprite decodes the stage's sprite k, with palette index 0
-// transparent or, for the sheet of the layers drawn with mask -1, opaque.
-func (l *lazyLoad) decodeStageSprite(k Key) {
+// transparent or, for the sheet of the layers drawn with mask -1, opaque; false
+// when it cannot be.
+func (l *lazyLoad) decodeStageSprite(k Key) bool {
 	var px []color.RGBA
 	var wd, ht int
 	var err error
@@ -264,9 +272,10 @@ func (l *lazyLoad) decodeStageSprite(k Key) {
 		px, wd, ht, err = spritepx.Unmasked(l.stageFile, k.Group, k.Image)
 	}
 	if err != nil || wd == 0 || ht == 0 {
-		return
+		return false
 	}
 	l.upload(k, px, wd, ht)
+	return true
 }
 
 // fetch decodes the sprite k into the view; false when it cannot be.

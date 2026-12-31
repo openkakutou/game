@@ -192,7 +192,7 @@ func TestMatch_AThreeDBodyLeavesATrailOfItsPoses(t *testing.T) {
 func TestMatch_AThreeDBodyIsReflectedWithItsPaletteEffect(t *testing.T) {
 	v, f := mannequinFlow(t)
 	f.Match.FighterContext(1).PalFX = evaluator.PalFX{Time: 50, Mul: [3]int{256, 128, 256}, Add: [3]int{100, 0, -180}}
-	f.Stage.Reflection = stage.Reflection{FighterImage: stage.FighterImage{Intensity: 128, Color: stage.RGB{R: 255, G: 255, B: 255}, XScale: 1, YScale: 1, YDelta: 1}}
+	f.Match.Stage().Reflection = stage.Reflection{FighterImage: stage.FighterImage{Intensity: 128, Color: stage.RGB{R: 255, G: 255, B: 255}, XScale: 1, YScale: 1, YDelta: 1}}
 	var l List
 	v.Match(&l, f)
 	drawn := bodyOps(&l, 1, ShadePalFX)

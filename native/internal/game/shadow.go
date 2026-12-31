@@ -121,6 +121,9 @@ type imageSpot struct {
 	// shear moves each row of the body along x by its height over the ground,
 	// above the anchor's own (the stage's xshear).
 	shear, above float64
+	// slantScale is how much of the body's height slants: all of it for a shadow, what its y scale leaves for a
+	// reflection (v1.0.0, anim.go:1638, 1909).
+	slantScale float64
 }
 
 // laid moves the corners of the body's sprite, anchored at (bx, by), to the
@@ -132,7 +135,7 @@ type imageSpot struct {
 // slanted as it stands, where Ikemen GO works them a little otherwise.
 func (s imageSpot) laid(body [4][2]float64, bx, by float64) [4][2]float64 {
 	for i, p := range body {
-		slant := s.shear * (p[1] - by - s.above)
+		slant := s.shear * ((p[1]-by)*s.slantScale - s.above)
 		body[i] = [2]float64{s.ax + (p[0]-bx)*s.xscale + slant, s.ay - (p[1]-by)*s.yscale}
 	}
 	return body
@@ -390,6 +393,7 @@ func (m *Match) castOf(dst []Cast, c caster) []Cast {
 		fade := fadeFactor(img.FighterImage, unit, above)
 		if fade < 1 && intensity > 0 {
 			spot := m.imageSpot(img.FighterImage, c, reflectMod, bx, by, unit)
+			spot.slantScale = math.Abs(spot.yscale)
 			r := base
 			r.Kind = CastReflection
 			r.Corners, r.Anchor = spot.laid(body, bx, by), [2]float64{spot.ax, spot.ay}
@@ -438,17 +442,11 @@ func (m *Match) shadowTint(img stage.FighterImage, c caster, mod evaluator.Shado
 		intensity = mod.Intensity
 	}
 	rgb := [3]int{img.Color.R, img.Color.G, img.Color.B}
-	if m.BlackShadow {
-		rgb = [3]int{}
-	}
 	stageColour := true
 	if c.own {
 		rgb, stageColour = packedShadow(c.shadowColour)
 		if stageColour {
 			rgb = [3]int{img.Color.R, img.Color.G, img.Color.B}
-			if m.BlackShadow {
-				rgb = [3]int{}
-			}
 		}
 	}
 	if mod.HasColor {
@@ -481,7 +479,7 @@ func (m *Match) imageSpot(img stage.FighterImage, c caster, mod evaluator.Shadow
 		ax:     bx + img.OffsetX + match.ToCommon(mod.Offset[0], scl),
 		ay:     -height*yscale + c.shadowDrop + match.ToCommon(mod.Offset[1], scl) + img.OffsetY,
 		xscale: xscale, yscale: yscale,
-		shear: img.XShear, above: c.ground - by,
+		shear: img.XShear, slantScale: 1, above: c.ground - by,
 	}
 }
 

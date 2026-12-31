@@ -1,4 +1,4 @@
-package game
+package spritepx
 
 import (
 	"bytes"
@@ -47,10 +47,10 @@ func unmaskedV2Sheet(t *testing.T) *bytes.Reader {
 // Ikemen GO draws a layer with mask -1 opaque, palette index 0 in its own
 // colour (sprite_lib.frag.glsl:126-133 @ 54d4148a); the plain decoding gives
 // that index (0, 0, 0, 0).
-func TestUnmaskedSpritePixels_KeepsThePaletteColourOfIndexZeroOpaque(t *testing.T) {
+func TestUnmasked_KeepsThePaletteColourOfIndexZeroOpaque(t *testing.T) {
 	want := []color.RGBA{{R: 7, G: 8, B: 9, A: 255}, {R: 10, A: 255}}
 	for name, sheet := range map[string]*bytes.Reader{"SFF v1": unmaskedV1Sheet(t), "SFF v2": unmaskedV2Sheet(t)} {
-		got, w, h, err := UnmaskedSpritePixels(sheet, 0, 0)
+		got, w, h, err := Unmasked(sheet, 0, 0)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -60,8 +60,8 @@ func TestUnmaskedSpritePixels_KeepsThePaletteColourOfIndexZeroOpaque(t *testing.
 	}
 }
 
-func TestUnmaskedSpritePixels_ReportsAMissingSprite(t *testing.T) {
-	if _, _, _, err := UnmaskedSpritePixels(unmaskedV1Sheet(t), 9, 9); err == nil {
+func TestUnmasked_ReportsAMissingSprite(t *testing.T) {
+	if _, _, _, err := Unmasked(unmaskedV1Sheet(t), 9, 9); err == nil {
 		t.Error("a sprite the sheet lacks gave no error")
 	}
 }

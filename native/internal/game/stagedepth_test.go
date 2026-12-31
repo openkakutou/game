@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/openkakutou/engine/v2/match"
+	"github.com/openkakutou/stage"
 )
 
 // The stage's [Scaling] and depth bounds as system.go:2114-2146 and
@@ -52,7 +53,8 @@ func TestStageDepth(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got := StageDepths(layersStage(t, tc.def))[tc.slot]
+			st := settledStage(*layersStage(t, tc.def))
+			got := StageDepths(&st, st.PlayerStartZ, fieldScale(st.Scaling))[tc.slot]
 			if got != tc.want {
 				t.Errorf("depth %+v, want %+v", got, tc.want)
 			}
@@ -61,7 +63,7 @@ func TestStageDepth(t *testing.T) {
 }
 
 func TestStageDepths_CoversEverySlot(t *testing.T) {
-	if n := len(StageDepths(layersStage(t, "[BGDef]\n"))); n != match.MaxPlayers {
+	if n := len(StageDepths(layersStage(t, "[BGDef]\n"), stage.PlayerStartZ{}, 1)); n != match.MaxPlayers {
 		t.Errorf("%d depths, want %d", n, match.MaxPlayers)
 	}
 }

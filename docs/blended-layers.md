@@ -27,7 +27,7 @@ With A the sprite pixel's alpha, C its colour, B what is behind it, `s = src/255
 
 A pass whose weight is 0 is not drawn. Each pass is clamped to 0..1 by the framebuffer. The frame's scene carries each pass of each tile as one op (see `appendScene`: the sprite's sheet, group and image, a shade, a blend and a colour whose alpha is the weight), at most two passes a layer.
 
-`masked` false is Ikemen GO's `mask -1`, the default of a normal or parallax layer that has no `mask` key and no `trans`: palette index 0 is drawn opaque in its own colour. The pixels of such a layer come from `game.UnmaskedSpritePixels` (the scene's sheet `-4`, which `matchSprites` hands over): every alpha 255, and, for an SFF v1 sheet, the palette's colour 0, which the plain decoding gives as (0, 0, 0, 0).
+`masked` false is Ikemen GO's `mask -1`, the default of a normal or parallax layer that has no `mask` key and no `trans`: palette index 0 is drawn opaque in its own colour. The pixels of such a layer come from `spritepx.Unmasked` (the scene's sheet `-4`, which `matchSprites` hands over): every alpha 255, and, for an SFF v1 sheet, the palette's colour 0, which the plain decoding gives as (0, 0, 0, 0).
 
 ## Native (`native/internal/gfx`)
 

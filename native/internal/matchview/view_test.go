@@ -93,6 +93,41 @@ func TestLoad_HandsOverTheFightersAndTheStageSprites(t *testing.T) {
 	}
 }
 
+// A character may give an element of the stage a sprite, or a blend and so another mask, that no element had as the
+// match started: it is decoded when it is first drawn.
+func TestLoad_AnElementChangedDuringTheMatchIsStillDrawn(t *testing.T) {
+	for name, change := range map[string]func(*stage.BGElement){
+		"nothing":        func(*stage.BGElement) {},
+		"another blend":  func(e *stage.BGElement) { add := "add"; e.Trans = &add },
+		"another sprite": func(e *stage.BGElement) { e.Sprite = stage.SpriteRef{Group: 0, Image: 1} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			st, err := game.LoadStage(os.DirFS(reference), "stages/stage0.def")
+			if err != nil {
+				t.Fatal(err)
+			}
+			st.Elements = st.Elements[:1]
+			v, f, uploaded := kfmFlowOn(t, 3, st)
+			change(&f.Match.Stage().Elements[0])
+			var l List
+			v.Match(&l, f)
+			drawn := false
+			for _, op := range l.Ops {
+				if op.Kind != OpLayerTiles {
+					continue
+				}
+				drawn = true
+				if _, has := uploaded[op.Sprite]; !has {
+					t.Errorf("%v is drawn without its pixels", op.Sprite)
+				}
+			}
+			if !drawn {
+				t.Error("the element is not drawn")
+			}
+		})
+	}
+}
+
 // The stage is drawn first, then the fighters, the second player's under the
 // first's (Ikemen GO draws the one added first on top).
 func TestMatch_DrawsTheStageThenTheFightersInDrawOrder(t *testing.T) {
@@ -176,7 +211,7 @@ func TestMatch_PlacesAFightersSpriteAtItsPositionLessItsAxis(t *testing.T) {
 // it nor its ghost (anim.go:859-860, 1054-1138, 1405-1410, 1781, v1.0.0).
 func TestMatch_ASuperPauseDarkensAllButTheOneThatAskedForIt(t *testing.T) {
 	v, f, _ := kfmFlow(t, 60)
-	f.Stage.Reflection.Intensity = 128
+	f.Match.Stage().Reflection.Intensity = 128
 	var plain, dark List
 	f.Match.State.SuperTime, f.Match.State.SuperBrightness = 10, 0.25
 	f.Match.FighterContext(0).UndarkenedTime = 5
@@ -298,7 +333,7 @@ func TestMatch_AnEnvColorHidesTheBarsAndTheShadowsNotWhatIsOnTop(t *testing.T) {
 func TestMatch_AReflectionTakesTheWholePaletteEffectOfItsBody(t *testing.T) {
 	v, f, _ := kfmFlow(t, 60)
 	f.Match.FighterContext(1).PalFX = evaluator.PalFX{Time: 50, Color: 0, Hue: 0.25, Mul: [3]int{256, 128, 256}, Add: [3]int{100, 0, -180}}
-	f.Stage.Reflection = stage.Reflection{FighterImage: stage.FighterImage{Intensity: 128, Color: stage.RGB{R: 255, G: 255, B: 51}, XScale: 1, YScale: 1, YDelta: 1}}
+	f.Match.Stage().Reflection = stage.Reflection{FighterImage: stage.FighterImage{Intensity: 128, Color: stage.RGB{R: 255, G: 255, B: 51}, XScale: 1, YScale: 1, YDelta: 1}}
 	var l List
 	v.Match(&l, f)
 	want := f.Match.FighterTint(1)
@@ -644,7 +679,7 @@ func TestMatch_TheClsnViewOutlinesEveryBoxWhenAskedFor(t *testing.T) {
 // only when the stage asks for the second.
 func TestMatch_ShadowsAreDrawnUnderTheFighters(t *testing.T) {
 	v, f, _ := kfmFlow(t, 60)
-	f.Stage.Shadow.Intensity, f.Stage.Shadow.XScale, f.Stage.Shadow.YScale, f.Stage.Shadow.YDelta = 96, 1, 0.3, 1
+	f.Match.Stage().Shadow.Intensity, f.Match.Stage().Shadow.XScale, f.Match.Stage().Shadow.YScale, f.Match.Stage().Shadow.YDelta = 96, 1, 0.3, 1
 	var l List
 	v.Match(&l, f)
 	shadows, firstShadow, firstFighter := 0, -1, -1
@@ -671,7 +706,7 @@ func TestMatch_ShadowsAreDrawnUnderTheFighters(t *testing.T) {
 // it are reused.
 func TestMatch_AllocatesNothingOnceWarm(t *testing.T) {
 	v, f, _ := kfmFlow(t, 60)
-	f.Stage.Shadow.Intensity, f.Stage.Shadow.XScale, f.Stage.Shadow.YScale, f.Stage.Shadow.YDelta = 96, 1, 0.3, 1
+	f.Match.Stage().Shadow.Intensity, f.Match.Stage().Shadow.XScale, f.Match.Stage().Shadow.YScale, f.Match.Stage().Shadow.YDelta = 96, 1, 0.3, 1
 	f.ClsnDisplay = true
 	var l List
 	v.Match(&l, f)
@@ -682,7 +717,7 @@ func TestMatch_AllocatesNothingOnceWarm(t *testing.T) {
 
 func BenchmarkMatch_ComposesAFrame(b *testing.B) {
 	v, f, _ := kfmFlow(b, 200)
-	f.Stage.Shadow.Intensity, f.Stage.Shadow.XScale, f.Stage.Shadow.YScale, f.Stage.Shadow.YDelta = 96, 1, 0.3, 1
+	f.Match.Stage().Shadow.Intensity, f.Match.Stage().Shadow.XScale, f.Match.Stage().Shadow.YScale, f.Match.Stage().Shadow.YDelta = 96, 1, 0.3, 1
 	var l List
 	v.Match(&l, f)
 	b.ReportAllocs()
@@ -850,7 +885,7 @@ func TestMatch_AThrownFighterIsDrawnWithItsOwnSprites(t *testing.T) {
 // The shadow of a thrown fighter is cast from its own sprites too.
 func TestMatch_AThrownFightersShadowIsCastFromItsOwnSprites(t *testing.T) {
 	v, f, _ := kfmFlow(t, 60)
-	f.Stage.Shadow.Intensity, f.Stage.Shadow.XScale, f.Stage.Shadow.YScale, f.Stage.Shadow.YDelta = 96, 1, 0.3, 1
+	f.Match.Stage().Shadow.Intensity, f.Match.Stage().Shadow.XScale, f.Match.Stage().Shadow.YScale, f.Match.Stage().Shadow.YDelta = 96, 1, 0.3, 1
 	f.Match.FighterContext(1).Drawn = evaluator.DrawnAnim{No: 0, Time: 19, FromOpponent: true}
 	var l List
 	v.Match(&l, f)
@@ -1138,8 +1173,7 @@ func TestMatch_TheFightersFollowTheElementOfZOffsetLink(t *testing.T) {
 // v1.0.0).
 func TestMatch_AColouredShadowIsTakenAtItsWeightTwice(t *testing.T) {
 	v, f, _ := kfmFlow(t, 60)
-	f.Stage.Shadow = stage.FighterImage{Intensity: 102, XScale: 1, YScale: 0.3, YDelta: 1, Color: stage.RGB{R: 255, G: 51}}
-	f.Match.BlackShadow = false
+	f.Match.Stage().Shadow = stage.FighterImage{Intensity: 102, XScale: 1, YScale: 0.3, YDelta: 1, Color: stage.RGB{R: 255, G: 51}}
 	var l List
 	v.Match(&l, f)
 	for _, op := range l.Ops {

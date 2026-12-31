@@ -1,0 +1,642 @@
+; What a character reads of its stage's background with StageBGVar, one value a tick written in the score as probe.cns
+; does, and how it changes it with ModifyStageBG and ModifyBGCtrl, through three short rounds.
+; NAME-probe-background.def adds it to a character.
+[Statedef -3]
+
+[State -3, probe 0]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 0
+value = (StageBGVar(5, 0, actionno)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 1]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 1
+value = (StageBGVar(5, 0, delta.x)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 2]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 2
+value = (StageBGVar(5, 0, delta.y)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 3]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 3
+value = (StageBGVar(5, 0, id)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 4]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 4
+value = (StageBGVar(5, 0, layerno)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 5]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 5
+value = (StageBGVar(5, 0, pos.x)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 6]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 6
+value = (StageBGVar(5, 0, pos.y)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 7]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 7
+value = (StageBGVar(5, 0, start.x)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 8]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 8
+value = (StageBGVar(5, 0, start.y)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 9]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 9
+value = (StageBGVar(5, 0, tile.x)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 10]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 10
+value = (StageBGVar(5, 0, tile.y)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 11]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 11
+value = (StageBGVar(5, 0, velocity.x)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 12]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 12
+value = (StageBGVar(5, 0, velocity.y)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 13]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 13
+value = (StageBGVar(5, 1, actionno)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 14]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 14
+value = (StageBGVar(5, 1, delta.x)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 15]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 15
+value = (StageBGVar(5, 1, delta.y)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 16]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 16
+value = (StageBGVar(5, 1, id)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 17]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 17
+value = (StageBGVar(5, 1, layerno)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 18]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 18
+value = (StageBGVar(5, 1, pos.x)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 19]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 19
+value = (StageBGVar(5, 1, pos.y)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 20]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 20
+value = (StageBGVar(5, 1, start.x)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 21]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 21
+value = (StageBGVar(5, 1, start.y)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 22]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 22
+value = (StageBGVar(5, 1, tile.x)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 23]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 23
+value = (StageBGVar(5, 1, tile.y)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 24]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 24
+value = (StageBGVar(5, 1, velocity.x)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 25]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 25
+value = (StageBGVar(5, 1, velocity.y)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 26]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 26
+value = (StageBGVar(6, 0, actionno)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 27]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 27
+value = (StageBGVar(6, 0, delta.x)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 28]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 28
+value = (StageBGVar(6, 0, delta.y)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 29]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 29
+value = (StageBGVar(6, 0, id)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 30]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 30
+value = (StageBGVar(6, 0, layerno)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 31]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 31
+value = (StageBGVar(6, 0, pos.x)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 32]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 32
+value = (StageBGVar(6, 0, pos.y)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 33]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 33
+value = (StageBGVar(6, 0, start.x)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 34]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 34
+value = (StageBGVar(6, 0, start.y)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 35]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 35
+value = (StageBGVar(6, 0, tile.x)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 36]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 36
+value = (StageBGVar(6, 0, tile.y)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 37]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 37
+value = (StageBGVar(6, 0, velocity.x)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 38]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 38
+value = (StageBGVar(6, 0, velocity.y)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 39]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 39
+value = (StageBGVar(101, 0, actionno)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 40]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 40
+value = (StageBGVar(101, 0, delta.x)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 41]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 41
+value = (StageBGVar(101, 0, delta.y)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 42]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 42
+value = (StageBGVar(101, 0, id)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 43]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 43
+value = (StageBGVar(101, 0, layerno)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 44]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 44
+value = (StageBGVar(101, 0, pos.x)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 45]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 45
+value = (StageBGVar(101, 0, pos.y)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 46]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 46
+value = (StageBGVar(101, 0, start.x)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 47]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 47
+value = (StageBGVar(101, 0, start.y)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 48]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 48
+value = (StageBGVar(101, 0, tile.x)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 49]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 49
+value = (StageBGVar(101, 0, tile.y)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 50]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 50
+value = (StageBGVar(101, 0, velocity.x)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 51]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 51
+value = (StageBGVar(101, 0, velocity.y)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 52]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 52
+value = (StageBGVar(7, 0, actionno)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 53]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 53
+value = (StageBGVar(7, 0, delta.x)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 54]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 54
+value = (StageBGVar(7, 0, delta.y)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 55]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 55
+value = (StageBGVar(7, 0, id)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 56]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 56
+value = (StageBGVar(7, 0, layerno)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 57]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 57
+value = (StageBGVar(7, 0, pos.x)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 58]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 58
+value = (StageBGVar(7, 0, pos.y)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 59]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 59
+value = (StageBGVar(7, 0, start.x)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 60]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 60
+value = (StageBGVar(7, 0, start.y)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 61]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 61
+value = (StageBGVar(7, 0, tile.x)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 62]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 62
+value = (StageBGVar(7, 0, tile.y)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 63]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 63
+value = (StageBGVar(7, 0, velocity.x)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 64]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 64
+value = (StageBGVar(7, 0, velocity.y)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 65]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 65
+value = (NumStageBG) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 66]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 66
+value = (NumStageBG(5) * 10 + NumStageBG(99)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 67]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 67
+value = (StageBGVar(99, 0, pos.x)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 68]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 68
+value = ((StageBGVar(5, 2, id) = 0) + 10 * (StageBGVar(5, 2, id) != 0)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 69]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 69
+value = (StageBGVar(-1, 3, start.x)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, probe 70]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 71 = 70
+value = (enemy, StageBGVar(5, 0, pos.x)) * 100 - Score
+ignorehitpause = 1
+
+[State -3, another action]
+type = ModifyStageBG
+triggerall = !IsHelper
+trigger1 = GameTime = 60 && TeamSide = 1
+id = 101
+actionno = 11
+ignorehitpause = 1
+
+[State -3, an action the stage has not]
+type = ModifyStageBG
+triggerall = !IsHelper
+trigger1 = GameTime = 70 && TeamSide = 1
+id = 5
+actionno = 11
+ignorehitpause = 1
+
+[State -3, one block of the two]
+type = ModifyStageBG
+triggerall = !IsHelper
+trigger1 = GameTime = 80 && TeamSide = 1
+id = 5
+index = 1
+delta.x = .5
+delta.y = .25
+start.y = 20
+ignorehitpause = 1
+
+[State -3, both blocks]
+type = ModifyStageBG
+triggerall = !IsHelper
+trigger1 = GameTime = 110 && TeamSide = 1
+id = 5
+velocity.x = -.5
+velocity.y = .125
+ignorehitpause = 1
+
+[State -3, moved]
+type = ModifyStageBG
+triggerall = !IsHelper
+trigger1 = GameTime = 140 && TeamSide = 1
+id = 5
+index = 0
+pos.x = -40
+pos.y = 12
+ignorehitpause = 1
+
+[State -3, half seen]
+type = ModifyStageBG
+triggerall = !IsHelper
+trigger1 = GameTime = 170 && TeamSide = 1
+id = 101
+trans = addalpha
+alpha = 128,128
+ignorehitpause = 1
+
+[State -3, the follower hidden]
+type = ModifyBGCtrl
+triggerall = !IsHelper
+trigger1 = GameTime = 200 && TeamSide = 1
+id = 301
+time = 0,9999
+value = 0
+ignorehitpause = 1
+
+[State -3, in front]
+type = ModifyStageBG
+triggerall = !IsHelper
+trigger1 = GameTime = 230 && TeamSide = 1
+id = 5
+index = 0
+layerno = 1
+ignorehitpause = 1
+
+[State -3, wider]
+type = ModifyStageBG
+triggerall = !IsHelper
+trigger1 = GameTime = 260 && TeamSide = 1
+id = 5
+index = 1
+scalestart = .2,.1
+ignorehitpause = 1
+
+[State -3, the wave larger and slower]
+type = ModifyBGCtrl
+triggerall = !IsHelper
+trigger1 = GameTime = 290 && TeamSide = 1
+id = 302
+time = 0,0,40
+x = 9
+value = 9,120,30
+ignorehitpause = 1
+
+[State -3, the jump longer]
+type = ModifyBGCtrl
+triggerall = !IsHelper
+trigger1 = GameTime = 320 && TeamSide = 1
+id = 303
+time = 50,60
+x = -3
+ignorehitpause = 1
+
+[State -3, another sprite]
+type = ModifyStageBG
+triggerall = !IsHelper
+trigger1 = GameTime = 330 && TeamSide = 1
+id = 6
+spriteno = 0,0
+start.x = 0
+ignorehitpause = 1
+
+[State -3, the follower shown]
+type = ModifyBGCtrl
+triggerall = !IsHelper
+trigger1 = GameTime = 700 && TeamSide = 1
+id = 301
+value = 1
+ignorehitpause = 1
+
+[State -3, half seen no more]
+type = ModifyStageBG
+triggerall = !IsHelper
+trigger1 = GameTime = 730 && TeamSide = 1
+id = 101
+trans = none
+ignorehitpause = 1
+
+[State -3, nobody]
+type = ModifyStageBG
+triggerall = !IsHelper
+trigger1 = GameTime = 760 && TeamSide = 1
+id = 99
+actionno = 1
+ignorehitpause = 1
+
+[State -3, each round is short]
+type = LifeSet
+triggerall = !IsHelper
+trigger1 = RoundState = 2 && TeamSide = 2 && GameTime % 400 = 0
+value = 0
+ignorehitpause = 1

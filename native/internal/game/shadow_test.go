@@ -55,11 +55,23 @@ func TestImageSpot_ShadowIsTheSpriteUpsideDownBelowTheFeetAtTheStagesScale(t *te
 func TestImageSpot_AStagesXShearSlantsTheShadowFromTheGround(t *testing.T) {
 	body := SpriteCorners(stillFrame(air.Frame{}), SpriteSize{W: 40, H: 80, MirrorW: 40, AxisX: 20, AxisY: 80}, match.FacingRight, [2]float64{1, 1}, 0, 100, -10, [2]float64{1, 1})
 	for _, yscale := range []float64{0.4, -0.4} {
-		got := imageSpot{ax: 100, ay: 4, xscale: 1, yscale: yscale, shear: 0.5, above: 10}.laid(body, 100, -10)
+		got := imageSpot{ax: 100, ay: 4, xscale: 1, yscale: yscale, shear: 0.5, slantScale: 1, above: 10}.laid(body, 100, -10)
 		for i, want := range []float64{80 - 45, 120 - 45, 120 - 5, 80 - 5} {
 			if !near(got[i][0], want) {
 				t.Errorf("y scale %v: corner %d at x %v, want %v", yscale, i, got[i][0], want)
 			}
+		}
+	}
+}
+
+// A reflection slants by its height on the screen (anim.go:1909 @ v1.0.0): at a y scale of 0.5 the same row goes half as
+// far, the height of the feet over the ground counting whole.
+func TestImageSpot_AReflectionSlantsByItsScaledHeight(t *testing.T) {
+	body := SpriteCorners(stillFrame(air.Frame{}), SpriteSize{W: 40, H: 80, MirrorW: 40, AxisX: 20, AxisY: 80}, match.FacingRight, [2]float64{1, 1}, 0, 100, -10, [2]float64{1, 1})
+	got := imageSpot{ax: 100, ay: 4, xscale: 1, yscale: 0.5, shear: 0.5, slantScale: 0.5, above: 10}.laid(body, 100, -10)
+	for i, want := range []float64{80 - 25, 120 - 25, 120 - 5, 80 - 5} {
+		if !near(got[i][0], want) {
+			t.Errorf("corner %d at x %v, want %v", i, got[i][0], want)
 		}
 	}
 }
@@ -250,9 +262,6 @@ func TestFlow_AMatchOnAStageWithNoShadowSectionCastsTheDefaultShadows(t *testing
 	casts := f.Match.Casts(nil)
 	if len(casts) != 2 || casts[0].Kind != CastShadow || !near(casts[0].Weight, 128.0/255) {
 		t.Errorf("casts = %+v, want the two default shadows", casts)
-	}
-	if f.Match.BlackShadow {
-		t.Error("the test stage is not a MUGEN 1.1 one")
 	}
 }
 

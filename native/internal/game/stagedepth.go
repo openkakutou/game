@@ -47,18 +47,17 @@ func (d StageDepth) Place(x, y float64, feet [2]float64, ground float64) (float6
 
 // StageDepths is the depth each slot fights at: its [PlayerInfo] pNstartz
 // between topbound and botbound (char.go:7753, 10351-10365 @ 54d4148a), drawn
-// by the [Scaling] in effect (system.go:2114-2146).
+// by the [Scaling] in effect (system.go:2114-2146), field being the camera's.
 // shortcut: a fighter keeps its start's depth, the engine having no z axis; it
 // neither walks in depth nor misses a blow by it.
-func StageDepths(st *stage.Stage) [match.MaxPlayers]StageDepth {
-	scaling := stage.ResolveScaling(*st)
+func StageDepths(st *stage.Stage, z stage.PlayerStartZ, field float64) [match.MaxPlayers]StageDepth {
+	scaling := st.Scaling
 	unit := FighterScale(st)
 	top, bottom := st.StageBoundaries.TopBound*unit, st.StageBoundaries.BottomBound*unit
-	z := st.PlayerStartZ
 	var depths [match.MaxPlayers]StageDepth
 	for slot, start := range [match.MaxPlayers]int{z.P1, z.P2, z.P3, z.P4, z.P5, z.P6, z.P7, z.P8} {
 		at := min(max(float64(start)*unit, top), bottom)
-		depths[slot] = StageDepth{Scale: depthScale(scaling, at), Field: fieldScale(scaling)}
+		depths[slot] = StageDepth{Scale: depthScale(scaling, at), Field: field}
 		if top != bottom {
 			depths[slot].Open, depths[slot].Drop = true, at*scaling.DepthToScreen
 		}

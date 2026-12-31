@@ -70,14 +70,15 @@ func (v *View) Load(f *game.Flow, upload Upload) {
 	v.layers = game.NewStageLayers(f.Stage)
 	v.stageScale = game.StageScale(f.Stage, ViewWidth)
 	v.shift = game.StageGroundShift(f.Stage, v.stageScale, ViewHeight)
-	v.loadStageSprites(f, upload)
+	// A sprite nothing loaded here names (the frame of a thrower's animation the thrown fighter's sheet has too, an
+	// element of the stage a character changes) is decoded when it is first drawn.
+	v.lazy = newLazyLoad(f, upload, nil)
+	v.lazy.decodesAtOnce = true
+	v.loadStageSprites(f)
 	v.loadStageModel(f)
 	v.loadEffectsSprites(f, SheetCommon, upload)
 	v.loadEffectsSprites(f, SheetGoFx, upload)
 	v.loadFighterSprites(f, upload)
-	// A sprite no animation of the fighter names (the frame of a thrower's
-	// animation its own sheet has too) is decoded when it is first drawn.
-	v.lazy = newLazyLoad(f, upload, nil)
 }
 
 // openSprites reads the sprite file name of fsys, to hand to the sff reader.
@@ -249,70 +250,29 @@ func (v *View) loadStageModel(f *game.Flow) {
 		log.Printf("%s: stage model: %s", f.StageDefPath, note)
 	}
 	v.model = parsed
-	v.modelView = game.StageView3D(f.Stage)
 }
 
-// loadStageSprites uploads every sprite the stage's layers can show, from the
-// stage's own sheet, and tells the layers its size and axis. A missing sheet or
-// a sprite that cannot be read leaves its layer undrawn, as in Ikemen GO.
-func (v *View) loadStageSprites(f *game.Flow, upload Upload) {
-	path := game.StageSpritePath(f.FS, f.StageDefPath, f.Stage)
-	if path == "" {
-		return
-	}
-	file, err := openSprites(f.FS, path)
-	if err != nil {
-		return
-	}
-	groups, err := sff.Load(file)
-	if err != nil {
-		return
-	}
-	axes := map[stage.SpriteRef][2]int{}
-	for _, g := range groups {
-		for _, sp := range g.Sprites {
-			axes[stage.SpriteRef{Group: sp.Group, Image: sp.Image}] = [2]int{sp.AxisX, sp.AxisY}
-		}
-	}
-	load := func(ref stage.SpriteRef, masked bool) {
-		sheet := SheetStage
-		if !masked {
-			sheet = SheetStageOpaque
-		}
-		k := Key{sheet, ref.Group, ref.Image}
-		_, known := v.sizes[k]
-		if ref.IsBlank() || known {
-			return
-		}
-		var px []color.RGBA
-		var wd, ht int
-		var err error
-		if masked {
-			px, wd, ht, err = sff.ResolveSpritePixels(file, ref.Group, ref.Image, nil)
-		} else {
-			px, wd, ht, err = game.UnmaskedSpritePixels(file, ref.Group, ref.Image)
-		}
-		if err != nil || wd == 0 || ht == 0 {
-			return
-		}
-		upload(k, px, wd, ht)
-		axis := axes[ref]
-		v.sizes[k] = Size{W: wd, H: ht, HeaderW: wd, AxisX: axis[0], AxisY: axis[1], HasAxis: true}
-		v.layers.AddSprite(ref, wd, ht, axis[0], axis[1])
-	}
+// loadStageSprites uploads every sprite the stage's layers show as the match starts, from the stage's own sheet, and
+// tells the layers its size and axis. A missing sheet or a sprite that cannot be read leaves its layer undrawn, as in
+// Ikemen GO.
+func (v *View) loadStageSprites(f *game.Flow) {
+	v.lazy.openStage(v, f)
 	for _, e := range f.Stage.Elements {
-		// shortcut: the sheet an element's sprites are loaded in is the one its own
-		// action asks for; an anim controller giving it an action with another mask
-		// draws nothing for it. Upgrade by loading the other kind on demand.
 		var own stage.BGAnimation
 		if e.Type == stage.BGElementAnim {
 			own = f.Stage.Animations[e.ActionNumber]
 		}
-		masked := game.LayerBlendOf(e, own, 0).Masked
-		load(e.Sprite, masked)
-		if e.Type == stage.BGElementAnim {
-			for _, fr := range f.Stage.Animations[e.ActionNumber].Frames {
-				load(fr.Sprite, masked)
+		sheet := SheetStageOpaque
+		if game.LayerBlendOf(e, own, 0).Masked {
+			sheet = SheetStage
+		}
+		refs := []stage.SpriteRef{e.Sprite}
+		for _, fr := range own.Frames {
+			refs = append(refs, fr.Sprite)
+		}
+		for _, ref := range refs {
+			if !ref.IsBlank() {
+				v.size(Key{sheet, ref.Group, ref.Image})
 			}
 		}
 	}

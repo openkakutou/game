@@ -132,6 +132,8 @@ func (r *TileRun) Shape(tx, ty int) [6]float32 {
 // groups behind the fighters and the ones in front: the camera, the PalFX's
 // multiplication and addition, and the stage's own clock in ticks.
 type StageDraw struct {
+	// View is the camera's definition, which a character may change during the match.
+	View     model3d.StageView
 	Camera   model3d.StageCamera
 	Mul, Add [3]float32
 	Ticks    int
@@ -165,9 +167,8 @@ type View struct {
 	// layers places the stage's 2D layers, tick after tick: one simulation per match.
 	layers *game.StageLayers
 	// model is the match's 3D stage model, nil for a 2D stage or one whose
-	// model could not be read; modelView is its camera's definition.
+	// model could not be read.
 	model             *model3d.Stage
-	modelView         model3d.StageView
 	stageScale, shift float64
 
 	// casts and order are the buffers of the shadows and reflections, and of
@@ -194,15 +195,15 @@ func New() *View {
 // LoadedFor reports whether Load was called for m, the match it is composing.
 func (v *View) LoadedFor(m *game.Match) bool { return m != nil && v.loadedFor == m }
 
-// StageModel is the parsed 3D model of the loaded match's stage and its
-// camera's definition, nil for a 2D stage.
-func (v *View) StageModel() (*model3d.Stage, model3d.StageView) { return v.model, v.modelView }
+// StageModel is the parsed 3D model of the loaded match's stage, nil
+// for a 2D stage.
+func (v *View) StageModel() *model3d.Stage { return v.model }
 
 // SetStageModel gives the view the stage's 3D model, read elsewhere than by
 // Load (the web reads it once the page has fetched the file): the scene then
 // names it, from the next Match.
-func (v *View) SetStageModel(m *model3d.Stage, view model3d.StageView) {
-	v.model, v.modelView = m, view
+func (v *View) SetStageModel(m *model3d.Stage) {
+	v.model = m
 }
 
 // Match composes f's match into l: the whole picture of the fight, under the
@@ -212,7 +213,7 @@ func (v *View) Match(l *List, f *game.Flow) {
 	v.list = l
 	m := f.Match
 	v.light = float32(m.Brightness())
-	v.screenGround = game.GroundLine(f.Stage, v.stageScale, v.shift, game.DefaultGround)
+	v.screenGround = m.GroundLine(v.stageScale, v.shift)
 	v.camX, v.camY = game.ViewCamX(m), game.ViewCamY(m) // the match's camera, in view pixels, its height not yet zoomed
 	// The layers are placed for this tick's camera: the height already times the zoom.
 	v.layers.StepMatch(m)
