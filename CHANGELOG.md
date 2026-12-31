@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.97.0] - 2026-12-31
+
+### Added
+
+- Two more conditions characters can read, as in Ikemen GO v1.0.0: the state of an effect on screen, and whether two collision boxes overlap. A character that read one stopped the match.
+
+### Changed
+
+- Engine v2.138.0.
+
+### Fixed
+
+- A condition read on another fighter takes its arguments from the character that reads it, as in Ikemen GO v1.0.0.
+- A variable that a character writes in another fighter's is kept; it was lost.
+- The random numbers a character reads through another fighter follow those of the match; they were always the same.
+- A helper lying on the ground gets up sooner when its player presses a key, as in Ikemen GO v1.0.0.
+
 ## [0.96.0] - 2026-12-30
 
 ### Added
@@ -1268,7 +1285,8 @@ Fights follow the last stable release of Ikemen GO, v1.0.0, no longer a developm
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.96.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.97.0...HEAD
+[0.97.0]: https://github.com/openkakutou/game/compare/v0.96.0...v0.97.0
 [0.96.0]: https://github.com/openkakutou/game/compare/v0.95.0...v0.96.0
 [0.95.0]: https://github.com/openkakutou/game/compare/v0.94.0...v0.95.0
 [0.94.0]: https://github.com/openkakutou/game/compare/v0.93.0...v0.94.0

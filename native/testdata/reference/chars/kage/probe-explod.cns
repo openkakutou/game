@@ -1,0 +1,330 @@
+; Explods made, modified and removed every 36 ticks, and what ExplodVar reads of them in the same tick, one value a tick,
+; written in the score as probe.cns does. NAME-probe-explod.def adds it to a character.
+[Statedef -3]
+
+[State -3, all go]
+type = RemoveExplod
+triggerall = !IsHelper
+trigger1 = GameTime % 36 = 0
+ID = 900
+ignorehitpause = 1
+
+[State -3, one that flies]
+type = Explod
+triggerall = !IsHelper
+trigger1 = GameTime % 36 = 0
+ID = 900
+anim = 200
+pos = 40, -200
+postype = p1
+vel = 6, -10
+accel = 0.5, 0.25
+facing = -1
+bindtime = 1
+removetime = 36
+pausemovetime = 5
+scale = 0.5, 0.25
+sprpriority = 3
+ignorehitpause = 1
+
+[State -3, one on the screen]
+type = Explod
+triggerall = !IsHelper
+trigger1 = GameTime % 36 = 5
+ID = 900
+anim = 0
+pos = 100, 200
+postype = left
+vel = 4, 2
+bindtime = -1
+removetime = -1
+angle = 30
+ontop = 1
+ignorehitpause = 1
+
+[State -3, one of the enemy]
+type = Explod
+triggerall = !IsHelper
+trigger1 = GameTime % 36 = 7
+ID = 900
+anim = 0
+pos = 20, -60
+postype = p2
+bindtime = -1
+removetime = -1
+scale = 0.5, 0.5
+ignorehitpause = 0
+
+[State -3, the first turns]
+type = ModifyExplod
+triggerall = !IsHelper
+trigger1 = GameTime % 36 = 14
+ID = 900
+index = 0
+vel = -8, 4
+scale = 1, 0.75
+sprpriority = -2
+ignorehitpause = 1
+
+[State -3, the first changes]
+type = ModifyExplod
+triggerall = !IsHelper
+trigger1 = GameTime % 36 = 20
+ID = 900
+index = 0
+anim = 0
+accel = 0, 1
+ignorehitpause = 1
+
+[State -3, the first goes]
+type = RemoveExplod
+triggerall = !IsHelper
+trigger1 = GameTime % 36 = 30
+ID = 900
+index = 0
+ignorehitpause = 1
+
+[State -3, probe 0]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 0
+value = ExplodVar(900, 0, Anim) * 100 + ExplodVar(900, 0, AnimElem) - Score
+ignorehitpause = 1
+
+[State -3, probe 1]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 1
+value = ExplodVar(900, 0, AnimElemTime) * 1000 + ExplodVar(900, 0, AnimTime) - Score
+ignorehitpause = 1
+
+[State -3, probe 2]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 2
+value = floor((ExplodVar(900, 0, Pos X)) * 10 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 3]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 3
+value = floor((ExplodVar(900, 0, Pos Y)) * 10 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 4]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 4
+value = floor((ExplodVar(900, 0, Vel X)) * 100 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 5]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 5
+value = floor((ExplodVar(900, 0, Vel Y)) * 100 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 6]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 6
+value = floor((ExplodVar(900, 0, Accel X)) * 100 + 0.5) * 1000 + floor((ExplodVar(900, 0, Accel Y)) * 100 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 7]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 7
+value = ExplodVar(900, 0, Time) * 1000 + ExplodVar(900, 0, BindTime) - Score
+ignorehitpause = 1
+
+[State -3, probe 8]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 8
+value = ExplodVar(900, 0, RemoveTime) * 1000 + ExplodVar(900, 0, PauseMoveTime) - Score
+ignorehitpause = 1
+
+[State -3, probe 9]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 9
+value = ExplodVar(900, 0, IgnoreHitPause) * 10000 + ExplodVar(900, 0, SprPriority) * 100 + ExplodVar(900, 0, LayerNo) * 10 + ExplodVar(900, 0, Facing) - Score
+ignorehitpause = 1
+
+[State -3, probe 10]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 10
+value = floor((ExplodVar(900, 0, Scale X)) * 100 + 0.5) * 1000 + floor((ExplodVar(900, 0, Scale Y)) * 100 + 0.5) + floor((ExplodVar(900, 0, Angle)) * 1 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 11]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 11
+value = ExplodVar(900, 0, BindID) - Score
+ignorehitpause = 1
+
+[State -3, probe 12]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 12
+value = ExplodVar(900, 0, ID) * 100 + ExplodVar(900, 0, AnimPlayerNo) * 10 + ExplodVar(900, 0, SpritePlayerNo) - Score
+ignorehitpause = 1
+
+[State -3, probe 13]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 13
+value = floor((ExplodVar(900, 0, Friction X)) * 1 + 0.5) * 100 + floor((ExplodVar(900, 0, Vel Z)) * 1 + 0.5) * 10 + floor((ExplodVar(900, 0, Angle X)) * 1 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 14]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 14
+value = ExplodVar(900, 1, Anim) * 100 + ExplodVar(900, 1, AnimElem) - Score
+ignorehitpause = 1
+
+[State -3, probe 15]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 15
+value = ExplodVar(900, 1, AnimElemTime) * 1000 + ExplodVar(900, 1, AnimTime) - Score
+ignorehitpause = 1
+
+[State -3, probe 16]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 16
+value = floor((ExplodVar(900, 1, Pos X)) * 10 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 17]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 17
+value = floor((ExplodVar(900, 1, Pos Y)) * 10 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 18]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 18
+value = floor((ExplodVar(900, 1, Vel X)) * 100 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 19]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 19
+value = floor((ExplodVar(900, 1, Vel Y)) * 100 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 20]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 20
+value = floor((ExplodVar(900, 1, Accel X)) * 100 + 0.5) * 1000 + floor((ExplodVar(900, 1, Accel Y)) * 100 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 21]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 21
+value = ExplodVar(900, 1, Time) * 1000 + ExplodVar(900, 1, BindTime) - Score
+ignorehitpause = 1
+
+[State -3, probe 22]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 22
+value = ExplodVar(900, 1, RemoveTime) * 1000 + ExplodVar(900, 1, PauseMoveTime) - Score
+ignorehitpause = 1
+
+[State -3, probe 23]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 23
+value = ExplodVar(900, 1, IgnoreHitPause) * 10000 + ExplodVar(900, 1, SprPriority) * 100 + ExplodVar(900, 1, LayerNo) * 10 + ExplodVar(900, 1, Facing) - Score
+ignorehitpause = 1
+
+[State -3, probe 24]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 24
+value = floor((ExplodVar(900, 1, Scale X)) * 100 + 0.5) * 1000 + floor((ExplodVar(900, 1, Scale Y)) * 100 + 0.5) + floor((ExplodVar(900, 1, Angle)) * 1 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 25]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 25
+value = ExplodVar(900, 1, BindID) - Score
+ignorehitpause = 1
+
+[State -3, probe 26]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 26
+value = ExplodVar(900, 1, ID) * 100 + ExplodVar(900, 1, AnimPlayerNo) * 10 + ExplodVar(900, 1, SpritePlayerNo) - Score
+ignorehitpause = 1
+
+[State -3, probe 27]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 27
+value = floor((ExplodVar(900, 1, Friction X)) * 1 + 0.5) * 100 + floor((ExplodVar(900, 1, Vel Z)) * 1 + 0.5) * 10 + floor((ExplodVar(900, 1, Angle X)) * 1 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 28]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 28
+value = floor((ExplodVar(900, 7, Pos X)) * 10 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 29]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 29
+value = ExplodVar(900, 7, Time) - Score
+ignorehitpause = 1
+
+[State -3, probe 30]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 30
+value = floor((ExplodVar(900, 0, XShear)) * 10 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 31]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 31
+value = floor((enemynear, ExplodVar(900, 0, Pos X)) * 10 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 32]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 32
+value = floor((enemynear, ExplodVar(900, 1, Vel Y)) * 100 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 33]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 33
+value = enemynear, ExplodVar(900, 0, Time) - Score
+ignorehitpause = 1
+
+[State -3, probe 34]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 35 = 34
+value = enemynear, ExplodVar(900, 1, BindID) - Score
+ignorehitpause = 1

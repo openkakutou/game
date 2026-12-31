@@ -1,0 +1,10 @@
+; Which boxes ClsnOverlap finds touching, of the fighter and its enemy, of its enemy and the fighter, of the first two
+; helpers and of nobody, written in the score every tick, a power of two for each. NAME-probe-clsn.def adds it to a character.
+[Statedef -3]
+
+[State -3, probe]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = 1
+value = 1 * ClsnOverlap(Clsn2, 56 + (TeamSide = 1), Clsn2) + 2 * ClsnOverlap(Size, 56 + (TeamSide = 1), Size) + 4 * ClsnOverlap(Clsn1, 56 + (TeamSide = 1), Clsn2) + 8 * ClsnOverlap(Clsn2, 56 + (TeamSide = 1), Clsn1) + 16 * ClsnOverlap(Size, 56 + (TeamSide = 1), Clsn1) + 32 * (enemynear, ClsnOverlap(Clsn1, 56 + (TeamSide = 1), Clsn2)) + 64 * (enemynear, ClsnOverlap(Clsn2, 56 + (TeamSide = 1), Size)) + 128 * ClsnOverlap(Clsn2, 58, Clsn2) + 256 * ClsnOverlap(Clsn2, 59, Clsn2) + 512 * ClsnOverlap(Clsn2, 99, Clsn2) + 1024 * ClsnOverlap(Clsn1, ID, Clsn2) - Score
+ignorehitpause = 1

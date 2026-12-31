@@ -1,0 +1,144 @@
+; What a redirection reads and writes: the arguments of a trigger behind it, a variable it assigns, the random numbers
+; it draws and the place of a helper just made, one value a tick, written in the score as probe.cns does.
+; NAME-probe-redirect.def adds it to a character.
+[Statedef -3]
+
+[State -3, which variable]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = 1
+v = 52
+value = 50 + (TeamSide = 2)
+ignorehitpause = 1
+
+[State -3, helper 990]
+type = Helper
+triggerall = !IsHelper
+trigger1 = GameTime % 20 = 0
+id = 990
+stateno = 9990
+postype = p1
+ownpal = 1
+ignorehitpause = 1
+
+[State -3, helper 991]
+type = Helper
+triggerall = !IsHelper
+trigger1 = GameTime % 20 = 0
+id = 991
+stateno = 9990
+postype = p1
+ownpal = 1
+ignorehitpause = 1
+
+[State -3, to the enemy]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime % 20 = 3
+v = 54
+value = (enemynear, Var(53) := Var(52) + GameTime)
+ignorehitpause = 1
+
+[State -3, to the helper]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime % 20 = 4
+trigger1 = NumHelper(990)
+v = 54
+value = (helper(990), Var(5) := GameTime)
+ignorehitpause = 1
+
+[State -3, probe 0]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 9 = 0
+value = (enemynear, Var(Var(52))) - Score
+ignorehitpause = 1
+
+[State -3, probe 1]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 9 = 1
+value = (enemynear, Cond(1, Var(Var(52)), 0)) - Score
+ignorehitpause = 1
+
+[State -3, probe 2]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 9 = 2
+value = (Cond(NumHelper(991), (helper(991), RunOrder), -1)) - Score
+ignorehitpause = 1
+
+[State -3, probe 3]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 9 = 3
+value = (enemynear, RandomRange(0, 9999)) - Score
+ignorehitpause = 1
+
+[State -3, probe 4]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 9 = 4
+value = (enemynear, Random) - Score
+ignorehitpause = 1
+
+[State -3, probe 5]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 9 = 5
+value = (Var(50) * 1000 + Var(51)) - Score
+ignorehitpause = 1
+
+[State -3, probe 6]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 9 = 6
+value = (Var(53)) - Score
+ignorehitpause = 1
+
+[State -3, probe 7]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 9 = 7
+value = (Cond(NumHelper(990), (helper(990), Var(5)), -1)) - Score
+ignorehitpause = 1
+
+[State -3, probe 8]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 9 = 8
+value = (Cond(NumHelper(990), (helper(990), Var(1) * 1000 + Var(2)), -1)) - Score
+ignorehitpause = 1
+
+[Statedef 9990]
+type = S
+movetype = I
+physics = N
+anim = 0
+ctrl = 0
+
+[State 9990, unseen]
+type = AssertSpecial
+trigger1 = 1
+flag = Invisible
+ignorehitpause = 1
+
+[State 9990, a sum in its root]
+type = VarSet
+trigger1 = Time = 1
+v = 1
+value = (root, Cond(1, Var(50) := Var(50) + 3, 1))
+ignorehitpause = 1
+
+[State 9990, a value of its own]
+type = VarSet
+trigger1 = Time = 2
+v = 2
+value = (root, Var(51) := 7 + Var(1))
+ignorehitpause = 1
+
+[State 9990, gone]
+type = DestroySelf
+trigger1 = Time = 12
+ignorehitpause = 1

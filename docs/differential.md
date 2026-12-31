@@ -134,6 +134,18 @@ The `probe-hit.cns` file (`NAME-probe-hit.def`) reads `AnimElemVar`, `HitByAttr`
 contact what lasts that tick only. `probe-hit-decoy` plays it with the keys of `kage-decoy`, where a `HitOverride` catches
 a blow; the whole fights below play it to the end.
 
+The `probe-explod.cns` file (`NAME-probe-explod.def`) makes, changes and removes three explods every 36 ticks and reads
+`ExplodVar` in the same ticks, one variable a tick; `probe-clsn.cns` (`NAME-probe-clsn.def`) reads `ClsnOverlap` every
+tick. `probe-explods` and `probe-clsn` play them with the first 1,307 ticks of the keys of `fight-kakou-kage`, whose pictures are kept there. The dust
+Ikemen GO draws from its own files is left out of what they read: these tests have not those files, so not how long it
+lasts.
+
+The `probe-redirect.cns` file (`NAME-probe-redirect.def`) reads what is behind a redirection: the arguments of a trigger,
+`Cond`, `Random` and `RandomRange`, a variable written in the enemy, in a helper and from a helper in its player, and the
+`RunOrder` of a helper just made. Its random numbers show any draw the game makes more or less than Ikemen GO:
+`probe-redirect` (the first 700 ticks of the same keys) found that a helper lying down draws one when its player presses a
+key.
+
 ## Whole fights
 
 The matches above are short and show one thing each, as a unit test does: a red one says what is wrong. The `fight-*`
