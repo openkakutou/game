@@ -146,6 +146,14 @@ The `probe-redirect.cns` file (`NAME-probe-redirect.def`) reads what is behind a
 `probe-redirect` (the first 700 ticks of the same keys) found that a helper lying down draws one when its player presses a
 key.
 
+The `probe-act.cns` and `probe-act.zss` files (`NAME-probe-act.def`) do the reverse: a fighter changes another, or its own
+player when it is a helper, and reads what it changed later in the same turn, where Ikemen GO has already done it. Fifteen
+scenarios take turns, each on a tick of its own and undone at once; the score says which one (`30003` is scenario 3, which
+read 3), and the files say what each does. `probe-act` plays them with the keys of `probe-redirect`. Kagé has an
+`ikemenversion` there, as the version of the fighter that heals another decides whether the defence of the other counts.
+Player 2 dies on tick 631, for the scenario of the time where no damage is taken: `p2life`, which is Kagé's own, tells
+`record.sh` that the slow motion makes fewer ticks than the script has lines.
+
 The `probe-stage.cns` file (`NAME-probe-stage.def`) reads every key of `StageVar`, then `StageConst` and `StageTime`, on
 `stages/reads.def`, which gives each key a value of its own. `probe-stage` plays two short rounds with a pause in the
 first: the stage's clock and its moving background stand still in the pause and go on in the second round (`resetbg = 0`).

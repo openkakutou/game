@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A player sees at once the command the computer gives to its helper, and `root, map(x) := 3` writes the map of the player, as in Ikemen GO v1.0.0 (engine v2.142.0).
+
 ## [0.100.0] - 2026-12-31
 
 ### Added

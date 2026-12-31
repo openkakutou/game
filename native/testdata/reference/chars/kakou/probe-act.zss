@@ -1,0 +1,16 @@
+# 15. A helper whose states are written here reads and writes its own variables through its player, as any other does:
+# 150075, 7 being read and 5 written. probe-act.cns says how the ticks are shared and makes the helper.
+[StateDef 9993; type: S; moveType: I; physics: N; anim: 0; ctrl: 0;]
+
+ignoreHitPause if 1 {
+	assertSpecial{flag: invisible}
+	notHitBy{value: SCA, AA, AT, AP; time: 1}
+	if roundState < 3 && gameTime % 128 - 64 * (teamSide = 2) = 60 {
+		var(1) := 7;
+		var(2) := 0;
+		var(3) := (root, helper(993), var(2) := 5);
+		scoreAdd{value: 150000 + (root, helper(993), var(1)) * 10 + var(2) - score}
+	} else {
+		var(1) := 0;
+	}
+}

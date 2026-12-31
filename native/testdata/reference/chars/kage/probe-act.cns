@@ -1,0 +1,788 @@
+; What a fighter does to another, read later in the same turn: v1.0.0 does it at once. Scenario N is played on the ticks
+; where GameTime % 128 is 4 * N for the first side, 64 + 4 * N for the second, and writes N * 10000 + what it reads in
+; the score of its side, which is 0 on the other ticks. What it changes is put back in the turn or in the next two ticks.
+; Each scenario says what v1.0.0 writes. NAME-probe-act.def adds this file to a character; probe-act.zss holds scenario 15.
+[Statedef -3]
+
+[State -3, which tick of its 64]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = 1
+v = 52
+value = Cond(RoundState < 3, GameTime % 128 - 64 * (TeamSide = 2), -1)
+ignorehitpause = 1
+
+[State -3, 0 between two scenarios]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 4 != 0
+trigger2 = !(Var(52) = [0, 63])
+value = -Score
+ignorehitpause = 1
+
+[State -3, the helper of 1, 2, 8, 10 and 11]
+type = Helper
+triggerall = !IsHelper
+trigger1 = NumHelper(990) = 0
+trigger1 = RoundState < 3
+id = 990
+stateno = 9990
+postype = p1
+ownpal = 1
+ignorehitpause = 1
+
+[State -3, the helper of 15]
+type = Helper
+triggerall = !IsHelper
+trigger1 = NumHelper(993) = 0
+trigger1 = RoundState < 3
+id = 993
+stateno = 9993
+postype = p1
+ownpal = 1
+ignorehitpause = 1
+
+; 3. LifeAdd on the enemy, then its Life: 30003, 3 less.
+[State -3, 3, before]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = Var(52) = 12
+v = 53
+value = EnemyNear, Life
+ignorehitpause = 1
+
+[State -3, 3, act]
+type = LifeAdd
+triggerall = !IsHelper
+trigger1 = Var(52) = 12
+value = -3
+absolute = 1
+redirectid = EnemyNear, ID
+ignorehitpause = 1
+
+[State -3, 3, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = Var(52) = 12
+value = 30000 + Var(53) - (EnemyNear, Life) - Score
+ignorehitpause = 1
+
+[State -3, 3, put back]
+type = LifeAdd
+triggerall = !IsHelper
+trigger1 = Var(52) = 12
+value = 3
+absolute = 1
+redirectid = EnemyNear, ID
+ignorehitpause = 1
+
+; 4. NoScore on the enemy, then 7 points for it: 40000, it gets none.
+[State -3, 4, before]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = Var(52) = 16
+v = 53
+value = EnemyNear, Score
+ignorehitpause = 1
+
+[State -3, 4, no score]
+type = AssertSpecial
+triggerall = !IsHelper
+trigger1 = Var(52) = 16
+flag = NoScore
+redirectid = EnemyNear, ID
+ignorehitpause = 1
+
+[State -3, 4, act]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = Var(52) = 16
+value = 7
+redirectid = EnemyNear, ID
+ignorehitpause = 1
+
+[State -3, 4, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = Var(52) = 16
+value = 40000 + (EnemyNear, Score) - Var(53) - Score
+ignorehitpause = 1
+
+[State -3, 4, put back]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = Var(52) = 16
+value = Var(53) - (EnemyNear, Score)
+redirectid = EnemyNear, ID
+ignorehitpause = 1
+
+; 5. TargetAdd then TargetBind 20 further than the enemy stands: it is there when the turn ends, so the trace has its new
+; place on that tick, and its binder reads 50020 on the next one. The enemy puts itself back.
+[State -3, 5, the enemy keeps its place]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime % 128 = 19 + 64 * (TeamSide = 1)
+trigger1 = RoundState < 3
+fv = 32
+value = Pos X + CameraPos X
+ignorehitpause = 1
+
+[State -3, 5, before]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = Var(52) = 20
+trigger1 = StateNo = 0
+trigger1 = EnemyNear, StateNo = 0
+trigger1 = EnemyNear, Time > 2
+trigger1 = NumTarget = 0
+v = 54
+value = 1
+ignorehitpause = 1
+
+[State -3, 5, where it stands]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = Var(52) = 20
+trigger1 = Var(54)
+fv = 30
+value = (EnemyNear, Pos X) + CameraPos X
+ignorehitpause = 1
+
+[State -3, 5, target]
+type = TargetAdd
+triggerall = !IsHelper
+trigger1 = Var(52) = 20
+trigger1 = Var(54)
+playerid = EnemyNear, ID
+ignorehitpause = 1
+
+[State -3, 5, act]
+type = TargetBind
+triggerall = !IsHelper
+trigger1 = Var(52) = 20
+trigger1 = Var(54)
+time = 1
+pos = P2Dist X + 20, 0
+ignorehitpause = 1
+
+[State -3, 5, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = Var(52) = 21
+trigger1 = Var(54)
+value = 50000 + ((EnemyNear, Pos X) + CameraPos X - FVar(30)) * Facing - Score
+ignorehitpause = 1
+
+[State -3, 5, put back]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = GameTime % 128 = 22 + 64 * (TeamSide = 1)
+trigger1 = RoundState < 3
+trigger1 = EnemyNear, Var(54)
+x = FVar(32) - CameraPos X
+ignorehitpause = 1
+
+[State -3, 5, done]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = Var(52) = 23
+v = 54
+value = 0
+ignorehitpause = 1
+
+; 6. TargetAdd then TargetLifeAdd, then the Life of the target: 60003, 3 less.
+[State -3, 6, before]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = Var(52) = 24
+trigger1 = NumTarget = 0
+v = 54
+value = 1
+ignorehitpause = 1
+
+[State -3, 6, its life]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = Var(52) = 24
+v = 53
+value = EnemyNear, Life
+ignorehitpause = 1
+
+[State -3, 6, target]
+type = TargetAdd
+triggerall = !IsHelper
+trigger1 = Var(52) = 24
+trigger1 = Var(54)
+playerid = EnemyNear, ID
+ignorehitpause = 1
+
+[State -3, 6, act]
+type = TargetLifeAdd
+triggerall = !IsHelper
+trigger1 = Var(52) = 24
+trigger1 = Var(54)
+value = -3
+absolute = 1
+dizzy = 0
+redlife = 0
+ignorehitpause = 1
+
+[State -3, 6, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = Var(52) = 24
+trigger1 = Var(54)
+value = 60000 + Var(53) - (Target, Life) - Score
+ignorehitpause = 1
+
+[State -3, 6, put back]
+type = LifeAdd
+triggerall = !IsHelper
+trigger1 = Var(52) = 24
+trigger1 = Var(54)
+value = 3
+absolute = 1
+redirectid = EnemyNear, ID
+ignorehitpause = 1
+
+[State -3, 6, done]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = Var(52) = 25
+v = 54
+value = 0
+ignorehitpause = 1
+
+; 7. LifeAdd on a helper made in the turn, then its Life: 70100, 100 less.
+[State -3, 7, the helper]
+type = Helper
+triggerall = !IsHelper
+trigger1 = Var(52) = 28
+id = 992
+stateno = 9992
+postype = p1
+ownpal = 1
+ignorehitpause = 1
+
+[State -3, 7, act]
+type = LifeAdd
+triggerall = !IsHelper
+trigger1 = Var(52) = 28
+trigger1 = NumHelper(992)
+value = -100
+absolute = 1
+redirectid = Helper(992), ID
+ignorehitpause = 1
+
+[State -3, 7, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = Var(52) = 28
+trigger1 = NumHelper(992)
+value = 70000 + LifeMax - (Helper(992), Life) - Score
+ignorehitpause = 1
+
+; 9. Two helpers are its targets, the first destroys itself earlier in the tick: TargetLifeAdd with index = 0 takes the
+; second, 90003.
+[State -3, 9, the one that goes]
+type = Helper
+triggerall = !IsHelper
+trigger1 = Var(52) = 34
+trigger1 = NumTarget = 0
+id = 994
+stateno = 9994
+postype = p1
+ownpal = 1
+ignorehitpause = 1
+
+[State -3, 9, the one that stays]
+type = Helper
+triggerall = !IsHelper
+trigger1 = Var(52) = 34
+trigger1 = NumTarget = 0
+id = 995
+stateno = 9995
+postype = p1
+ownpal = 1
+ignorehitpause = 1
+
+[State -3, 9, first target]
+type = TargetAdd
+triggerall = !IsHelper
+trigger1 = Var(52) = 35
+trigger1 = NumHelper(994)
+playerid = Helper(994), ID
+ignorehitpause = 1
+
+[State -3, 9, second target]
+type = TargetAdd
+triggerall = !IsHelper
+trigger1 = Var(52) = 35
+trigger1 = NumHelper(995)
+playerid = Helper(995), ID
+ignorehitpause = 1
+
+[State -3, 9, before]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = Var(52) = 36
+trigger1 = NumHelper(995)
+v = 53
+value = Helper(995), Life
+ignorehitpause = 1
+
+[State -3, 9, act]
+type = TargetLifeAdd
+triggerall = !IsHelper
+trigger1 = Var(52) = 36
+trigger1 = NumHelper(995)
+index = 0
+value = -3
+absolute = 1
+dizzy = 0
+redlife = 0
+ignorehitpause = 1
+
+[State -3, 9, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = Var(52) = 36
+trigger1 = NumHelper(995)
+value = 90000 + Var(53) - (Helper(995), Life) - Score
+ignorehitpause = 1
+
+; 13. LifeAdd +50 on an enemy whose defence is 2, read on the next tick. The version of the one that runs it decides, not
+; that of the enemy: Kakou, without ikemenversion, gives 50 (130050); Kage, with one, gives 50 / 2 (130025).
+[State -3, 13, the defence of the enemy]
+type = DefenceMulSet
+triggerall = !IsHelper
+trigger1 = GameTime % 128 = 50 + 64 * (TeamSide = 1)
+trigger1 = RoundState < 3
+value = 2
+multype = 1
+onhit = 0
+ignorehitpause = 1
+
+[State -3, 13, before]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = Var(52) = 52
+v = 53
+value = EnemyNear, Life
+ignorehitpause = 1
+
+[State -3, 13, hurt]
+type = LifeAdd
+triggerall = !IsHelper
+trigger1 = Var(52) = 52
+value = -100
+absolute = 1
+redirectid = EnemyNear, ID
+ignorehitpause = 1
+
+[State -3, 13, act]
+type = LifeAdd
+triggerall = !IsHelper
+trigger1 = Var(52) = 52
+value = 50
+redirectid = EnemyNear, ID
+ignorehitpause = 1
+
+[State -3, 13, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = Var(52) = 53
+value = 130000 + (EnemyNear, Life) - (Var(53) - 100) - Score
+ignorehitpause = 1
+
+[State -3, 13, put back]
+type = LifeAdd
+triggerall = !IsHelper
+trigger1 = Var(52) = 53
+value = Var(53) - (EnemyNear, Life)
+absolute = 1
+redirectid = EnemyNear, ID
+ignorehitpause = 1
+
+[State -3, 13, its defence back]
+type = DefenceMulSet
+triggerall = !IsHelper
+trigger1 = GameTime % 128 = 54 + 64 * (TeamSide = 1)
+trigger1 = RoundState < 3
+value = 1
+multype = 1
+onhit = 0
+ignorehitpause = 1
+
+; 14. A fighter its own target, then BindToTarget 30 in front of itself: 140030, it has moved.
+[State -3, 14, before]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = Var(52) = 56
+trigger1 = StateNo = 0
+trigger1 = NumTarget = 0
+v = 54
+value = 1
+ignorehitpause = 1
+
+[State -3, 14, where it stands]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = Var(52) = 56
+fv = 31
+value = Pos X
+ignorehitpause = 1
+
+[State -3, 14, target]
+type = TargetAdd
+triggerall = !IsHelper
+trigger1 = Var(52) = 56
+trigger1 = Var(54)
+playerid = ID
+ignorehitpause = 1
+
+[State -3, 14, act]
+type = BindToTarget
+triggerall = !IsHelper
+trigger1 = Var(52) = 56
+trigger1 = Var(54)
+time = 1
+pos = 30, 0
+ignorehitpause = 1
+
+[State -3, 14, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = Var(52) = 56
+trigger1 = Var(54)
+value = 140000 + (Pos X - FVar(31)) * Facing - Score
+ignorehitpause = 1
+
+[State -3, 14, put back]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = Var(52) = 56
+trigger1 = Var(54)
+x = FVar(31)
+ignorehitpause = 1
+
+[State -3, 14, done]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = Var(52) = 57
+v = 54
+value = 0
+ignorehitpause = 1
+
+; 12. The round won, LifeAdd on itself in the time where no damage is taken, then its Life: 120000, refused at once
+; (120010 before that time). Player 2 ends the round once the others are done.
+[State -3, 12, the end of the round]
+type = LifeSet
+triggerall = !IsHelper
+trigger1 = TeamSide = 2
+trigger1 = RoundState = 2
+trigger1 = GameTime = 630
+value = 0
+ignorehitpause = 1
+
+[State -3, 12, before]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = RoundState = 3
+trigger1 = Alive
+trigger1 = GameTime % 4 = 0
+v = 53
+value = Life
+ignorehitpause = 1
+
+[State -3, 12, act]
+type = LifeAdd
+triggerall = !IsHelper
+trigger1 = RoundState = 3
+trigger1 = Alive
+trigger1 = GameTime % 4 = 0
+value = -10
+absolute = 1
+ignorehitpause = 1
+
+[State -3, 12, read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = RoundState = 3
+trigger1 = Alive
+trigger1 = GameTime % 4 = 0
+value = 120000 + Var(53) - Life - Score
+ignorehitpause = 1
+
+[State -3, 12, put back]
+type = LifeAdd
+triggerall = !IsHelper
+trigger1 = RoundState = 3
+trigger1 = Alive
+trigger1 = GameTime % 4 = 0
+value = 10
+absolute = 1
+ignorehitpause = 1
+
+; The helper of its player, which acts after it.
+[Statedef 9990]
+type = S
+movetype = I
+physics = N
+anim = 0
+ctrl = 0
+
+[State 9990, unseen]
+type = AssertSpecial
+trigger1 = 1
+flag = Invisible
+ignorehitpause = 1
+
+[State 9990, not hit]
+type = NotHitBy
+trigger1 = 1
+value = SCA, AA, AT, AP
+time = 1
+ignorehitpause = 1
+
+[State 9990, which tick of its 64]
+type = VarSet
+trigger1 = 1
+v = 52
+value = Cond(RoundState < 3, GameTime % 128 - 64 * (TeamSide = 2), -1)
+ignorehitpause = 1
+
+; 1. TargetAdd for its player, then the NumTarget of its player: 10001.
+[State 9990, 1, act]
+type = TargetAdd
+trigger1 = Var(52) = 4
+trigger1 = (Root, NumTarget) = 0
+redirectid = Root, ID
+playerid = EnemyNear, ID
+ignorehitpause = 1
+
+[State 9990, 1, read]
+type = ScoreAdd
+trigger1 = Var(52) = 4
+value = 10000 + (Root, NumTarget) - Score
+ignorehitpause = 1
+
+; 2. TargetState for its player, then the StateNo of the enemy: 20001, it is the new one.
+[State 9990, 2, before]
+type = VarSet
+trigger1 = Var(52) = 8
+v = 54
+value = (EnemyNear, StateNo = 0) && (Root, NumTarget) = 0
+ignorehitpause = 1
+
+[State 9990, 2, target]
+type = TargetAdd
+trigger1 = Var(52) = 8
+trigger1 = Var(54)
+redirectid = Root, ID
+playerid = EnemyNear, ID
+ignorehitpause = 1
+
+[State 9990, 2, act]
+type = TargetState
+trigger1 = Var(52) = 8
+trigger1 = Var(54)
+redirectid = Root, ID
+value = 9991
+ignorehitpause = 1
+
+[State 9990, 2, read]
+type = ScoreAdd
+trigger1 = Var(52) = 8
+trigger1 = Var(54)
+value = 20000 + (EnemyNear, StateNo = 9991) - Score
+ignorehitpause = 1
+
+; 8. The enemy has this helper as a target of hit 5, and drops all but one of them: v1.0.0 draws which one in the match's
+; sequence, so the next number, written here, is one draw further. Played late: each later draw of the match depends on it.
+[State 9990, 8, before]
+type = VarSet
+trigger1 = Var(52) = 32
+v = 54
+value = GameTime >= 512 && (EnemyNear, NumTarget) = 0
+ignorehitpause = 1
+
+[State 9990, 8, its hit]
+type = GetHitVarSet
+trigger1 = Var(52) = 32
+trigger1 = Var(54)
+chainid = 5
+ignorehitpause = 1
+
+[State 9990, 8, target]
+type = TargetAdd
+trigger1 = Var(52) = 32
+trigger1 = Var(54)
+redirectid = EnemyNear, ID
+playerid = ID
+ignorehitpause = 1
+
+[State 9990, 8, act]
+type = TargetDrop
+trigger1 = Var(52) = 32
+trigger1 = Var(54)
+redirectid = EnemyNear, ID
+excludeid = 5
+keepone = 1
+ignorehitpause = 1
+
+[State 9990, 8, read]
+type = ScoreAdd
+trigger1 = Var(52) = 32
+trigger1 = Var(54)
+value = 80000 + RandomRange(0, 9999) - Score
+ignorehitpause = 1
+
+; 10. PowerAdd, then the Power of its player: 100050, the player has it.
+[State 9990, 10, before]
+type = VarSet
+trigger1 = Var(52) = 40
+v = 53
+value = Root, Power
+ignorehitpause = 1
+
+[State 9990, 10, act]
+type = PowerAdd
+trigger1 = Var(52) = 40
+value = 50
+ignorehitpause = 1
+
+[State 9990, 10, read]
+type = ScoreAdd
+trigger1 = Var(52) = 40
+value = 100000 + (Root, Power) - Var(53) - Score
+ignorehitpause = 1
+
+[State 9990, 10, put back]
+type = PowerAdd
+trigger1 = Var(52) = 40
+value = -50
+ignorehitpause = 1
+
+; 11. HitAdd with the enemy as its target, then the ComboCount of its player: 110002.
+[State 9990, 11, before]
+type = VarSet
+trigger1 = Var(52) = 44
+v = 53
+value = Root, ComboCount
+ignorehitpause = 1
+
+[State 9990, 11, target]
+type = TargetAdd
+trigger1 = Var(52) = 44
+playerid = EnemyNear, ID
+ignorehitpause = 1
+
+[State 9990, 11, act]
+type = HitAdd
+trigger1 = Var(52) = 44
+value = 2
+ignorehitpause = 1
+
+[State 9990, 11, read]
+type = ScoreAdd
+trigger1 = Var(52) = 44
+value = 110000 + (Root, ComboCount) - Var(53) - Score
+ignorehitpause = 1
+
+[State 9990, 11, put back]
+type = HitAdd
+trigger1 = Var(52) = 44
+value = -2
+ignorehitpause = 1
+
+; 2, the state given to the enemy: it stands again at once.
+[Statedef 9991]
+type = S
+movetype = I
+physics = S
+
+[State 9991, stand]
+type = SelfState
+trigger1 = 1
+value = 0
+ctrl = RoundState = 2
+ignorehitpause = 1
+
+; 7, the helper made in the turn.
+[Statedef 9992]
+type = S
+movetype = I
+physics = N
+anim = 0
+ctrl = 0
+
+[State 9992, unseen]
+type = AssertSpecial
+trigger1 = 1
+flag = Invisible
+ignorehitpause = 1
+
+[State 9992, not hit]
+type = NotHitBy
+trigger1 = 1
+value = SCA, AA, AT, AP
+time = 1
+ignorehitpause = 1
+
+[State 9992, gone]
+type = DestroySelf
+trigger1 = Time = 1
+ignorehitpause = 1
+
+; 9, the target that destroys itself before its player acts, then the one that stays.
+[Statedef 9994]
+type = S
+movetype = H
+physics = N
+anim = 0
+ctrl = 0
+
+[State 9994, unseen]
+type = AssertSpecial
+trigger1 = 1
+flag = Invisible
+flag2 = RunFirst
+ignorehitpause = 1
+
+[State 9994, not hit]
+type = NotHitBy
+trigger1 = 1
+value = SCA, AA, AT, AP
+time = 1
+ignorehitpause = 1
+
+[State 9994, gone]
+type = DestroySelf
+trigger1 = Time = 2
+ignorehitpause = 1
+
+[Statedef 9995]
+type = S
+movetype = H
+physics = N
+anim = 0
+ctrl = 0
+
+[State 9995, unseen]
+type = AssertSpecial
+trigger1 = 1
+flag = Invisible
+ignorehitpause = 1
+
+[State 9995, not hit]
+type = NotHitBy
+trigger1 = 1
+value = SCA, AA, AT, AP
+time = 1
+ignorehitpause = 1
+
+[State 9995, gone]
+type = DestroySelf
+trigger1 = Time = 3
+ignorehitpause = 1
