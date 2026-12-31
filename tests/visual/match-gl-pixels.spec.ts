@@ -6,7 +6,7 @@ import ts from "typescript";
 /**
  * Pixel checks of the match's WebGL2 painter (`match-gl.ts`) in a real
  * browser (jsdom has no WebGL): where a sprite's quad lands, what the mirror
- * flags read, the blends the native renderer has (subtract, add, darken), the
+ * flags read, the blends the native renderer has (subtract, add), the
  * palette effects of the PalFX shade, a layer's trapezoid, the clip window and
  * a 3D body's picture. The canvas is the 320 x 240 view itself, over the
  * painter's backdrop (18, 20, 32); each expectation is worked out by hand from
@@ -118,8 +118,8 @@ const cases: Case[] = [
     pixels: [[11, 11, [118, 120, 132]]],
   },
   {
-    name: "a darkening pass keeps (1 - its alpha) of what is behind where the sprite is, and adds nothing",
-    build: `${prelude} return { ops: [sprite({ shade: m.SHADE.ADD_PASS, blend: m.BLEND.DARKEN, colour: [0, 0, 0, 0.5] })], bodies: [] };`,
+    name: "a black pass drawn normally keeps (1 - its alpha) of what is behind where the sprite is, and adds nothing",
+    build: `${prelude} return { ops: [sprite({ colour: [0, 0, 0, 0.5] })], bodies: [] };`,
     // Half of (18, 20, 32).
     pixels: [
       [11, 11, [9, 10, 16]],
@@ -141,10 +141,10 @@ const cases: Case[] = [
     tolerance: 1,
   },
   {
-    name: "after a lifebar layer, a darkening pass keeps (1 - its alpha) of what is under the lifebar's layer",
+    name: "after a lifebar layer, a black pass keeps (1 - its alpha) of what is under the lifebar's layer",
     build: `${prelude} return { ops: [
       { kind: m.SCENE_OP.LIFEBAR, layer: 0 },
-      sprite({ shade: m.SHADE.ADD_PASS, blend: m.BLEND.DARKEN, colour: [0, 0, 0, 0.5] }),
+      sprite({ colour: [0, 0, 0, 0.5] }),
     ], bodies: [] };`,
     // Half of (18, 20, 32).
     pixels: [[11, 11, [9, 10, 16]]],

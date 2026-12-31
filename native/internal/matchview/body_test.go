@@ -168,7 +168,7 @@ func TestMatch_AThreeDBodyLeavesATrailOfItsPoses(t *testing.T) {
 	v, f := mannequinFlow(t)
 	trail := &f.Match.AfterImages[0]
 	trail.Start(evaluator.ControllerEvent{Type: "AfterImage", Params: []evaluator.EventParam{
-		{Name: "time", Values: []float64{-1}}, {Name: "framegap", Values: []float64{1}}, {Name: "length", Values: []float64{1}}, {Name: "trans", Raw: "add"}}})
+		{Name: "time", Values: []float64{-1}}, {Name: "framegap", Values: []float64{1}}, {Name: "length", Values: []float64{1}}, {Name: "trans", Raw: "add"}}}, true)
 	ghost := game.Ghost{Anim: game.Anim{No: 0, Time: 20}, Scale: [2]float64{1, 1}, Facing: match.FacingRight, Priority: -2}
 	trail.Record(ghost, false)
 	trail.Record(ghost, false)

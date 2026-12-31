@@ -347,7 +347,7 @@ func TestDrawOrder_AnExplodsPriorityBeatsItsOwnersAndAProjectileTakesItsOwn(t *t
 // fighter and over what has a lower priority than it.
 func TestDrawOrder_AGhostIsDrawnAtItsFightersPriorityLessTwoAndAStep(t *testing.T) {
 	m := drawnMatch(t)
-	m.AfterImages[0].Start(aiEvent("AfterImage", map[string][]float64{"time": {-1}, "length": {8}, "framegap": {2}}))
+	m.AfterImages[0].Start(aiEvent("AfterImage", map[string][]float64{"time": {-1}, "length": {8}, "framegap": {2}}), true)
 	for range 10 {
 		m.AfterImages[0].Record(Ghost{}, false)
 	}
@@ -360,7 +360,7 @@ func TestDrawOrder_AGhostIsDrawnAtItsFightersPriorityLessTwoAndAStep(t *testing.
 func TestDrawOrder_AGhostRecordedAtALowerPriorityKeepsIt(t *testing.T) {
 	m := drawnMatch(t)
 	m.runtimes[0].Context.SprPriority = 5
-	m.AfterImages[0].Start(aiEvent("AfterImage", map[string][]float64{"time": {-1}, "length": {5}, "framegap": {2}}))
+	m.AfterImages[0].Start(aiEvent("AfterImage", map[string][]float64{"time": {-1}, "length": {5}, "framegap": {2}}), true)
 	for range 6 {
 		m.AfterImages[0].Record(Ghost{Priority: -10}, false)
 	}
@@ -380,7 +380,7 @@ func TestDrawOrder_AGhostRecordedAtALowerPriorityKeepsIt(t *testing.T) {
 func TestDrawOrder_OfTwoGhostsAtOnePriorityTheNewestIsOnTop(t *testing.T) {
 	m := drawnMatch(t)
 	m.runtimes[0].Context.SprPriority = 5
-	m.AfterImages[0].Start(aiEvent("AfterImage", map[string][]float64{"time": {-1}, "length": {2}, "framegap": {1}}))
+	m.AfterImages[0].Start(aiEvent("AfterImage", map[string][]float64{"time": {-1}, "length": {2}, "framegap": {1}}), true)
 	for _, priority := range []int{0, -1, -1} {
 		m.AfterImages[0].Record(Ghost{Priority: priority}, false)
 	}
@@ -399,7 +399,7 @@ func TestDrawOrder_OfTwoGhostsAtOnePriorityTheNewestIsOnTop(t *testing.T) {
 // order, tints and remaps without allocating once the buffers are warm.
 func TestDrawOrder_AndTheTintsDoNotAllocateOnceWarm(t *testing.T) {
 	m := drawnMatch(t)
-	m.AfterImages[0].Start(aiEvent("AfterImage", map[string][]float64{"time": {-1}, "length": {8}, "framegap": {2}}))
+	m.AfterImages[0].Start(aiEvent("AfterImage", map[string][]float64{"time": {-1}, "length": {8}, "framegap": {2}}), true)
 	for range 10 {
 		m.AfterImages[0].Record(Ghost{}, false)
 	}

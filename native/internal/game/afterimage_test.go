@@ -21,7 +21,7 @@ func aiEvent(typ string, params map[string][]float64) evaluator.ControllerEvent 
 // at x = 0, 1, 2...
 func trailOf(records int, params map[string][]float64) *AfterImage {
 	a := &AfterImage{}
-	a.Start(aiEvent("AfterImage", params))
+	a.Start(aiEvent("AfterImage", params), true)
 	for x := range records {
 		a.Record(Ghost{Position: match.Position{X: float64(x)}}, false)
 	}
@@ -95,30 +95,36 @@ func TestAfterImage_APauseHoldsTheTrail(t *testing.T) {
 	}
 }
 
-// add1 keeps half of what is behind, add all of it, addalpha none, unless alpha
-// says otherwise (v1.0.0, compiler.go:6430-6480); without trans the frame's own
-// blend decides.
+// Each type has its default alphas, which alpha replaces (v1.0.0, paramTrans, compiler.go:6391-6505); a type not known,
+// a blank one or an alpha with no type leaves the frames' own blends, and the alpha of sub is read for a character of
+// Ikemen GO only.
 func TestAfterImage_TransSaysHowTheGhostsMix(t *testing.T) {
 	for _, c := range []struct {
 		trans string
 		alpha []float64
+		mugen bool
 		want  string
 		pair  [2]int
 	}{
-		{"add", nil, "addalpha", [2]int{255, 255}},
-		{"Add1", nil, "addalpha", [2]int{255, 128}},
-		{"addalpha", nil, "addalpha", [2]int{255, 0}},
-		{"add1", []float64{300, 64}, "addalpha", [2]int{255, 64}},
-		{"sub", nil, "sub", [2]int{255, 0}},
-		{"none", nil, "none", [2]int{255, 0}},
-		{"default", nil, "", [2]int{255, 0}},
-		{"", nil, "", [2]int{255, 0}},
+		{"add", nil, false, "add", [2]int{255, 255}},
+		{"Add1", nil, false, "add1", [2]int{255, 128}},
+		{"addalpha", nil, false, "addalpha", [2]int{255, 0}},
+		{"add1", []float64{300, 64}, false, "add1", [2]int{255, 64}},
+		{"add", []float64{100}, false, "add", [2]int{100, 255}},
+		{"sub", nil, false, "sub", [2]int{255, 255}},
+		{"sub", []float64{100, 50}, false, "sub", [2]int{100, 50}},
+		{"sub", []float64{100, 50}, true, "sub", [2]int{255, 255}},
+		{"subadd", []float64{-5, 50}, false, "subadd", [2]int{0, 50}},
+		{"none", nil, false, "none", [2]int{255, 0}},
+		{"default", nil, false, "default", [2]int{255, 0}},
+		{"nonsense", []float64{10, 10}, false, "", [2]int{255, 0}},
+		{"", []float64{10, 10}, false, "", [2]int{255, 0}},
 	} {
 		e := evaluator.ControllerEvent{Type: "AfterImage", Params: []evaluator.EventParam{{Name: "trans", Raw: c.trans}, {Name: "alpha", Values: c.alpha}}}
 		var a AfterImage
-		a.Start(e)
+		a.Start(e, !c.mugen)
 		if a.Trans != c.want || a.Alpha != c.pair {
-			t.Errorf("trans %q alpha %v = %q %v, want %q %v", c.trans, c.alpha, a.Trans, a.Alpha, c.want, c.pair)
+			t.Errorf("trans %q alpha %v mugen %v = %q %v, want %q %v", c.trans, c.alpha, c.mugen, a.Trans, a.Alpha, c.want, c.pair)
 		}
 	}
 }
@@ -126,13 +132,13 @@ func TestAfterImage_TransSaysHowTheGhostsMix(t *testing.T) {
 // AfterImageTime 0 (or 1) ends the trail; a timed trail ends on its own.
 func TestAfterImage_EndsWithItsTime(t *testing.T) {
 	var a AfterImage
-	a.Start(aiEvent("AfterImage", map[string][]float64{"time": {-1}}))
+	a.Start(aiEvent("AfterImage", map[string][]float64{"time": {-1}}), true)
 	a.Record(Ghost{}, false)
 	a.SetTime(aiEvent("AfterImageTime", map[string][]float64{"time": {1}}))
 	if a.Active() {
 		t.Error("AfterImageTime 1 left the trail running")
 	}
-	a.Start(aiEvent("AfterImage", map[string][]float64{"time": {3}, "length": {2}}))
+	a.Start(aiEvent("AfterImage", map[string][]float64{"time": {3}, "length": {2}}), true)
 	for range 10 {
 		a.Record(Ghost{}, false)
 	}
@@ -175,7 +181,7 @@ func TestMatch_TheLastTickOfAHitPauseIsNotInTheTrail(t *testing.T) {
 	m.State.Fighters[1].Position.X = m.State.Fighters[0].Position.X + 40
 	m.runtimes[1].Context.Position.X = m.State.Fighters[1].Position.X
 	trail := &m.AfterImages[0]
-	trail.Start(aiEvent("AfterImage", map[string][]float64{"time": {-1}}))
+	trail.Start(aiEvent("AfterImage", map[string][]float64{"time": {-1}}), true)
 	pauses, skipped := 0, 0
 	for i := range 40 {
 		in := [2]input.TickInput{}

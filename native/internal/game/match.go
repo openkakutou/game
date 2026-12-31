@@ -975,7 +975,9 @@ func (m *Match) startEvents(slot int, events []evaluator.ControllerEvent) {
 			// The engine keeps each fighter's own effect (Context.PalFX), a
 			// helper's included: nothing to start here.
 		case "AfterImage":
-			m.AfterImages[slot].Start(e)
+			// v1.0.0 decides the alpha of a sub when the character is compiled, from the character whose file the state
+			// is in (compiler.go:6495-6500, sys.cgi[c.playerNo]): the owner of the states, not the fighter running them.
+			m.AfterImages[slot].Start(e, m.FighterContext(slot).RunsIkemenStates())
 		case "AfterImageTime":
 			m.AfterImages[slot].SetTime(e)
 		case "EnvColor":

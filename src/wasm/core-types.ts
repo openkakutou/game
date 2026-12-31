@@ -179,8 +179,6 @@ export const BLEND = {
   ADD: 1,
   /** What is behind less the source. */
   SUB: 2,
-  /** What is behind kept at (1 - the source's alpha), nothing added. */
-  DARKEN: 3,
 } as const;
 
 /** Eight numbers: the x and y of a quad's top left, top right, bottom right and bottom left corner, in the 320 x 240 view. */

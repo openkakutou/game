@@ -28,19 +28,16 @@ func (v *View) sprite(op Op, quad [4][2]float32) {
 	v.list.Ops = append(v.list.Ops, op)
 }
 
-// looked adds sprite k, placed p about the anchor x, y, as l says: its backdrop darkened first when l asks, then the
-// sprite, with its palette effect when it has one.
+// looked adds sprite k, placed p about the anchor x, y, as l says: one drawing for each of its passes, the sprite's own
+// with its palette effect when it has one.
 func (v *View) looked(k Key, remaps evaluator.PalRemaps, x, y float32, p game.Placement, l look) {
 	quad, mirror := placedQuad(p, x, y), p.Mirror
 	remap := v.usableRemap(k, v.paletteOf(k, remaps))
-	if l.darkens && l.backdrop < 1 {
-		v.sprite(Op{Sprite: k, Remap: remap, Mirror: mirror, Shade: ShadeAddPass, Blend: game.BlendDarken, Colour: [4]float32{0, 0, 0, 1 - l.backdrop}}, quad)
+	for _, pass := range l.passes.Passes[:l.passes.Count] {
+		op := layerPaint(k, pass, l.tint)
+		op.Remap, op.Mirror = remap, mirror
+		v.sprite(op, quad)
 	}
-	if l.tint.On {
-		v.sprite(Op{Sprite: k, Remap: remap, Mirror: mirror, Shade: ShadePalFX, Blend: l.blend, Tint: l.tint, Colour: [4]float32{1, 1, 1, l.alpha}}, quad)
-		return
-	}
-	v.sprite(Op{Sprite: k, Remap: remap, Mirror: mirror, Shade: ShadeTexture, Blend: l.blend, Colour: [4]float32{1, 1, 1, l.alpha}}, quad)
 }
 
 // drawPass adds the things of one pass of the match's drawing order

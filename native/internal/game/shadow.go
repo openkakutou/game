@@ -223,7 +223,7 @@ type caster struct {
 	angle      float64
 	offsetFix  [2]float64
 	priority   int
-	// trans is its Trans controller's type ("" for its frame's blend) and
+	// trans is its Trans controller's type ("" or default for its frame's blend, see OwnBlend) and
 	// transAlpha the shadow alpha that Trans gives.
 	trans      string
 	transAlpha int
@@ -402,7 +402,7 @@ func (m *Match) castOf(dst []Cast, c caster) []Cast {
 			if reflectMod.HasColor {
 				r.Colour = [3]float64{float64(reflectMod.Color[0]&0xff) / 255, float64(reflectMod.Color[1]&0xff) / 255, float64(reflectMod.Color[2]&0xff) / 255}
 			}
-			r.Additive = c.trans == "add" || c.trans == "add1" || (c.trans == "" && AdditiveBlend(string(fr.Blend)))
+			r.Additive = c.trans == "add" || c.trans == "add1" || (OwnBlend(c.trans) && AdditiveBlend(string(fr.Blend)))
 			r.Tint, r.Remaps = c.tint, c.remaps
 			dst = append(dst, r)
 		}
@@ -412,7 +412,7 @@ func (m *Match) castOf(dst []Cast, c caster) []Cast {
 		// 255 less the destination alpha of the Trans controller, or of the
 		// frame's blend when there is none (anim.go:1726-1730, char.go:13667).
 		alpha := fr.shadowAlpha()
-		if c.trans != "" {
+		if !OwnBlend(c.trans) {
 			alpha = c.transAlpha
 		}
 		fade := fadeFactor(img, unit, above)

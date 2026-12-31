@@ -64,7 +64,7 @@ type AfterImage struct {
 	add                             [3]int
 	mul                             [3]float32
 	// Trans and Alpha are how the ghosts mix with what is behind them, as
-	// SpriteBlend and AddAlphaBackdrop read them; Trans is "" for the blend of
+	// SpritePasses reads them; Trans is "" for the blend of
 	// the frame recorded.
 	Trans                         string
 	Alpha                         [2]int
@@ -86,7 +86,9 @@ type afterImageCue struct {
 // bytecode.go:7280-7412): time 1, length 20, palbright 30,30,30,
 // palcontrast 120,120,220, palpostbright 0, paladd 10,10,25, palmul
 // .65,.65,.75, timegap 1, framegap 4, unless given.
-func (a *AfterImage) Start(e evaluator.ControllerEvent) {
+// ikemen is whether the character that owns the state running the controller is one of Ikemen GO: only then is the alpha
+// of a trans sub read, a MUGEN character's having its default alphas.
+func (a *AfterImage) Start(e evaluator.ControllerEvent, ikemen bool) {
 	*a = AfterImage{time: 1, length: 20, timeGap: 1, frameGap: 4,
 		bright: [3]int{30, 30, 30}, contrast: [3]int{120, 120, 220},
 		add: [3]int{10, 10, 25}, mul: [3]float32{0.65, 0.65, 0.75}}
@@ -113,7 +115,7 @@ func (a *AfterImage) Start(e evaluator.ControllerEvent) {
 	for i, v := range firstThree(e.Param("palmul").Values) {
 		a.mul[i] = float32(v)
 	}
-	a.Trans, a.Alpha = ghostTrans(e)
+	a.Trans, a.Alpha = ghostTrans(e, ikemen)
 	a.length = min(max(a.length, 1), maxAfterImageLength)
 	// One more than the length: the cue reads the oldest image it may show after
 	// the tick has recorded its own.
@@ -123,26 +125,33 @@ func (a *AfterImage) Start(e evaluator.ControllerEvent) {
 // firstThree is values cut to the three a colour has.
 func firstThree(values []float64) []float64 { return values[:min(len(values), 3)] }
 
-// ghostTrans is the trans type and the alphas of an AfterImage event: every
-// addition is one with alphas (255 and 255 for add, 255 and 128 for add1, 255
-// and 0 for addalpha), which alpha replaces (paramTrans, v1.0.0,
-// compiler.go:6430-6446).
-func ghostTrans(e evaluator.ControllerEvent) (string, [2]int) {
+// transAlphas is each trans type's default source and destination alpha (paramTrans, v1.0.0, compiler.go:6422-6455).
+// shortcut: the engine reads the same table for Explod and Trans (statemachine.transOf) but does not export it; upgrade
+// when it does.
+var transAlphas = map[string][2]int{
+	"default": {255, 0}, "none": {255, 0}, "add": {255, 255}, "add1": {255, 128},
+	"addalpha": {255, 0}, "sub": {255, 255}, "subadd": {255, 255},
+}
+
+// ghostTrans is the trans type and the alphas of an AfterImage event, as paramTrans reads them (compiler.go:6391-6505):
+// the type's default alphas, which alpha replaces, cut to 0..255. The alpha of sub is read for a character of Ikemen GO
+// only (compiler.go:6495-6500). A type that is blank or not known, or an alpha with no type, is ignored: the trail has
+// no type and its frames' own blends decide.
+func ghostTrans(e evaluator.ControllerEvent, ikemen bool) (string, [2]int) {
 	trans := strings.ToLower(strings.TrimSpace(e.Param("trans").Raw))
-	alphas := map[string][2]int{"add": {255, 255}, "add1": {255, 128}, "addalpha": {255, 0}}
-	alpha, adds := alphas[trans]
-	if trans == "default" {
-		trans = ""
+	alpha, known := transAlphas[trans]
+	if !known {
+		return "", [2]int{255, 0}
 	}
-	if !adds {
-		return trans, [2]int{255, 0}
+	if trans == "sub" && !ikemen {
+		return trans, alpha
 	}
 	for i, v := range e.Param("alpha").Values {
 		if i < len(alpha) {
 			alpha[i] = min(max(int(v), 0), 255)
 		}
 	}
-	return "addalpha", alpha
+	return trans, alpha
 }
 
 // SetTime is AfterImageTime (bytecode.go:7414-7445): time (1 counts as 0)

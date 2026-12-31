@@ -390,10 +390,6 @@ export function createMatchGl(options: MatchGlOptions): MatchGl {
         gl.blendEquation(gl.FUNC_REVERSE_SUBTRACT);
         gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ZERO, gl.ONE);
         break;
-      case BLEND.DARKEN:
-        gl.blendEquation(gl.FUNC_ADD);
-        gl.blendFuncSeparate(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
-        break;
       default:
         gl.blendEquation(gl.FUNC_ADD);
         gl.blendFuncSeparate(
@@ -406,7 +402,7 @@ export function createMatchGl(options: MatchGlOptions): MatchGl {
     }
   }
 
-  /** The blends over a transparent canvas, of premultiplied alpha: a normal draw and a darkening hide what the canvas is put over by their opacity, an addition hides nothing of it; a subtraction has nothing to take from. */
+  /** The blends over a transparent canvas, of premultiplied alpha: a normal draw hides what the canvas is put over by their opacity, an addition hides nothing of it; a subtraction has nothing to take from. */
   function applyTransparentBlend(
     gl: WebGL2RenderingContext,
     blend: number,
@@ -419,15 +415,6 @@ export function createMatchGl(options: MatchGlOptions): MatchGl {
       case BLEND.SUB:
         gl.blendEquation(gl.FUNC_ADD);
         gl.blendFuncSeparate(gl.ZERO, gl.ONE, gl.ZERO, gl.ONE);
-        break;
-      case BLEND.DARKEN:
-        gl.blendEquation(gl.FUNC_ADD);
-        gl.blendFuncSeparate(
-          gl.ZERO,
-          gl.ONE_MINUS_SRC_ALPHA,
-          gl.ONE,
-          gl.ONE_MINUS_SRC_ALPHA,
-        );
         break;
       default:
         gl.blendEquation(gl.FUNC_ADD);

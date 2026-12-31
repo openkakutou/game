@@ -20,7 +20,7 @@ func throwKfm(t *testing.T) *Match {
 		t.Fatal(err)
 	}
 	untilFight(t, m)
-	m.AfterImages[match.SideP2].Start(evaluator.ControllerEvent{Type: "AfterImage", Params: []evaluator.EventParam{{Name: "time", Values: []float64{-1}}}})
+	m.AfterImages[match.SideP2].Start(evaluator.ControllerEvent{Type: "AfterImage", Params: []evaluator.EventParam{{Name: "time", Values: []float64{-1}}}}, true)
 	walk := input.TickInput{Right: true}
 	throw := input.TickInput{Right: true, Buttons: map[string]bool{"y": true}}
 	for n := 0; n < 600; n++ {

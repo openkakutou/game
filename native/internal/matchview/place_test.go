@@ -123,41 +123,21 @@ func withBlend(blend string) game.ShownFrame {
 	return fr
 }
 
-// An additive frame adds; an addalpha whose two weights are not each other's
-// complement first darkens what is behind by the destination weight.
+// A look has the passes of game.SpritePasses: a frame's own blend when no type is given, the type's alphas otherwise,
+// the palette effect kept for the sprite's own pass.
 func TestLookOf(t *testing.T) {
-	if l := lookOf("", [2]int{}, withBlend("A"), game.Tint{}); l.blend != game.BlendAdd || l.alpha != 1 || l.darkens {
-		t.Errorf("additive frame: %+v", l)
+	tint := game.Tint{On: true}
+	l := lookOf("", [2]int{}, withBlend("A1"), tint)
+	if l.passes.Count != 2 || l.passes.Passes[0].Shade != game.PassBlack || l.passes.Passes[1].Blend != game.BlendAdd || !l.tint.On {
+		t.Errorf("A1: %+v, want a black pass then an add, tinted", l)
 	}
-	l := lookOf("addalpha", [2]int{256, 30}, withBlend(""), game.Tint{})
-	if !l.darkens || l.backdrop != float32(30)/255 || l.blend != game.BlendAdd {
-		t.Errorf("addalpha 256,30: %+v, want a backdrop pass of 30/255 then an add", l)
+	l = lookOf("addalpha", [2]int{64, 100}, withBlend("A"), game.Tint{})
+	want := game.LayerPass{Shade: game.PassSprite, Blend: game.BlendAdd, Weight: 64.0 / 255}
+	if l.passes.Count != 2 || l.passes.Passes[1] != want {
+		t.Errorf("addalpha 64,100 over an A frame: %+v, want an add at 64/255 (the frame's blend is ignored)", l)
 	}
-	if l := lookOf("addalpha", [2]int{128, 128}, withBlend(""), game.Tint{}); l.darkens {
-		t.Errorf("complementary addalpha is one pass: %+v", l)
-	}
-}
-
-// A frame's own blend is read as Ikemen GO reads it (anim.go:96-160): a plain S
-// subtracts the sprite, AS56D256 adds it at 56/255 over a backdrop kept whole,
-// AS128D128 at its source alpha over what is behind, A1 adds it over half the
-// backdrop.
-func TestLookOf_ReadsTheSourceAndDestinationOfTheFramesBlend(t *testing.T) {
-	if l := lookOf("", [2]int{}, withBlend("S"), game.Tint{}); l.blend != game.BlendSub || l.alpha != 1 || l.darkens {
-		t.Errorf("S: %+v, want a subtraction at full weight", l)
-	}
-	l := lookOf("", [2]int{}, withBlend("AS56D256"), game.Tint{})
-	if l.blend != game.BlendAdd || l.alpha != float32(56)/255 || !l.darkens || l.backdrop != 1 {
-		t.Errorf("AS56D256: %+v, want an add at 56/255 over the whole backdrop", l)
-	}
-	if l := lookOf("", [2]int{}, withBlend("AS128D127"), game.Tint{}); l.blend != game.BlendNormal || l.alpha != float32(128)/255 || l.darkens {
-		t.Errorf("AS128D127: %+v, want one pass at 128/255", l)
-	}
-	l = lookOf("", [2]int{}, withBlend("A1"), game.Tint{})
-	if l.blend != game.BlendAdd || l.alpha != 1 || !l.darkens || l.backdrop != float32(128)/255 {
-		t.Errorf("A1: %+v, want an add over half the backdrop", l)
-	}
-	if l := lookOf("", [2]int{}, withBlend("A"), game.Tint{}); l.blend != game.BlendAdd || l.darkens {
-		t.Errorf("A: %+v, want a plain add", l)
+	l = lookOf("", [2]int{}, withBlend(""), game.Tint{})
+	if l.passes.Count != 1 || l.passes.Passes[0] != (game.LayerPass{Shade: game.PassSprite, Blend: game.BlendNormal, Weight: 1}) {
+		t.Errorf("plain frame: %+v, want one plain pass", l)
 	}
 }

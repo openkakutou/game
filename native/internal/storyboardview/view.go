@@ -331,7 +331,12 @@ func (v *View) addLayer(l *List, layer *game.StoryboardLayer) {
 	sx, sy := layer.Scale[0], layer.Scale[1]
 	ox := game.SpriteOffsetX(0, box.width, box.axisX, match.FacingRight, mirror)
 	oy := game.SpriteOffsetY(0, box.height, box.axisY, mirror)
-	blend, alpha := game.SpriteBlend("", [2]int{}, string(layer.Blend))
+	// shortcut: a storyboard frame's blend is an add or nothing, at full weight: its Op has one pass and no shade for
+	// the black and grey ones of game.BlendPasses; upgrade when a storyboard needs an alpha.
+	blend, alpha := game.BlendNormal, float32(1)
+	if game.AdditiveBlend(string(layer.Blend)) {
+		blend = game.BlendAdd
+	}
 	op := Op{
 		Kind: OpSprite, Group: layer.Group, Image: layer.Image,
 		X: layer.X + ox*sx, Y: layer.Y + oy*sy, W: float32(box.width) * sx, H: float32(box.height) * sy,

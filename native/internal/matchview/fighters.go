@@ -84,18 +84,23 @@ func (v *View) drawGhost(m *game.Match, d game.Drawn) {
 	remap := v.usableRemap(k, v.paletteOf(k, g.Remaps))
 	trail := &m.AfterImages[d.Slot]
 	l := lookOf(trail.Trans, trail.Alpha, fr, game.Tint{})
-	if l.darkens && l.backdrop < 1 {
-		v.sprite(Op{Sprite: k, Remap: remap, Mirror: mirror, Shade: ShadeAddPass, Blend: game.BlendDarken, Colour: [4]float32{0, 0, 0, 1 - l.backdrop}}, quad)
-	}
-	v.sprite(Op{Sprite: k, Remap: remap, Mirror: mirror, Shade: ShadeTexture, Blend: l.blend, Colour: [4]float32{g.Mul[0], g.Mul[1], g.Mul[2], l.alpha}}, quad)
-	if g.Add != [3]float32{} {
+	for _, pass := range l.passes.Passes[:l.passes.Count] {
+		op := layerPaint(k, pass, l.tint)
+		op.Remap, op.Mirror = remap, mirror
+		if pass.Shade == game.PassSprite {
+			op.Colour = [4]float32{g.Mul[0], g.Mul[1], g.Mul[2], pass.Weight}
+		}
+		v.sprite(op, quad)
+		if pass.Shade != game.PassSprite || g.Add == [3]float32{} {
+			continue
+		}
 		// Ikemen GO adds, then multiplies: (colour + add) * mul (v1.0.0, sprite.frag.glsl:120-123).
 		add := [3]float32{g.Add[0] * g.Mul[0], g.Add[1] * g.Mul[1], g.Add[2] * g.Mul[2]}
 		blend := game.BlendAdd
-		if l.blend == game.BlendSub {
+		if pass.Blend == game.BlendSub {
 			blend = game.BlendSub
 		}
-		v.sprite(Op{Sprite: k, Remap: remap, Mirror: mirror, Shade: ShadeAddPass, Blend: blend, Colour: [4]float32{add[0], add[1], add[2], l.alpha}}, quad)
+		v.sprite(Op{Sprite: k, Remap: remap, Mirror: mirror, Shade: ShadeAddPass, Blend: blend, Colour: [4]float32{add[0], add[1], add[2], pass.Weight}}, quad)
 	}
 }
 

@@ -17,27 +17,6 @@ func TestAdditiveBlend(t *testing.T) {
 	}
 }
 
-func TestSpriteBlend_FollowsTheExplodsTrans(t *testing.T) {
-	cases := []struct {
-		trans, frame string
-		blend        Blend
-		alpha        float32
-	}{
-		{"add", "", BlendAdd, 1},
-		{"addalpha", "", BlendNormal, 128.0 / 255},
-		{"sub", "", BlendSub, 1},
-		{"none", "A", BlendNormal, 1},
-		{"", "A", BlendAdd, 1},
-		{"", "", BlendNormal, 1},
-	}
-	for _, c := range cases {
-		b, a := SpriteBlend(c.trans, [2]int{128, 128}, c.frame)
-		if b != c.blend || a != c.alpha {
-			t.Errorf("%q over %q: %v %v, want %v %v", c.trans, c.frame, b, a, c.blend, c.alpha)
-		}
-	}
-}
-
 // Only facing negates the frame offset; the frame's H only decides whether
 // the sprite extends axisX or width-axisX from the axis (Ikemen GO anim.go).
 func TestSpriteOffsetX_FrameFlipKeepsTheAxisAtTheFrameOffset(t *testing.T) {
@@ -82,27 +61,44 @@ func TestSpriteOffsetY(t *testing.T) {
 	}
 }
 
-// Ikemen GO draws addalpha as the backdrop kept at the destination weight plus
-// the sprite at the source weight (render.go:1136-1166, anim.go addalpha):
-// Ash's gauge frame (alpha 256, 30) leaves 30/255 of the stage under it. A
-// complementary pair is what SpriteBlend's one normal pass already gives.
-func TestAddAlphaBackdrop_IsTheDestinationWeightWhenThePairIsNotComplementary(t *testing.T) {
+// A frame's own blend is read as Ikemen GO reads it (anim.go:91-155): a source alpha is what the digits after the letters
+// say, 0 when there are none; a destination keeps its default (0 for AS, 255 for SS and SAS) unless digits follow a D.
+func TestFrameTrans(t *testing.T) {
 	for _, c := range []struct {
+		blend string
 		trans string
 		alpha [2]int
-		want  float32
-		ok    bool
 	}{
-		{"addalpha", [2]int{256, 30}, 30.0 / 255, true},
-		{"addalpha", [2]int{100, 200}, 200.0 / 255, true},
-		{"addalpha", [2]int{128, 128}, 0, false},
-		{"addalpha", [2]int{64, 191}, 0, false},
-		{"add", [2]int{256, 30}, 0, false},
-		{"", [2]int{256, 30}, 0, false},
+		{"", "", [2]int{255, 0}},
+		{"H", "", [2]int{255, 0}},
+		{"A", "add", [2]int{255, 255}},
+		{"A1", "addalpha", [2]int{255, 128}},
+		{"A1x", "add", [2]int{255, 255}},
+		{"AS", "addalpha", [2]int{0, 0}},
+		{"ASD128", "addalpha", [2]int{0, 128}},
+		{"AS64", "addalpha", [2]int{64, 0}},
+		{"as64d192", "addalpha", [2]int{64, 192}},
+		{"AS64D", "addalpha", [2]int{64, 0}},
+		{"S", "sub", [2]int{255, 255}},
+		{"SS", "sub", [2]int{0, 255}},
+		{"SS100D50", "sub", [2]int{100, 50}},
+		{"SA", "subadd", [2]int{255, 255}},
+		{"SAS", "subadd", [2]int{0, 255}},
+		{"SAS100D50", "subadd", [2]int{100, 50}},
+		{"HA", "add", [2]int{255, 255}},
+		{"AS999D999", "addalpha", [2]int{255, 255}},
 	} {
-		got, ok := AddAlphaBackdrop(c.trans, c.alpha)
-		if ok != c.ok || got != c.want {
-			t.Errorf("%q %v: %v %v, want %v %v", c.trans, c.alpha, got, ok, c.want, c.ok)
+		trans, alpha := FrameTrans(c.blend)
+		if trans != c.trans || alpha != c.alpha {
+			t.Errorf("%q = %q %v, want %q %v", c.blend, trans, alpha, c.trans, c.alpha)
+		}
+	}
+}
+
+func TestOwnBlend(t *testing.T) {
+	for trans, want := range map[string]bool{"": true, "default": true, "none": false, "add": false, "sub": false} {
+		if got := OwnBlend(trans); got != want {
+			t.Errorf("OwnBlend(%q) = %v, want %v", trans, got, want)
 		}
 	}
 }

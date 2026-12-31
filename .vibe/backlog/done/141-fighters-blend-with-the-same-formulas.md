@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: [134]
 ---
 # The fighters' sprites blend with the same formulas as the layers
@@ -9,4 +9,7 @@ depends_on: [134]
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] Fighters, helpers, explods and projectiles blend with Ikemen GO's formulas, tested on pixels worked out by hand
+- [x] Fighters, helpers, explods and projectiles blend with Ikemen GO's formulas, tested on pixels worked out by hand
+
+## Notes
+Done on 2026-12-31 with decision 213. At tick 780 of `probe-named-seen` the picture became v1.0.0's (8 of the 8 kept). What is left is item 210.

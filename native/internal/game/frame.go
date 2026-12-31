@@ -54,7 +54,6 @@ func ShownFrameOf(anims []air.Animation, animNo, animTime int) (ShownFrame, bool
 }
 
 // shownAt is the frame elem of a, ticks after it started to show.
-// shortcut: a frame that subtracts (S) keeps its full weight when its blend moves, as SpriteBlend has no weight for it.
 func shownAt(a *air.Animation, elem, ticks int) ShownFrame {
 	fr := stillFrame(a.Frames[elem])
 	if len(a.InterpolateOffset)+len(a.InterpolateScale)+len(a.InterpolateAngle)+len(a.InterpolateBlend) == 0 {

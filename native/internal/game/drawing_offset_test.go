@@ -122,7 +122,7 @@ func TestAfterImage_AGhostIsWhereTheFighterWasDrawn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.AfterImages[0].Start(aiEvent("AfterImage", map[string][]float64{"time": {-1}, "length": {8}, "framegap": {1}}))
+	m.AfterImages[0].Start(aiEvent("AfterImage", map[string][]float64{"time": {-1}, "length": {8}, "framegap": {1}}), true)
 	for range 3 {
 		if err := m.Step([2]input.TickInput{}); err != nil {
 			t.Fatal(err)

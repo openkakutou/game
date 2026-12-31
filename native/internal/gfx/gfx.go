@@ -334,7 +334,6 @@ const (
 	BlendNormal = game.BlendNormal
 	BlendAdd    = game.BlendAdd
 	BlendSub    = game.BlendSub
-	BlendDarken = game.BlendDarken
 )
 
 // SpriteBlended is SpriteSized drawn with blend, its colours weighted by

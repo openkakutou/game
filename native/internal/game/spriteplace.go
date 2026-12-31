@@ -3,6 +3,7 @@ package game
 import (
 	"strings"
 
+	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/engine/v2/match"
 )
 
@@ -13,9 +14,6 @@ const (
 	BlendNormal Blend = iota
 	BlendAdd
 	BlendSub
-	// BlendDarken keeps (1 - the sprite's weight) of what is behind it and adds
-	// nothing: the first pass of an addalpha.
-	BlendDarken
 )
 
 // AdditiveBlend reports whether an .air frame's blend adds the sprite (A,
@@ -25,94 +23,79 @@ func AdditiveBlend(blend string) bool {
 	return b != "" && (b[0] == 'A' || b[0] == 'a')
 }
 
-// SpriteBlend is how a trans type (an explod's, or a fighter's Trans) mixes
-// a sprite (paramTrans): add and
-// add1 add it, addalpha draws it at its source alpha, sub subtracts it, none
-// draws it plainly; without one, the frame's own blend applies.
-// shortcut: add1's halved backdrop is not applied, nor addalpha's destination
-// weight (AddAlphaBackdrop) unless the caller asks for it.
-func SpriteBlend(trans string, alpha [2]int, frameBlend string) (Blend, float32) {
+// SpritePasses is how a fighter, helper, explod, projectile or afterimage sprite is drawn, the passes of BlendPasses:
+// with the trans type and alphas of its Trans controller, explod or afterimage (paramTrans, compiler.go:6391-6505), or,
+// without one, or with default, with the frame's own blend (anim.go:1418-1425).
+func SpritePasses(trans string, alpha [2]int, fr ShownFrame) LayerBlend {
+	if OwnBlend(trans) {
+		trans, alpha = fr.Trans, fr.Alpha
+	}
+	mode := transModeOf(trans)
+	passes := BlendPasses(mode, alpha[0], alpha[1])
+	if mode == TransSub || mode == TransSubAdd || passes.Count != 2 || passes.Passes[0].Shade != PassBlack {
+		return passes
+	}
+	// A black pass that keeps what the sprite's weight leaves, then the sprite added at that weight, is the sprite over
+	// what is behind it at that weight: one drawing, the same result.
+	if passes.Passes[0].Weight != passes.Passes[1].Weight {
+		return passes
+	}
+	var plain LayerBlend
+	plain.add(PassSprite, BlendNormal, passes.Passes[1].Weight)
+	return plain
+}
+
+// OwnBlend reports a trans type that leaves a sprite to its frame's own blend: none written, or default (v1.0.0,
+// anim.go:1418-1425, 1575-1577, 1825-1838). none is not it: it draws plainly.
+func OwnBlend(trans string) bool { return trans == "" || trans == "default" }
+
+// transModeOf is the family of a trans type: add1 and addalpha add; none, default and a type not known draw plainly.
+func transModeOf(trans string) TransMode {
 	switch trans {
-	case "add", "add1":
-		return BlendAdd, 1
-	case "addalpha":
-		return BlendNormal, float32(alpha[0]) / 255
-	case "sub", "subadd":
-		return BlendSub, 1
-	case "none", "default":
-		return BlendNormal, 1
+	case "add", "add1", "addalpha":
+		return TransAdd
+	case "sub":
+		return TransSub
+	case "subadd":
+		return TransSubAdd
 	}
-	if AdditiveBlend(frameBlend) {
-		return BlendAdd, 1
-	}
-	return BlendNormal, 1
+	return TransNone
 }
 
-// AddAlphaBackdrop is the weight of what is behind a sprite drawn with
-// addalpha when the pair of alphas is not complementary: Ikemen GO keeps that
-// much of the backdrop under the sprite, then adds the sprite at its source
-// weight (render.go:1136-1166), where SpriteBlend's one pass keeps 1 minus the
-// source weight, which is the same for a pair that sums to 256.
-func AddAlphaBackdrop(trans string, alpha [2]int) (weight float32, ok bool) {
-	if trans != "addalpha" {
-		return 0, false
-	}
-	src := min(max(float32(alpha[0])/255, 0), 1)
-	dst := min(max(float32(alpha[1])/255, 0), 1)
-	if diff := src + dst - 1; diff < 3.0/255 && diff > -3.0/255 {
-		return 0, false
-	}
-	return dst, true
-}
-
-// FrameTrans is the trans type and alphas a frame's own blend stands for, read
-// as Ikemen GO reads it (anim.go:110-160): S subtracts the sprite, A1 adds it
-// over half the backdrop (alphas 255 and 128), AS<src>D<dst> adds it at src over
-// dst of the backdrop (255 and 0 for what is not written). A plain A, a blend
-// that is none of these and a frame without one give no trans type.
-// shortcut: SS and SAS (a subtraction with alphas, a subtraction then an add) are
-// not read; upgrade when a character needs them.
+// FrameTrans is the trans type and alphas a frame's own blend stands for, read as Ikemen GO reads it (anim.go:110-160):
+// the alphas are the character library's (air.Frame.Alphas), the type is A, S, SA... as they read it. A blend that is none
+// of these and a frame without one give no trans type, and 255 and 0.
 func FrameTrans(blend string) (trans string, alpha [2]int) {
-	text := strings.ToLower(strings.TrimSpace(blend))
+	src, dst, blended := air.Frame{Blend: air.BlendMode(blend)}.Alphas()
+	if !blended {
+		return "", [2]int{255, 0}
+	}
+	return frameTransType(blend), [2]int{src, dst}
+}
+
+// frameTransType is the type a blended frame's text stands for, tried in Ikemen GO's order: A1, SAS and SA, AS, SS, A, S.
+func frameTransType(blend string) string {
+	text := strings.TrimSpace(blend)
+	if first := strings.IndexAny(text, "ASas"); first >= 0 {
+		text = text[first:]
+	}
 	switch {
-	case text == "s":
-		return "sub", [2]int{255, 255}
-	case text == "a1":
-		return "addalpha", [2]int{255, 128}
-	case strings.HasPrefix(text, "as"):
-		src, dst := alphaNumbers(text[2:])
-		return "addalpha", [2]int{src, dst}
+	case strings.EqualFold(text, "a1"), hasPrefixFold(text, "as"):
+		return "addalpha"
+	case hasPrefixFold(text, "sa"):
+		return "subadd"
+	case hasPrefixFold(text, "ss"):
+		return "sub"
+	case hasPrefixFold(text, "a"):
+		return "add"
 	}
-	return "", [2]int{}
+	return "sub"
 }
 
-// alphaNumbers reads "<src>d<dst>": a number keeps its low 14 bits then is
-// clamped to 255, a missing source is 255 and a missing destination 0 (anim.go
-// parseAlphaNumbers).
-func alphaNumbers(text string) (src, dst int) {
-	src, dst = 255, 0
-	rest, number, written := leadingNumber(text)
-	if written {
-		src = min(number&0x3fff, 255)
-	}
-	if strings.HasPrefix(rest, "d") {
-		_, number, written = leadingNumber(rest[1:])
-		if written {
-			dst = min(number&0x3fff, 255)
-		}
-	}
-	return src, dst
-}
-
-// leadingNumber is the decimal number text starts with, what follows it and
-// whether there was one.
-func leadingNumber(text string) (rest string, number int, written bool) {
-	i := 0
-	for i < len(text) && text[i] >= '0' && text[i] <= '9' {
-		number = (number*10 + int(text[i]-'0')) & 0x3fffffff
-		i++
-	}
-	return text[i:], number, i > 0
+// hasPrefixFold is strings.HasPrefix without telling capitals from small letters, and without allocating: a frame's
+// blend is read every tick.
+func hasPrefixFold(text, prefix string) bool {
+	return len(text) >= len(prefix) && strings.EqualFold(text[:len(prefix)], prefix)
 }
 
 // SpriteOffsetX is how far right of the fighter a sprite of width, axis

@@ -826,14 +826,14 @@ func TestMatch_DrawsTheElementTheEngineSays(t *testing.T) {
 }
 
 // The ghosts of an afterimage in add1 keep half of what is behind them (alphas 255
-// and 128, v1.0.0, compiler.go:6439-6441), then are added: a pass that darkens,
+// and 128, v1.0.0, compiler.go:6439-6441), then are added: a black pass that darkens,
 // one for the sprite and one for its added colour. (The fighter and its shadow are
 // drawn with a normal blend.)
 func TestMatch_AGhostInAdd1DarkensWhatIsBehindItByHalf(t *testing.T) {
 	v, f, _ := kfmFlow(t, 60)
 	trail := &f.Match.AfterImages[0]
 	trail.Start(evaluator.ControllerEvent{Type: "AfterImage", Params: []evaluator.EventParam{
-		{Name: "time", Values: []float64{-1}}, {Name: "framegap", Values: []float64{1}}, {Name: "length", Values: []float64{1}}, {Name: "trans", Raw: "add1"}}})
+		{Name: "time", Values: []float64{-1}}, {Name: "framegap", Values: []float64{1}}, {Name: "length", Values: []float64{1}}, {Name: "trans", Raw: "add1"}}}, true)
 	ghost := game.Ghost{Anim: game.Anim{No: 0, Time: 0}, Scale: [2]float64{1, 1}, Facing: match.FacingRight, Priority: -2}
 	trail.Record(ghost, false)
 	trail.Record(ghost, false)
@@ -841,15 +841,16 @@ func TestMatch_AGhostInAdd1DarkensWhatIsBehindItByHalf(t *testing.T) {
 	v.Match(&l, f)
 	var passes []Op
 	for _, op := range l.Ops {
-		if op.Kind == OpSprite && op.Sprite.Sheet == 0 && op.Sprite.Group == 0 && op.Sprite.Image == 0 && op.Blend != game.BlendNormal {
+		ghostPass := op.Blend != game.BlendNormal || (op.Shade == ShadeTexture && op.Colour[0] == 0 && op.Colour[1] == 0 && op.Colour[2] == 0)
+		if op.Kind == OpSprite && op.Sprite.Sheet == 0 && op.Sprite.Group == 0 && op.Sprite.Image == 0 && ghostPass {
 			passes = append(passes, op)
 		}
 	}
 	if len(passes) != 3 {
 		t.Fatalf("%d passes, want 3: %+v", len(passes), passes)
 	}
-	if passes[0].Blend != game.BlendDarken || passes[0].Colour[3] != 1-float32(128)/255 {
-		t.Errorf("first pass = blend %v weight %v, want one that darkens by 127/255", passes[0].Blend, passes[0].Colour[3])
+	if passes[0].Blend != game.BlendNormal || passes[0].Colour != [4]float32{0, 0, 0, 127.0 / 255} {
+		t.Errorf("first pass = blend %v colour %v, want black over what is behind at 127/255", passes[0].Blend, passes[0].Colour)
 	}
 	if passes[1].Blend != game.BlendAdd || passes[1].Colour != [4]float32{120.0 / 256, 120.0 / 256, 220.0 / 256, 1} {
 		t.Errorf("second pass = %v %v, want the sprite added in palcontrast", passes[1].Blend, passes[1].Colour)
@@ -944,6 +945,40 @@ func TestMatch_ATransAndAnInvisibleFighterFollowTheirContext(t *testing.T) {
 		if op.Sprite.Group == 0 {
 			t.Errorf("player 2 asserts invisible and is drawn: %+v", op)
 		}
+	}
+}
+
+// A fighter under Trans add with alphas 64,100 darkens what is behind it by 155/255 where the sprite is, then adds the
+// sprite at 64/255 (v1.0.0, render.go:770-940): a faint addition, not the full one an add without alphas draws. With
+// 64,192, which sum to 256, the destination is 191 and it is the sprite over what is behind it at 64/255, in one pass
+// (anim.go:834-870).
+func TestMatch_AFighterInAddWithAlphasIsBlendedByThem(t *testing.T) {
+	standPasses := func(alpha [2]int) []Op {
+		v, f, _ := kfmFlow(t, 60)
+		f.Match.FighterContext(0).Trans, f.Match.FighterContext(0).TransAlpha = "add", alpha
+		var l List
+		v.Match(&l, f)
+		var stand []Op
+		for _, op := range sprites(&l, 0) {
+			if op.Sprite.Group == 0 && op.Shade == ShadeTexture {
+				stand = append(stand, op)
+			}
+		}
+		return stand
+	}
+	stand := standPasses([2]int{64, 100})
+	if len(stand) != 2 {
+		t.Fatalf("add 64,100: %d passes, want 2: %+v", len(stand), stand)
+	}
+	if stand[0].Blend != game.BlendNormal || stand[0].Colour != [4]float32{0, 0, 0, 155.0 / 255} {
+		t.Errorf("first pass = blend %v colour %v, want black at 155/255", stand[0].Blend, stand[0].Colour)
+	}
+	if stand[1].Blend != game.BlendAdd || stand[1].Colour != [4]float32{1, 1, 1, 64.0 / 255} {
+		t.Errorf("second pass = blend %v colour %v, want the sprite added at 64/255", stand[1].Blend, stand[1].Colour)
+	}
+	stand = standPasses([2]int{64, 192})
+	if len(stand) != 1 || stand[0].Blend != game.BlendNormal || stand[0].Colour != [4]float32{1, 1, 1, 64.0 / 255} {
+		t.Errorf("add 64,192: %+v, want one plain pass at 64/255", stand)
 	}
 }
 
@@ -1242,7 +1277,7 @@ func TestMatch_AGhostLeansAsTheFighterItCopies(t *testing.T) {
 		v, f, _ := kfmFlow(t, 60)
 		trail := &f.Match.AfterImages[0]
 		trail.Start(evaluator.ControllerEvent{Type: "AfterImage", Params: []evaluator.EventParam{
-			{Name: "time", Values: []float64{-1}}, {Name: "framegap", Values: []float64{1}}, {Name: "length", Values: []float64{1}}, {Name: "trans", Raw: "add1"}}})
+			{Name: "time", Values: []float64{-1}}, {Name: "framegap", Values: []float64{1}}, {Name: "length", Values: []float64{1}}, {Name: "trans", Raw: "add1"}}}, true)
 		ghost := game.Ghost{Anim: game.Anim{No: 0, Time: 0}, Scale: [2]float64{1, 1}, Angle: angle, Facing: match.FacingRight, Priority: -2}
 		trail.Record(ghost, false)
 		trail.Record(ghost, false)

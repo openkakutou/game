@@ -490,3 +490,23 @@ func TestCasts_AHelperDropsItsShadowByItsOwnShadowOffset(t *testing.T) {
 		t.Errorf("the helper's shadow moved %v, want to its own shadowoffset 12 (its player's is %v)", got, m.program(1).Constants.Lookup("size.shadowoffset").Float())
 	}
 }
+
+// A fighter's shadow takes the destination alpha of its Trans type; default is the frame's own blend (v1.0.0, anim.go:1575-1577),
+// so its alphas are not read, where add's are.
+func TestCasts_ADefaultTransLeavesTheShadowToTheFrame(t *testing.T) {
+	shadowOf := func(trans string) float64 {
+		m := castMatch(t, shadowStage(stage.FighterImage{Intensity: 96, XScale: 1, YScale: 0.3, YDelta: 1}, stage.Reflection{}))
+		m.runtimes[0].Context.Trans, m.runtimes[0].Context.TransAlpha = trans, [2]int{255, 155}
+		for _, c := range m.Casts(nil) {
+			if c.Kind == CastShadow && c.Owner == 0 {
+				return c.Weight
+			}
+		}
+		t.Fatalf("no shadow for %q", trans)
+		return 0
+	}
+	plain, def, add := shadowOf(""), shadowOf("default"), shadowOf("add")
+	if def != plain || add >= plain {
+		t.Errorf("shadow weights: no trans %v, default %v, add 255,155 %v; want default as no trans and add lighter", plain, def, add)
+	}
+}

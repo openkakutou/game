@@ -181,30 +181,15 @@ func fighterDrawn(blank, hasSprite bool) fighterDrawing {
 	return drawSprite
 }
 
-// look is how a sprite is mixed with what is behind it and changed: its blend
-// and opacity, the palette effect it is drawn with, and, for an addalpha whose
-// destination weight is not the complement of its source's, the weight of the
-// backdrop kept under it.
+// look is how a sprite is mixed with what is behind it and changed: its passes (game.SpritePasses) and the palette
+// effect its own pass is drawn with.
 type look struct {
-	blend    game.Blend
-	alpha    float32
-	tint     game.Tint
-	darkens  bool
-	backdrop float32
+	passes game.LayerBlend
+	tint   game.Tint
 }
 
-// lookOf is the look of a sprite with the trans type and alphas given (an
-// explod's, or a fighter's Trans), over the frame fr.
+// lookOf is the look of a sprite with the trans type and alphas given (an explod's, or a fighter's Trans), over the
+// frame fr.
 func lookOf(trans string, alpha [2]int, fr game.ShownFrame, tint game.Tint) look {
-	if trans == "" {
-		trans, alpha = fr.Trans, fr.Alpha
-	}
-	blend, opacity := game.SpriteBlend(trans, alpha, string(fr.Blend))
-	l := look{blend: blend, alpha: opacity, tint: tint}
-	weight, ok := game.AddAlphaBackdrop(trans, alpha)
-	if ok {
-		l.blend, l.alpha = game.BlendAdd, min(opacity, 1)
-		l.darkens, l.backdrop = true, weight
-	}
-	return l
+	return look{passes: game.SpritePasses(trans, alpha, fr), tint: tint}
 }

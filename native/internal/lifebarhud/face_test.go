@@ -9,6 +9,7 @@ import (
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
+	"github.com/openkakutou/engine/v2/statemachine"
 	"github.com/openkakutou/game/native/internal/game"
 	"github.com/openkakutou/lifebar"
 	"github.com/openkakutou/lifebar/view"
@@ -143,7 +144,7 @@ func TestFaceLook_FollowsTheMemberOfATurnsSideOnTheField(t *testing.T) {
 // knockOutTheFirst has the enemy take the life of the first member of side 1, and the next round begin.
 func knockOutTheFirst(t *testing.T, m *game.Match) {
 	t.Helper()
-	deadly := evaluator.RedirectedOp{Controller: cns.Controller{Type: "LifeAdd", Parameters: map[string]string{"value": "-9999", "absolute": "1"}}}
+	deadly := cns.Controller{Type: "LifeAdd", Parameters: map[string]string{"value": "-9999", "absolute": "1"}}
 	for range 5000 {
 		if m.RoundEnded() {
 			if err := m.NextRound(); err != nil {
@@ -151,8 +152,9 @@ func knockOutTheFirst(t *testing.T, m *game.Match) {
 			}
 			return
 		}
-		foe := m.FighterContext(1)
-		foe.RedirectedOps = append(foe.RedirectedOps, deadly)
+		if _, err := statemachine.ApplyController(deadly, m.FighterContext(0), nil); err != nil {
+			t.Fatal(err)
+		}
 		if err := m.Step([2]input.TickInput{}); err != nil {
 			t.Fatal(err)
 		}

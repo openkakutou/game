@@ -45,7 +45,7 @@ function colourOf(raw: readonly unknown[], from: number): number[] | null {
 
 /** The shade and the blend packed in a mode (the shade plus 4 times the blend), or null when either is out of range. */
 function modeOf(mode: unknown): { shade: number; blend: number } | null {
-  if (!whole(mode) || mode < 0 || mode > 15) return null;
+  if (!whole(mode) || mode < 0 || mode > 11) return null;
   return { shade: mode % 4, blend: Math.floor(mode / 4) };
 }
 

@@ -348,9 +348,6 @@ func applyBlend(b Blend) {
 	case BlendSub:
 		gl.BlendEquation(gl.FUNC_REVERSE_SUBTRACT)
 		gl.BlendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ZERO, gl.ONE)
-	case BlendDarken:
-		gl.BlendEquation(gl.FUNC_ADD)
-		gl.BlendFuncSeparate(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE)
 	default:
 		gl.BlendEquation(gl.FUNC_ADD)
 		gl.BlendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE)
