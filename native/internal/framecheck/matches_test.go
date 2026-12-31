@@ -11,7 +11,7 @@ import (
 	"github.com/openkakutou/game/native/internal/matchview"
 )
 
-var update = flag.Bool(updateFlag, false, "write the recorded figures of the matches this run plays")
+var update = flag.Bool(UpdateFlag, false, "write the recorded figures of the matches this run plays")
 
 const figuresFile = "testdata/figures.json"
 
@@ -65,7 +65,7 @@ func TestMatches_StayWithinTheRecordedFigures(t *testing.T) {
 }
 
 // lightResult plays the light match with the steps, and what it asks for beside the recorded figures.
-func lightResult(t *testing.T, st steps) (Spec, Result, []string) {
+func lightResult(t *testing.T, st steps) (Spec, []string) {
 	t.Helper()
 	spec := specs(t)[0]
 	result, err := measure(spec, st)
@@ -74,7 +74,7 @@ func lightResult(t *testing.T, st steps) (Spec, Result, []string) {
 	}
 	recorded := map[string]Figures{spec.Name: readRecord(t)[spec.Name]}
 	found := problems(recorded, map[string]Figures{spec.Name: result.Figures})
-	return spec, result, append(found, leakProblem(spec.Name, result.Heaps)...)
+	return spec, append(found, leakProblem(spec.Name, result.Heaps)...)
 }
 
 // The faults below are put in the test's own copy of a frame, not in the program: the check must see them.
@@ -85,7 +85,7 @@ func TestMatches_OneMoreOperationAFrame_Fails(t *testing.T) {
 		v.Match(l, f)
 		l.Ops = append(l.Ops, l.Ops[len(l.Ops)-1])
 	}
-	spec, _, found := lightResult(t, st)
+	spec, found := lightResult(t, st)
 	if len(found) != 2 {
 		t.Fatalf("%v, want the mean and the peak of the operations", found)
 	}
@@ -101,7 +101,7 @@ func TestMatches_OneAllocationInTheComposition_Fails(t *testing.T) {
 		v.Match(l, f)
 		sink = make([]byte, 64)
 	}
-	spec, _, found := lightResult(t, st)
+	spec, found := lightResult(t, st)
 	if len(found) != 2 {
 		t.Fatalf("%v, want the bytes and the allocations", found)
 	}
@@ -116,7 +116,7 @@ func TestMatches_AKilobyteKeptEachTick_Fails(t *testing.T) {
 		f.Tick([2]input.TickInput{})
 		kept = append(kept, make([]byte, 1024))
 	}
-	spec, _, found := lightResult(t, st)
+	spec, found := lightResult(t, st)
 	if len(found) != 1 {
 		t.Fatalf("%v, want the leak alone: the composition asks for what it did", found)
 	}

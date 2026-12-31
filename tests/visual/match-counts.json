@@ -3,7 +3,7 @@
     "brakk-brakk": {
       "draws_milli": 7260,
       "draws_peak": 8,
-      "buffer_bytes_milli": 4984626,
+      "buffer_bytes_milli": 4984582,
       "buffer_bytes_peak": 5400,
       "uploads": 5,
       "upload_bytes": 2480796,
@@ -13,9 +13,9 @@
       "buffers_alive": [1, 1, 1]
     },
     "kakou-kage-hall3d": {
-      "draws_milli": 7014,
+      "draws_milli": 7013,
       "draws_peak": 18,
-      "buffer_bytes_milli": 1735684,
+      "buffer_bytes_milli": 1735396,
       "buffer_bytes_peak": 4104,
       "uploads": 169,
       "upload_bytes": 73776860,

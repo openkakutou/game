@@ -14,7 +14,7 @@ import (
 	"github.com/openkakutou/game/native/internal/ui"
 )
 
-var updateDrawing = flag.Bool("update-framecheck", false, "write the recorded figures of the drawing of the matches this run plays")
+var updateDrawing = flag.Bool(framecheck.UpdateFlag, false, "write the recorded figures of the drawing of the matches this run plays")
 
 const drawFiguresFile = "testdata/draw-figures.json"
 
@@ -109,8 +109,10 @@ func specs(t *testing.T) []framecheck.Spec {
 
 // Not parallel: the counts are the process's.
 func TestMatchDrawing_StaysWithinTheRecordedFigures(t *testing.T) {
+	needDisplay(t)
+	all := specs(t)
 	measured := map[string]framecheck.DrawFigures{}
-	for _, spec := range specs(t) {
+	for _, spec := range all {
 		t.Run(spec.Name, func(t *testing.T) {
 			figures, alive := drawnMatch(t, spec, drawFault{})
 			measured[spec.Name] = figures
@@ -119,6 +121,9 @@ func TestMatchDrawing_StaysWithinTheRecordedFigures(t *testing.T) {
 				t.Error(problem)
 			}
 		})
+	}
+	if len(measured) < len(all) {
+		return // a match did not complete: it failed above, and what was measured says nothing
 	}
 	if *updateDrawing {
 		if err := framecheck.WriteRecord(drawFiguresFile, measured); err != nil {

@@ -7,7 +7,6 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -401,10 +400,7 @@ func writeBenchTimes(file, renderer string, times *game.FrameTimes) error {
 	if file == "" {
 		return nil
 	}
-	data, err := json.Marshal(struct {
-		Renderer string    `json:"renderer"`
-		FramesMS []float64 `json:"frames_ms"`
-	}{renderer, times.Millis()})
+	data, err := game.EncodeTimes(game.Times{Renderer: renderer, FramesMS: times.Millis()})
 	if err != nil {
 		return err
 	}

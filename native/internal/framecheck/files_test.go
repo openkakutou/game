@@ -3,6 +3,7 @@ package framecheck
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/openkakutou/engine/v2/input"
@@ -14,6 +15,17 @@ func TestWriteFiles_WritesTheContentAndAReplayOfTheRoundsAsked(t *testing.T) {
 	dir := t.TempDir()
 	if err := WriteFiles(dir, 2); err != nil {
 		t.Fatal(err)
+	}
+	listed, err := os.ReadFile(filepath.Join(dir, MatchesFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, spec := range specs(t) {
+		names = append(names, spec.Name)
+	}
+	if got, want := string(listed), strings.Join(names, "\n")+"\n"; got != want {
+		t.Errorf("%s holds %q, want %q", MatchesFile, got, want)
 	}
 	for _, spec := range specs(t) {
 		for _, def := range append(spec.Chars[:], spec.Stage) {
@@ -28,6 +40,29 @@ func TestWriteFiles_WritesTheContentAndAReplayOfTheRoundsAsked(t *testing.T) {
 		if _, err := game.ParseReplay(data); err != nil {
 			t.Errorf("%s: %v", spec.Name, err)
 		}
+	}
+}
+
+func TestPlay_AMatchThatCannotStartFails(t *testing.T) {
+	spec := specs(t)[0]
+	spec.Stage = "stages/none.def"
+	err := Play(spec, func(*game.Flow, bool) {}, func() {})
+	if err == nil || !strings.Contains(err.Error(), spec.Name+": no match") {
+		t.Errorf("error %v, want the match that did not start named", err)
+	}
+}
+
+func TestPlay_ARecordingThatEndsBeforeTheRoundsAskedFails(t *testing.T) {
+	spec := specs(t)[0]
+	head, ticks, err := scriptOf(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	short := game.NewReplay(head, ticks[:600])
+	err = playReplay(spec, short, plainTick, func(*game.Flow, bool) {}, func() {})
+	want := spec.Name + ": 0 rounds played, want 5"
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("error %v, want %q", err, want)
 	}
 }
 

@@ -1,9 +1,10 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { expect, test } from "@playwright/test";
+import { test } from "@playwright/test";
 import {
   MATCHES,
   type MatchFiles,
+  checkRenderer,
   openMatch,
   playMatch,
   rendererOf,
@@ -23,6 +24,12 @@ import {
  */
 
 const folder = process.env.FRAMECHECK_TIMES;
+
+function timesFolder(): string {
+  if (folder === undefined) throw new Error("FRAMECHECK_TIMES is not set");
+  return folder;
+}
+
 // The rounds of the native check: the first is the warm-up.
 const ROUNDS = 5;
 
@@ -47,13 +54,9 @@ test.beforeAll(() => {
 for (const name of MATCHES) {
   test(`${name} frame times`, async ({ page, browser }) => {
     await openMatch(page, { files, name, rounds: ROUNDS, timed: true });
-    const renderer = await rendererOf(page);
-    expect(
-      renderer,
-      "a software renderer says nothing of the graphics card: run this on the reference machine",
-    ).not.toMatch(/swiftshader|llvmpipe|softpipe/i);
+    checkRenderer(await rendererOf(page));
     const probed = await playMatch(page);
-    const dir = folder ?? "";
+    const dir = timesFolder();
     mkdirSync(dir, { recursive: true });
     writeFileSync(
       path.join(dir, `${name}-web.json`),

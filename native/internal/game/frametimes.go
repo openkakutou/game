@@ -1,6 +1,7 @@
 package game
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"slices"
@@ -85,23 +86,39 @@ func (f *FrameTimes) Millis() []float64 {
 // Summary is the count, mean, 99th percentile and maximum of the frames, and
 // how many took longer than a 60 fps frame.
 func (f *FrameTimes) Summary() string {
-	n := len(f.frames)
-	if n == 0 {
+	s := f.Stats()
+	if s.Frames == 0 {
 		return "frames 0"
 	}
-	sorted := slices.Clone(f.frames)
-	slices.Sort(sorted)
-	var total time.Duration
-	over := 0
-	for _, d := range sorted {
-		total += d
-		if d > budget60 {
-			over++
-		}
-	}
-	p99 := percentile(sorted, 0.99)
 	return fmt.Sprintf("frames %d, mean %.2f ms, p99 %.2f ms, max %.2f ms, over 16.6 ms %d",
-		n, ms(total/time.Duration(n)), ms(p99), ms(sorted[n-1]), over)
+		s.Frames, s.MeanMS, s.P99MS, s.MaxMS, s.Over)
+}
+
+// Times is the file the frame times of a run are written to, which cmd/framecheck-report reads: the native
+// program's -benchout writes it, and the browser check writes the same fields.
+type Times struct {
+	// Renderer is the graphics renderer the frames were drawn with.
+	Renderer string `json:"renderer"`
+	// Browser is the browser of a web run, empty for the native program.
+	Browser  string    `json:"browser,omitempty"`
+	FramesMS []float64 `json:"frames_ms"`
+}
+
+// EncodeTimes is the file's content for times.
+func EncodeTimes(times Times) ([]byte, error) {
+	return json.Marshal(times)
+}
+
+// ParseTimes reads the content of a times file, an error when it names no renderer.
+func ParseTimes(data []byte) (Times, error) {
+	var times Times
+	if err := json.Unmarshal(data, &times); err != nil {
+		return Times{}, err
+	}
+	if times.Renderer == "" {
+		return Times{}, fmt.Errorf("no renderer named: the times of a run say nothing without it")
+	}
+	return times, nil
 }
 
 func ms(d time.Duration) float64 {

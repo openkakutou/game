@@ -1,6 +1,8 @@
 package game
 
 import (
+	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -74,5 +76,27 @@ func TestStats_VerdictAcceptsTwoPercentOfSlowFramesAndNotOneMore(t *testing.T) {
 func TestStats_VerdictOfNoFrameIsAFailure(t *testing.T) {
 	if got := timesOf().Stats().Verdict("kage"); got != "kage: no frame after the first round" {
 		t.Errorf("verdict %q", got)
+	}
+}
+
+func TestTimes_AreParsedAsTheyWereEncoded(t *testing.T) {
+	want := Times{Renderer: "AMD Radeon Vega", Browser: "Chromium 130", FramesMS: []float64{5.5, 16.25}}
+	data, err := EncodeTimes(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := ParseTimes(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Renderer != want.Renderer || got.Browser != want.Browser || !slices.Equal(got.FramesMS, want.FramesMS) {
+		t.Errorf("parsed %+v, want %+v", got, want)
+	}
+}
+
+func TestParseTimes_RefusesAFileWithoutRenderer(t *testing.T) {
+	_, err := ParseTimes([]byte(`{"frames_ms":[5,5]}`))
+	if err == nil || !strings.Contains(err.Error(), "renderer") {
+		t.Errorf("error %v, want the missing renderer named", err)
 	}
 }

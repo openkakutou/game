@@ -24,7 +24,10 @@ export const COUNTS_FILE = path.join(import.meta.dirname, "match-counts.json");
 export const UPDATE_ENV = "UPDATE_MATCH_COUNTS";
 export const UPDATE_COMMAND = `${UPDATE_ENV}=1 npx playwright test tests/visual/match-counts.spec.ts`;
 
-/** The Go heap may grow this much from the end of round 2 to the last, as in internal/framecheck. */
+/**
+ * The Go heap may grow this much from the end of round 2 to the last: the value of heapMargin in
+ * internal/framecheck/figures.go, repeated because this check does not read Go; change both together.
+ */
 const HEAP_MARGIN = 16 * 1024;
 /**
  * The linear memory of core.wasm grows in steps of 256 KiB when the Go runtime asks for more, at a moment that

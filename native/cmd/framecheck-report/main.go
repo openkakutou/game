@@ -1,12 +1,14 @@
 // Command framecheck-report judges the frame times of the matches on the reference machine and writes the table
 // of the release's checks (docs/testing.md). Each argument is label=file, the file being what the native
-// program's -benchout or the browser check wrote: {"renderer": "...", "frames_ms": [...]}.
+// program's -benchout or the browser check wrote (game.Times).
 //
 //	go run ./cmd/framecheck-report -out table.md "brakk-brakk native=a.json" ...
+//
+// With -renderer NAME it only says whether NAME is a graphics card: it exits 1, naming it, for a software
+// renderer, which is how the scripts refuse one before their long runs.
 package main
 
 import (
-	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
@@ -16,15 +18,36 @@ import (
 	"github.com/openkakutou/game/native/internal/game"
 )
 
-type timesFile struct {
-	Renderer string    `json:"renderer"`
-	FramesMS []float64 `json:"frames_ms"`
+// softwareRenderers are the names (in lower case) of the renderers that draw on the processor.
+var softwareRenderers = []string{"llvmpipe", "softpipe", "swiftshader"}
+
+// checkRenderer is an error when renderer is no graphics card: a software renderer, or no name at all.
+func checkRenderer(renderer string) error {
+	if renderer == "" {
+		return fmt.Errorf("no renderer named")
+	}
+	for _, software := range softwareRenderers {
+		if strings.Contains(strings.ToLower(renderer), software) {
+			return fmt.Errorf("%q is a software renderer: its times say nothing of a graphics card, run this on the reference machine with a real GPU", renderer)
+		}
+	}
+	return nil
 }
 
 func main() {
 	out := flag.String("out", "", "the file the table is written to, besides the output")
 	machine := flag.String("machine", "", "the machine, its load and the versions, written under the table")
+	renderer := flag.String("renderer", "", "only check that this renderer is a graphics card")
 	flag.Parse()
+	asked := false
+	flag.Visit(func(f *flag.Flag) { asked = asked || f.Name == "renderer" })
+	if asked {
+		if err := checkRenderer(*renderer); err != nil {
+			fmt.Fprintln(os.Stderr, "framecheck-report:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	table := []string{
 		"| match | platform | fps | mean ms | p50 ms | p95 ms | p99 ms | max ms | over 16.6 ms | renderer |",
 		"|---|---|---|---|---|---|---|---|---|---|",
@@ -71,14 +94,12 @@ func rowOf(label, file string) (row, verdict string, err error) {
 	if err != nil {
 		return "", "", err
 	}
-	var times timesFile
-	if err := json.Unmarshal(data, &times); err != nil {
+	times, err := game.ParseTimes(data)
+	if err != nil {
 		return "", "", fmt.Errorf("%s: %w", file, err)
 	}
-	for _, software := range []string{"llvmpipe", "softpipe", "swiftshader"} {
-		if strings.Contains(strings.ToLower(times.Renderer), software) {
-			return "", "", fmt.Errorf("%s: %q is a software renderer: its times say nothing of a graphics card, run this on the reference machine with a real GPU", label, times.Renderer)
-		}
+	if err := checkRenderer(times.Renderer); err != nil {
+		return "", "", fmt.Errorf("%s: %w", label, err)
 	}
 	var frames game.FrameTimes
 	for _, m := range times.FramesMS {

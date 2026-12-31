@@ -1,4 +1,4 @@
-// Command framecheck-files writes the content and the replays of the two matches of internal/framecheck, for the
+// Command framecheck-files writes the content, the replays and the names of the two matches of internal/framecheck, for the
 // programs that play them elsewhere: the native program's -bench and the browser checks (docs/testing.md).
 //
 //	go run ./cmd/framecheck-files -out DIR -rounds 5

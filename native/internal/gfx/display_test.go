@@ -8,11 +8,10 @@ import (
 	"testing"
 )
 
-// testWindow opens a window the test may draw into, on the test's own thread (the context belongs to the thread
-// that made it), with Mesa's software renderer. It needs a display: DISPLAY, else an Xvfb the test starts. Where
-// there is neither it skips, except in CI, where it fails: a check that could not run must not look like a pass.
-// Once there is a display, a window that cannot open is a failure everywhere.
-func testWindow(t *testing.T) *Window {
+// needDisplay makes sure the test has a display to open a window on, which testWindow needs: DISPLAY, else an
+// Xvfb the test starts. Where there is neither it skips, except in CI, where it fails: a check that could not
+// run must not look like a pass. A test with subtests calls it before them, so that the test skips as a whole.
+func needDisplay(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS != "linux" {
 		t.Skip("the drawing is checked on Linux only")
@@ -20,6 +19,14 @@ func testWindow(t *testing.T) *Window {
 	if os.Getenv("DISPLAY") == "" {
 		startXvfb(t)
 	}
+}
+
+// testWindow opens a window the test may draw into, on the test's own thread (the context belongs to the thread
+// that made it), with Mesa's software renderer. Once there is a display, a window that cannot open is a failure
+// everywhere.
+func testWindow(t *testing.T) *Window {
+	t.Helper()
+	needDisplay(t)
 	t.Setenv("LIBGL_ALWAYS_SOFTWARE", "1")
 	runtime.LockOSThread()
 	t.Cleanup(runtime.UnlockOSThread)

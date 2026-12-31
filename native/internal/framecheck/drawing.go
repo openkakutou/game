@@ -56,7 +56,7 @@ func (m *DrawMeter) Figures(name string) (DrawFigures, error) {
 }
 
 // DrawUpdateCommand records the figures of the drawing, from native/ (it runs where the window can be opened).
-const DrawUpdateCommand = "GOWORK=off scripts/docker.sh go test ./internal/gfx -run TestMatchDrawing_StaysWithinTheRecordedFigures -" + updateFlag
+const DrawUpdateCommand = "GOWORK=off scripts/docker.sh go test ./internal/gfx -run TestMatchDrawing_StaysWithinTheRecordedFigures -" + UpdateFlag
 
 // DrawProblems compares the figures measured with the recorded ones, one message per problem, in the order of the
 // matches' names. Every figure is counted, none has a margin; only a figure above the recorded one is a problem.

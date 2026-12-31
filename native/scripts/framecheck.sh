@@ -3,7 +3,7 @@
 # Chromium, in one table (backlog item 207, docs/testing.md). Run it on the reference machine before each release
 # and keep the table with the release's checks.
 #   native/scripts/framecheck.sh [TABLE_FILE]     default: native/dist/framecheck.md
-# It refuses a software renderer (llvmpipe, softpipe, SwiftShader) and exits non-zero when more than 2 % of the
+# It refuses a software renderer (the list is cmd/framecheck-report's) and exits non-zero when more than 2 % of the
 # frames after the first round of a match took more than 16.6 ms on a platform.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -11,7 +11,6 @@ native="$(cd "$here/.." && pwd)"
 repo="$(cd "$native/.." && pwd)"
 table="${1:-$native/dist/framecheck.md}"
 work="$native/dist/framecheck"
-matches=(brakk-brakk kakou-kage-hall3d)
 rounds=5
 
 # The figures mean nothing on a busy machine.
@@ -27,15 +26,13 @@ render_gid="$(getent group render | cut -d: -f3)"
 export QV_DOCKER_ARGS="--device /dev/dri --group-add ${render_gid} -e SDL_VIDEODRIVER=offscreen"
 
 "$here/docker.sh" go run ./cmd/framecheck-files -out dist/framecheck/files -rounds "$rounds"
+mapfile -t matches < "$work/files/matches.txt"
 
 # Native: refuse a software renderer before the long runs.
 renderer="$("$here/docker.sh" dist/openkakutou-linux-amd64 -content dist/framecheck/files/content -replay dist/framecheck/files/${matches[0]}.replay -nosound -nojoy -frames 1 2>&1 | grep '^renderer:' || true)"
 echo "$renderer"
-case "${renderer,,}" in
-  ''|*llvmpipe*|*softpipe*|*swiftshader*)
-    echo "framecheck: the native program has no graphics card here (${renderer:-no renderer line}): run it on the reference machine, where /dev/dri holds the GPU" >&2
-    exit 1 ;;
-esac
+"$here/docker.sh" go run ./cmd/framecheck-report -renderer "${renderer#renderer: }" ||
+  { echo "framecheck: the native program has no graphics card here: run it on the reference machine, where /dev/dri holds the GPU" >&2; exit 1; }
 
 for match in "${matches[@]}"; do
   "$here/docker.sh" dist/openkakutou-linux-amd64 -content "dist/framecheck/files/content" \

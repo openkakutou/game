@@ -65,7 +65,10 @@ for (const name of MATCHES) {
 }
 
 test.afterAll(() => {
-  if (process.env[UPDATE_ENV] !== undefined) writeCounts(measured);
+  if (process.env[UPDATE_ENV] === undefined) return;
+  // A match that did not complete failed above: what was measured says nothing, and is not written.
+  if (Object.keys(measured).length < MATCHES.length) return;
+  writeCounts(measured);
 });
 
 // The faults are put in the page's calls, not in the program: the check must see them.

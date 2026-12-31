@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/openkakutou/game/native/internal/game"
 )
@@ -16,16 +17,20 @@ func Recording(s Spec) (*game.Replay, error) {
 	}
 	used := 0
 	frame := func(f *game.Flow, _ bool) { used = f.ReplayTicks() }
-	err = playReplay(s, game.NewReplay(head, ticks), plainSteps().tick, frame, func() {})
+	err = playReplay(s, game.NewReplay(head, ticks), plainTick, frame, func() {})
 	if err != nil {
 		return nil, err
 	}
 	return game.NewReplay(head, ticks[:used]), nil
 }
 
+// MatchesFile is the file of WriteFiles that names the matches, one a line: the programs that play them
+// elsewhere read the names there, so that the list is written once.
+const MatchesFile = "matches.txt"
+
 // WriteFiles writes into dir what plays the matches elsewhere than in this package: content/, the files of
-// the matches (the sprite files with their pictures, the 3D stage), and for each match its name.replay, which
-// ends with the round rounds.
+// the matches (the sprite files with their pictures, the 3D stage), for each match its name.replay, which
+// ends with the round rounds, and MatchesFile.
 func WriteFiles(dir string, rounds int) error {
 	all, err := Specs()
 	if err != nil {
@@ -37,7 +42,9 @@ func WriteFiles(dir string, rounds int) error {
 	if err := writeTree(os.DirFS(stage3dDir), filepath.Join(dir, "content", "stages")); err != nil {
 		return err
 	}
+	var names strings.Builder
 	for _, spec := range all {
+		names.WriteString(spec.Name + "\n")
 		spec.Rounds = rounds
 		replay, err := Recording(spec)
 		if err != nil {
@@ -51,7 +58,7 @@ func WriteFiles(dir string, rounds int) error {
 			return err
 		}
 	}
-	return nil
+	return os.WriteFile(filepath.Join(dir, MatchesFile), []byte(names.String()), 0o644)
 }
 
 // writeTree copies every file of from into the folder to.

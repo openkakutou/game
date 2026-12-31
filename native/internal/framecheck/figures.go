@@ -54,9 +54,9 @@ func (m *meter) figures(name string) (Figures, error) {
 }
 
 const (
-	// updateFlag is the flag of the test that records the figures; updateCommand runs it, from native/.
-	updateFlag    = "update-framecheck"
-	updateCommand = "go test ./internal/framecheck -run TestMatches_StayWithinTheRecordedFigures -" + updateFlag
+	// UpdateFlag is the flag of the tests that record the figures; updateCommand runs the one of this package, from native/.
+	UpdateFlag    = "update-framecheck"
+	updateCommand = "go test ./internal/framecheck -run TestMatches_StayWithinTheRecordedFigures -" + UpdateFlag
 	// marginPercent is what the bytes and the allocations of a frame may be above the recorded figure.
 	// Twenty-five runs of the two matches (five with GOMAXPROCS=2) gave the same bytes and allocations every
 	// time, but for 0.001 allocation a frame in one run, so the margin is for another Go version or

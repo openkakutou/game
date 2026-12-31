@@ -8,12 +8,13 @@ import { type Page, expect } from "@playwright/test";
  * Plays one of the two matches of `native/internal/framecheck` in the page, as
  * the page plays a replay (the main menu's Replays), and counts what the page
  * sends to WebGL while it does (backlog item 207). The page runs on its own
- * animation frames, not on the clock: the probe gives it one at a time, 16.7
- * ms later than the last, and waits until the page has drawn it and asked for
- * the next. The same frames come in the same order on every machine.
+ * animation frames, not on the clock: the probe gives it one at a time, one
+ * tick of the core later than the last, and waits until the page has drawn it
+ * and asked for the next. The same frames come in the same order on every
+ * machine, and it fails when a frame did not tick the core exactly once.
  */
 
-/** The matches, the names of `framecheck.Specs`. */
+/** The matches, the names of `framecheck.Specs`: writeMatchFiles fails when the Go program names others. */
 export const MATCHES = ["brakk-brakk", "kakou-kage-hall3d"] as const;
 export type MatchName = (typeof MATCHES)[number];
 
@@ -64,299 +65,410 @@ declare global {
   }
 }
 
-/** Runs in the page before anything else: it must hold everything it uses. */
+/** Runs in the page before anything else: it must hold everything it uses, so each part is built inside it. */
 function installProbe(options: Options) {
-  const step = 16.7;
-  localStorage.setItem(
-    `game-save:save/replays/${options.replayName}.replay`,
-    options.replayText,
-  );
-
-  // Animation frames come from the probe.
-  const queue: FrameRequestCallback[] = [];
-  window.requestAnimationFrame = (callback) => queue.push(callback);
-  window.cancelAnimationFrame = () => {};
-
-  // What the page sends to WebGL.
-  const sent = {
-    draws: 0,
-    buffer: 0,
-    uploads: 0,
-    uploadBytes: 0,
-    partials: 0,
-    partialBytes: 0,
-    made: 0,
-    deleted: 0,
-    buffersMade: 0,
-    buffersDeleted: 0,
-  };
-  const contexts = new Set<WebGL2RenderingContext>();
-  const proto = WebGL2RenderingContext.prototype;
-  let drawAgain = false;
-
-  const bytesOf = (data: unknown): number => {
-    if (typeof data === "number") return data;
-    if (ArrayBuffer.isView(data)) return data.byteLength;
-    return 0;
-  };
-  const pixelBytes = (type: number, width: number, height: number): number => {
-    const perPixel = type === WebGL2RenderingContext.FLOAT ? 16 : 4;
-    return width * height * perPixel;
-  };
-  // The counts do not need the pixels: unless the frames are timed, a draw call is counted and not made,
-  // which a software WebGL (SwiftShader) would take most of a frame to do.
-  const wrap = <K extends keyof WebGL2RenderingContext>(
-    name: K,
-    count: (self: WebGL2RenderingContext, args: unknown[]) => void,
-    forward = true,
-  ) => {
-    const original = proto[name] as (...args: unknown[]) => unknown;
-    Object.defineProperty(proto, name, {
-      value(this: WebGL2RenderingContext, ...args: unknown[]) {
-        contexts.add(this);
-        count(this, args);
-        if (!forward) return undefined;
-        return original.apply(this, args);
-      },
-    });
-  };
-  const draw = (self: WebGL2RenderingContext) => {
-    sent.draws++;
-    if (options.fault === "draw" && drawAgain) {
-      drawAgain = false;
-      self.drawArrays(self.TRIANGLES, 0, 3);
-    }
-  };
-  wrap("drawArrays", draw, options.timed);
-  wrap("drawElements", draw, options.timed);
-  wrap("drawArraysInstanced", draw, options.timed);
-  wrap("drawElementsInstanced", draw, options.timed);
-  wrap("bufferData", (_self, args) => {
-    sent.buffer += bytesOf(args[1]);
-  });
-  wrap("bufferSubData", (_self, args) => {
-    sent.buffer += bytesOf(args[2]);
-  });
-  wrap("texImage2D", (_self, args) => {
-    sent.uploads++;
-    if (args.length >= 9) {
-      sent.uploadBytes += pixelBytes(
-        args[7] as number,
-        args[3] as number,
-        args[4] as number,
-      );
-      return;
-    }
-    const image = args[5] as { width: number; height: number };
-    sent.uploadBytes += pixelBytes(0, image.width, image.height);
-  });
-  wrap("texSubImage2D", (_self, args) => {
-    sent.partials++;
-    sent.partialBytes += pixelBytes(
-      args[7] as number,
-      args[4] as number,
-      args[5] as number,
-    );
-  });
-  wrap("createTexture", () => {
-    sent.made++;
-  });
-  wrap("deleteTexture", () => {
-    sent.deleted++;
-  });
-  wrap("createBuffer", () => {
-    sent.buffersMade++;
-  });
-  wrap("deleteBuffer", () => {
-    sent.buffersDeleted++;
-  });
-
-  // The memory of core.wasm.
-  let memory: WebAssembly.Memory | null = null;
-  const instantiate = WebAssembly.instantiate.bind(WebAssembly) as (
-    ...args: unknown[]
-  ) => Promise<unknown>;
-  WebAssembly.instantiate = (async (...args: unknown[]) => {
-    const made = (await instantiate(...args)) as {
-      instance?: WebAssembly.Instance;
-    };
-    const exported = made.instance?.exports.mem;
-    if (exported instanceof WebAssembly.Memory && memory === null) {
-      memory = exported;
-    }
-    return made;
-  }) as typeof WebAssembly.instantiate;
-
-  // The frames of the match: counted from the core's own frame calls.
   type Core = Window["OpenKakutouCore"] & {
     mount(name: string, bytes: Uint8Array): string;
     liveHeap(): number;
     frame(request: string): string;
   };
-  let core: Core | null = null;
-  let counting = false;
-  let rounds = 0;
-  let roundOver = false;
-  let snapshotDue = false;
-  let mark = { ...sent };
-  let leaked = 0;
-  const total = {
-    frames: 0,
-    draws: 0,
-    drawsPeak: 0,
-    buffer: 0,
-    bufferPeak: 0,
-    uploads: 0,
-    uploadBytes: 0,
-    partials: 0,
-    partialBytes: 0,
-  };
-  const atEnds: Probed["rounds"] = [];
-  const times: number[] = [];
-
-  const closeFrame = () => {
-    if (counting) {
-      const draws = sent.draws - mark.draws;
-      const buffer = sent.buffer - mark.buffer;
-      total.frames++;
-      total.draws += draws;
-      total.drawsPeak = Math.max(total.drawsPeak, draws);
-      total.buffer += buffer;
-      total.bufferPeak = Math.max(total.bufferPeak, buffer);
-      total.uploads += sent.uploads - mark.uploads;
-      total.uploadBytes += sent.uploadBytes - mark.uploadBytes;
-      total.partials += sent.partials - mark.partials;
-      total.partialBytes += sent.partialBytes - mark.partialBytes;
-    }
-    if (snapshotDue && core !== null) {
-      snapshotDue = false;
-      let linear = 0;
-      if (memory !== null) linear = memory.buffer.byteLength;
-      atEnds.push({
-        textures: sent.made - sent.deleted,
-        buffers: sent.buffersMade - sent.buffersDeleted,
-        heap: core.liveHeap(),
-        memory: linear,
-      });
-    }
-    mark = { ...sent };
+  type Played = {
+    screen: string;
+    match: { roundEnded: boolean; tick: number; round: number } | null;
   };
 
-  const putFault = () => {
-    const gl = [...contexts][0];
-    if (gl === undefined || core === null) return;
-    if (options.fault === "draw") drawAgain = true;
-    if (options.fault === "upload") {
-      const texture = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.texImage2D(
-        gl.TEXTURE_2D,
-        0,
-        gl.RGBA,
-        1,
-        1,
-        0,
-        gl.RGBA,
-        gl.UNSIGNED_BYTE,
-        new Uint8Array(4),
-      );
-      gl.bindTexture(gl.TEXTURE_2D, null);
-      gl.deleteTexture(texture);
-    }
-    if (options.fault === "texture") gl.createTexture();
-    if (options.fault === "memory") {
-      leaked++;
-      core.mount(`leak/${leaked}`, new Uint8Array(1));
-    }
-  };
-
-  const onFrame = (reply: string) => {
-    const played = JSON.parse(reply) as {
-      screen: string;
-      match: { roundEnded: boolean } | null;
+  /** What the page sends to WebGL, and the wrapped methods that count it. */
+  function countWebGL() {
+    const sent = {
+      draws: 0,
+      buffer: 0,
+      uploads: 0,
+      uploadBytes: 0,
+      partials: 0,
+      partialBytes: 0,
+      made: 0,
+      deleted: 0,
+      buffersMade: 0,
+      buffersDeleted: 0,
     };
-    const inMatch = played.screen === "match" && played.match !== null;
-    counting = inMatch && rounds >= 1;
-    if (inMatch && played.match?.roundEnded && !roundOver) {
-      rounds++;
-      snapshotDue = true;
-    }
-    roundOver = inMatch && played.match?.roundEnded === true;
-  };
+    const contexts = new Set<WebGL2RenderingContext>();
+    const proto = WebGL2RenderingContext.prototype;
+    let drawAgain = false;
 
-  Object.defineProperty(window, "OpenKakutouCore", {
-    get: () => core,
-    set: (value: Core) => {
-      core = {
-        ...value,
-        startFlow: (request: string) =>
-          value.startFlow(
-            JSON.stringify({
-              ...JSON.parse(request),
-              randSeed: options.seed,
-            }),
-          ),
-        frame: (request: string) => {
-          closeFrame();
-          putFault();
-          const reply = value.frame(request);
-          onFrame(reply);
-          return reply;
+    const bytesOf = (data: unknown): number => {
+      if (typeof data === "number") return data;
+      if (ArrayBuffer.isView(data)) return data.byteLength;
+      return 0;
+    };
+    const pixelBytes = (
+      type: number,
+      width: number,
+      height: number,
+    ): number => {
+      const perPixel = type === WebGL2RenderingContext.FLOAT ? 16 : 4;
+      return width * height * perPixel;
+    };
+    // The counts do not need the pixels: unless the frames are timed, a draw call is counted and not made,
+    // which a software WebGL (SwiftShader) would take most of a frame to do.
+    const wrap = <K extends keyof WebGL2RenderingContext>(
+      name: K,
+      count: (self: WebGL2RenderingContext, args: unknown[]) => void,
+      forward = true,
+    ) => {
+      const original = proto[name] as (...args: unknown[]) => unknown;
+      Object.defineProperty(proto, name, {
+        value(this: WebGL2RenderingContext, ...args: unknown[]) {
+          contexts.add(this);
+          count(this, args);
+          if (!forward) return undefined;
+          return original.apply(this, args);
         },
-      } as Core;
-    },
-  });
-
-  const yieldToPage = () =>
-    new Promise<void>((resolve) => {
-      const channel = new MessageChannel();
-      channel.port1.onmessage = () => resolve();
-      channel.port2.postMessage(0);
+      });
+    };
+    const draw = (self: WebGL2RenderingContext) => {
+      sent.draws++;
+      if (options.fault === "draw" && drawAgain) {
+        drawAgain = false;
+        self.drawArrays(self.TRIANGLES, 0, 3);
+      }
+    };
+    wrap("drawArrays", draw, options.timed);
+    wrap("drawElements", draw, options.timed);
+    wrap("drawArraysInstanced", draw, options.timed);
+    wrap("drawElementsInstanced", draw, options.timed);
+    wrap("bufferData", (_self, args) => {
+      sent.buffer += bytesOf(args[1]);
     });
-  const waitForFrameRequest = async () => {
-    const deadline = performance.now() + 60_000;
-    while (queue.length === 0) {
-      if (performance.now() > deadline) {
-        throw new Error("the page asked for no animation frame within 60 s");
+    wrap("bufferSubData", (_self, args) => {
+      sent.buffer += bytesOf(args[2]);
+    });
+    wrap("texImage2D", (_self, args) => {
+      sent.uploads++;
+      if (args.length >= 9) {
+        sent.uploadBytes += pixelBytes(
+          args[7] as number,
+          args[3] as number,
+          args[4] as number,
+        );
+        return;
       }
-      await yieldToPage();
-    }
-  };
-  let time = 1000;
-  const finish = () => {
-    for (const gl of contexts) gl.finish();
-  };
+      const image = args[5] as { width: number; height: number };
+      sent.uploadBytes += pixelBytes(0, image.width, image.height);
+    });
+    wrap("texSubImage2D", (_self, args) => {
+      sent.partials++;
+      sent.partialBytes += pixelBytes(
+        args[7] as number,
+        args[4] as number,
+        args[5] as number,
+      );
+    });
+    wrap("createTexture", () => {
+      sent.made++;
+    });
+    wrap("deleteTexture", () => {
+      sent.deleted++;
+    });
+    wrap("createBuffer", () => {
+      sent.buffersMade++;
+    });
+    wrap("deleteBuffer", () => {
+      sent.buffersDeleted++;
+    });
 
-  const pump = async (frames: number) => {
-    for (let i = 0; i < frames; i++) {
-      await waitForFrameRequest();
-      time += step;
-      const timed = options.timed && counting;
-      const begin = performance.now();
-      for (const callback of queue.splice(0)) callback(time);
-      await waitForFrameRequest();
-      if (timed) {
-        finish();
-        times.push(performance.now() - begin);
+    return {
+      sent,
+      firstContext: () => [...contexts][0],
+      /** The next draw call is followed by one more. */
+      drawOneMore: () => {
+        drawAgain = true;
+      },
+      finish: () => {
+        for (const gl of contexts) gl.finish();
+      },
+      renderer: () => {
+        const gl = [...contexts][0];
+        if (gl === undefined) return "";
+        const info = gl.getExtension("WEBGL_debug_renderer_info");
+        if (info === null) return "";
+        return String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
+      },
+    };
+  }
+
+  /** The linear memory of core.wasm, once the core is instantiated. */
+  function watchMemory() {
+    let memory: WebAssembly.Memory | null = null;
+    const instantiate = WebAssembly.instantiate.bind(WebAssembly) as (
+      ...args: unknown[]
+    ) => Promise<unknown>;
+    WebAssembly.instantiate = (async (...args: unknown[]) => {
+      const made = (await instantiate(...args)) as {
+        instance?: WebAssembly.Instance;
+      };
+      const exported = made.instance?.exports.mem;
+      if (exported instanceof WebAssembly.Memory && memory === null) {
+        memory = exported;
       }
-    }
-  };
+      return made;
+    }) as typeof WebAssembly.instantiate;
+    return {
+      bytes: () => {
+        if (memory === null) return 0;
+        return memory.buffer.byteLength;
+      },
+    };
+  }
 
-  const rendererName = () => {
-    const gl = [...contexts][0];
-    if (gl === undefined) return "";
-    const info = gl.getExtension("WEBGL_debug_renderer_info");
-    if (info === null) return "";
-    return String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
-  };
+  /**
+   * Each frame the page runs must tick the core once: the core ticks as many
+   * times as the time it is given holds its step. The first frames of a match,
+   * before one has ticked once, are left out: the page gives the core no time
+   * on the frame that follows the loading.
+   */
+  function countTicks() {
+    let last: { tick: number; round: number } | null = null;
+    let ticking = false;
+    let frames = 0;
+    const wrong: string[] = [];
+    return {
+      see(match: Played["match"]) {
+        frames++;
+        if (match === null) {
+          last = null;
+          return;
+        }
+        if (last !== null && last.round === match.round) {
+          const ticked = match.tick - last.tick;
+          if (ticked === 1) ticking = true;
+          if (ticked !== 1 && ticking) {
+            wrong.push(`${ticked} ticks in frame ${frames}`);
+          }
+        }
+        last = { tick: match.tick, round: match.round };
+      },
+      problems: () => wrong,
+    };
+  }
+
+  /** Where the match is: whether its frames are counted, the rounds played, and whether one ended on the last frame. */
+  function watchMatch() {
+    const ticks = countTicks();
+    let counting = false;
+    let rounds = 0;
+    let roundOver = false;
+    let snapshotDue = false;
+    return {
+      counting: () => counting,
+      rounds: () => rounds,
+      tickProblems: ticks.problems,
+      /** Whether a round ended since the last call, which asks for a snapshot of the memory. */
+      takeSnapshotDue: () => {
+        const due = snapshotDue;
+        snapshotDue = false;
+        return due;
+      },
+      onFrame(reply: string) {
+        const played = JSON.parse(reply) as Played;
+        ticks.see(played.match);
+        const inMatch = played.screen === "match" && played.match !== null;
+        let ended = false;
+        if (inMatch && played.match !== null) ended = played.match.roundEnded;
+        counting = inMatch && rounds >= 1;
+        if (ended && !roundOver) {
+          rounds++;
+          snapshotDue = true;
+        }
+        roundOver = ended;
+      },
+    };
+  }
+
+  /** The faults a test puts in the page's drawing or in the core's memory, before each frame. */
+  function makeFaults() {
+    let leaked = 0;
+    return (core: Core) => {
+      const gl = webgl.firstContext();
+      if (gl === undefined) return;
+      if (options.fault === "draw") webgl.drawOneMore();
+      if (options.fault === "upload") {
+        const texture = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.texImage2D(
+          gl.TEXTURE_2D,
+          0,
+          gl.RGBA,
+          1,
+          1,
+          0,
+          gl.RGBA,
+          gl.UNSIGNED_BYTE,
+          new Uint8Array(4),
+        );
+        gl.bindTexture(gl.TEXTURE_2D, null);
+        gl.deleteTexture(texture);
+      }
+      if (options.fault === "texture") gl.createTexture();
+      if (options.fault === "memory") {
+        leaked++;
+        core.mount(`leak/${leaked}`, new Uint8Array(1));
+      }
+    };
+  }
+
+  /** What each frame sent, added up over the frames counted, and the memory at the end of each round. */
+  function makeRecorder() {
+    const sent = webgl.sent;
+    let mark = { ...sent };
+    const total = {
+      frames: 0,
+      draws: 0,
+      drawsPeak: 0,
+      buffer: 0,
+      bufferPeak: 0,
+      uploads: 0,
+      uploadBytes: 0,
+      partials: 0,
+      partialBytes: 0,
+    };
+    const atEnds: Probed["rounds"] = [];
+    const times: number[] = [];
+    return {
+      times,
+      total,
+      atEnds,
+      /** Closes the frame the page has drawn: what it sent, and at the end of a round the memory. */
+      closeFrame(core: Core | null) {
+        if (match.counting()) {
+          const draws = sent.draws - mark.draws;
+          const buffer = sent.buffer - mark.buffer;
+          total.frames++;
+          total.draws += draws;
+          total.drawsPeak = Math.max(total.drawsPeak, draws);
+          total.buffer += buffer;
+          total.bufferPeak = Math.max(total.bufferPeak, buffer);
+          total.uploads += sent.uploads - mark.uploads;
+          total.uploadBytes += sent.uploadBytes - mark.uploadBytes;
+          total.partials += sent.partials - mark.partials;
+          total.partialBytes += sent.partialBytes - mark.partialBytes;
+        }
+        if (core !== null && match.takeSnapshotDue()) {
+          atEnds.push({
+            textures: sent.made - sent.deleted,
+            buffers: sent.buffersMade - sent.buffersDeleted,
+            heap: core.liveHeap(),
+            memory: memory.bytes(),
+          });
+        }
+        mark = { ...sent };
+      },
+    };
+  }
+
+  /** The core the page loads, wrapped: the seed is the probe's, and each frame is closed, faulted and read. */
+  function hookCore() {
+    let core: Core | null = null;
+    const putFault = makeFaults();
+    Object.defineProperty(window, "OpenKakutouCore", {
+      get: () => core,
+      set: (value: Core) => {
+        core = {
+          ...value,
+          startFlow: (request: string) =>
+            value.startFlow(
+              JSON.stringify({
+                ...JSON.parse(request),
+                randSeed: options.seed,
+              }),
+            ),
+          frame: (request: string) => {
+            recorder.closeFrame(core);
+            if (core !== null) putFault(core);
+            const reply = value.frame(request);
+            match.onFrame(reply);
+            return reply;
+          },
+        } as Core;
+      },
+    });
+    return { current: () => core };
+  }
+
+  /**
+   * The animation frames, which come from the probe, one at a time. A frame is
+   * given 1000/60 ms after the last, rounded up to a multiple of 2^-20 so that
+   * the sums are exact and the time never falls short of the core's step: the
+   * core ticks once a frame, and the excess (under a microsecond a frame) would
+   * make it tick twice after some seventeen million frames.
+   */
+  function makeFrames() {
+    const queue: FrameRequestCallback[] = [];
+    window.requestAnimationFrame = (callback) => queue.push(callback);
+    window.cancelAnimationFrame = () => {};
+    const step = Math.ceil((1000 / 60) * 2 ** 20) / 2 ** 20;
+    let given = 0;
+
+    const yieldToPage = () =>
+      new Promise<void>((resolve) => {
+        const channel = new MessageChannel();
+        channel.port1.onmessage = () => resolve();
+        channel.port2.postMessage(0);
+      });
+    const waitForFrameRequest = async () => {
+      const deadline = performance.now() + 60_000;
+      while (queue.length === 0) {
+        if (performance.now() > deadline) {
+          throw new Error("the page asked for no animation frame within 60 s");
+        }
+        await yieldToPage();
+      }
+    };
+
+    return async (frames: number) => {
+      for (let i = 0; i < frames; i++) {
+        await waitForFrameRequest();
+        given++;
+        const timed = options.timed && match.counting();
+        const begin = performance.now();
+        for (const callback of queue.splice(0)) callback(1000 + given * step);
+        await waitForFrameRequest();
+        if (timed) {
+          webgl.finish();
+          recorder.times.push(performance.now() - begin);
+        }
+      }
+    };
+  }
+
+  localStorage.setItem(
+    `game-save:save/replays/${options.replayName}.replay`,
+    options.replayText,
+  );
+  const webgl = countWebGL();
+  const memory = watchMemory();
+  const match = watchMatch();
+  const recorder = makeRecorder();
+  const core = hookCore();
+  const pump = makeFrames();
 
   window.probe = {
     pump,
-    renderer: rendererName,
+    renderer: webgl.renderer,
     async play() {
-      while (rounds < options.rounds) await pump(1);
-      closeFrame();
-      return { ...total, rounds: atEnds, times, renderer: rendererName() };
+      while (match.rounds() < options.rounds) await pump(1);
+      recorder.closeFrame(core.current());
+      const wrong = match.tickProblems();
+      if (wrong.length > 0) {
+        throw new Error(
+          `${wrong.length} frames did not tick the core once: ${wrong.join(", ")}`,
+        );
+      }
+      return {
+        ...recorder.total,
+        rounds: recorder.atEnds,
+        times: recorder.times,
+        renderer: webgl.renderer(),
+      };
     },
   };
 }
@@ -377,11 +489,32 @@ export function writeMatchFiles(rounds: number): MatchFiles {
     ["run", "./cmd/framecheck-files", "-out", dir, "-rounds", String(rounds)],
     { cwd: nativeDir, stdio: "pipe", timeout: 300_000 },
   );
+  const written = readFileSync(path.join(dir, "matches.txt"), "utf-8")
+    .split("\n")
+    .filter((name) => name !== "");
+  if (written.join(" ") !== MATCHES.join(" ")) {
+    throw new Error(
+      `framecheck-files wrote the matches [${written.join(", ")}], MATCHES holds [${MATCHES.join(", ")}]: change MATCHES to the names of framecheck.Specs`,
+    );
+  }
   const replays = {} as Record<MatchName, string>;
   for (const name of MATCHES) {
     replays[name] = readFileSync(path.join(dir, `${name}.replay`), "utf-8");
   }
   return { dir, replays };
+}
+
+/** Throws when renderer is no graphics card: the answer is the one of `framecheck-report -renderer`, which holds the list of software renderers. */
+export function checkRenderer(renderer: string): void {
+  try {
+    execFileSync(
+      "go",
+      ["run", "./cmd/framecheck-report", "-renderer", renderer],
+      { cwd: nativeDir, stdio: "pipe", timeout: 300_000 },
+    );
+  } catch (error) {
+    throw new Error(String((error as { stderr: Buffer }).stderr).trim());
+  }
 }
 
 function listFiles(root: string, folder = ""): string[] {

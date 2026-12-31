@@ -54,9 +54,13 @@ type steps struct {
 	compose func(v *matchview.View, l *matchview.List, f *game.Flow)
 }
 
+func plainTick(f *game.Flow) {
+	f.Tick([2]input.TickInput{})
+}
+
 func plainSteps() steps {
 	return steps{
-		tick:    func(f *game.Flow) { f.Tick([2]input.TickInput{}) },
+		tick:    plainTick,
 		compose: func(v *matchview.View, l *matchview.List, f *game.Flow) { v.Match(l, f) },
 	}
 }
@@ -106,7 +110,7 @@ func measure(s Spec, st steps) (Result, error) {
 // true during the first round, and after the last frame of each round roundEnd. It is an error when the match or
 // the script ends before the rounds asked.
 func Play(s Spec, frame func(f *game.Flow, warm bool), roundEnd func()) error {
-	return play(s, plainSteps().tick, frame, roundEnd)
+	return play(s, plainTick, frame, roundEnd)
 }
 
 func play(s Spec, tick func(f *game.Flow), frame func(f *game.Flow, warm bool), roundEnd func()) error {

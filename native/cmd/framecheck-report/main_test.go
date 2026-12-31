@@ -51,3 +51,27 @@ func TestRowOf_SlowFramesFailNamingHowManyWentOver(t *testing.T) {
 		t.Errorf("verdict %q, want %q", verdict, want)
 	}
 }
+
+func TestRowOf_AFileWithNoFrameFails(t *testing.T) {
+	_, verdict, err := rowOf("brakk-brakk web", writeTimes(t, "AMD Radeon Vega"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "brakk-brakk web: no frame after the first round"; verdict != want {
+		t.Errorf("verdict %q, want %q", verdict, want)
+	}
+}
+
+func TestSoftwareRenderer_IsNamedByTheReport(t *testing.T) {
+	for _, renderer := range []string{"llvmpipe (LLVM 15.0.7, 256 bits)", "Mesa softpipe", "ANGLE (SwiftShader driver)"} {
+		if err := checkRenderer(renderer); err == nil || !strings.Contains(err.Error(), renderer) {
+			t.Errorf("%q: error %v, want it refused by name", renderer, err)
+		}
+	}
+	if err := checkRenderer("AMD Radeon Vega"); err != nil {
+		t.Errorf("a graphics card: %v", err)
+	}
+	if err := checkRenderer(""); err == nil {
+		t.Error("no renderer: accepted")
+	}
+}
