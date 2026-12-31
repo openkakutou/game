@@ -4,12 +4,21 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
-const (
-	referenceDir = "../../testdata/reference"
-	stage3dDir   = "../../testdata/stage3d"
+// testdata is native/testdata, found from this file: the matches play wherever the test or the program runs.
+var testdata = sourceDir("..", "..", "testdata")
+
+func sourceDir(up ...string) string {
+	_, file, _, _ := runtime.Caller(0)
+	return filepath.Join(append([]string{filepath.Dir(file)}, up...)...)
+}
+
+var (
+	referenceDir = filepath.Join(testdata, "reference")
+	stage3dDir   = filepath.Join(testdata, "stage3d")
 )
 
 // stages3D lets the 3D stage of testdata/stage3d be read as stages/hall3d.* beside the reference content.
@@ -27,7 +36,7 @@ func (s stages3D) Open(name string) (fs.File, error) {
 
 // Specs are the two matches checked: a light one and a heavy one.
 func Specs() ([]Spec, error) {
-	reference, err := withPictures(os.DirFS(filepath.FromSlash(referenceDir)),
+	reference, err := withPictures(os.DirFS(referenceDir),
 		"chars/brakk/brakk.sff", "chars/kakou/kakou.sff", "chars/kage/kage.sff")
 	if err != nil {
 		return nil, err
@@ -44,7 +53,7 @@ func Specs() ([]Spec, error) {
 		},
 		{
 			Name:    "kakou-kage-hall3d",
-			Content: stages3D{reference: reference, hall: os.DirFS(filepath.FromSlash(stage3dDir))},
+			Content: stages3D{reference: reference, hall: os.DirFS(stage3dDir)},
 			Chars:   [2]string{"chars/kakou/kakou.def", "chars/kage/kage.def"},
 			Stage:   "stages/hall3d.def",
 			Cycle:   kakouKageCycle,

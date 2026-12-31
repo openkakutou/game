@@ -53,6 +53,8 @@ flowchart LR
   add --> page
 ```
 
+Before tagging a version, run `native/scripts/framecheck.sh` on the reference machine and keep its table with the release's checks (`docs/testing.md`, "Before each release").
+
 `native/scripts/package.sh VERSION` makes the same zip locally, without the Mac application. The Windows program and the Mac window are not run by any check: the Mac one is only started with `-h`. The zip is published with the Windows and Linux programs without waiting for a Mac; the job `add-macos` puts the Mac application in it afterwards. When GitHub has no free Mac, the job `macos` fails with "not acquired by Runner": rerun the failed jobs, and the zip of the release is replaced.
 
 **Android** (backlog item 093, decision 043): `native/scripts/android.sh` builds `native/dist/openkakutou-android-debug.apk` in the Android toolchain image (`native/android/Dockerfile`: Go, the Android SDK and NDK, Gradle, SDL2 and SDL2_mixer built for arm64-v8a and x86_64; the image is built on first use, about ten minutes). The game is compiled as `libmain.so` (`-buildmode=c-shared`, tags `egl`, the renderer's OpenGL ES 3 dialect) for both ABIs; Gradle packages it with SDL's Java activity (`native/android/app`, `GameActivity`) and signs it with its debug key. Each build makes its own debug key, so installing a new APK over an older one needs uninstalling the older one first.

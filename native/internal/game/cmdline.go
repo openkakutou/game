@@ -153,7 +153,7 @@ var handledFlags = []string{
 	// The fidelity videos' (docs/fidelity-videos.md), left out of the help.
 	"-replay", "-shots", "-shotticks",
 	// The frame time measure (docs/testing.md), left out of the help.
-	"-bench",
+	"-bench", "-benchout",
 }
 
 // QuickVersusFrom reads the quick versus match from cl. ok is false when cl

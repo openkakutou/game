@@ -7,6 +7,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -95,7 +96,8 @@ func run() error {
 
 	// -bench SECONDS is the frame time measure (docs/testing.md), left out of
 	// the help: one tick per frame, vsync off, each frame waited for on the
-	// GPU, a summary printed after SECONDS.
+	// GPU, a summary printed after SECONDS or when a -replay ends, and the one of the frames after the first
+	// round; -benchout FILE writes those frames' times (cmd/framecheck-report reads them).
 	benchSeconds, err := intFlag(cl.Flags, "-bench", 0, 0)
 	if err != nil {
 		return err
@@ -270,7 +272,8 @@ func run() error {
 	var held [game.Players]input.TickInput
 	var acc float64
 	shotTick := 0 // the replay tick the last image shows
-	var frameTimes game.FrameTimes
+	var frameTimes, afterFirstRound game.FrameTimes
+	rounds, roundOver := 0, false
 	byPhase := map[string]*game.FrameTimes{}
 	var memStats runtime.MemStats
 	var gcCount uint32
@@ -352,6 +355,16 @@ func run() error {
 				byPhase[phase] = &game.FrameTimes{}
 			}
 			byPhase[phase].Add(frame)
+			if rounds > 0 && flow.Screen == game.ScreenMatch {
+				afterFirstRound.Add(frame)
+			}
+			if flow.Match != nil {
+				ended := flow.Match.RoundEnded()
+				if ended && !roundOver {
+					rounds++
+				}
+				roundOver = ended
+			}
 			runtime.ReadMemStats(&memStats) // after the timed part
 			if frame > 16600*time.Microsecond {
 				fmt.Printf("slow: frame %d at %.2f s, %s, %.2f ms = tick %.2f + draw %.2f + finish %.2f, GCs since the last frame %d\n",
@@ -359,8 +372,13 @@ func run() error {
 					float64(frame)/1e6, float64(tickTime)/1e6, float64(drawTime)/1e6, float64(frame-tickTime-drawTime)/1e6, memStats.NumGC-gcCount)
 			}
 			gcCount = memStats.NumGC
-			if time.Now().After(benchEnd) {
+			replayOver := replayFile != "" && flow.Screen != game.ScreenMatch
+			if time.Now().After(benchEnd) || replayOver {
 				fmt.Println("bench:", frameTimes.Summary())
+				fmt.Println("bench after round 1:", afterFirstRound.Summary())
+				if err := writeBenchTimes(cl.Flags["-benchout"], win.Renderer(), &afterFirstRound); err != nil {
+					return err
+				}
 				for name, times := range byPhase {
 					fmt.Printf("bench %s: %s\n", name, times.Summary())
 				}
@@ -375,6 +393,22 @@ func run() error {
 		}
 	}
 	return nil
+}
+
+// writeBenchTimes writes the times of the frames after the first round to file (nothing when file is empty), the
+// input of cmd/framecheck-report.
+func writeBenchTimes(file, renderer string, times *game.FrameTimes) error {
+	if file == "" {
+		return nil
+	}
+	data, err := json.Marshal(struct {
+		Renderer string    `json:"renderer"`
+		FramesMS []float64 `json:"frames_ms"`
+	}{renderer, times.Millis()})
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(file, data, 0o644)
 }
 
 // benchPhase names what the frame shows: the screen, and in a match the

@@ -23,6 +23,7 @@
 //	frame(json)           {menu:{up,down,left,right,confirm,back,pause}, p1, p2, elapsedMs}: the held
 //	                      match inputs are {up,down,left,right,buttons:{a:true,...}}; replies with
 //	                      the screen's draw list and the match's state (see core.Frame)
+//	liveHeap()            the bytes of the Go heap still in use once the garbage is gone, for the checks of the browser (docs/testing.md)
 //	packFile(source, path)  {data: Uint8Array|null, error}: a file of the screenpack drawn
 //	packSound(screen, sound)  {data: Uint8Array|null, error}: the file of a menu sound (a frame's cue) on a
 //	                      screen; null data and error when no file names it
@@ -58,6 +59,7 @@
 package main
 
 import (
+	"runtime"
 	"syscall/js"
 	"time"
 	"unsafe"
@@ -574,6 +576,15 @@ func resolveSpritesWith(name string, resolve func(string, [][2]int) []core.Sprit
 	return out
 }
 
+// liveHeap is the heap held once what is garbage is gone.
+func liveHeap(js.Value, []js.Value) any {
+	runtime.GC()
+	runtime.GC()
+	var stats runtime.MemStats
+	runtime.ReadMemStats(&stats)
+	return float64(stats.HeapAlloc)
+}
+
 func main() {
 	js.Global().Set("OpenKakutouCore", js.ValueOf(map[string]any{
 		"mount":            js.FuncOf(mount),
@@ -599,6 +610,7 @@ func main() {
 		"modelMesh":        js.FuncOf(modelMesh),
 		"startFlow":        js.FuncOf(startFlow),
 		"frame":            js.FuncOf(frame),
+		"liveHeap":         js.FuncOf(liveHeap),
 		"packFile":         js.FuncOf(packFile),
 		"packSound":        js.FuncOf(packSound),
 		"portrait":         js.FuncOf(portrait),

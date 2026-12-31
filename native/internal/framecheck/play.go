@@ -110,10 +110,14 @@ func Play(s Spec, frame func(f *game.Flow, warm bool), roundEnd func()) error {
 }
 
 func play(s Spec, tick func(f *game.Flow), frame func(f *game.Flow, warm bool), roundEnd func()) error {
-	r, err := replayOf(s)
+	head, ticks, err := scriptOf(s)
 	if err != nil {
 		return err
 	}
+	return playReplay(s, game.NewReplay(head, ticks), tick, frame, roundEnd)
+}
+
+func playReplay(s Spec, r *game.Replay, tick func(f *game.Flow), frame func(f *game.Flow, warm bool), roundEnd func()) error {
 	f := game.NewFlow(s.Content, nil, nil, game.DefaultLoader(s.Content, "common"), nil)
 	f.PlayReplay(r)
 	if f.Match == nil {
@@ -174,14 +178,14 @@ func look(seen *Seen, f *game.Flow, l *matchview.List) {
 	}
 }
 
-// replayOf is the replay that plays the spec's script from the start of the match.
-func replayOf(s Spec) (*game.Replay, error) {
+// scriptOf is the head of the replay that plays the spec's script from the start of the match, and its inputs.
+func scriptOf(s Spec) (game.Replay, [][2]input.TickInput, error) {
 	cycle, err := enginediff.ParseScript(strings.NewReader(s.Cycle))
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", s.Name, err)
+		return game.Replay{}, nil, fmt.Errorf("%s: %w", s.Name, err)
 	}
 	if len(cycle) == 0 {
-		return nil, fmt.Errorf("%s: the script holds no frame", s.Name)
+		return game.Replay{}, nil, fmt.Errorf("%s: the script holds no frame", s.Name)
 	}
 	// A round is the intro, the fight and what follows its end; the replay holds as many ticks as the rounds can take at most.
 	ticks := make([][2]input.TickInput, s.Rounds*(s.Seconds*60+1200))
@@ -199,5 +203,5 @@ func replayOf(s Spec) (*game.Replay, error) {
 	for side, def := range s.Chars {
 		head.Sides[side] = game.ReplaySide{Team: mode.TeamSingle, Characters: []string{def}, Palettes: []int{side + 1}}
 	}
-	return game.NewReplay(head, ticks), nil
+	return head, ticks, nil
 }

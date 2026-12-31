@@ -37,3 +37,42 @@ func TestFrameTimes_NoFrame(t *testing.T) {
 		t.Errorf("Summary = %q, want %q", got, want)
 	}
 }
+
+func timesOf(ms ...int) *FrameTimes {
+	var f FrameTimes
+	for _, m := range ms {
+		f.Add(time.Duration(m) * time.Millisecond)
+	}
+	return &f
+}
+
+func TestFrameTimes_StatsOfKnownFrames(t *testing.T) {
+	got := timesOf(10, 20, 30, 40, 10).Stats()
+	want := Stats{Frames: 5, FPS: 1000.0 / 22, MeanMS: 22, P50MS: 20, P95MS: 40, P99MS: 40, MaxMS: 40, Over: 3, OverShare: 0.6}
+	if got != want {
+		t.Errorf("Stats = %+v, want %+v", got, want)
+	}
+}
+
+func TestStats_VerdictAcceptsTwoPercentOfSlowFramesAndNotOneMore(t *testing.T) {
+	ms := make([]int, 100)
+	for i := range ms {
+		ms[i] = 5
+	}
+	ms[0], ms[1] = 30, 30
+	if got := timesOf(ms...).Stats().Verdict("brakk on the web"); got != "" {
+		t.Errorf("2 frames over in 100: verdict %q, want none", got)
+	}
+	ms[2] = 30
+	got := timesOf(ms...).Stats().Verdict("brakk on the web")
+	want := "brakk on the web: 3 of 100 frames after the first round took more than 16.6 ms (3.0 %), over the 2 % allowed"
+	if got != want {
+		t.Errorf("3 frames over in 100: verdict %q, want %q", got, want)
+	}
+}
+
+func TestStats_VerdictOfNoFrameIsAFailure(t *testing.T) {
+	if got := timesOf().Stats().Verdict("kage"); got != "kage: no frame after the first round" {
+		t.Errorf("verdict %q", got)
+	}
+}

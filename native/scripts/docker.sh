@@ -11,7 +11,9 @@ if ! docker image inspect "$image" >/dev/null 2>&1; then
   docker build -t "$image" -f "$here/Dockerfile" "$here"
 fi
 mkdir -p "$here/.cache/go-mod" "$here/.cache/go-build"
-exec docker run --rm \
+# QV_DOCKER_ARGS adds arguments to docker run (framecheck.sh gives the container the graphics card).
+# shellcheck disable=SC2086
+exec docker run --rm ${QV_DOCKER_ARGS:-} \
   -e SDL_AUDIODRIVER=dummy \
   --user "$(id -u):$(id -g)" \
   -e HOME=/tmp -e GOMODCACHE=/src/native/.cache/go-mod -e GOCACHE=/src/native/.cache/go-build \
