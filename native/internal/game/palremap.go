@@ -157,6 +157,28 @@ func (s *SheetPalettes) Drawn(remaps evaluator.PalRemaps, group, image int) Rema
 	return Remap{On: true, Group: n[0], Item: n[1]}
 }
 
+// DrawPal is the number of the palette the sprite is drawn with, as the DrawPal trigger reads it: without a remap the
+// sprite's own, whatever palette the fighter wears, and 0, 0 for a sprite whose palette the file does not number
+// (drawPal, v1.0.0, char.go:9506-9525).
+func (s *SheetPalettes) DrawPal(remaps evaluator.PalRemaps, group, image int) [2]int {
+	p, found := s.spritePalette[[2]int{group, image}]
+	if !found {
+		return [2]int{}
+	}
+	if len(remaps) > 0 {
+		p = s.tableOf(remaps)[p]
+	}
+	return s.numbers[p]
+}
+
+// FirstDrawPal is the palette the file's first one is drawn with, 0, 0 without a remap.
+func (s *SheetPalettes) FirstDrawPal(remaps evaluator.PalRemaps) [2]int {
+	if len(remaps) == 0 || len(s.numbers) == 0 {
+		return [2]int{}
+	}
+	return s.numbers[s.tableOf(remaps)[0]]
+}
+
 // tableOf is the table of the list, played on the sheet once (remapPal and
 // forceRemapPal, char.go:9606-9733).
 func (s *SheetPalettes) tableOf(remaps evaluator.PalRemaps) []int {

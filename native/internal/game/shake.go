@@ -10,10 +10,11 @@ import (
 // 6764): Time ticks of a sine of Ampl at Freq degrees a tick from Phase, its
 // amplitude multiplied by Mul each cycle and, with a Decay, by the share of the time left to
 // that power (1 for the shake of a hit).
-// shortcut: dir and diradd are not read: the shake is vertical.
+// shortcut: Dir is only kept for EnvShakeVar, and diradd is not read: the shake is vertical.
 type Shake struct {
 	Time, left             int
 	Freq, Ampl, Phase, Mul float64
+	Dir                    float64
 	Decay                  float64
 	offset                 float64
 }
@@ -27,7 +28,7 @@ func (s *Shake) Start(e evaluator.ControllerEvent) {
 		}
 		return def
 	}
-	*s = Shake{Time: int(v("time", 0)), Freq: v("freq", 60), Ampl: v("ampl", -4), Mul: v("mul", 1), Decay: v("decay", 0)}
+	*s = Shake{Time: int(v("time", 0)), Freq: v("freq", evaluator.NoShake.Freq), Ampl: v("ampl", evaluator.NoShake.Ampl), Mul: v("mul", 1), Decay: v("decay", 0), Dir: v("dir", 0)}
 	s.Phase = 0
 	if s.Freq >= 90 {
 		s.Phase = 90
@@ -43,10 +44,19 @@ func (s *Shake) StartNextTick(e evaluator.ControllerEvent) {
 	s.offset = current
 }
 
+// state is what EnvShakeVar reads of the shake, which an EnvShake controller changes at once.
+func (s *Shake) state() *evaluator.ShakeState {
+	if s.Time <= 0 {
+		still := evaluator.NoShake
+		return &still
+	}
+	return &evaluator.ShakeState{Time: s.left, Freq: s.Freq, Ampl: s.Ampl, Dir: s.Dir}
+}
+
 // Step computes this tick's offset and counts the shake down (update).
 func (s *Shake) Step() {
 	if s.left <= 0 {
-		s.offset = 0
+		*s = Shake{}
 		return
 	}
 	elapsed := float64(s.Time - s.left)

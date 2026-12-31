@@ -3,6 +3,7 @@ package game
 import (
 	"slices"
 
+	"github.com/openkakutou/character"
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
 )
@@ -17,6 +18,8 @@ type voice struct {
 	// place is the char its side follows, x where it was last, in the common space: it may be gone.
 	place evaluator.TargetRef
 	x     float64
+	// played is where it is.
+	played soundPosition
 	// asked is how it was asked for: a SndPan changes mix and place.
 	asked askedSound
 }
@@ -84,8 +87,11 @@ func (m *Match) follow(v voice, e evaluator.SoundEvent) voice {
 		})
 		if same >= 0 {
 			followed := &m.voices[same]
+			if followed.played.over {
+				followed.played = m.startOf(v)
+			}
 			if followed.asked != v.asked {
-				v.id = followed.id
+				v.id, v.played = followed.id, followed.played
 				*followed = v
 			}
 			return *followed
@@ -101,6 +107,7 @@ func (m *Match) follow(v voice, e evaluator.SoundEvent) voice {
 			return o.owner == v.owner && o.channel == v.channel && v.mix.Priority >= o.mix.Priority
 		})
 	}
+	v.played = m.startOf(v)
 	if len(m.voices) >= WavChannels {
 		m.forgetOne()
 	}
@@ -114,16 +121,24 @@ func (m *Match) hasSound(e evaluator.SoundEvent, v voice) bool {
 	if e.Common {
 		return true
 	}
-	if e.GoFx {
-		_, found := m.GoFx().FindSound(e.Group, e.Sample)
-		return found
+	_, found := m.soundOf(v)
+	return found
+}
+
+// soundOf is the sound v plays, false for one the match does not hold: a common one, or one that is not in its file.
+func (m *Match) soundOf(v voice) (character.Sound, bool) {
+	sample := v.asked.sample
+	if sample.common {
+		return character.Sound{}, false
+	}
+	if sample.goFx {
+		return m.GoFx().FindSound(sample.group, sample.sample)
 	}
 	fighter := m.Fighter(v.owner % match.MaxPlayers)
 	if fighter == nil {
-		return false
+		return character.Sound{}, false
 	}
-	_, found := fighter.FindSound(e.Group, e.Sample)
-	return found
+	return fighter.FindSound(sample.group, sample.sample)
 }
 
 // forgetOne forgets the oldest sound that ends by itself, or the oldest of all.
@@ -151,6 +166,7 @@ func (m *Match) VoiceGains() []VoiceGain { return m.voiceGains }
 func (m *Match) stepVoices() {
 	m.voiceGains = m.voiceGains[:0]
 	for i := range m.voices {
+		m.voices[i].played.step(&m.voices[i].mix)
 		m.voiceGains = append(m.voiceGains, m.gainOf(&m.voices[i]))
 	}
 }

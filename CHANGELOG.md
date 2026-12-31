@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.100.0] - 2026-12-31
+
+### Added
+
+- The characters read what is around the fight, as in Ikemen GO v1.0.0: the music, the sounds that play, the size and the palette of their sprites, the shake and the zoom of the screen, the times of the lifebar, the demo. A character that read one of these, or a setting of its blows, its projectiles or its helpers, stopped the match.
+
+### Changed
+
+- Engine v2.141.0.
+
+### Fixed
+
+- A helper that a character does not steer with the keys blocks a blow while its player holds back, as in Ikemen GO v1.0.0.
+
 ## [0.99.0] - 2026-12-31
 
 ### Added
@@ -1318,7 +1332,8 @@ Fights follow the last stable release of Ikemen GO, v1.0.0, no longer a developm
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.99.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.100.0...HEAD
+[0.100.0]: https://github.com/openkakutou/game/compare/v0.99.0...v0.100.0
 [0.99.0]: https://github.com/openkakutou/game/compare/v0.98.0...v0.99.0
 [0.98.0]: https://github.com/openkakutou/game/compare/v0.97.0...v0.98.0
 [0.97.0]: https://github.com/openkakutou/game/compare/v0.96.0...v0.97.0

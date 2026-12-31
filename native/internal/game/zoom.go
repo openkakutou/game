@@ -11,8 +11,7 @@ const zoomEpsilon = 0.001
 
 // Zoom is the effect of the Zoom controller (ZoomEffect, Ikemen GO v1.0.0, system.go:6758-6882): for
 // Time ticks the match is drawn at Scale, its camera moved by Pos, then it comes back. Only the picture
-// changes: the fighters, their screen edges and their triggers keep the match's own camera.
-// shortcut: the ZoomVar trigger is not read by the engine.
+// changes: the fighters, their screen edges and their triggers but ZoomVar keep the match's own camera.
 type Zoom struct {
 	Time            int
 	Lag, EndLag     float64
@@ -47,6 +46,14 @@ func (z *Zoom) Start(e evaluator.ControllerEvent) {
 		z.freeOfTheBounds = vs[0] == 0
 	}
 	z.active = true
+}
+
+// state is what ZoomVar reads of the effect, which a Zoom controller changes at once.
+func (z *Zoom) state() *evaluator.ZoomState {
+	if !z.active {
+		return &evaluator.ZoomState{Scale: 1}
+	}
+	return &evaluator.ZoomState{Scale: z.scale, Lag: z.Lag, Pos: z.pos, Time: z.Time}
 }
 
 // Step moves the effect a tick toward its target, or back once its time is over (ZoomEffect.update).

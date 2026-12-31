@@ -96,6 +96,7 @@ func startMatch(m enginediff.Match, content fs.FS) (*game.Match, error) {
 		if len(f.Missing) != 0 {
 			return nil, fmt.Errorf("%s: state files not found: %v", def, f.Missing)
 		}
+		f.PaletteNo = i + 1 // record/ikemen.sh gives player 2 the second one
 		fighters[i] = f
 	}
 	setup := matchSetup(m)

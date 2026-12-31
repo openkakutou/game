@@ -1391,6 +1391,7 @@ func (f *Flow) Tick(in [2]input.TickInput) {
 	}
 	advances := f.Match.Advances()
 	f.stepRoundCalls(advances)
+	f.tellAround()
 	if !advances {
 		f.Match.HoldFrame() // the KO slow motion holds this frame
 		return

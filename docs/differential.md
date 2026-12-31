@@ -158,6 +158,13 @@ they walk and jump, and reads them with `StageVar`; the second round closes the 
 and puts its ground at 0. Both go on into the next round, which keeps what was changed. The
 colour of the reflection is not in the match: ours is not that of v1.0.0, on purpose (decision 206).
 
+The `probe-triggers.cns` file (`NAME-probe-triggers.def`) reads the last triggers of v1.0.0 the engine learnt: the settings of a
+blow (`HitDefVar`), of a projectile (`ProjVar`) and of a helper (`HelperVar`), the boxes and the sprite shown (`ClsnVar`,
+`SpriteVar`, `DrawPal`), and what the game holds around the fight (`SoundVar`, `EnvShakeVar`, `ZoomVar`, `GameVar`, `IntroState`).
+Every 240 ticks it throws a projectile, makes a helper, shakes and zooms the screen, plays a sound and remaps its palette.
+`probe-triggers` plays it with the keys of `probe-explods`; it found that a helper blocks with the keys of its player. `IsHost`
+and `FightScreenState` are not in it: a recording is a replay, which has a host in v1.0.0, and the comparison has no lifebar.
+
 ## Whole fights
 
 The matches above are short and show one thing each, as a unit test does: a red one says what is wrong. The `fight-*`
@@ -184,7 +191,7 @@ subject gets one short match, and a new whole fight only with a new character.
 ## Their versions
 
 The version of each is fixed: `testdata/reference/chars/NAME` and `own_characters` in `differential/record/drawing.sh`.
-With a new version, the matches that play what changed are recorded again, the others only compared. The sprite file is replaced by one with no picture; the recorder
+With a new version, the matches that play what changed are recorded again, the others only compared. The sprite file is replaced by one that keeps the sizes, axes and palette numbers of its sprites and not their pixels; the recorder
 and the videos download the real one from the release.
 
 ## Recording

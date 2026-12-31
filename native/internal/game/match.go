@@ -145,6 +145,7 @@ func loadFighterWith(load programLoader, fsys fs.FS, defName string, searchDirs 
 	f := &Fighter{Char: c, Cmd: commands, SffPath: joinResolved(fsys, []string{dir}, c.SpriteFile), Program: program, Missing: missing}
 	f.Acts = readActPalettes(fsys, dir, c.Palettes)
 	f.SheetV1 = spriteFileIsV1(fsys, f.SffPath)
+	f.Program.Sheet = &sheetReads{fighter: f, fsys: fsys}
 	f.LifebarName = lifebarName(c)
 	f.PalDefaults = c.PalDefaults
 	f.PalKeymap = buttonPalettes(c.PalKeymap)
@@ -416,6 +417,8 @@ type Match struct {
 	Sparks Sparks
 	// Zoom is the effect of the Zoom controller on the picture.
 	Zoom Zoom
+	// Around is what the characters read of the screens around the fight.
+	Around Around
 	// Shake is the screen shake (EnvShake, FallEnvShake, a HitDef's envshake).
 	Shake Shake
 	// AfterImages are each fighter's afterimage trail.
@@ -889,7 +892,8 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 	inHitPause := m.inHitPause()
 	m.inSuperPause = m.State.SuperTime > 0
 	cfg := engine.TickConfig{Bounds: &m.Bounds, Limits: &m.limits, Screen: m.Screen(), Camera: m.EngineCamera(), FollowCamera: m.followTargets, ViewLimits: m.cam.viewLimits, Tick: m.tick, ComboWindow: engine.DefaultComboWindow, HomeSide: m.Setup.HomeSide, MatchNo: m.Setup.Run.Matches + 1, Asserted: m.assertedFlags(), Ikemen100Bugs: m.Setup.Ikemen100Bugs}
-	cfg.MatchInfo = evaluator.MatchInfo{StageEdges: m.cam.stageEdges, StageTime: m.stageTicks, TimeTotal: m.Setup.Run.Ticks, Stage: m.stageInfo, Background: background{m.background}, ChangeStage: m.changeStage}
+	cfg.MatchInfo = evaluator.MatchInfo{StageEdges: m.cam.stageEdges, StageTime: m.stageTicks, TimeTotal: m.Setup.Run.Ticks, Stage: m.stageInfo, Background: background{m.background}, ChangeStage: m.changeStage,
+		Zoom: m.Zoom.state(), Shake: m.Shake.state(), Host: hostReads{m}}
 	if !stageFrozen {
 		// The stage moves before the characters (v1.0.0, system.go): they read and change the tick it shows.
 		m.background.Step()

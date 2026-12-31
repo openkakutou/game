@@ -1,0 +1,838 @@
+; What the triggers of Ikemen GO read of a fighter, its blow, its projectile, its helper, the sounds and the screen: one
+; value a tick, written in the score as probe.cns does, while the fighter does each of these things in turn.
+; NAME-probe-triggers.def adds it to a character.
+[Statedef 9950]
+type = S
+physics = N
+anim = 0
+ctrl = 0
+
+[State 9950, it goes]
+type = DestroySelf
+trigger1 = Time = 150
+
+[Statedef -3]
+
+[State -3, a ball]
+type = Helper
+triggerall = !IsHelper
+trigger1 = GameTime % 240 = 60
+name = "Probe ball"
+ID = 9950
+stateno = 9950
+pos = -60, -200
+postype = p1
+keyctrl = 0
+ownpal = 1
+helpertype = projectile
+preserve = 0
+ignorehitpause = 1
+
+[State -3, a shot]
+type = Projectile
+triggerall = !IsHelper
+trigger1 = GameTime % 240 = 30
+projid = 77
+projanim = 200
+projhitanim = 0
+projremanim = 5
+projhits = 3
+projmisstime = 9
+projpriority = 2
+projsprpriority = 4
+projscale = .5, .25
+projedgebound = 300
+projstagebound = 320
+projheightbound = -900, 90
+projremovetime = 100
+offset = -300, -400
+velocity = 4, -2
+accel = -.25, .5
+velmul = .99, 1
+remvelocity = 1, 2
+projshadow = 20, 30, 40
+pausemovetime = 6
+supermovetime = 7
+attr = S, SP
+guardflag = M
+hitflag = MAF
+damage = 7, 1
+ignorehitpause = 1
+
+[State -3, the shake]
+type = EnvShake
+triggerall = !IsHelper
+trigger1 = GameTime % 240 = 90
+time = 40
+freq = 45
+ampl = -20
+ignorehitpause = 1
+
+[State -3, the zoom]
+type = Zoom
+triggerall = !IsHelper
+trigger1 = GameTime % 240 = 140
+pos = 60, -40
+scale = 1.25
+lag = .8
+time = 30
+endlag = .5
+ignorehitpause = 1
+
+[State -3, other colours]
+type = RemapPal
+triggerall = !IsHelper
+trigger1 = GameTime % 240 = 100
+source = 1, 1
+dest = 1, 2
+ignorehitpause = 1
+
+[State -3, its own again]
+type = RemapPal
+triggerall = !IsHelper
+trigger1 = GameTime % 240 = 180
+source = 1, 1
+dest = 1, 1
+ignorehitpause = 1
+
+[State -3, a sound]
+type = PlaySnd
+triggerall = !IsHelper
+trigger1 = GameTime % 240 = 110
+value = 200, 0
+channel = 5
+volumescale = 60
+freqmul = 1.5
+loop = 1
+priority = 3
+ignorehitpause = 1
+
+[State -3, silence]
+type = StopSnd
+triggerall = !IsHelper
+trigger1 = GameTime % 240 = 200
+channel = 5
+ignorehitpause = 1
+
+[State -3, turned]
+type = AngleSet
+triggerall = !IsHelper
+trigger1 = GameTime % 240 = 150
+value = 30
+ignorehitpause = 1
+
+[State -3, drawn turned]
+type = AngleDraw
+triggerall = !IsHelper
+trigger1 = GameTime % 240 >= 150 && GameTime % 240 < 190
+scale = 1.5, .75
+ignorehitpause = 1
+
+[State -3, moved]
+type = Offset
+triggerall = !IsHelper
+trigger1 = GameTime % 240 >= 160 && GameTime % 240 < 200
+x = 12
+y = -7
+ignorehitpause = 1
+
+[State -3, seen through]
+type = Trans
+triggerall = !IsHelper
+trigger1 = GameTime % 240 >= 170 && GameTime % 240 < 210
+trans = addalpha
+alpha = 200, 60
+ignorehitpause = 1
+
+[State -3, stronger]
+type = AttackMulSet
+triggerall = !IsHelper
+trigger1 = GameTime % 240 = 120
+value = 1.3
+ignorehitpause = 1
+
+[State -3, as before]
+type = AttackMulSet
+triggerall = !IsHelper
+trigger1 = GameTime % 240 = 210
+value = 1
+ignorehitpause = 1
+
+[State -3, probe 0]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 0
+value = ((DrawPal(group))) * 1000 + ((DrawPal(index))) - Score
+ignorehitpause = 1
+
+[State -3, probe 1]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 1
+value = ((SpriteVar(group))) * 1000 + ((SpriteVar(image))) - Score
+ignorehitpause = 1
+
+[State -3, probe 2]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 2
+value = ((SpriteVar(width))) * 4000 + ((SpriteVar(height))) - Score
+ignorehitpause = 1
+
+[State -3, probe 3]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 3
+value = ((SpriteVar(xoffset))) * 4000 + ((SpriteVar(yoffset))) - Score
+ignorehitpause = 1
+
+[State -3, probe 4]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 4
+value = ((ClsnVar(Clsn2, 0, back))) * 2000 + ((ClsnVar(Clsn2, 0, top))) - Score
+ignorehitpause = 1
+
+[State -3, probe 5]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 5
+value = ((ClsnVar(Clsn2, 0, front))) * 2000 + ((ClsnVar(Clsn2, 0, bottom))) - Score
+ignorehitpause = 1
+
+[State -3, probe 6]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 6
+value = ((ClsnVar(Size, 0, back))) * 2000 + ((ClsnVar(Size, 0, top))) - Score
+ignorehitpause = 1
+
+[State -3, probe 7]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 7
+value = floor(((Angle)) * 10 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 8]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 8
+value = (floor(((Scale X)) * 100 + 0.5)) * 1000 + (floor(((Scale Y)) * 100 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, probe 9]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 9
+value = ((Offset X)) * 1000 + ((Offset Y)) - Score
+ignorehitpause = 1
+
+[State -3, probe 10]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 10
+value = ((Alpha source)) * 1000 + ((Alpha dest)) - Score
+ignorehitpause = 1
+
+[State -3, probe 11]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 11
+value = ((AnimPlayerNo)) * 10 + ((SpritePlayerNo)) - Score
+ignorehitpause = 1
+
+[State -3, probe 12]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 12
+value = ((Index)) * 10 + ((RunOrder)) - Score
+ignorehitpause = 1
+
+[State -3, probe 13]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 13
+value = (Attack) - Score
+ignorehitpause = 1
+
+[State -3, probe 14]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 14
+value = ((LocalCoord X)) * 2000 + ((LocalCoord Y)) - Score
+ignorehitpause = 1
+
+[State -3, probe 15]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 15
+value = ((enemynear, DrawPal(group))) * 1000 + ((enemynear, DrawPal(index))) - Score
+ignorehitpause = 1
+
+[State -3, probe 16]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 16
+value = ((enemynear, SpriteVar(width))) * 4000 + ((enemynear, SpriteVar(height))) - Score
+ignorehitpause = 1
+
+[State -3, probe 17]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 17
+value = ((enemynear, ClsnVar(Clsn2, 0, back))) * 2000 + ((enemynear, ClsnVar(Clsn2, 0, top))) - Score
+ignorehitpause = 1
+
+[State -3, probe 18]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 18
+value = floor(((enemynear, Angle)) * 10 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 19]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 19
+value = (floor(((enemynear, Scale X)) * 100 + 0.5)) * 1000 + (floor(((enemynear, Scale Y)) * 100 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, probe 20]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 20
+value = ((enemynear, Index)) * 10 + ((enemynear, RunOrder)) - Score
+ignorehitpause = 1
+
+[State -3, probe 21]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 21
+value = (enemynear, Attack) - Score
+ignorehitpause = 1
+
+[State -3, probe 22]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 22
+value = (HitDefVar(guard.pausetime)) * 1000 + (HitDefVar(guard.shaketime)) - Score
+ignorehitpause = 1
+
+[State -3, probe 23]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 23
+value = (HitDefVar(pausetime)) * 1000 + (HitDefVar(shaketime)) - Score
+ignorehitpause = 1
+
+[State -3, probe 24]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 24
+value = (HitDefVar(hitdamage)) * 1000 + (HitDefVar(guarddamage)) - Score
+ignorehitpause = 1
+
+[State -3, probe 25]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 25
+value = (HitDefVar(sparkno)) * 7 + (HitDefVar(guard.sparkno)) - Score
+ignorehitpause = 1
+
+[State -3, probe 26]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 26
+value = (HitDefVar(hitsound.group)) * 1000 + (HitDefVar(hitsound.number)) - Score
+ignorehitpause = 1
+
+[State -3, probe 27]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 27
+value = (HitDefVar(guardsound.group)) * 1000 + (HitDefVar(guardsound.number)) - Score
+ignorehitpause = 1
+
+[State -3, probe 28]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 28
+value = (HitDefVar(priority)) * 1000 + (HitDefVar(id)) - Score
+ignorehitpause = 1
+
+[State -3, probe 29]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 29
+value = (HitDefVar(p1stateno)) * 1000 + (HitDefVar(p2stateno)) - Score
+ignorehitpause = 1
+
+[State -3, probe 30]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 30
+value = HitDefVar(guard.dist.width.front) - Score
+ignorehitpause = 1
+
+[State -3, probe 31]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 31
+value = HitDefVar(guard.dist.width.back) - Score
+ignorehitpause = 1
+
+[State -3, probe 32]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 32
+value = HitDefVar(sparkx) - Score
+ignorehitpause = 1
+
+[State -3, probe 33]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 33
+value = HitDefVar(sparky) - Score
+ignorehitpause = 1
+
+[State -3, probe 34]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 34
+value = floor((HitDefVar(yaccel)) * 100 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 35]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 35
+value = floor((HitDefVar(ground.velocity.x)) * 100 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 36]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 36
+value = floor((HitDefVar(ground.velocity.y)) * 100 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 37]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 37
+value = floor((HitDefVar(air.velocity.x)) * 100 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 38]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 38
+value = floor((HitDefVar(air.velocity.y)) * 100 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 39]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 39
+value = floor((HitDefVar(down.velocity.x)) * 100 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 40]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 40
+value = floor((HitDefVar(down.velocity.y)) * 100 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 41]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 41
+value = floor((HitDefVar(guard.velocity.x)) * 100 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 42]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 42
+value = floor((HitDefVar(airguard.velocity.x)) * 100 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 43]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 43
+value = floor((HitDefVar(airguard.velocity.y)) * 100 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 44]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 44
+value = floor((HitDefVar(fall.xvelocity)) * 100 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 45]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 45
+value = floor((HitDefVar(fall.yvelocity)) * 100 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 46]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 46
+value = ProjVar(77, 0, Anim) - Score
+ignorehitpause = 1
+
+[State -3, probe 47]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 47
+value = (ProjVar(77, 0, Time)) * 1000 + (ProjVar(77, 0, AnimElem)) - Score
+ignorehitpause = 1
+
+[State -3, probe 48]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 48
+value = floor((ProjVar(77, 0, Pos X)) * 10 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 49]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 49
+value = floor((ProjVar(77, 0, Pos Y)) * 10 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 50]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 50
+value = floor((ProjVar(77, 0, Vel X)) * 100 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 51]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 51
+value = floor((ProjVar(77, 0, Vel Y)) * 100 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 52]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 52
+value = (floor((ProjVar(77, 0, Accel X)) * 100 + 0.5)) * 1000 + (floor((ProjVar(77, 0, Accel Y)) * 100 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, probe 53]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 53
+value = (floor((ProjVar(77, 0, RemVelocity X)) * 100 + 0.5)) * 1000 + (floor((ProjVar(77, 0, RemVelocity Y)) * 100 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, probe 54]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 54
+value = (floor((ProjVar(77, 0, Scale X)) * 100 + 0.5)) * 1000 + (floor((ProjVar(77, 0, Scale Y)) * 100 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, probe 55]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 55
+value = (floor((ProjVar(77, 0, VelMul X)) * 100 + 0.5)) * 1000 + (floor((ProjVar(77, 0, VelMul Y)) * 100 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, probe 56]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 56
+value = (ProjVar(77, 0, ProjHits)) * 1000 + (ProjVar(77, 0, ProjHitsMax)) - Score
+ignorehitpause = 1
+
+[State -3, probe 57]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 57
+value = (ProjVar(77, 0, ProjPriority)) * 1000 + (ProjVar(77, 0, ProjSprPriority)) - Score
+ignorehitpause = 1
+
+[State -3, probe 58]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 58
+value = (ProjVar(77, 0, ProjHitAnim)) * 2000 + (ProjVar(77, 0, ProjRemAnim)) - Score
+ignorehitpause = 1
+
+[State -3, probe 59]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 59
+value = (ProjVar(77, 0, ProjRemove)) * 1000 + (ProjVar(77, 0, ProjRemoveTime)) - Score
+ignorehitpause = 1
+
+[State -3, probe 60]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 60
+value = (ProjVar(77, 0, LowBound)) * 10 + (ProjVar(77, 0, HighBound)) - Score
+ignorehitpause = 1
+
+[State -3, probe 61]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 61
+value = (ProjVar(77, 0, ProjEdgeBound)) * 2000 + (ProjVar(77, 0, ProjStageBound)) - Score
+ignorehitpause = 1
+
+[State -3, probe 62]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 62
+value = (ProjVar(77, 0, ProjMissTime)) * 1000 + (ProjVar(77, 0, ProjID)) - Score
+ignorehitpause = 1
+
+[State -3, probe 63]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 63
+value = (ProjVar(77, 0, PauseMoveTime)) * 1000 + (ProjVar(77, 0, SuperMoveTime)) - Score
+ignorehitpause = 1
+
+[State -3, probe 64]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 64
+value = (ProjVar(77, 0, DrawPal.Group)) * 1000 + (ProjVar(77, 0, DrawPal.Index)) - Score
+ignorehitpause = 1
+
+[State -3, probe 65]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 65
+value = (floor((ProjVar(77, 0, Angle)) * 100 + 0.5)) * 1000 + (ProjVar(77, 0, Facing)) - Score
+ignorehitpause = 1
+
+[State -3, probe 66]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 66
+value = (ProjVar(77, 0, ProjLayerNo)) * 1000 + (ProjVar(77, 0, TeamSide)) - Score
+ignorehitpause = 1
+
+[State -3, probe 67]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 67
+value = (ProjVar(77, 0, Shadow R)) * 1000 + (ProjVar(77, 0, Shadow G)) - Score
+ignorehitpause = 1
+
+[State -3, probe 68]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 68
+value = 1 * (ProjVar(77, 0, Attr) = S, SP) + 2 * (ProjVar(77, 0, GuardFlag) = M) + 4 * (ProjVar(77, 0, HitFlag) = A) + 8 * (ProjVar(77, 0, Attr) = A, NA) - Score
+ignorehitpause = 1
+
+[State -3, probe 69]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 69
+value = NumProjID(77) - Score
+ignorehitpause = 1
+
+[State -3, probe 70]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 70
+value = (Cond(NumHelper(9950), (Helper(9950), HelperVar(HelperType)), -1)) * 1000 + (Cond(NumHelper(9950), (Helper(9950), HelperVar(KeyCtrl)), -1)) - Score
+ignorehitpause = 1
+
+[State -3, probe 71]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 71
+value = (Cond(NumHelper(9950), (Helper(9950), HelperVar(OwnPal)), -1)) * 1000 + (Cond(NumHelper(9950), (Helper(9950), HelperVar(Preserve)), -1)) - Score
+ignorehitpause = 1
+
+[State -3, probe 72]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 72
+value = (Cond(NumHelper(9950), (Helper(9950), HelperVar(OwnProjectile)), -1)) * 1000 + (Cond(NumHelper(9950), (Helper(9950), HelperVar(OwnClsnScale)), -1)) - Score
+ignorehitpause = 1
+
+[State -3, probe 73]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 73
+value = (Cond(NumHelper(9950), (Helper(9950), HelperVar(ClsnProxy)), -1)) * 10 + (Cond(NumHelper(9950), (Helper(9950), HelperVar(ID)), -1)) - Score
+ignorehitpause = 1
+
+[State -3, probe 74]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 74
+value = Cond(NumHelper(9950), (Helper(9950), HelperName = "Probe ball"), -1) - Score
+ignorehitpause = 1
+
+[State -3, probe 75]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 75
+value = Cond(NumHelper(9950), (Helper(9950), Index), -1) - Score
+ignorehitpause = 1
+
+[State -3, probe 76]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 76
+value = Cond(NumHelper(9950), (Helper(9950), DrawPal(index)), -1) - Score
+ignorehitpause = 1
+
+[State -3, probe 77]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 77
+value = LastPlayerID - ID - Score
+ignorehitpause = 1
+
+[State -3, probe 78]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 78
+value = 1 * (PlayerIndexExist(1)) + 2 * (PlayerIndexExist(2)) + 4 * (PlayerIndexExist(9)) + 8 * (HelperIndexExist(0)) + 16 * (HelperIndexExist(1)) + 32 * (HelperIndexExist(3)) - Score
+ignorehitpause = 1
+
+[State -3, probe 79]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 79
+value = 1 * (DisplayName = "Kakou") + 2 * (DisplayName = "kage") + 4 * (DisplayName != "x") + 8 * (HelperName = "Probe ball") + 16 * (SelfCommand = "holdfwd") + 32 * (SelfCommand = "holddown") + 64 * (SelfCommand = "holdback") - Score
+ignorehitpause = 1
+
+[State -3, probe 80]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 80
+value = ((IkemenVersion(major)) * 10 + (IntroState)) * 10 + (OutroState) - Score
+ignorehitpause = 1
+
+[State -3, probe 81]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 81
+value = GameVar(introtime) - Score
+ignorehitpause = 1
+
+[State -3, probe 82]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 82
+value = GameVar(outrotime) - Score
+ignorehitpause = 1
+
+[State -3, probe 83]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 83
+value = GameVar(slowtime) - Score
+ignorehitpause = 1
+
+[State -3, probe 84]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 84
+value = 1 * (GameVar(persistlife)) + 2 * (GameVar(persistmusic)) + 4 * (GameVar(persistrounds)) + 8 * (GameVar(hidebars)) + 16 * (MotifState(dialogue)) + 32 * (MotifState(demo)) + 64 * (MotifState(menu)) + 128 * (DebugMode(clsndisplay)) - Score
+ignorehitpause = 1
+
+[State -3, probe 85]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 85
+value = (EnvShakeVar(time)) * 10000 + (floor((EnvShakeVar(freq)) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, probe 86]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 86
+value = floor((EnvShakeVar(ampl)) * 100 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 87]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 87
+value = floor((ZoomVar(scale)) * 1000 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 88]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 88
+value = floor((ZoomVar(pos.x)) * 100 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 89]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 89
+value = floor((ZoomVar(pos.y)) * 100 + 0.5) - Score
+ignorehitpause = 1
+
+[State -3, probe 90]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 90
+value = (ZoomVar(time)) * 1000 + (floor((ZoomVar(lag)) * 100 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, probe 91]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 91
+value = (SoundVar(5, group)) * 1000 + (SoundVar(5, number)) - Score
+ignorehitpause = 1
+
+[State -3, probe 92]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 92
+value = (SoundVar(5, isplaying)) * 100000 + (floor((SoundVar(5, volumescale)) * 100 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, probe 93]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 93
+value = (floor((SoundVar(5, freqmul)) * 100 + 0.5)) * 1000 + (SoundVar(5, priority)) - Score
+ignorehitpause = 1
+
+[State -3, probe 94]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 94
+value = (StageBackEdge) * 2000 + (StageFrontEdge) - Score
+ignorehitpause = 1
+
+[State -3, probe 95]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 95
+value = GameTime - Score
+ignorehitpause = 1
+
+[State -3, probe 96]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = GameTime % 97 = 96
+value = GameTime - Score
+ignorehitpause = 1
