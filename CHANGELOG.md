@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Every sprite of a match (fighter, helper, explod, projectile, trail) is mixed with what is behind it as in Ikemen GO v1.0.0: the alphas of `add`, `sub`, `subadd` and `addalpha` are followed, the controller's or the animation's, `SS` and `SAS` included. `trans = add` with an alpha, common for a fading glow, was drawn at full strength.
 - A controller written with a `redirectid` acts at once on the fighter it names, as in Ikemen GO v1.0.0 (engine v2.143.0), checked in a new match that is seen and heard.
 - In Chromium on Linux with an AMD card, a match no longer costs about 10 ms more a frame: the pattern of the title screen took the page's canvas off the graphics card for good.
+- What a character does to another one in a custom state follows the MUGEN or Ikemen GO version of the one it touches, and `noaicheat` holds from the moment it is asserted, as in Ikemen GO v1.0.0 (engine v2.144.0).
 - A player sees at once the command the computer gives to its helper, and `root, map(x) := 3` writes the map of the player, as in Ikemen GO v1.0.0 (engine v2.142.0).
 
 ## [0.100.0] - 2026-12-31

@@ -208,3 +208,31 @@ func TestMatch_TheLastTickOfAHitPauseIsNotInTheTrail(t *testing.T) {
 		t.Errorf("%d ticks of hit pause, %d not recorded, want several and one", pauses, skipped)
 	}
 }
+
+// The alpha of a trail's `trans = sub` is read for the character that owns the states running the controller, not for the
+// fighter (v1.0.0, compiler.go:6495-6500): a MUGEN fighter in the states of an Ikemen GO character reads it, an Ikemen GO
+// fighter in a MUGEN character's states does not.
+func TestStartEvents_ASubTrailReadsItsAlphaForTheOwnerOfTheStates(t *testing.T) {
+	for _, c := range []struct {
+		name                       string
+		fighterIkemen, ownerIkemen bool
+		want                       [2]int
+	}{
+		{"a MUGEN fighter in the states of an Ikemen GO character", false, true, [2]int{100, 50}},
+		{"an Ikemen GO fighter in the states of a MUGEN character", true, false, [2]int{255, 255}},
+	} {
+		a, b := kfmPair(t)
+		m, err := NewMatch(a, b, wideStage(), Setup{Rounds: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx := &m.runtimes[0].Context
+		ctx.IkemenChar, ctx.InOpponentStates, ctx.StateOwnerCharacter.IkemenChar = c.fighterIkemen, true, c.ownerIkemen
+		e := evaluator.ControllerEvent{Type: "AfterImage", Params: []evaluator.EventParam{
+			{Name: "trans", Raw: "sub"}, {Name: "alpha", Values: []float64{100, 50}}}}
+		m.startEvents(0, []evaluator.ControllerEvent{e})
+		if m.AfterImages[0].Trans != "sub" || m.AfterImages[0].Alpha != c.want {
+			t.Errorf("%s: %q %v, want sub %v", c.name, m.AfterImages[0].Trans, m.AfterImages[0].Alpha, c.want)
+		}
+	}
+}
