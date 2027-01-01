@@ -7,8 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.105.0] - 2027-01-01
+
 ### Fixed
 
+- A fighter with an SFF v2 sheet starts in the colours of its sheet and takes the palette chosen when a `RemapPal` gives it, as in Ikemen GO v1.0.0. The common state 5900 does it for nearly every character: only one whose own 5900 does not is drawn otherwise than before, portrait included.
 - The engine 2.155.0: a character made for Ikemen GO keeps the general rules (states -4 to -1) of all its files, a target goes to the states of the character that sends it, a missing guard or get-up state is entered empty, and a guard that kills gives the fall of the hit. The new reference match `probe-target` shows them, the same as in Ikemen GO v1.0.0 on its 1,234 ticks.
 
 ## [0.104.0] - 2027-01-01
@@ -1404,7 +1407,8 @@ Fights follow the last stable release of Ikemen GO, v1.0.0, no longer a developm
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.104.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.105.0...HEAD
+[0.105.0]: https://github.com/openkakutou/game/compare/v0.104.0...v0.105.0
 [0.104.0]: https://github.com/openkakutou/game/compare/v0.103.0...v0.104.0
 [0.103.0]: https://github.com/openkakutou/game/compare/v0.102.0...v0.103.0
 [0.102.0]: https://github.com/openkakutou/game/compare/v0.101.0...v0.102.0
