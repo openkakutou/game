@@ -7,17 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.103.0] - 2027-01-01
+
 ### Added
 
 - Nine more controllers of Ikemen GO v1.0.0 work in a match: `ModifyHitDef`, `ModifyReversalDef`, `TransformClsn`, `OverrideClsn`, `GroundLevelOffset`, `RoundTimeAdd`, `RoundTimeSet`, `AssertCommand` and `ShiftInput`.
 - Seven recorded matches use them, `probe-hits`, `probe-boxes`, `probe-ground`, `probe-edges`, `probe-commands`, `probe-shifts` and `probe-clock`, the same as Ikemen GO v1.0.0 on their 7,330 frames.
+- A fighter can show the animation, the sprites and the colours of another player: `ChangeAnim` reads `animplayerno`, `spriteplayerno` and `readplayerid`. Two recorded matches use them, `probe-borrow` and `probe-borrow-even`, the same as Ikemen GO v1.0.0 on their 1,520 frames.
+- A character can change its largest power during a match (`ModifyPlayer` with `powermax`). A recorded match of two rounds, `probe-max`, changes the largest life and power, the same as Ikemen GO v1.0.0 up to the end of the match.
 
 ### Changed
 
-- Engine 2.150.0.
+- Engine 2.152.0.
 
 ### Fixed
 
+- In a team match, a fighter that shows the animation of an opponent keeps showing it when another opponent comes nearer.
+- The life and power bars, the percentage of a combo, the clutch win and the refill of the training follow a largest life or power changed during the match, in a team match too.
+- The boxes shown are those the fight tests, scaled, turned, moved or taken away by the character.
 - A projectile changed after its throw keeps the values its change does not name.
 - An attack that was reversed is spent and no longer cancels projectiles, and an attack without a valid `attr` forgets the one before, as in Ikemen GO v1.0.0.
 
@@ -1378,7 +1385,8 @@ Fights follow the last stable release of Ikemen GO, v1.0.0, no longer a developm
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.102.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.103.0...HEAD
+[0.103.0]: https://github.com/openkakutou/game/compare/v0.102.0...v0.103.0
 [0.102.0]: https://github.com/openkakutou/game/compare/v0.101.0...v0.102.0
 [0.101.0]: https://github.com/openkakutou/game/compare/v0.100.0...v0.101.0
 [0.100.0]: https://github.com/openkakutou/game/compare/v0.99.0...v0.100.0
