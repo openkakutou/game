@@ -31,10 +31,13 @@ type SheetPalettes struct {
 	depth   []int
 	// dups are the palettes that hold the same data as a palette (SFF v2).
 	dups [][]int
-	// base is the table before a remap: the palette each one is drawn with.
+	// base is the table before a remap: the palette each one is drawn with in v1.0.0. With an SFF v2 sheet it is
+	// each sprite's own (system.go:2524-2530: only a v1 sheet gets the selected one at the start), and drawn is
+	// not, so until a RemapPal a sprite of the first palette is remapped back to its own.
 	base []int
-	// drawn is the palette each one is drawn with when ResolveSprite draws it:
-	// the selected one for the sprites of the first palette.
+	// drawn is the palette each one is drawn with when ResolveSprite draws it: the selected one for the sprites of
+	// the first palette, as the common state 5900 remaps them (RemapPal to PalNo) in nearly every fighter. The
+	// texture is loaded so, and the rare sprite that is not remapped pays for a second one.
 	drawn []int
 	// spritePalette is the palette of a sprite; a sprite not in it keeps its own.
 	spritePalette map[[2]int]int
@@ -158,7 +161,7 @@ func (f *Fighter) readV2Palettes(s *SheetPalettes, table *sff.V2SpriteTable) {
 			s.drawn[paletteOf[i]] = selected
 		}
 	}
-	s.base = slices.Clone(s.drawn)
+	s.base = identity(len(s.numbers))
 	for _, sp := range table.Sprites {
 		if sp.PaletteIndex >= 0 && sp.PaletteIndex < len(table.Palettes) {
 			s.spritePalette[[2]int{sp.Group, sp.Image}] = paletteOf[sp.PaletteIndex]
@@ -274,8 +277,8 @@ func (s *SheetPalettes) force(table []int, dest [2]int) []int {
 }
 
 // StartRemaps is the remap Ikemen GO makes of a fighter's first palette to the
-// selected one at the start of a match, for an SFF v1 sheet (system.go:2572-2575);
-// a v2 sheet draws the selected palette from its own palette map, and has none.
+// selected one at the start of a match, for an SFF v1 sheet (system.go:2524-2530);
+// a v2 sheet has none: its sprites start in their own palette, and the common state 5900 remaps them.
 func (f *Fighter) StartRemaps() evaluator.PalRemaps {
 	if !f.SheetV1 {
 		return nil
@@ -285,12 +288,28 @@ func (f *Fighter) StartRemaps() evaluator.PalRemaps {
 
 // PalNo is the palette number the fighter wears, which its PalNo trigger and the
 // common state 5900's RemapPal read (Ikemen GO gi().palno): the selected one, or
-// for an SFF v1 sheet the first .act read when that one was not.
+// for an SFF v1 sheet the first .act read when that one was not, and for a v2 the first palette of the sheet (or .act)
+// when it has none of that number (char.go:4528-4550). The sheet is read the first time, when a match starts.
 func (f *Fighter) PalNo() int {
+	if f.Model != nil {
+		// A 3D fighter has the palettes its model declares, the ones the palette picker offers (modelPalettes).
+		return f.rolledOver(f.Model.HasVariant)
+	}
 	if f.SheetV1 {
 		return f.selectedNumberV1()
 	}
-	return f.selected()
+	sheet, found := f.Program.Sheet.(*sheetReads)
+	if !found {
+		return f.selected()
+	}
+	palettes := sheet.read()
+	if len(palettes.index) == 0 {
+		return f.selected()
+	}
+	return f.rolledOver(func(n int) bool {
+		_, inSheet := palettes.index[[2]int{1, n}]
+		return inSheet && n >= 1 && n <= PaletteMax
+	})
 }
 
 // selectedNumberV1 is the number of the .act drawn with an SFF v1 sheet.

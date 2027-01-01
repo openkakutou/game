@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"image/color"
 	"testing"
+	"testing/fstest"
 
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/sff"
@@ -175,21 +176,106 @@ func TestSheetPalettes_V2APaletteOfOtherColourCountIsSkipped(t *testing.T) {
 	}
 }
 
-// The selected palette is where a sprite of (1,1) starts: a remap of another
-// source leaves it, a force starts from the identity.
-func TestSheetPalettes_V2ASelectedPaletteSurvivesAnotherRemapAndNotAForce(t *testing.T) {
+// ResolveSprite loads the sprites of (1,1) in the selected palette, which the common state 5900 remaps them to; with
+// an SFF v2 sheet they start in their own (system.go:2524-2530), so until a RemapPal, or after a clear, they are
+// remapped back to it. A remap of another source leaves that, a force starts from the identity.
+func TestSheetPalettes_V2ASpriteOfTheFirstPaletteStartsInItsOwnUntilItIsRemappedToTheSelected(t *testing.T) {
 	f := &Fighter{PaletteNo: 2}
 	palettes := f.SheetPalettes(threeBanks(t))
-	if got := palettes.Drawn(nil, 0, 0); got != (Remap{}) {
-		t.Fatalf("no remap: %+v, want none (ResolveSprite draws the selected palette)", got)
+	own := Remap{On: true, Group: 1, Item: 1}
+	if got := palettes.Drawn(nil, 0, 0); got != own {
+		t.Errorf("no remap: %+v, want its own %+v", got, own)
 	}
 	other := remapList(nil, [4]int{2, 1, 1, 2})
-	if got := palettes.Drawn(other, 0, 0); got != (Remap{}) {
-		t.Errorf("remap of 2,1: sprite (0,0) = %+v, want none", got)
+	if got := palettes.Drawn(other, 0, 0); got != own {
+		t.Errorf("remap of 2,1: sprite (0,0) = %+v, want its own %+v", got, own)
+	}
+	toSelected := remapList(nil, [4]int{1, 1, 1, 2})
+	if got := palettes.Drawn(toSelected, 0, 0); got != (Remap{}) {
+		t.Errorf("remap of 1,1 to the selected: sprite (0,0) = %+v, want none (the texture is in it)", got)
 	}
 	forced := remapList(nil, [4]int{-1, 0, 1, 1})
-	if got, want := palettes.Drawn(forced, 0, 0), (Remap{On: true, Group: 1, Item: 1}); got != want {
-		t.Errorf("force of 1,1: sprite (0,0) = %+v, want %+v", got, want)
+	if got := palettes.Drawn(forced, 0, 0); got != own {
+		t.Errorf("force of 1,1: sprite (0,0) = %+v, want %+v", got, own)
+	}
+	if got := (&Fighter{}).SheetPalettes(threeBanks(t)).Drawn(nil, 0, 0); got != (Remap{}) {
+		t.Errorf("palette 1 selected, no remap: %+v, want none", got)
+	}
+}
+
+// char.go:9377-9467: a remap to a palette with another colour count is refused, so after 5900 the sprite keeps its own.
+func TestSheetPalettes_V2TheSelectedPaletteOfOtherColourCountLeavesTheSpriteInItsOwn(t *testing.T) {
+	short := bank(1, 2, 0, 20, 0)
+	short.ColorCount = 16
+	sheet := v2Sheet(t, []sff.V2WritePalette{bank(1, 1, 10, 0, 0), short, bank(2, 1, 0, 0, 30)})
+	palettes := (&Fighter{PaletteNo: 2}).SheetPalettes(sheet)
+	list := remapList(nil, [4]int{1, 1, 1, 2})
+	if got, want := palettes.Drawn(list, 0, 0), (Remap{On: true, Group: 1, Item: 1}); got != want {
+		t.Errorf("sprite (0,0) = %+v, want its own %+v", got, want)
+	}
+}
+
+// A sprite of another palette than (1,1) is not drawn in the selected one.
+func TestSheetPalettes_V2ASpriteOfAnotherPaletteStaysInItsOwn(t *testing.T) {
+	palettes := (&Fighter{PaletteNo: 2}).SheetPalettes(threeBanks(t))
+	list := remapList(nil, [4]int{1, 1, 1, 2})
+	for _, remaps := range []evaluator.PalRemaps{nil, list} {
+		if got := palettes.Drawn(remaps, 0, 2); got != (Remap{}) {
+			t.Errorf("sprite (0,2) under %v = %+v, want none", remaps, got)
+		}
+	}
+}
+
+// The remap to (1,1) is the sprite's own colours: the sheet's, the .act 1 over it, a linked bank's.
+func TestFighterResolveSpriteRemapped_V2TheFirstPaletteIsTheSpritesOwnWhateverIsSelected(t *testing.T) {
+	to1 := Remap{On: true, Group: 1, Item: 1}
+	f := &Fighter{PaletteNo: 2}
+	px, _, _, err := f.ResolveSpriteRemapped(threeBanks(t), 0, 0, to1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (color.RGBA{R: 10, A: 255}); px[0] != want {
+		t.Errorf("sheet palette: %v, want %v", px[0], want)
+	}
+	f.Acts[0] = act(1, 2, 3)
+	px, _, _, _ = f.ResolveSpriteRemapped(threeBanks(t), 0, 0, to1)
+	if want := (color.RGBA{R: 1, G: 2, B: 3, A: 255}); px[0] != want {
+		t.Errorf("with the .act 1: %v, want %v", px[0], want)
+	}
+	linked := sff.V2WritePalette{Group: 1, Number: 3, ColorCount: 256, LinkedIndex: 0}
+	sheet := v2Sheet(t, []sff.V2WritePalette{bank(1, 1, 10, 0, 0), linked, bank(2, 1, 0, 0, 30)})
+	px, _, _, _ = f.ResolveSpriteRemapped(sheet, 0, 1, to1)
+	if want := (color.RGBA{R: 1, G: 2, B: 3, A: 255}); px[0] != want {
+		t.Errorf("a sprite of a bank linked to (1,1): %v, want %v", px[0], want)
+	}
+}
+
+// v2Fighter wears palette selected of the SFF v2 sheet threeBanks, (1,1) and (1,2), read as a match reads it.
+func v2Fighter(t *testing.T, selected int) *Fighter {
+	t.Helper()
+	sheet := threeBanks(t)
+	data := make([]byte, sheet.Len())
+	if _, err := sheet.ReadAt(data, 0); err != nil {
+		t.Fatal(err)
+	}
+	fsys := fstest.MapFS{"a.sff": {Data: data}}
+	f := &Fighter{PaletteNo: selected, SffPath: "a.sff"}
+	f.Program.Sheet = &sheetReads{fighter: f, fsys: fsys}
+	return f
+}
+
+// char.go:4528-4550: a palette the sheet has no (1, n) for rolls over to the first it has, which PalNo says, so the
+// RemapPal of the common state 5900 draws the palette ResolveSprite does.
+func TestFighterPalNo_V2RollsOverToTheFirstExistingPalette(t *testing.T) {
+	for selected, want := range map[int]int{7: 1, 13: 1, -2: 1, 2: 2, 1: 1} {
+		if got := v2Fighter(t, selected).PalNo(); got != want {
+			t.Errorf("palette %d: PalNo = %d, want %d", selected, got, want)
+		}
+	}
+	f := v2Fighter(t, 7)
+	f.Acts[2] = act(7, 8, 9)
+	if got := f.PalNo(); got != 1 {
+		t.Errorf("palette 7 with an .act 3: PalNo = %d, want 1", got)
 	}
 }
 

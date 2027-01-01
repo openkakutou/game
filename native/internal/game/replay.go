@@ -66,8 +66,9 @@ const MaxReplays = 10
 // the tick of its contact, a projectile that touches while its owner lies down takes the stance off the
 // attack the owner holds, GetHitVar reads the attack as it stands when it hits, whose state a hit gives
 // (p2getp1state) and a state nobody has is entered empty, and a fighter is drawn at the size of the
-// sprites it still shows).
-const ReplayFormat = 28
+// sprites it still shows), 29 for v2.155.0 (the states -4 to -1 of every file of a character, whose states a
+// TargetState gives, the missing guard and get-up states, a guard that kills).
+const ReplayFormat = 29
 
 // replayStemLayout is the UTC date-time a replay's name starts with, which
 // sorts in time order whatever the time zone.

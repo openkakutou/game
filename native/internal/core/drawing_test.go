@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
+	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/game/native/internal/matchview"
 	"github.com/openkakutou/sff"
 	"image/color"
@@ -476,8 +477,9 @@ func TestTakeMatchSprites_GivesTwoFightersOfOneFileTheirOwnPalette(t *testing.T)
 // A mirror versus match of Kung Fu Man whose players confirm with the buttons a
 // and a (frame requests' storyboardButtons, which the character select takes
 // as the confirming button) wear his palettes 4 and 5, and the sprites asked
-// with each fighter's slot are drawn in them: three different pictures, the
-// plain sheet's included.
+// with each fighter's slot are drawn in them once the common state 5900 has
+// remapped the first palette to PalNo (Kung Fu Man is an SFF v2, and the session has no common states to run
+// it): three different pictures, the plain sheet's included.
 func TestFrame_TheButtonsConfirmingTheCharactersGiveTwoKungFuMenTheirOwnPalettes(t *testing.T) {
 	c := mountedCore(t, sessionMounts(t), kfmFlowReq)
 	opening := []string{`{}`, menuRequest("confirm")}
@@ -499,6 +501,11 @@ func TestFrame_TheButtonsConfirmingTheCharactersGiveTwoKungFuMenTheirOwnPalettes
 	m := c.flow.flow.Match
 	if got := [2]int{m.Member(0).PaletteNo, m.Member(1).PaletteNo}; got != [2]int{4, 5} {
 		t.Fatalf("palettes = %v, want 4 and 5", got)
+	}
+
+	for slot := range 2 {
+		palNo := m.Member(slot).PalNo()
+		m.FighterContext(slot).PalRemaps = evaluator.PalRemaps(nil).AfterRemapPal([2]int{1, 1}, [2]int{1, palNo})
 	}
 
 	sheet, refs := m.Member(0).SffPath, [][2]int{{0, 0}}

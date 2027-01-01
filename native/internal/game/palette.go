@@ -118,12 +118,18 @@ func (f *Fighter) selectedActV1() *sff.Palette {
 // selectedNumberV2 is the selected palette number (1, n) once it rolled over
 // to the first existing palette when it does not exist (char.go:4888-4908).
 func (f *Fighter) selectedNumberV2(table *sff.V2SpriteTable) int {
+	return f.rolledOver(func(n int) bool { return f.paletteExists(table, n) })
+}
+
+// rolledOver is the selected palette number, or the first of 1 to PaletteMax that exists when it does not (char.go:4528-4550);
+// 1 when none does. Drawing and PalNo both ask it, so they cannot differ.
+func (f *Fighter) rolledOver(exists func(n int) bool) int {
 	n := f.selected()
-	if f.paletteExists(table, n) {
+	if exists(n) {
 		return n
 	}
 	for n := 1; n <= PaletteMax; n++ {
-		if f.paletteExists(table, n) {
+		if exists(n) {
 			return n
 		}
 	}

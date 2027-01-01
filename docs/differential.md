@@ -100,7 +100,7 @@ for him. He meets Kung Fu Man:
 | `kage-flurry` | five claws, the counter they add to (`HitAdd`), one followed by the super |
 | `kage-decoy` | the decoy takes a blow in his place, shown struck (`RemapSprite`); the throw; the super, then a guarded one |
 | `kage-normals` | the normal moves |
-| `kage-faces` | the portraits of the bars: his own shows him struck (`RemapSprite` with a `preset`), that of his enemy goes during the super (`redirectid`, a sprite it does not have) and comes back. The only match whose pictures have portraits (`faces.txt`) |
+| `kage-faces` | the portraits of the bars: his own shows him struck (`RemapSprite` with a `preset`), that of his enemy goes during the super (`redirectid`, a sprite it does not have) and comes back. With `probe-colours`, the only match whose pictures have portraits (`faces.txt`) |
 
 ## The probe's matches
 
@@ -232,6 +232,11 @@ in `probe-target.cns`: the power at tick 180 (507) tells that both run, in this 
 and so does the one at tick 741, after a `ChangeState` that continues. Then Kagé, whose common states leave 150 and
 5120 out (`probe-target-common.cns`), guards a hit, then lies down: each missing state is entered empty. It lies down again in the
 states of Kakou, and gets up in his 5120; falls in them, and lands in his 52; last, with 2 of life, it guards a trip that kills it, and takes the fall of a trip (5070).
+
+The `probe-colours.cns` file (`kage-probe-colours.def`) shows the colours a fighter starts in: with an SFF v2, those of its own
+sheet whatever palette was chosen, until a `RemapPal`. The common state 5900 usually has one; that of this file does not. Kagé,
+in palette 2, is orange (palette 1), then blue from tick 100 (`RemapPal` to `PalNo`), then orange again from tick 150 (remaps
+cleared), and so is the portrait. Only the pictures tell.
 
 The `probe-side.cns` file (`NAME-probe-side.def`) changes the side of a fighter during the match and reads who it sees
 then: eleven scenarios take turns, each from a tick of its own and each putting the sides, the places, the life, the

@@ -1,0 +1,4 @@
+p1.pos = 10,62
+p1.face.spr = 9000,0
+p2.pos = 285,62
+p2.face.spr = 9000,0

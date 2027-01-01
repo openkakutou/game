@@ -666,8 +666,20 @@ func (m *Match) startPalRemaps() {
 func (m *Match) startPalRemapsOf(slot int) {
 	fighter := m.Fighter(slot)
 	if m.Present(slot) && fighter != nil {
-		m.runtime(slot).Context.PalRemaps = fighter.StartRemaps()
+		m.runtime(slot).Context.PalRemaps = m.startRemapsOf(fighter)
 	}
+}
+
+// startRemapsOf is the remaps a fighter starts with: its StartRemaps, and in training, for an SFF v2 sheet, the
+// RemapPal to PalNo of the common state 5900.
+// shortcut: v1.0.0 sends every fighter through 5900 in every mode (system.go:2536-2554), ours does not in
+// training, so a 5900 of the character's own is not run there; upgrade when training runs it.
+func (m *Match) startRemapsOf(fighter *Fighter) evaluator.PalRemaps {
+	remaps := fighter.StartRemaps()
+	if m.Setup.Training && !fighter.SheetV1 {
+		remaps = remaps.AfterRemapPal([2]int{1, 1}, [2]int{1, fighter.PalNo()})
+	}
+	return remaps
 }
 
 // startRound clears what the last round left on show and puts the camera at
@@ -727,6 +739,7 @@ func (m *Match) resetTraining(roundNo int, seed int32) error {
 		}
 		rt.Context.AILevel = m.Setup.AILevel[i]
 		rt.Context.PalNo = m.members[i][0].PalNo()
+		rt.Context.PalRemaps = m.startRemapsOf(m.members[i][0])
 		m.runtimes[i] = rt
 		state.Fighters[i].StateNo = rt.Context.StateNo
 	}

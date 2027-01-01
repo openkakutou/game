@@ -20,3 +20,15 @@ status: accepted
 **Rejected alternatives:** drawing the order at random as Ikemen GO does (a capture would change from run to run); a palette chosen in the draw code (each renderer would repeat the rule).
 
 **Known limits:** the select screen has no palette button yet, so a player cannot choose (the rule of a pressed button is not written); the sprites of the web version are asked by sheet file, so two fighters of one character get the first one's palette there (the portraits are right): `ResolveSprites` must be given the slot (core/drawing.go `fighterOfSheet`, `src/rendering/match-renderer.ts`); the order of two same characters on the command line when `-p1` and `-p2` name them differently stays Ikemen GO's (both palette 1).
+
+**Amendment (2027-01-01, the colours at the start, item 215).** The palette chosen is no longer drawn by right with an SFF v2 sheet. As in Ikemen GO v1.0.0 (system.go:2524-2530), its sprites start in their own palette, and the `RemapPal` of the common state 5900 gives the one chosen; a character whose 5900 has none stays in its first colours (the game's `probe-colours`). The textures are still loaded in the palette chosen, as nearly every fighter wears it: the fighter that does not is the one that pays for a second texture.
+
+```mermaid
+flowchart LR
+  C[palette chosen] --> T[texture loaded in it]
+  C -->|PalNo| R["RemapPal in 5900"]
+  R -->|the usual fighter| D[drawn with the texture loaded]
+  N["no RemapPal, or remaps cleared"] --> O["drawn in the sheet's own palette:<br/>a second texture"]
+```
+
+`PalNo` gives the first palette that exists when the one chosen does not (char.go:4528-4550), as the drawing did already.

@@ -1,0 +1,31 @@
+; The colours a fighter starts in (v1.0.0, system.go:2524-2530): with an SFF v2 those of the sheet, (1, 1), whatever palette
+; was chosen, until a RemapPal. That of the common state 5900 usually gives them at once; this 5900 comes first and has none.
+; kage-probe-colours.def adds this file to kage.def.
+
+[Statedef 5900]
+type = S
+
+[State 5900, end]
+type = ChangeState
+trigger1 = 1
+value = 0
+
+[Statedef -3]
+
+[State -3, stays]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = StateNo != 0 && StateNo != 5900
+value = 0
+
+[State -3, the colours chosen]
+type = RemapPal
+trigger1 = GameTime = 100
+source = 1, 1
+dest = 1, PalNo
+
+[State -3, no remap]
+type = RemapPal
+trigger1 = GameTime = 150
+source = -1, 0
+dest = -1, 0
