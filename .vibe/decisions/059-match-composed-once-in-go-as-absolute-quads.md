@@ -91,3 +91,5 @@ flowchart LR
   view --> web["web painter"]
   bars --> web
 ```
+
+**Amendment (2027-01-01, the size of what is borrowed).** `game.DrawScale` is gone: a fighter or a helper is drawn at `Context.DrawScale()` of the engine (v2.154.0), which follows the sprites still drawn, those of another character (`spriteplayerno`) included. `AnimOffsetFix` and `AnimShadowOffsetFix` divide the engine's `OffsetScale` and `ShadowOffsetScale` by it. A 3D body, which Ikemen GO v1.0.0 does not have in this form, takes the ratio of the character whose model is shown.

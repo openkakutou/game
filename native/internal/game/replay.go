@@ -62,8 +62,12 @@ const MaxReplays = 10
 // dialogue and what its tags do to the fighters, which move the start of the fight),
 // 25 for v2.125.0 (two hits of one tick; the points, the matches won in a row and the match number that the fighters read) and
 // Setup.Run, 26 for v2.126.0 (the draws a match allows), 27 for v2.127.0 (the texts, whose parameters may draw random
-// numbers).
-const ReplayFormat = 27
+// numbers), 28 for v2.154.0 (the engine's fight rules changed: a HitDef is spent at the end of
+// the tick of its contact, a projectile that touches while its owner lies down takes the stance off the
+// attack the owner holds, GetHitVar reads the attack as it stands when it hits, whose state a hit gives
+// (p2getp1state) and a state nobody has is entered empty, and a fighter is drawn at the size of the
+// sprites it still shows).
+const ReplayFormat = 28
 
 // replayStemLayout is the UTC date-time a replay's name starts with, which
 // sorts in time order whatever the time zone.

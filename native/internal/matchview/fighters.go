@@ -10,7 +10,9 @@ import (
 // placeholder when it has nothing to show, or nothing for a blank frame. The
 // frame is the animation owner's (a thrown fighter shows its thrower's), the
 // sprite and its axis the sprite owner's (the fighter's own unless spriteplayerno
-// names another), drawn at the fighter's own size (Ikemen GO
+// names another), drawn at the size of the character whose picture it still is
+// (Context.DrawScale: its localcoord ratio, and the fighter's own size.xscale and
+// size.yscale), its frame offsets at the fix d.OffsetFix (Ikemen GO
 // changeAnimEx, char.go:5005-5044, cueDraw, 13508-13567).
 func (v *View) drawFighter(f *game.Flow, d game.Drawn) {
 	if d.Hidden {
@@ -31,7 +33,8 @@ func (v *View) drawFighter(f *game.Flow, d game.Drawn) {
 	}
 	switch fighterDrawn(hasFrame && !game.ShowsBody(fr.Frame), hasSprite) {
 	case drawSprite:
-		at := angleDrawn(d.Pos, fs.Facing, m.FighterContext(i))
+		ctx := m.FighterContext(i)
+		at := angleDrawn(d.Pos, fs.Facing, ctx, m.DrawnSize(ctx, anim))
 		p := fr.Place(size.byHeader(), fs.Facing, at.scale, at.angle, d.OffsetFix)
 		v.looked(k, m.FighterDrawnRemaps(i, d.SpriteOwner), sx, sy, p, lookOf(d.Trans, d.TransAlpha, fr, m.FighterTint(i)))
 	case drawPlaceholder: // no sprite available: a placeholder body keeps the fighter visible

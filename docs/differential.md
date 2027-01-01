@@ -197,11 +197,33 @@ life of the one that acts. Two matches play it, for the colours depend on the nu
 (decision 214): `probe-borrow` has Kakou (26) and Kagé (10), `probe-borrow-even` Brakk and Kagé (10 each). Both read the same
 as Ikemen GO v1.0.0 on every frame; the two colours that differ in the pictures of the first are in backlog item 215.
 
+A third match, `probe-borrow-sizes`, puts Kagé in a 640-wide space against Kakou in a 1280-wide one
+(`NAME-probe-borrow-wide.def`), with frames that have offsets (`probe-borrow-wide.air`). A borrowed sprite keeps the size of
+its owner, but only by the ratio of its `localcoord`: `size.xscale` and `size.yscale` stay the fighter's. The offset of a
+frame follows the owner of the animation, and is not the same for the body and for its shadow.
+It reads the same as Ikemen GO v1.0.0 on every frame, and its pictures are the same but for the colours of item 215.
+
 The `probe-max.cns` file (`NAME-probe-max.def`) changes the largest life and the largest power during a round (`ModifyPlayer`
 with `lifemax` and `powermax`), on itself and on the other, larger then smaller than what the fighter has, and asks for more than
 it may have after each change. The score holds `LifeMax * 10000 + PowerMax` at all times. Player 1 wins the first round at the
 end of the time, and a second round shows that the changes stay.
 Its last tick is the one Ikemen GO plays once the match is over, as in `kfm-ko`.
+
+The `probe-lying.cns` file (`NAME-probe-lying.def`) throws a projectile, then lies down with an attack still armed. The
+projectile does not hit while its thrower lies, and the armed attack loses the kind of its stance on the tick of the touch.
+Kakou throws three times: the projectile hits once he stands again, goes through, then goes through before he hits with the
+attack he kept. The score holds what `HitDefAttr` reads and the number of projectiles.
+
+The `probe-borrow-stop.cns` file (`NAME-probe-borrow-stop.def`) changes what a fighter borrows while a hit holds it: Kakou
+hits four times and, in the pause that holds both of them, changes the animation or the sprites it shows (the other's, or
+back to its own). The picture stays at its size until the pause ends, while the place of its frame already follows the new
+animation. It has the animations and the space of `probe-borrow-wide` (Kagé 640 wide, Kakou 1280 wide). The score holds
+`HitPauseTime * 100 + AnimPlayerNo * 10 + SpritePlayerNo` at all times.
+
+The `probe-given.cns` file (`NAME-probe-given.def`) shows whose state a hit gives (`p2stateno` with `p2getp1state`): Kakou
+hits eight times, giving a state that he does not have, one of the fighter hit, or one of his own, with `p2getp1state` written
+or not. A state that nobody has is entered empty, and it keeps the fighter until the next hit. The score of each holds the tick
+of the state. Kagé is in a 640-wide space and Kakou in a 1280-wide one.
 
 The `probe-side.cns` file (`NAME-probe-side.def`) changes the side of a fighter during the match and reads who it sees
 then: eleven scenarios take turns, each from a tick of its own and each putting the sides, the places, the life, the

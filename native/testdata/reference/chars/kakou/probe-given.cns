@@ -1,0 +1,221 @@
+; Whose state a hit gives (p2stateno with p2getp1state), and what a state that is not there does (v1.0.0, char.go:10969-10983,
+; 12571-12573, 6640-6647). Ikemen GO v1.0.0 plays it, and the game must. Player 1 hits eight times, at ticks 160, 260, 360,
+; 460, 560, 680, 780 and 880 of the match: see each HitDef below. The score of each holds the tick of its state (Time), under 1000.
+; NAME-probe-given.def adds this file to a character; player 2 stands still.
+
+[Statedef -3]
+
+[State -3, no intro]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = RoundState < 2
+trigger1 = StateNo = 191
+value = 0
+ignorehitpause = 1
+
+[State -3, stands still]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = GameTime = 145
+trigger2 = StateNo = 0 && GameTime > 145
+value = 9400
+ignorehitpause = 1
+
+[State -3, which hit]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = 1
+v = 55
+value = (GameTime >= 160) + (GameTime >= 260) + (GameTime >= 360) + (GameTime >= 460) + (GameTime >= 560) + (GameTime >= 680) + (GameTime >= 780) + (GameTime >= 880)
+ignorehitpause = 1
+
+[State -3, hits]
+type = ChangeState
+triggerall = !IsHelper && PlayerNo = 1
+trigger1 = GameTime = 160 || GameTime = 260 || GameTime = 360 || GameTime = 460 || GameTime = 560 || GameTime = 680 || GameTime = 780 || GameTime = 880
+value = 9401
+ignorehitpause = 1
+
+[State -3, what is read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = 1
+value = Time % 1000 - Score
+ignorehitpause = 1
+
+[Statedef 9400]
+type = S
+movetype = I
+physics = N
+anim = 0
+ctrl = 0
+velset = 0, 0
+
+; the state the attacker gives: back to its own after 30 ticks
+[Statedef 9405]
+type = S
+movetype = H
+physics = N
+anim = 0
+ctrl = 0
+velset = 0, 0
+
+[State 9405, back]
+type = SelfState
+trigger1 = Time = 30
+value = 9400
+
+; stands close and hits
+[Statedef 9401]
+type = S
+movetype = A
+physics = N
+anim = 200
+ctrl = 0
+velset = 0, 0
+
+[State 9401, close]
+type = PosAdd
+trigger1 = Time = 0
+x = P2BodyDist x - 20
+
+; 1. a state the attacker does not have
+[State 9401, 1]
+type = HitDef
+trigger1 = Time = 0 && Var(55) = 1
+attr = S, NA
+damage = 20, 2
+guardflag =
+hitflag = MAFD
+pausetime = 4, 4
+sparkno = -1
+ground.type = High
+ground.slidetime = 5
+ground.hittime = 12
+ground.velocity = -4
+p2stateno = 7777
+
+; 2. a state of the one hit, that stands again
+[State 9401, 2]
+type = HitDef
+trigger1 = Time = 0 && Var(55) = 2
+attr = S, NA
+damage = 20, 2
+guardflag =
+hitflag = MAFD
+pausetime = 4, 4
+sparkno = -1
+ground.type = High
+ground.slidetime = 5
+ground.hittime = 12
+ground.velocity = -4
+p2stateno = 9400
+p2getp1state = 0
+
+; 3. a state the one hit does not have
+[State 9401, 3]
+type = HitDef
+trigger1 = Time = 0 && Var(55) = 3
+attr = S, NA
+damage = 20, 2
+guardflag =
+hitflag = MAFD
+pausetime = 4, 4
+sparkno = -1
+ground.type = High
+ground.slidetime = 5
+ground.hittime = 12
+ground.velocity = -4
+p2stateno = 7777
+p2getp1state = 0
+
+; 4. a state of the attacker, as when p2getp1state is not written
+[State 9401, 4]
+type = HitDef
+trigger1 = Time = 0 && Var(55) = 4
+attr = S, NA
+damage = 20, 2
+guardflag =
+hitflag = MAFD
+pausetime = 4, 4
+sparkno = -1
+ground.type = High
+ground.slidetime = 5
+ground.hittime = 12
+ground.velocity = -4
+p2stateno = 9405
+
+; 5. no state given: the common get-hit states of the attacker
+[State 9401, 5]
+type = HitDef
+trigger1 = Time = 0 && Var(55) = 5
+attr = S, NA
+damage = 20, 2
+guardflag =
+hitflag = MAFD
+pausetime = 4, 4
+sparkno = -1
+ground.type = High
+ground.slidetime = 5
+ground.hittime = 12
+ground.velocity = -4
+p2getp1state = 1
+
+; 6. a state the attacker does not have, for itself
+[State 9401, 6]
+type = HitDef
+trigger1 = Time = 0 && Var(55) = 6
+attr = S, NA
+damage = 20, 2
+guardflag =
+hitflag = MAFD
+pausetime = 4, 4
+sparkno = -1
+ground.type = High
+ground.slidetime = 5
+ground.hittime = 12
+ground.velocity = -4
+p1stateno = 7778
+
+; 7. as 2
+[State 9401, 7]
+type = HitDef
+trigger1 = Time = 0 && Var(55) = 7
+attr = S, NA
+damage = 20, 2
+guardflag =
+hitflag = MAFD
+pausetime = 4, 4
+sparkno = -1
+ground.type = High
+ground.slidetime = 5
+ground.hittime = 12
+ground.velocity = -4
+p2stateno = 9400
+p2getp1state = 0
+
+; 8. armed, then a state the attacker does not have before it touches: it hits from there
+[State 9401, 8]
+type = HitDef
+trigger1 = Time = 0 && Var(55) = 8
+attr = S, NA
+damage = 20, 2
+guardflag =
+hitflag = MAFD
+pausetime = 4, 4
+sparkno = -1
+ground.type = High
+ground.slidetime = 5
+ground.hittime = 12
+ground.velocity = -4
+p2stateno = 9405
+
+[State 9401, 8, goes to a state that is not there]
+type = ChangeState
+trigger1 = Time = 1 && Var(55) = 8
+value = 7779
+
+[State 9401, end]
+type = ChangeState
+trigger1 = Time = 40
+value = 9400

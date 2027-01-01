@@ -63,10 +63,9 @@ type Cast struct {
 }
 
 // AngleDrawn is the size and angle a fighter or helper facing facing is drawn
-// with: its size (DrawScale), with its AngleDraw's scale and angle on top
+// with: size (Match.DrawnSize), with its AngleDraw's scale and angle on top
 // while it runs one (negated facing left, char.go:13533-13540).
-func AngleDrawn(c *evaluator.Context, facing match.Facing) (scale [2]float64, angle float64) {
-	size := DrawScale(c)
+func AngleDrawn(c *evaluator.Context, size [2]float64, facing match.Facing) (scale [2]float64, angle float64) {
 	if !c.AngleDraw {
 		return size, 0
 	}
@@ -76,6 +75,24 @@ func AngleDrawn(c *evaluator.Context, facing match.Facing) (scale [2]float64, an
 		angle = -angle
 	}
 	return scale, angle
+}
+
+// DrawnSize is the size the fighter or helper of ctx is drawn at while it shows anim: Context.DrawScale, the ratio of the
+// sprites' owner. A 3D frame is drawn with the model of the animation's owner, so it takes that owner's ratio instead
+// (OpenKakutou only, Ikemen GO has no 3D body: no reference). Every drawing of a fighter or helper takes its size here.
+func (m *Match) DrawnSize(ctx *evaluator.Context, anim Anim) [2]float64 {
+	fr, ok := m.AnimFrame(anim)
+	if !ok || fr.Pose == nil || m.Fighter(anim.Owner) == nil {
+		return ctx.DrawScale()
+	}
+	return m.ModelSize(ctx, anim.Owner)
+}
+
+// ModelSize is DrawnSize for a 3D frame whose model is that of the fighter in slot owner.
+func (m *Match) ModelSize(ctx *evaluator.Context, owner int) [2]float64 {
+	size := ctx.DrawScale()
+	ratio := float64(m.FighterContext(owner).Consts.RawLocalScl()) / ctx.DrawScl()
+	return [2]float64{size[0] * ratio, size[1] * ratio}
 }
 
 // FrameOffset is a frame's AIR offset times fix (AnimOffsetFix), in single
@@ -221,8 +238,10 @@ type caster struct {
 	shadowDrop float64 // size.shadowoffset in the common space
 	scale      [2]float64
 	angle      float64
-	offsetFix  [2]float64
-	priority   int
+	// offsetFix is the body's and reflection's, shadowFix the shadow's (AnimShadowOffsetFix).
+	offsetFix [2]float64
+	shadowFix [2]float64
+	priority  int
 	// trans is its Trans controller's type ("" or default for its frame's blend, see OwnBlend) and
 	// transAlpha the shadow alpha that Trans gives.
 	trans      string
@@ -293,7 +312,7 @@ func (m *Match) casters(slot int) []caster {
 	fighter := caster{slot: slot, ctx: ctx, anim: m.DrawnAnim(slot), pos: drawnPosition(ctx), facing: m.FighterState(slot).Facing}
 	fighter.tint, fighter.remaps = m.FighterTint(slot), m.FighterDrawnRemaps(slot, fighter.anim.SpriteOwner)
 	fighter.shadowDrop = match.ToCommon(m.program(slot).Constants.Lookup("size.shadowoffset").Float(), ctx.Scl())
-	fighter.fillFrom(ctx)
+	fighter.fillFrom(ctx, m.DrawnSize(ctx, fighter.anim))
 	m.casterBuf = append(m.casterBuf, fighter)
 	helpers := m.Helpers(slot)
 	for i := range helpers {
@@ -303,7 +322,7 @@ func (m *Match) casters(slot int) []caster {
 		// The helper's own size.shadowoffset, its player's unless the Helper
 		// controller gave one.
 		c.shadowDrop = match.ToCommon(hc.Consts.Lookup("size.shadowoffset").Float(), hc.Scl())
-		c.fillFrom(hc)
+		c.fillFrom(hc, m.DrawnSize(hc, c.anim))
 		m.casterBuf = append(m.casterBuf, c)
 	}
 	return m.casterBuf
@@ -311,9 +330,9 @@ func (m *Match) casters(slot int) []caster {
 
 // fillFrom sets what a fighter or a helper casts from its state machine: its
 // size and angle, its drawing offset, its sprite priority and its Trans controller.
-func (c *caster) fillFrom(ctx *evaluator.Context) {
-	c.scale, c.angle = AngleDrawn(ctx, c.facing)
-	c.offsetFix = AnimOffsetFix(ctx)
+func (c *caster) fillFrom(ctx *evaluator.Context, size [2]float64) {
+	c.scale, c.angle = AngleDrawn(ctx, size, c.facing)
+	c.offsetFix, c.shadowFix = AnimOffsetFix(ctx), AnimShadowOffsetFix(ctx)
 	c.off, c.ground = shakenOffset(ctx), -ctx.DrawnAt(match.Position{}).Y
 	c.priority = ctx.SprPriority
 	c.trans, c.transAlpha = ctx.Trans, 255-ctx.TransAlpha[1]
@@ -324,7 +343,7 @@ func (c *caster) fillFrom(ctx *evaluator.Context) {
 // size with the sprites of its thrower (char.go:3240-3385).
 func (m *Match) projectileCaster(slot int, p *engine.Projectile) caster {
 	c := caster{slot: slot, anim: Anim{No: p.Anim, Time: ShownTime(p.AnimTime), Owner: slot, SpriteOwner: slot}, pos: CommonPosition(p.Position, p.LocalScl()), facing: p.Facing}
-	c.scale, c.offsetFix, c.priority = p.DrawScale(), [2]float64{1, 1}, p.SprPriority
+	c.scale, c.offsetFix, c.shadowFix, c.priority = p.DrawScale(), [2]float64{1, 1}, [2]float64{1, 1}, p.SprPriority
 	c.tint, c.remaps = m.ProjectileTint(slot), m.FighterRemaps(slot)
 	c.own, c.shadowColour = true, p.Shadow
 	c.shadow, c.reflection = p.HasShadow(), p.HasReflection()
@@ -339,7 +358,7 @@ func (m *Match) explodCaster(slot int, e engine.Explod, priority int) caster {
 	c := caster{slot: slot, anim: Anim{No: e.Anim, Time: e.AnimTime, Owner: slot, SpriteOwner: slot}, facing: e.Facing}
 	c.pos = CommonPosition(e.PlacedAt(m.EngineCamera()), scl)
 	c.scale, c.angle = [2]float64{e.Scale[0] * scl, e.Scale[1] * scl}, e.DrawnAngle()
-	c.offsetFix, c.priority = [2]float64{1, 1}, priority
+	c.offsetFix, c.shadowFix, c.priority = [2]float64{1, 1}, [2]float64{1, 1}, priority
 	c.tint, c.remaps = m.ExplodTint(slot, e), m.ExplodRemaps(slot, e)
 	c.trans = e.Trans
 	if alpha, fromFrame := e.ShadowAlpha(); !fromFrame {
@@ -381,6 +400,7 @@ func (m *Match) castOf(dst []Cast, c caster) []Cast {
 	bx, by := c.pos.X+c.off[0], -c.pos.Y+c.off[1]
 	size := SpriteSize{W: sp.Width, H: sp.Height, MirrorW: sp.Width, AxisX: sp.AxisX, AxisY: sp.AxisY}
 	body := SpriteCorners(fr, size, c.facing, c.scale, c.angle, bx, by, c.offsetFix)
+	shadowBody := SpriteCorners(fr, size, c.facing, c.scale, c.angle, bx, by, c.shadowFix)
 	unit := StageScale(m.stage, FighterSpace)
 	above := c.ground - by // the height over the ground: the draw offset is not part of it
 	base := Cast{Owner: c.slot, SpriteOwner: c.anim.SpriteOwner, Group: fr.Group, Image: fr.Image, Posed: posed, Helper: c.helper, Effect: c.explod, priority: c.priority}
@@ -423,7 +443,7 @@ func (m *Match) castOf(dst []Cast, c caster) []Cast {
 				spot := m.imageSpot(img, c, shadowMod, bx, by, unit)
 				s := base
 				s.Kind = CastShadow
-				s.Corners, s.Anchor = spot.laid(body, bx, by), [2]float64{spot.ax, spot.ay}
+				s.Corners, s.Anchor = spot.laid(shadowBody, bx, by), [2]float64{spot.ax, spot.ay}
 				s.Weight, s.Colour, s.Subtracts = weight, colour, subtracts
 				dst = append(dst, s)
 			}

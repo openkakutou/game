@@ -51,14 +51,14 @@ func TestTurned_TurnsCounterClockwiseOnScreen(t *testing.T) {
 // negated facing left; without one the context draws at its own size.
 func TestAngleDrawn(t *testing.T) {
 	c := evaluator.Context{AngleDraw: true, Angle: 30, AngleDrawScale: [2]float64{2, 1}}
-	if at := angleDrawn(match.Position{}, match.FacingRight, &c); at.angle != 30 || at.scale != [2]float64{2, 1} {
+	if at := angleDrawn(match.Position{}, match.FacingRight, &c, c.DrawScale()); at.angle != 30 || at.scale != [2]float64{2, 1} {
 		t.Errorf("facing right: %+v", at)
 	}
-	if at := angleDrawn(match.Position{}, match.FacingLeft, &c); at.angle != -30 {
+	if at := angleDrawn(match.Position{}, match.FacingLeft, &c, c.DrawScale()); at.angle != -30 {
 		t.Errorf("facing left: angle %v, want -30", at.angle)
 	}
 	c.AngleDraw = false
-	if at := angleDrawn(match.Position{}, match.FacingRight, &c); at.angle != 0 || at.scale != [2]float64{1, 1} {
+	if at := angleDrawn(match.Position{}, match.FacingRight, &c, c.DrawScale()); at.angle != 0 || at.scale != [2]float64{1, 1} {
 		t.Errorf("no AngleDraw: %+v", at)
 	}
 }
@@ -68,7 +68,7 @@ func TestAngleDrawn(t *testing.T) {
 // projectile's own ratio places and sizes it alike.
 func TestAngleDrawn_PlacesAHelperInTheCommonSpaceAtItsCharactersSize(t *testing.T) {
 	ctx := &evaluator.Context{Consts: evaluator.DefaultConstantsAt(640, 480)}
-	got := angleDrawn(match.Position{X: 50, Y: 20}, match.FacingRight, ctx)
+	got := angleDrawn(match.Position{X: 50, Y: 20}, match.FacingRight, ctx, ctx.DrawScale())
 	want := placed{pos: match.Position{X: 50, Y: 20}, facing: match.FacingRight, scale: [2]float64{0.5, 0.5}}
 	if got.pos != want.pos || got.facing != want.facing || got.scale != want.scale || got.angle != want.angle {
 		t.Errorf("placed = %+v, want %+v", got, want)
@@ -77,7 +77,7 @@ func TestAngleDrawn_PlacesAHelperInTheCommonSpaceAtItsCharactersSize(t *testing.
 
 func TestAngleDrawn_AnAngleDrawScalesAndTurnsOnTopOfTheCharactersSize(t *testing.T) {
 	ctx := &evaluator.Context{Consts: evaluator.DefaultConstantsAt(640, 480), AngleDraw: true, AngleDrawScale: [2]float64{2, 3}, Angle: 30}
-	got := angleDrawn(match.Position{}, match.FacingLeft, ctx)
+	got := angleDrawn(match.Position{}, match.FacingLeft, ctx, ctx.DrawScale())
 	if got.scale != [2]float64{1, 1.5} || got.angle != -30 {
 		t.Errorf("scale %v angle %v, want 1,1.5 and -30 (facing left)", got.scale, got.angle)
 	}

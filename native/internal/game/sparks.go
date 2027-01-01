@@ -14,9 +14,10 @@ import (
 // event, Ikemen GO hitspark): an animation of the common fightfx, or of the
 // attacker's own when Own (the S prefix), at a world position, Age ticks
 // after it appeared. X and Y are in the attacker's space, Scl the ratio that
-// brings them to the common one and DrawScl the ratio its sprite is drawn
-// with (engine docs/localcoord.md) times Scale, the HitDef's sparkscale
-// (char.go:11399).
+// brings them to the common one. DrawScl is the ratio its sprite is drawn with
+// (engine docs/localcoord.md): that of the attacker's own character, even while the
+// attacker shows the sprites of another. Scale is the HitDef's sparkscale
+// (char.go:11399), on top of it.
 type HitSpark struct {
 	Anim         int
 	Own          bool

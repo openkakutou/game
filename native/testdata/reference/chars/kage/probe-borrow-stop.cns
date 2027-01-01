@@ -1,0 +1,130 @@
+; A fighter that changes what it borrows while a hit holds it: the picture it had stays until the hit pause ends, at its own
+; size (animBackup, v1.0.0, char.go:12494, 12962-12966), while the offset of its frame already follows the animation it
+; changed to (char.go:12941-12953). Ikemen GO v1.0.0 plays it, and the game must. Player 1 hits four times, at ticks 160, 260,
+; 360 and 460 of the match, each hit holding both for 40 ticks. The score holds HitPauseTime * 100 + AnimPlayerNo * 10 + SpritePlayerNo at
+; all times. NAME-probe-borrow-stop.def adds this file to a character; player 2 stands still.
+
+[Statedef -3]
+
+[State -3, no intro]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = RoundState < 2
+trigger1 = StateNo = 191
+value = 0
+ignorehitpause = 1
+
+[State -3, stands still]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = GameTime = 145
+trigger2 = StateNo = 0 && GameTime > 145
+value = 9400
+ignorehitpause = 1
+
+[State -3, which hit]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = 1
+v = 55
+value = (GameTime >= 160) + (GameTime >= 260) + (GameTime >= 360) + (GameTime >= 460)
+ignorehitpause = 1
+
+[State -3, hits]
+type = ChangeState
+triggerall = !IsHelper && PlayerNo = 1
+trigger1 = GameTime = 160 || GameTime = 260 || GameTime = 360 || GameTime = 460
+value = 9401
+ignorehitpause = 1
+
+; 1. its own picture, then the other's animation and sprites
+[State -3, 1]
+type = ChangeAnim
+triggerall = !IsHelper && PlayerNo = 1 && Var(55) = 1
+trigger1 = HitPauseTime = 28
+value = 0
+animplayerno = 2
+spriteplayerno = 2
+ignorehitpause = 1
+
+; 2. the other's animation and sprites, then its own
+[State -3, 2]
+type = ChangeAnim
+triggerall = !IsHelper && PlayerNo = 1 && Var(55) = 2
+trigger1 = StateNo = 9401 && Time = 1
+value = 200
+animplayerno = 2
+spriteplayerno = 2
+ignorehitpause = 1
+
+; 2. back to its own
+[State -3, 2]
+type = ChangeAnim
+triggerall = !IsHelper && PlayerNo = 1 && Var(55) = 2
+trigger1 = HitPauseTime = 28
+value = 0
+ignorehitpause = 1
+
+; 3. its own picture, then the other's animation with its own sprites
+[State -3, 3]
+type = ChangeAnim
+triggerall = !IsHelper && PlayerNo = 1 && Var(55) = 3
+trigger1 = HitPauseTime = 28
+value = 0
+animplayerno = 2
+ignorehitpause = 1
+
+; 4. its own picture, then its own animation with the other's sprites
+[State -3, 4]
+type = ChangeAnim
+triggerall = !IsHelper && PlayerNo = 1 && Var(55) = 4
+trigger1 = HitPauseTime = 28
+value = 0
+spriteplayerno = 2
+ignorehitpause = 1
+
+[State -3, what is read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = 1
+value = HitPauseTime * 100 + AnimPlayerNo * 10 + SpritePlayerNo - Score
+ignorehitpause = 1
+
+[Statedef 9400]
+type = S
+movetype = I
+physics = N
+anim = 0
+ctrl = 0
+velset = 0, 0
+
+; stands close and hits; the one hit stands still in its own state 9400
+[Statedef 9401]
+type = S
+movetype = A
+physics = N
+anim = 200
+ctrl = 0
+velset = 0, 0
+
+[State 9401, hits]
+type = HitDef
+trigger1 = Time = 0
+attr = S, NA
+damage = 30, 3
+guardflag =
+hitflag = MAF
+pausetime = 40, 40
+sparkno = -1
+p2stateno = 9400
+p2getp1state = 0
+
+[State 9401, close]
+type = PosAdd
+trigger1 = Time = 0
+x = P2BodyDist x - 20
+
+[State 9401, end]
+type = ChangeState
+trigger1 = Time = 40
+value = 9400

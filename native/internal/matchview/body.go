@@ -53,7 +53,7 @@ func (v *View) body(m *game.Match, slot int, posed game.Posed) (Key, Size) {
 		}
 	}
 	skin := m.Skin(posed)
-	scale := game.DrawScale(m.FighterContext(slot))
+	scale := m.ModelSize(m.FighterContext(slot), posed.Owner)
 	l.Bodies = append(l.Bodies, Body{
 		Sheet: m.SheetOf(posed.Owner), Matrix: posed.Model.PictureMatrix(posed.Behind),
 		Skin: len(l.Skin), SkinLen: len(skin),

@@ -1,0 +1,151 @@
+; A projectile that touches while the one that threw it lies down: it does not hit, and the attack the thrower still
+; holds loses the kind of its stance (v1.0.0, char.go:10813-10817, 12542-12545). Ikemen GO v1.0.0 plays it, and the
+; game must. Player 1 throws three times, at ticks 160, 320 and 460 of the match: 1. the projectile still touches when it stands
+; up again, and hits; 2. the projectile goes through the other while it lies; 3. the same, then it hits with the attack it held.
+; The score holds HitDefAttr = S, AA (1) + HitDefAttr = SCA, AA (2) + NumProj (10) + the move type is A (100) at all
+; times. NAME-probe-lying.def adds this file to a character; player 2 stands still.
+
+[Statedef -3]
+
+[State -3, no intro]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = RoundState < 2
+trigger1 = StateNo = 191
+value = 0
+ignorehitpause = 1
+
+[State -3, stands still]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = GameTime = 145
+trigger2 = StateNo = 0 && GameTime > 145
+value = 9400
+ignorehitpause = 1
+
+[State -3, which throw]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = 1
+v = 55
+value = (GameTime >= 160) + (GameTime >= 320) + (GameTime >= 460)
+ignorehitpause = 1
+
+[State -3, throws]
+type = ChangeState
+triggerall = !IsHelper && PlayerNo = 1
+trigger1 = GameTime = 160 || GameTime = 320 || GameTime = 460
+value = 9401
+ignorehitpause = 1
+
+[State -3, what is read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = 1
+value = (HitDefAttr = S, AA) + (HitDefAttr = SCA, AA) * 2 + NumProj * 10 + (MoveType = A) * 100 - Score
+ignorehitpause = 1
+
+[Statedef 9400]
+type = S
+movetype = I
+physics = N
+anim = 0
+ctrl = 0
+velset = 0, 0
+
+; stands and arms an attack no box of its animation carries
+[Statedef 9401]
+type = S
+movetype = A
+physics = N
+anim = 0
+ctrl = 0
+velset = 0, 0
+
+[State 9401, arms]
+type = HitDef
+trigger1 = Time = 0
+attr = S, NA
+damage = 30, 3
+guardflag =
+hitflag = MAF
+pausetime = 4, 4
+sparkno = -1
+ground.type = High
+ground.slidetime = 5
+ground.hittime = 10
+ground.velocity = -4
+
+[State 9401, throws]
+type = Projectile
+trigger1 = Time = 1
+projid = 5
+projanim = 1100
+projscale = .5, .5
+projhitanim = 7001
+projremanim = 7001
+offset = 200, -272
+velocity = Cond(Var(55) = 1, 4, 16)
+projremovetime = 110
+attr = S, SP
+damage = 40, 4
+guardflag =
+hitflag = MAF
+pausetime = 0, 8
+sparkno = -1
+ground.type = High
+ground.slidetime = 5
+ground.hittime = 10
+ground.velocity = -4
+
+[State 9401, lies down]
+type = ChangeState
+trigger1 = Time = 6
+value = 9402
+
+; lies down, the attack still armed
+[Statedef 9402]
+type = L
+movetype = A
+physics = N
+anim = 0
+ctrl = 0
+hitdefpersist = 1
+
+[State 9402, stands up]
+type = ChangeState
+trigger1 = Time = 75
+value = Cond(Var(55) = 3, 9404, 9403)
+
+; stands, the attack still armed
+[Statedef 9403]
+type = S
+movetype = A
+physics = N
+anim = 0
+ctrl = 0
+hitdefpersist = 1
+
+[State 9403, end]
+type = ChangeState
+trigger1 = Time = 50
+value = 9400
+
+; stands close and hits with the attack it held
+[Statedef 9404]
+type = S
+movetype = A
+physics = N
+anim = 200
+ctrl = 0
+hitdefpersist = 1
+
+[State 9404, close]
+type = PosAdd
+trigger1 = Time = 0
+x = P2BodyDist x - 20
+
+[State 9404, end]
+type = ChangeState
+trigger1 = Time = 50
+value = 9400

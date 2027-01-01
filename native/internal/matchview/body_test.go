@@ -3,6 +3,7 @@ package matchview
 import (
 	"bytes"
 	"image/color"
+	"math"
 	"os"
 	"slices"
 	"testing"
@@ -117,7 +118,7 @@ func TestMatch_AThreeDBodyIsDrawnAtTheScaleOfItsSprites(t *testing.T) {
 	var l List
 	v.Match(&l, f)
 	drawn, picture := width(bodyOps(&l, 0, ShadeTexture)[0]), f.Match.Fighter(0).Model.Picture()
-	want := float32(float64(picture.W) * game.DrawScale(f.Match.FighterContext(0))[0])
+	want := float32(float64(picture.W) * f.Match.FighterContext(0).DrawScale()[0])
 	if !near(l.Bodies[0].Width, want) || !near(drawn, want) {
 		t.Errorf("the picture is %v wide and drawn %v wide, want %v", l.Bodies[0].Width, drawn, want)
 	}
@@ -125,6 +126,32 @@ func TestMatch_AThreeDBodyIsDrawnAtTheScaleOfItsSprites(t *testing.T) {
 	v.Match(&l, f)
 	if got := width(bodyOps(&l, 0, ShadeTexture)[0]); !near(got, drawn/2) {
 		t.Errorf("at half the size: %v wide, want half of %v", got, drawn)
+	}
+}
+
+// The model shown is the animation owner's, so it is drawn at that owner's ratio, not at the one of the fighter that
+// shows it or of the sprites' owner (OpenKakutou only: Ikemen GO has no 3D body, so no reference).
+func TestMatch_AThreeDBodyIsDrawnAtTheRatioOfTheOwnerOfItsModel(t *testing.T) {
+	v, f := mannequinFlow(t)
+	var l List
+	v.Match(&l, f)
+	own := width(bodyOps(&l, 0, ShadeTexture)[0])
+	// Fighter 1 shows the model of fighter 0 while its last picture came from a 640-wide character.
+	f.Match.FighterContext(1).Drawn = evaluator.DrawnAnim{No: 0, Source: evaluator.AnimSource{Anim: 1}, SpriteConsts: evaluator.DefaultConstantsAt(640, 480)}
+	v.Match(&l, f)
+	ops := bodyOps(&l, 0, ShadeTexture)
+	if len(ops) != 2 || len(l.Bodies) != 2 {
+		t.Fatalf("%d bodies drawn of %d pictures, want 2 of 2 (one for each side)", len(ops), len(l.Bodies))
+	}
+	for i, op := range ops {
+		if !near(width(op), own) || !near(l.Bodies[i].Width, own) {
+			t.Errorf("body %d is %v wide, its picture %v, want %v (the ratio of the model's owner)", i, width(op), l.Bodies[i].Width, own)
+		}
+	}
+	shadows := bodyOps(&l, 0, ShadeAddPass)
+	// One faces left: its corners are swapped, its width is the same.
+	if len(shadows) != 2 || !near(float32(math.Abs(float64(width(shadows[0])))), float32(math.Abs(float64(width(shadows[1]))))) {
+		t.Errorf("%d shadows of widths %v and %v, want two of the same size, the one of the fighter that shows the model of the other included", len(shadows), width(shadows[0]), width(shadows[1]))
 	}
 }
 

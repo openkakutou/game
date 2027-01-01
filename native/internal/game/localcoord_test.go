@@ -143,14 +143,14 @@ func sizeScales(t *testing.T, size string) *evaluator.Constants {
 
 // Ikemen GO draws a fighter at baselocalscl x size.xscale by baselocalscl x
 // size.yscale (char.go:13508-13520): Rock Lee's .6 and .7 in a 320-wide space.
-func TestDrawScale_IsTheCharactersSizeScaleTimesItsLocalcoordRatio(t *testing.T) {
+func TestContextDrawScale_IsTheCharactersSizeScaleTimesItsLocalcoordRatio(t *testing.T) {
 	ctx := &evaluator.Context{Consts: sizeScales(t, "xscale = 0.6\nyscale = 0.7\n")}
 	// The constants are float32: exact to 1e-6.
-	if got := DrawScale(ctx); math.Abs(got[0]-0.6) > 1e-6 || math.Abs(got[1]-0.7) > 1e-6 {
+	if got := ctx.DrawScale(); math.Abs(got[0]-0.6) > 1e-6 || math.Abs(got[1]-0.7) > 1e-6 {
 		t.Errorf("320-wide: %v, want 0.6 0.7", got)
 	}
 	ctx.Consts = evaluator.DefaultConstantsAt(640, 480)
-	if got := DrawScale(ctx); got != [2]float64{0.5, 0.5} {
+	if got := ctx.DrawScale(); got != [2]float64{0.5, 0.5} {
 		t.Errorf("640-wide without a size scale: %v, want 0.5 0.5", got)
 	}
 }

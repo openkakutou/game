@@ -149,8 +149,8 @@ func (m *Match) DrawOrder(dst []Drawn) []Drawn {
 		} else {
 			ctx := c.ctx
 			d.Kind = DrawHelper
-			d.Pos, d.Facing, d.Scale = movedBy(drawnPosition(ctx), shakenOffset(ctx)), ctx.Facing, DrawScale(ctx)
 			shown := m.drawnAnim(c.slot, ctx)
+			d.Pos, d.Facing, d.Scale = movedBy(drawnPosition(ctx), shakenOffset(ctx)), ctx.Facing, m.DrawnSize(ctx, shown)
 			d.Anim, d.AnimTime, d.AnimOwner, d.SpriteOwner, d.Sprites = shown.No, shown.Time, shown.Owner, shown.SpriteOwner, shown.Sprites
 			d.OffsetFix = AnimOffsetFix(ctx)
 			d.Trans, d.TransAlpha, d.Hidden = ctx.Trans, ctx.TransAlpha, ctx.Asserted.Has("invisible")

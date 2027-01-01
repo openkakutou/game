@@ -926,7 +926,7 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 			continue
 		}
 		ctx := &m.runtime(slot).Context
-		sources[slot] = SparkSource{Scl: ctx.Scl(), DrawScl: ctx.DrawScl()}
+		sources[slot] = sparkSourceOf(ctx)
 		events[slot] = ctx.Events
 		m.startEvents(slot, events[slot])
 	}
@@ -943,8 +943,8 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 			// The last tick of a hit pause is neither played nor in the pause any more as the trail is recorded: it does
 			// not count (v1.0.0, char.go:12641-12642, 12935, 13004).
 			leavesHitPause := inHitPause[slot] && ctx.HitPauseTime == 0
-			scale, angle := AngleDrawn(ctx, st.Facing)
 			drawn := m.DrawnAnim(slot)
+			scale, angle := AngleDrawn(ctx, m.DrawnSize(ctx, drawn), st.Facing)
 			m.AfterImages[slot].Record(Ghost{Anim: drawn, Position: movedBy(drawnPosition(ctx), drawingOffset(ctx)), Scale: scale, Angle: angle, OffsetFix: AnimOffsetFix(ctx), Facing: st.Facing, Priority: ctx.SprPriority - 2, Remaps: m.drawnRemaps(slot, ctx.PalRemaps, drawn.SpriteOwner, takesOwnersPalette), Undarkened: ctx.UndarkenedTime > 0}, held[slot] || leavesHitPause)
 		}
 	}
@@ -1220,36 +1220,49 @@ func drawnPosition(ctx *evaluator.Context) match.Position {
 	return CommonPosition(ctx.HeldPos, ctx.Scl())
 }
 
-// DrawScale is the size a fighter's or helper's sprite is drawn at, along x and
-// y: its own character's ratio times its own size.xscale and size.yscale (Ikemen
-// GO char.go:13508-13520): a fighter in another character's animation is drawn
-// at its own size.
-func DrawScale(ctx *evaluator.Context) [2]float64 {
-	ratio := float64(ctx.Consts.RawLocalScl())
-	xscale, yscale := ctx.Consts.Scales()
-	return [2]float64{ratio * xscale, ratio * yscale}
+// AnimOffsetFix is what a frame's AIR offsets are multiplied by in the body and
+// in its reflection, as the drawing multiplies the sprite's scale by it: the size
+// the offsets are drawn at (Context.OffsetScale) over the size the sprites are
+// drawn at (Context.DrawScale), the picture still drawn and not the one asked for
+// (a hit pause keeps the old one). Exactly 1 by 1 when nothing is borrowed, the
+// offsets and the sprites then being at one size; a size of 0 draws nothing, so
+// its fix is 0.
+func AnimOffsetFix(ctx *evaluator.Context) [2]float64 {
+	return offsetFixOf(ctx.OffsetScale(), ctx.DrawScale())
 }
 
-// AnimOffsetFix is what a frame's AIR offsets are multiplied by when the
-// animation is another character's (a thrown fighter's ChangeAnim2): the
-// animation's character's draw size over the fighter's own (Ikemen GO's
-// airOffsetFix, char.go:13556-13567), where the sprite itself is drawn at the
-// fighter's own size. 1 by 1 for a fighter in its own animation.
-func AnimOffsetFix(ctx *evaluator.Context) [2]float64 {
-	if ctx.AnimIsOwn() {
-		return [2]float64{1, 1}
+// AnimShadowOffsetFix is AnimOffsetFix for a shadow, which Ikemen GO draws with
+// ShadowDraw (anim.go:1067-1068) and not Draw: its offsets are at
+// Context.ShadowOffsetScale.
+func AnimShadowOffsetFix(ctx *evaluator.Context) [2]float64 {
+	return offsetFixOf(ctx.ShadowOffsetScale(), ctx.DrawScale())
+}
+
+// offsetFixOf is offsets over sprites along each axis; a sprite size of 0 draws nothing, so its fix is 0.
+func offsetFixOf(offsets, sprites [2]float64) [2]float64 {
+	var fix [2]float64
+	for axis := range fix {
+		if sprites[axis] != 0 {
+			fix[axis] = offsets[axis] / sprites[axis]
+		}
 	}
-	own := DrawScale(ctx)
-	shown := ctx.DrawScale()
-	return [2]float64{shown[0] / own[0], shown[1] / own[1]}
+	return fix
+}
+
+// sparkSourceOf is what the player whose context is ctx gives the sparks it makes.
+// A spark of its own sprites is an explod of its own character, drawn at that
+// character's ratio whatever sprites the player shows (v1.0.0, char.go:11516-11535,
+// 2226-2230).
+func sparkSourceOf(ctx *evaluator.Context) SparkSource {
+	return SparkSource{Scl: ctx.Scl(), DrawScl: float64(ctx.Consts.RawLocalScl())}
 }
 
 // FighterSpot is the place the fighter of slot is drawn from, in the common
 // space, how far from there its drawing goes (shakenOffset), y down, and the
-// size its animation's sprites are drawn at (DrawScale).
+// size its sprites are drawn at (Context.DrawScale).
 func (m *Match) FighterSpot(slot int) (pos match.Position, off [2]float64, scale [2]float64) {
 	ctx := m.FighterContext(slot)
-	return drawnPosition(ctx), shakenOffset(ctx), DrawScale(ctx)
+	return drawnPosition(ctx), shakenOffset(ctx), ctx.DrawScale()
 }
 
 // drawingOffset is how far from its position a fighter or helper is drawn, in

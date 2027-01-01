@@ -127,7 +127,7 @@ type placed struct {
 	tint   game.Tint
 	remaps evaluator.PalRemaps
 	// offsetFix is what the frames' AIR offsets are multiplied by when the
-	// animation is another character's (game.AnimOffsetFix); the zero value is 1.
+	// animation or sprites are another character's (game.AnimOffsetFix); the zero value is 1.
 	offsetFix [2]float64
 }
 
@@ -140,11 +140,11 @@ func (p placed) fix() [2]float64 {
 }
 
 // angleDrawn is how a fighter or helper context is drawn at pos, in the common
-// space: at its size (game.DrawScale), its
+// space: at size (Match.DrawnSize), its
 // AngleDraw's scale and angle on top while it runs one (negated facing left,
 // char.go:13533-13540).
-func angleDrawn(pos match.Position, facing match.Facing, c *evaluator.Context) placed {
-	scale, angle := game.AngleDrawn(c, facing)
+func angleDrawn(pos match.Position, facing match.Facing, c *evaluator.Context, size [2]float64) placed {
+	scale, angle := game.AngleDrawn(c, size, facing)
 	at := unscaled(pos, facing, scale)
 	at.angle = angle
 	return at

@@ -1,0 +1,39 @@
+; The actions probe-borrow.cns shows, those of kakou.air with each frame moved by 60, -80: where the frames of an animation
+; go when its sprites, or the animation itself, are another character's (kakou-probe-borrow-wide.def, kage-probe-borrow-wide.def)
+
+[Begin Action 0]
+Clsn2Default: 2
+ Clsn2[0] = -49,-320, 57,0
+ Clsn2[1] = -22,-415, 44,-320
+0,0, 60,-80, 8
+0,1, 60,-80, 8
+0,2, 60,-80, 8
+0,3, 60,-80, 8
+0,4, 60,-80, 8
+0,5, 60,-80, 8
+
+[Begin Action 20]
+Clsn2Default: 2
+ Clsn2[0] = -49,-320, 57,0
+ Clsn2[1] = -22,-415, 44,-320
+0,13, 60,-80, 5
+0,14, 60,-80, 5
+0,15, 60,-80, 5
+0,16, 60,-80, 5
+0,17, 60,-80, 5
+0,18, 60,-80, 5
+0,19, 60,-80, 5
+0,20, 60,-80, 5
+0,21, 60,-80, 5
+0,22, 60,-80, 5
+
+[Begin Action 200]
+Clsn2Default: 2
+ Clsn2[0] = -49,-320, 57,0
+ Clsn2[1] = -22,-415, 44,-320
+0,81, 60,-80, 3
+Clsn1: 1
+ Clsn1[0] = 66,-336, 194,-292
+0,82, 60,-80, 3
+0,83, 60,-80, 3
+0,84, 60,-80, 3

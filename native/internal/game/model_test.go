@@ -216,7 +216,7 @@ func TestCasts_AThreeDBodyCastsAShadowOfItsPicture(t *testing.T) {
 		if c.Posed.Model != mannequin.Model || c.Posed.Tick != 30 {
 			t.Errorf("the shadow is of %+v, want the mannequin at tick 30", c.Posed)
 		}
-		want := float64(picture.W) * DrawScale(m.FighterContext(0))[0]
+		want := float64(picture.W) * m.FighterContext(0).DrawScale()[0]
 		if got := c.Corners[1][0] - c.Corners[0][0]; math.Abs(got-want) > 1e-6 {
 			t.Errorf("the shadow is %v wide, want the picture's %v", got, want)
 		}

@@ -1,0 +1,27 @@
+; kakou with probe-given.cns: see it
+
+[Info]
+name = "Kakou"
+displayname = "Kakou"
+versiondate = 12,29,2026
+mugenversion = 1.0
+ikemenversion = 1.0
+author = "OpenKakutou"
+pal.defaults = 1,2
+localcoord = 1280,960
+
+[Files]
+cmd = kakou.cmd
+cns = kakou.cns
+st = kakou.cns
+st1 = probe-given.cns
+stcommon = common1.cns
+sprite = kakou.sff
+anim = kakou.air
+sound = kakou.snd
+
+[Palette Keymap]
+x = 1
+y = 2
+a = 1
+b = 2
