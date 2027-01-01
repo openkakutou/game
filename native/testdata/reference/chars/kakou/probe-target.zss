@@ -1,0 +1,9 @@
+# A negative state defined here, then in probe-target.cns: both run, in this order (compiler.go:6843-6845, 7111, 8034-8049).
+[StateDef -3]
+if gameTime = 180 && !isHelper {
+	powerSet{value: 500}
+}
+# continue: what comes after the change still runs, in the next file too
+if gameTime = 740 && !isHelper && playerNo = 1 {
+	changeState{value: 9400; continue: 1}
+}

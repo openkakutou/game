@@ -225,6 +225,14 @@ hits eight times, giving a state that he does not have, one of the fighter hit, 
 or not. A state that nobody has is entered empty, and it keeps the fighter until the next hit. The score of each holds the tick
 of the state. Kagé is in a 640-wide space and Kakou in a 1280-wide one.
 
+The `probe-target.cns` file (`NAME-probe-target.def`) shows whose states a `TargetState` gives: Kakou, sent into a state of Kagé,
+hits back and sends Kagé away, first from Kagé's state (Kagé's own 9411), then from Kakou's `-2` (Kakou's). That `-2` is the
+second of the character, after the one of `kakou.cns`: a character of Ikemen GO keeps both. Their `-3` is in `probe-target.zss`, then
+in `probe-target.cns`: the power at tick 180 (507) tells that both run, in this order,
+and so does the one at tick 741, after a `ChangeState` that continues. Then Kagé, whose common states leave 150 and
+5120 out (`probe-target-common.cns`), guards a hit, then lies down: each missing state is entered empty. It lies down again in the
+states of Kakou, and gets up in his 5120; falls in them, and lands in his 52; last, with 2 of life, it guards a trip that kills it, and takes the fall of a trip (5070).
+
 The `probe-side.cns` file (`NAME-probe-side.def`) changes the side of a fighter during the match and reads who it sees
 then: eleven scenarios take turns, each from a tick of its own and each putting the sides, the places, the life, the
 power, the state and the facing back at its end. Kakou acts on Kagé, who walks, jumps over Kakou and walks on: Kakou makes

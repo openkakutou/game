@@ -12,3 +12,4 @@ A fighter drawn with the sprites of a character that has another number of palet
 
 ## Notes
 - Both seen by filming v1.0.0 (`docs/differential.md`). The sheet's map stays changed for the rest of the match there.
+- Second criterion filmed again on 2027-01-01: Kagé with common states that have no 5900 is orange (palette 1) in v1.0.0 and blue (palette 2, the one chosen) in the game. `Fighter.ResolveSprite` gives a v2 sheet the chosen palette by itself (`internal/game/palette.go`); v1.0.0 does so for a v1 sheet only (system.go:2524-2530).

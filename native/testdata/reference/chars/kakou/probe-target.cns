@@ -1,0 +1,380 @@
+; Whose state TargetState gives (v1.0.0, char.go:8516-8526), a guard with no state 150 (char.go:12585-12593) and a fighter
+; that lies down with no state 5120 (char.go:12021). Ikemen GO v1.0.0 plays it, and the game must. The fighters hit in turn,
+; see each HitDef below. Kage takes its common states from probe-target-common.cns, which leaves 150 and 5120 out.
+; NAME-probe-target.def adds this file to a character; the keys of player 2 are in inputs.txt.
+
+[Statedef -3]
+
+[State -3, no intro]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = RoundState < 2
+trigger1 = StateNo = 191
+value = 0
+ignorehitpause = 1
+
+[State -3, stands still]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = GameTime = 145
+trigger2 = StateNo = 0 && GameTime > 145
+value = 9400
+ignorehitpause = 1
+
+[State -3, after the ChangeState of probe-target.zss, which continues]
+type = PowerAdd
+triggerall = !IsHelper && PlayerNo = 1
+trigger1 = GameTime = 740
+value = 5
+
+[State -3, which hit]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = 1
+v = 55
+value = (GameTime >= 160) + (GameTime >= 250) + (GameTime >= 330) + (GameTime >= 400) + (GameTime >= 460) + (GameTime >= 640) + (GameTime >= 800) + (GameTime >= 850) + (GameTime >= 930) + (GameTime >= 1000)
+ignorehitpause = 1
+
+[State -3, hits]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = PlayerNo = 1 && (GameTime = 330 || GameTime = 400 || GameTime = 460 || GameTime = 640 || GameTime = 800 || GameTime = 850 || GameTime = 930 || GameTime = 1000)
+trigger2 = PlayerNo = 2 && (GameTime = 160 || GameTime = 250)
+value = 9401
+ignorehitpause = 1
+
+[State -3, stands again after 5120]
+type = ChangeState
+triggerall = !IsHelper && PlayerNo = 2
+trigger1 = GameTime = 580
+value = 9400
+
+[State -3, can guard]
+type = ChangeState
+triggerall = !IsHelper && PlayerNo = 2
+trigger1 = GameTime = 325 || GameTime = 995
+value = 9407
+
+[State -3, almost dead]
+type = LifeSet
+triggerall = !IsHelper && PlayerNo = 2
+trigger1 = GameTime = 990
+value = 2
+
+[State -3, after the -3 of probe-target.zss, which set the power to 500]
+type = PowerAdd
+triggerall = !IsHelper
+trigger1 = GameTime = 180 && Power = 500
+value = 7
+
+[Statedef -2]
+
+[State -2, 2, its own TargetState while it runs the other's state]
+type = TargetState
+triggerall = !IsHelper && PlayerNo = 1
+trigger1 = GameTime = 275
+value = 9411
+
+; a number already defined in this file: skipped
+[Statedef -2]
+
+[State -2, never]
+type = PowerAdd
+trigger1 = GameTime = 190
+value = 1000
+
+[Statedef 9400]
+type = S
+movetype = I
+physics = N
+anim = 0
+ctrl = 0
+velset = 0, 0
+
+; stays hit, so stays a target
+[Statedef 9408]
+type = S
+movetype = H
+physics = N
+anim = 0
+ctrl = 0
+
+[State 9408, back]
+type = ChangeState
+trigger1 = Time = 30
+value = 9400
+
+[Statedef 9407]
+type = S
+movetype = I
+physics = N
+anim = 0
+ctrl = 1
+
+; given to the one hit: hits back, then sends its target away
+[Statedef 9410]
+type = S
+movetype = A
+physics = N
+anim = 200
+ctrl = 0
+
+[State 9410, hits back: the other becomes its target]
+type = HitDef
+trigger1 = Time = 0
+attr = S, NA
+damage = 20, 2
+guardflag =
+hitflag = MAFD
+pausetime = 4, 4
+sparkno = -1
+ground.type = High
+ground.slidetime = 5
+ground.hittime = 12
+ground.velocity = 0
+p2stateno = 9408
+p2getp1state = 0
+
+[State 9410, sends its target]
+type = TargetState
+trigger1 = Time = 15
+value = 9411
+
+[State 9410, back]
+type = SelfState
+trigger1 = Time = 40
+value = 9400
+
+; where the target goes
+[Statedef 9411]
+type = S
+movetype = I
+physics = N
+anim = 20
+ctrl = 0
+
+[State 9411, back]
+type = SelfState
+trigger1 = Time = 20
+value = 9400
+
+[Statedef 9412]
+type = S
+movetype = A
+physics = N
+anim = 200
+ctrl = 0
+
+[State 9412, hits back: the other becomes its target]
+type = HitDef
+trigger1 = Time = 0
+attr = S, NA
+damage = 20, 2
+guardflag =
+hitflag = MAFD
+pausetime = 4, 4
+sparkno = -1
+ground.type = High
+ground.slidetime = 5
+ground.hittime = 12
+ground.velocity = 0
+p2stateno = 9408
+p2getp1state = 0
+
+[State 9412, back]
+type = SelfState
+trigger1 = Time = 40
+value = 9400
+
+; falls
+[Statedef 9413]
+type = A
+movetype = H
+physics = A
+anim = 0
+ctrl = 0
+velset = 0, -4
+
+; stands close and hits
+[Statedef 9401]
+type = S
+movetype = A
+physics = N
+anim = Cond(PlayerNo = 1, 200, 430)
+ctrl = 0
+velset = 0, 0
+
+[State 9401, close]
+type = PosAdd
+trigger1 = Time = 0
+x = P2BodyDist x - 20
+
+; 1. player 1 is sent into a state of player 2 that runs a TargetState: the target enters the state of player 2
+[State 9401, 1]
+type = HitDef
+trigger1 = Time = 0 && Var(55) = 1
+attr = S, NA
+damage = 20, 2
+guardflag = 
+hitflag = MAFD
+pausetime = 4, 4
+sparkno = -1
+ground.type = High
+ground.slidetime = 5
+ground.hittime = 12
+ground.velocity = 0
+p2stateno = 9410
+
+; 2. player 1 is sent into a state of player 2; its own state -2 runs the TargetState: the target enters the state of player 1
+[State 9401, 2]
+type = HitDef
+trigger1 = Time = 0 && Var(55) = 2
+attr = S, NA
+damage = 20, 2
+guardflag = 
+hitflag = MAFD
+pausetime = 4, 4
+sparkno = -1
+ground.type = High
+ground.slidetime = 5
+ground.hittime = 12
+ground.velocity = 0
+p2stateno = 9412
+
+; 3. guarded by player 2, which has no state 150
+[State 9401, 3]
+type = HitDef
+trigger1 = Time = 0 && Var(55) = 3
+attr = S, NA
+damage = 20, 2
+guardflag = MA
+hitflag = MAFD
+pausetime = 4, 4
+sparkno = -1
+ground.type = High
+ground.slidetime = 5
+ground.hittime = 12
+ground.velocity = 0
+p2stateno = 9400
+p2getp1state = 0
+
+; 4. player 2 stands again
+[State 9401, 4]
+type = HitDef
+trigger1 = Time = 0 && Var(55) = 4
+attr = S, NA
+damage = 20, 2
+guardflag = 
+hitflag = MAFD
+pausetime = 4, 4
+sparkno = -1
+ground.type = High
+ground.slidetime = 5
+ground.hittime = 12
+ground.velocity = 0
+p2stateno = 9400
+p2getp1state = 0
+
+; 5. player 2 lies down and has no state 5120 to get up
+[State 9401, 5]
+type = HitDef
+trigger1 = Time = 0 && Var(55) = 5
+attr = S, NA
+damage = 20, 2
+guardflag = 
+hitflag = MAFD
+pausetime = 4, 4
+sparkno = -1
+ground.type = High
+ground.slidetime = 5
+ground.hittime = 12
+ground.velocity = 0
+p2stateno = 5110
+p2getp1state = 0
+
+; 6. player 2 lies down in the states of player 1, which has 5120
+[State 9401, 6]
+type = HitDef
+trigger1 = Time = 0 && Var(55) = 6
+attr = S, NA
+damage = 20, 2
+guardflag = 
+hitflag = MAFD
+pausetime = 4, 4
+sparkno = -1
+ground.type = High
+ground.slidetime = 5
+ground.hittime = 12
+ground.velocity = 0
+p2stateno = 5110
+
+; 7. player 2 stands again
+[State 9401, 7]
+type = HitDef
+trigger1 = Time = 0 && Var(55) = 7
+attr = S, NA
+damage = 20, 2
+guardflag = 
+hitflag = MAFD
+pausetime = 4, 4
+sparkno = -1
+ground.type = High
+ground.slidetime = 5
+ground.hittime = 12
+ground.velocity = 0
+p2stateno = 9400
+p2getp1state = 0
+
+; 8. player 2 falls in the states of player 1, which has 52; its own common states do not
+[State 9401, 8]
+type = HitDef
+trigger1 = Time = 0 && Var(55) = 8
+attr = S, NA
+damage = 20, 2
+guardflag = 
+hitflag = MAFD
+pausetime = 4, 4
+sparkno = -1
+ground.type = High
+ground.slidetime = 5
+ground.hittime = 12
+ground.velocity = 0
+p2stateno = 9413
+
+; 9. player 2 stands again
+[State 9401, 9]
+type = HitDef
+trigger1 = Time = 0 && Var(55) = 9
+attr = S, NA
+damage = 20, 2
+guardflag = 
+hitflag = MAFD
+pausetime = 4, 4
+sparkno = -1
+ground.type = High
+ground.slidetime = 5
+ground.hittime = 12
+ground.velocity = 0
+p2stateno = 9400
+p2getp1state = 0
+
+; 10. player 2, with 2 of life, guards a trip: the guard kills it, and it takes the fall of a trip
+[State 9401, 10]
+type = HitDef
+trigger1 = Time = 0 && Var(55) = 10
+attr = S, NA
+damage = 20, 2
+guardflag = MA
+hitflag = MAFD
+pausetime = 4, 4
+sparkno = -1
+ground.type = Trip
+ground.slidetime = 5
+ground.hittime = 12
+ground.velocity = 0
+guard.kill = 1
+
+[State 9401, end]
+type = ChangeState
+trigger1 = Time = 30
+value = 9400

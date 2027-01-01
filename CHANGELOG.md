@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The engine 2.155.0: a character made for Ikemen GO keeps the general rules (states -4 to -1) of all its files, a target goes to the states of the character that sends it, a missing guard or get-up state is entered empty, and a guard that kills gives the fall of the hit. The new reference match `probe-target` shows them, the same as in Ikemen GO v1.0.0 on its 1,234 ticks.
+
 ## [0.104.0] - 2027-01-01
 
 ### Changed

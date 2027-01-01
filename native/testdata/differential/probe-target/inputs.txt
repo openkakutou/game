@@ -1,0 +1,6 @@
+# player 2 holds back to guard the third hit and the last
+331 - -
+10 - R
+660 - -
+10 - R
+309 - -
