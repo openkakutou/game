@@ -1,0 +1,17 @@
+{
+  "p1": "chars/kakou/kakou-probe-clock.def",
+  "p2": "chars/kage/kage-probe-clock.def",
+  "stage": "stages/stage0.def",
+  "seed": 4321,
+  "rounds": 2,
+  "time": 99,
+  "p1x": -70,
+  "p2x": 70,
+  "leftbound": -1000,
+  "rightbound": 1000,
+  "timings": {
+    "startWaitTime": 30,
+    "ctrlTime": 50,
+    "overTime": 300
+  }
+}

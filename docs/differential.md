@@ -170,6 +170,25 @@ of the other, moves it to the other side, slows it and stops it, while a stop th
 alone (`sounds.txt`, `ikemen-sound.txt`); then each gives the other a trail, a turn, a transparency, an offset, a colour, dust, a
 text and a shadow, with a value of its own (`pictures/`).
 
+The `probe-hits.cns`, `probe-boxes.cns`, `probe-ground.cns`, `probe-edges.cns`, `probe-commands.cns`, `probe-shifts.cns` and
+`probe-clock.cns` files (`NAME-probe-*.def`) play the controllers that change a blow, a box, the ground, the keys and the clock
+(`ModifyHitDef`, `ModifyReversalDef`, `TransformClsn`, `OverrideClsn`, `GroundLevelOffset`, `AssertCommand`, `ShiftInput`,
+`RoundTimeAdd`, `RoundTimeSet`), written from the source of v1.0.0 and not from the game. Each scenario has two turns of 20
+ticks, Kakou running it on itself and on Kagé in the first, Kagé in the second, so that both orders of the tick are played;
+`Var(54)` is 1 for the runner, `Var(55)` is the tick of the turn and `Var(57)` the scenario. Its comment says what it proves.
+What is read goes in the score as in `probe-named` (`N * 100000 + what is read`), or is a field the trace already holds (the
+life, the state, the position). A blow is armed on an animation whose first element has no hit box, so that a change made
+after it was armed lands before it touches; both fighters are put back on the last tick. `probe-hits` changes the damage, the
+pause time, the velocities, the sounds, the spark, the attr and the flags of a `HitDef` and of a `ReversalDef`, on itself, through
+`redirectid` and in a hit pause; `probe-boxes` scales, turns, takes away, moves and adds boxes (hit, hurt and size) and reads them
+with `ClsnOverlap`, `ClsnVar` and `P2BodyDist`; `probe-ground` moves the floor under a jump's landing; `probe-commands` asserts a
+command for 1, several and 0 ticks on itself and on the other, and in a hit pause; `probe-shifts` exchanges, crosses and removes keys
+(`inputs.txt` holds them; the commands are in `probe-keys.cmd`, added to the commands of the fighter); `probe-clock` adds to and
+sets the round's clock, and ends a round by setting it to 0 (Kagé having less life), then a second round. `probe-edges` holds the
+cases where the source and a reading of it do not agree: a change of one tick in the boxes that the box tests keep, a `HitDef`
+changed in the tick it is armed, the values that the `HitDef` fills in and a change does not, a touched `hitonce` blow, and
+`ProjClsnOverlap` on a fighter whose boxes were changed. All seven play as Ikemen GO v1.0.0 does on every frame.
+
 The `probe-side.cns` file (`NAME-probe-side.def`) changes the side of a fighter during the match and reads who it sees
 then: eleven scenarios take turns, each from a tick of its own and each putting the sides, the places, the life, the
 power, the state and the facing back at its end. Kakou acts on Kagé, who walks, jumps over Kakou and walks on: Kakou makes

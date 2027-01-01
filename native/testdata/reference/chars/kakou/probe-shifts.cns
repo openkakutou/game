@@ -1,0 +1,730 @@
+; Each scenario: a fighter runs one of the controllers that change a blow, a box, the ground or the keys (ModifyHitDef,
+; ModifyReversalDef, TransformClsn, OverrideClsn, GroundLevelOffset, AssertCommand, ShiftInput), on itself or on the other
+; through redirectid, and what changed is read, in Ikemen GO v1.0.0 and in the game. Each scenario has two turns of 20 ticks:
+; Kakou is the runner in the first, Kage in the second (Var(54) is 1 for the runner, Var(55) is the tick of the turn, Var(57)
+; is the scenario's number). Scenario N writes N * 100000 + what it reads in the score of the fighter that reads, which is 0 on
+; the other ticks; a value that can be negative is read with an offset. The tick of a blow and what is read are in the
+; comment of each scenario. The last tick of a turn puts both fighters back. NAME-probe-shifts.def adds this file to a character.
+; The commands it reads (ea, hU, ha ... hz) are in probe-keys.cmd.
+
+[Statedef -3]
+
+[State -3, the score is 0 between two readings]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = 1
+value = -Score
+ignorehitpause = 1
+
+[State -3, no intro]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = RoundState < 2
+trigger1 = StateNo = 191
+value = 0
+ignorehitpause = 1
+
+[State -3, which turn, which tick]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = 1
+v = 56
+value = Cond(GameTime >= 160, (GameTime - 160) / 20, -1)
+ignorehitpause = 1
+
+[State -3, which tick]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = 1
+v = 55
+value = Cond(Var(56) >= 0, (GameTime - 160) % 20, -1)
+ignorehitpause = 1
+
+[State -3, which scenario]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = 1
+v = 57
+value = Cond(Var(56) >= 0, Var(56) / 2 + 1, 0)
+ignorehitpause = 1
+
+[State -3, the runner]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = 1
+v = 54
+value = Var(56) >= 0 && (Var(56) % 2 = 1) = (TeamSide = 2)
+ignorehitpause = 1
+
+[State -3, the last tick of a turn]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = 1
+v = 59
+value = Var(55) = 20 - 1
+ignorehitpause = 1
+
+
+; 1. ShiftInput: no shift (control): a, b, then a and b held
+[State -3, 1, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 1
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 0), 47.5 + Cond(Var(54), 0, 0)) - CameraPos X
+y = 0
+ignorehitpause = 1
+
+[State -3, 1, read each tick]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 1
+trigger1 = Var(55) = [1, 15]
+value = 1 * 100000 + (1 * (Command = "ha") + 2 * (Command = "hb") + 4 * (Command = "hc") + 8 * (Command = "hx") + 16 * (Command = "hy") + 32 * (Command = "hz") + 64 * (Command = "hU")) - Score
+ignorehitpause = 1
+
+; 2. ShiftInput: a becomes x
+[State -3, 2, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 2
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 0), 47.5 + Cond(Var(54), 0, 0)) - CameraPos X
+y = 0
+ignorehitpause = 1
+
+[State -3, 2, the keys]
+type = ShiftInput
+triggerall = !IsHelper
+triggerall = Var(57) = 2
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 15]
+input = a
+output = x
+ignorehitpause = 1
+
+[State -3, 2, read each tick]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 2
+trigger1 = Var(55) = [1, 15]
+value = 2 * 100000 + (1 * (Command = "ha") + 2 * (Command = "hb") + 4 * (Command = "hc") + 8 * (Command = "hx") + 16 * (Command = "hy") + 32 * (Command = "hz") + 64 * (Command = "hU")) - Score
+ignorehitpause = 1
+
+; 3. ShiftInput: a and b crossed
+[State -3, 3, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 3
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 0), 47.5 + Cond(Var(54), 0, 0)) - CameraPos X
+y = 0
+ignorehitpause = 1
+
+[State -3, 3, the keys]
+type = ShiftInput
+triggerall = !IsHelper
+triggerall = Var(57) = 3
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 15]
+input = a
+output = b
+ignorehitpause = 1
+
+[State -3, 3, the keys]
+type = ShiftInput
+triggerall = !IsHelper
+triggerall = Var(57) = 3
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 15]
+input = b
+output = a
+ignorehitpause = 1
+
+[State -3, 3, read each tick]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 3
+trigger1 = Var(55) = [1, 15]
+value = 3 * 100000 + (1 * (Command = "ha") + 2 * (Command = "hb") + 4 * (Command = "hc") + 8 * (Command = "hx") + 16 * (Command = "hy") + 32 * (Command = "hz") + 64 * (Command = "hU")) - Score
+ignorehitpause = 1
+
+; 4. ShiftInput: a becomes none
+[State -3, 4, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 4
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 0), 47.5 + Cond(Var(54), 0, 0)) - CameraPos X
+y = 0
+ignorehitpause = 1
+
+[State -3, 4, the keys]
+type = ShiftInput
+triggerall = !IsHelper
+triggerall = Var(57) = 4
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 15]
+input = a
+output = none
+ignorehitpause = 1
+
+[State -3, 4, read each tick]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 4
+trigger1 = Var(55) = [1, 15]
+value = 4 * 100000 + (1 * (Command = "ha") + 2 * (Command = "hb") + 4 * (Command = "hc") + 8 * (Command = "hx") + 16 * (Command = "hy") + 32 * (Command = "hz") + 64 * (Command = "hU")) - Score
+ignorehitpause = 1
+
+; 5. ShiftInput: a chain does not cascade (a becomes b, b becomes c)
+[State -3, 5, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 5
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 0), 47.5 + Cond(Var(54), 0, 0)) - CameraPos X
+y = 0
+ignorehitpause = 1
+
+[State -3, 5, the keys]
+type = ShiftInput
+triggerall = !IsHelper
+triggerall = Var(57) = 5
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 15]
+input = a
+output = b
+ignorehitpause = 1
+
+[State -3, 5, the keys]
+type = ShiftInput
+triggerall = !IsHelper
+triggerall = Var(57) = 5
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 15]
+input = b
+output = c
+ignorehitpause = 1
+
+[State -3, 5, read each tick]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 5
+trigger1 = Var(55) = [1, 15]
+value = 5 * 100000 + (1 * (Command = "ha") + 2 * (Command = "hb") + 4 * (Command = "hc") + 8 * (Command = "hx") + 16 * (Command = "hy") + 32 * (Command = "hz") + 64 * (Command = "hU")) - Score
+ignorehitpause = 1
+
+; 6. ShiftInput: a mapping made twice in a tick keeps the last (a to x, then a to y)
+[State -3, 6, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 6
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 0), 47.5 + Cond(Var(54), 0, 0)) - CameraPos X
+y = 0
+ignorehitpause = 1
+
+[State -3, 6, the keys]
+type = ShiftInput
+triggerall = !IsHelper
+triggerall = Var(57) = 6
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 15]
+input = a
+output = x
+ignorehitpause = 1
+
+[State -3, 6, the keys]
+type = ShiftInput
+triggerall = !IsHelper
+triggerall = Var(57) = 6
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 15]
+input = a
+output = y
+ignorehitpause = 1
+
+[State -3, 6, read each tick]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 6
+trigger1 = Var(55) = [1, 15]
+value = 6 * 100000 + (1 * (Command = "ha") + 2 * (Command = "hb") + 4 * (Command = "hc") + 8 * (Command = "hx") + 16 * (Command = "hy") + 32 * (Command = "hz") + 64 * (Command = "hU")) - Score
+ignorehitpause = 1
+
+; 7. ShiftInput: input none and output none forget what was set before in the tick
+[State -3, 7, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 7
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 0), 47.5 + Cond(Var(54), 0, 0)) - CameraPos X
+y = 0
+ignorehitpause = 1
+
+[State -3, 7, the keys]
+type = ShiftInput
+triggerall = !IsHelper
+triggerall = Var(57) = 7
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 15]
+input = a
+output = x
+ignorehitpause = 1
+
+[State -3, 7, the keys]
+type = ShiftInput
+triggerall = !IsHelper
+triggerall = Var(57) = 7
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 15]
+input = none
+output = none
+ignorehitpause = 1
+
+[State -3, 7, read each tick]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 7
+trigger1 = Var(55) = [1, 15]
+value = 7 * 100000 + (1 * (Command = "ha") + 2 * (Command = "hb") + 4 * (Command = "hc") + 8 * (Command = "hx") + 16 * (Command = "hy") + 32 * (Command = "hz") + 64 * (Command = "hU")) - Score
+ignorehitpause = 1
+
+; 8. ShiftInput: forgetting first, then a to x
+[State -3, 8, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 8
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 0), 47.5 + Cond(Var(54), 0, 0)) - CameraPos X
+y = 0
+ignorehitpause = 1
+
+[State -3, 8, the keys]
+type = ShiftInput
+triggerall = !IsHelper
+triggerall = Var(57) = 8
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 15]
+input = none
+output = none
+ignorehitpause = 1
+
+[State -3, 8, the keys]
+type = ShiftInput
+triggerall = !IsHelper
+triggerall = Var(57) = 8
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 15]
+input = a
+output = x
+ignorehitpause = 1
+
+[State -3, 8, read each tick]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 8
+trigger1 = Var(55) = [1, 15]
+value = 8 * 100000 + (1 * (Command = "ha") + 2 * (Command = "hb") + 4 * (Command = "hc") + 8 * (Command = "hx") + 16 * (Command = "hy") + 32 * (Command = "hz") + 64 * (Command = "hU")) - Score
+ignorehitpause = 1
+
+; 9. ShiftInput: a source of none does nothing (the mapping a to x stays)
+[State -3, 9, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 9
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 0), 47.5 + Cond(Var(54), 0, 0)) - CameraPos X
+y = 0
+ignorehitpause = 1
+
+[State -3, 9, the keys]
+type = ShiftInput
+triggerall = !IsHelper
+triggerall = Var(57) = 9
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 15]
+input = a
+output = x
+ignorehitpause = 1
+
+[State -3, 9, the keys]
+type = ShiftInput
+triggerall = !IsHelper
+triggerall = Var(57) = 9
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 15]
+input = none
+output = y
+ignorehitpause = 1
+
+[State -3, 9, read each tick]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 9
+trigger1 = Var(55) = [1, 15]
+value = 9 * 100000 + (1 * (Command = "ha") + 2 * (Command = "hb") + 4 * (Command = "hc") + 8 * (Command = "hx") + 16 * (Command = "hy") + 32 * (Command = "hz") + 64 * (Command = "hU")) - Score
+ignorehitpause = 1
+
+; 10. ShiftInput: up becomes z and a becomes up
+[State -3, 10, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 10
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 0), 47.5 + Cond(Var(54), 0, 0)) - CameraPos X
+y = 0
+ignorehitpause = 1
+
+[State -3, 10, the keys]
+type = ShiftInput
+triggerall = !IsHelper
+triggerall = Var(57) = 10
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 15]
+input = U
+output = z
+ignorehitpause = 1
+
+[State -3, 10, the keys]
+type = ShiftInput
+triggerall = !IsHelper
+triggerall = Var(57) = 10
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 15]
+input = a
+output = U
+ignorehitpause = 1
+
+[State -3, 10, read each tick]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 10
+trigger1 = Var(55) = [1, 15]
+value = 10 * 100000 + (1 * (Command = "ha") + 2 * (Command = "hb") + 4 * (Command = "hc") + 8 * (Command = "hx") + 16 * (Command = "hy") + 32 * (Command = "hz") + 64 * (Command = "hU")) - Score
+ignorehitpause = 1
+
+; 11. ShiftInput once, in a single tick (the keys go back the next tick)
+[State -3, 11, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 11
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 0), 47.5 + Cond(Var(54), 0, 0)) - CameraPos X
+y = 0
+ignorehitpause = 1
+
+[State -3, 11, the keys]
+type = ShiftInput
+triggerall = !IsHelper
+triggerall = Var(57) = 11
+triggerall = Var(54)
+trigger1 = Var(55) = 4
+input = a
+output = x
+ignorehitpause = 1
+
+[State -3, 11, read each tick]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 11
+trigger1 = Var(55) = 4
+value = 11 * 100000 + (1 * (Command = "ha") + 2 * (Command = "hb") + 4 * (Command = "hc") + 8 * (Command = "hx") + 16 * (Command = "hy") + 32 * (Command = "hz") + 64 * (Command = "hU")) - Score
+ignorehitpause = 1
+
+; 12. ShiftInput by the other through redirectid, both fighters hold the keys
+[State -3, 12, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 12
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 0), 47.5 + Cond(Var(54), 0, 0)) - CameraPos X
+y = 0
+ignorehitpause = 1
+
+[State -3, 12, the keys]
+type = ShiftInput
+triggerall = !IsHelper
+triggerall = Var(57) = 12
+triggerall = !Var(54)
+trigger1 = Var(55) = [1, 15]
+redirectid = EnemyNear, ID
+input = a
+output = x
+ignorehitpause = 1
+
+[State -3, 12, read each tick]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 12
+trigger1 = Var(55) = [1, 15]
+value = 12 * 100000 + (1 * (Command = "ha") + 2 * (Command = "hb") + 4 * (Command = "hc") + 8 * (Command = "hx") + 16 * (Command = "hy") + 32 * (Command = "hz") + 64 * (Command = "hU")) - Score
+ignorehitpause = 1
+
+; 13. ShiftInput through redirectid by the fighter that holds the keys, on the other
+[State -3, 13, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 13
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 0), 47.5 + Cond(Var(54), 0, 0)) - CameraPos X
+y = 0
+ignorehitpause = 1
+
+[State -3, 13, the keys]
+type = ShiftInput
+triggerall = !IsHelper
+triggerall = Var(57) = 13
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 15]
+redirectid = EnemyNear, ID
+input = a
+output = x
+ignorehitpause = 1
+
+[State -3, 13, read each tick]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 13
+trigger1 = Var(55) = [1, 15]
+value = 13 * 100000 + (1 * (Command = "ha") + 2 * (Command = "hb") + 4 * (Command = "hc") + 8 * (Command = "hx") + 16 * (Command = "hy") + 32 * (Command = "hz") + 64 * (Command = "hU")) - Score
+ignorehitpause = 1
+
+;--- the last tick of a scenario: each fighter is as before
+
+[State -3, back]
+type = VarRangeSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+first = 10
+last = 20
+value = 0
+ignorehitpause = 1
+
+[State -3, back]
+type = MapReset
+triggerall = !IsHelper
+trigger1 = Var(59)
+ignorehitpause = 1
+
+[State -3, back]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = Var(59)
+lifemax = Const(Data.Life)
+ignorehitpause = 1
+
+[State -3, back]
+type = LifeSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = LifeMax
+ignorehitpause = 1
+
+[State -3, back]
+type = RedLifeSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = LifeMax
+ignorehitpause = 1
+
+[State -3, back]
+type = PowerSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = 0
+ignorehitpause = 1
+
+[State -3, back]
+type = DizzySet
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = 0
+ignorehitpause = 1
+
+[State -3, back]
+type = GuardBreakSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = 0
+ignorehitpause = 1
+
+[State -3, back]
+type = DizzyPointsSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = DizzyPointsMax
+ignorehitpause = 1
+
+[State -3, back]
+type = GuardPointsSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = GuardPointsMax
+ignorehitpause = 1
+
+[State -3, back]
+type = AttackMulSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = 1
+ignorehitpause = 1
+
+[State -3, back]
+type = DefenceMulSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = 1
+multype = 1
+onhit = 0
+ignorehitpause = 1
+
+[State -3, back]
+type = AngleSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = 0
+ignorehitpause = 1
+
+[State -3, back]
+type = SprPriority
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = 0
+layerno = 0
+ignorehitpause = 1
+
+[State -3, back]
+type = GetHitVarSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+xvel = 0
+fall.xvel = 0
+fall.yvel = 0
+fall.envshake.time = 0
+fall = 0
+ignorehitpause = 1
+
+[State -3, back]
+type = TargetDrop
+triggerall = !IsHelper
+trigger1 = Var(59)
+ignorehitpause = 1
+
+[State -3, back]
+type = RemoveExplod
+triggerall = !IsHelper
+trigger1 = Var(59)
+ignorehitpause = 1
+
+[State -3, back]
+type = RemoveText
+triggerall = !IsHelper
+trigger1 = Var(59)
+ignorehitpause = 1
+
+[State -3, back]
+type = MoveHitReset
+triggerall = !IsHelper
+trigger1 = Var(59)
+ignorehitpause = 1
+
+[State -3, back]
+type = Turn
+triggerall = !IsHelper
+trigger1 = Var(59)
+trigger1 = Facing != Cond(TeamSide = 1, 1, -1)
+ignorehitpause = 1
+
+[State -3, back]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+x = Cond(TeamSide = 1, -280, 140) - CameraPos X
+y = 0
+ignorehitpause = 1
+
+[State -3, back]
+type = VelSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+x = 0
+y = 0
+ignorehitpause = 1
+
+[State -3, back]
+type = ChangeAnim
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = 0
+ignorehitpause = 1
+
+[State -3, back]
+type = SelfState
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = 9900
+ctrl = 1
+ignorehitpause = 1
+
+; Where both stand between two controllers: nothing happens there.
+[Statedef 9900]
+type = S
+movetype = I
+physics = N
+
+[State 9900, nothing]
+type = Null
+trigger1 = 0
+ignorehitpause = 1
+
+; The state a HitOverride leads to.
+[Statedef 9910]
+type = S
+movetype = I
+physics = N
+
+[State 9910, nothing]
+type = Null
+trigger1 = 0
+ignorehitpause = 1
+
+; The state its enemy is given.
+[Statedef 9920]
+type = S
+movetype = I
+physics = N
+
+[State 9920, nothing]
+type = Null
+trigger1 = 0
+ignorehitpause = 1
+
+[State 9920, a fighter in a state of the other does not run its own -3: it comes back here]
+type = SelfState
+trigger1 = Time = 2
+value = 9900
+ctrl = 1
+ignorehitpause = 1
+
+; The state asked for by ChangeState and SelfState.
+[Statedef 9930]
+type = S
+movetype = I
+physics = N
+
+[State 9930, nothing]
+type = Null
+trigger1 = 0
+ignorehitpause = 1
+
+[State 9930, a fighter in a state of the other does not run its own -3: it comes back here]
+type = SelfState
+trigger1 = Time = 2
+value = 9900
+ctrl = 1
+ignorehitpause = 1
+
+
+

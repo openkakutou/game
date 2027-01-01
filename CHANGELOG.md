@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Nine more controllers of Ikemen GO v1.0.0 work in a match: `ModifyHitDef`, `ModifyReversalDef`, `TransformClsn`, `OverrideClsn`, `GroundLevelOffset`, `RoundTimeAdd`, `RoundTimeSet`, `AssertCommand` and `ShiftInput`.
+- Seven recorded matches use them, `probe-hits`, `probe-boxes`, `probe-ground`, `probe-edges`, `probe-commands`, `probe-shifts` and `probe-clock`, the same as Ikemen GO v1.0.0 on their 7,330 frames.
+
+### Changed
+
+- Engine 2.150.0.
+
+### Fixed
+
+- A projectile changed after its throw keeps the values its change does not name.
+- An attack that was reversed is spent and no longer cancels projectiles, and an attack without a valid `attr` forgets the one before, as in Ikemen GO v1.0.0.
+
 ## [0.102.0] - 2027-01-01
 
 ### Added

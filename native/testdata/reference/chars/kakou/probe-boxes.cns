@@ -1,0 +1,4373 @@
+; Each scenario: a fighter runs one of the controllers that change a blow, a box, the ground or the keys (ModifyHitDef,
+; ModifyReversalDef, TransformClsn, OverrideClsn, GroundLevelOffset, AssertCommand, ShiftInput), on itself or on the other
+; through redirectid, and what changed is read, in Ikemen GO v1.0.0 and in the game. Each scenario has two turns of 20 ticks:
+; Kakou is the runner in the first, Kage in the second (Var(54) is 1 for the runner, Var(55) is the tick of the turn, Var(57)
+; is the scenario's number). Scenario N writes N * 100000 + what it reads in the score of the fighter that reads, which is 0 on
+; the other ticks; a value that can be negative is read with an offset. The tick of a blow and what is read are in the
+; comment of each scenario. The last tick of a turn puts both fighters back. NAME-probe-boxes.def adds this file to a character.
+
+[Statedef -3]
+
+[State -3, the score is 0 between two readings]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = 1
+value = -Score
+ignorehitpause = 1
+
+[State -3, no intro]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = RoundState < 2
+trigger1 = StateNo = 191
+value = 0
+ignorehitpause = 1
+
+[State -3, which turn, which tick]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = 1
+v = 56
+value = Cond(GameTime >= 160, (GameTime - 160) / 20, -1)
+ignorehitpause = 1
+
+[State -3, which tick]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = 1
+v = 55
+value = Cond(Var(56) >= 0, (GameTime - 160) % 20, -1)
+ignorehitpause = 1
+
+[State -3, which scenario]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = 1
+v = 57
+value = Cond(Var(56) >= 0, Var(56) / 2 + 1, 0)
+ignorehitpause = 1
+
+[State -3, the runner]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = 1
+v = 54
+value = Var(56) >= 0 && (Var(56) % 2 = 1) = (TeamSide = 2)
+ignorehitpause = 1
+
+[State -3, the last tick of a turn]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = 1
+v = 59
+value = Var(55) = 20 - 1
+ignorehitpause = 1
+
+
+; 1. TransformClsn: the blow control, no change, far
+[State -3, 1, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 1
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 75), 47.5 + Cond(Var(54), 0, 2 * 40)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 1, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 1
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 1, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 1
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 1, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 1
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 1, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 1
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 1, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 1
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 1, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 1
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 1 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 1, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 1
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 1 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+; 2. TransformClsn: the box of the blow shrunk (scale 0.2)
+[State -3, 2, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 2
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 0), 47.5 + Cond(Var(54), 0, 2 * 0)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 2, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 2
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 2, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 2
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 2, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 2
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 2, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 2
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 2, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 2
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 2, changed]
+type = TransformClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 2
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 8]
+scale = 0.2
+ignorehitpause = 1
+
+[State -3, 2, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 2
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 2 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 2, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 2
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 2 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+[State -3, 2, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 2
+triggerall = Var(54)
+trigger1 = Var(55) = 5
+value = 2 * 100000 + (floor((ClsnVar(clsn1, 0, front)) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+; 3. TransformClsn: y alone shrunk (scale 1, 0.05), so the blow passes over
+[State -3, 3, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 3
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 0), 47.5 + Cond(Var(54), 0, 2 * 0)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 3, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 3
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 3, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 3
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 3, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 3
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 3, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 3
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 3, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 3
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 3, changed]
+type = TransformClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 3
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 8]
+scale = 1, 0.05
+ignorehitpause = 1
+
+[State -3, 3, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 3
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 3 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 3, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 3
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 3 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+[State -3, 3, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 3
+triggerall = Var(54)
+trigger1 = Var(55) = 5
+value = 3 * 100000 + (floor((ClsnVar(clsn1, 0, front)) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+; 4. TransformClsn: x alone given (scale 0.3, y is left)
+[State -3, 4, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 4
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 0), 47.5 + Cond(Var(54), 0, 2 * 0)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 4, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 4
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 4, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 4
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 4, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 4
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 4, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 4
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 4, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 4
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 4, changed]
+type = TransformClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 4
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 8]
+scale = 0.3
+ignorehitpause = 1
+
+[State -3, 4, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 4
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 4 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 4, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 4
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 4 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+[State -3, 4, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 4
+triggerall = Var(54)
+trigger1 = Var(55) = 5
+value = 4 * 100000 + (floor((ClsnVar(clsn1, 0, front)) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+; 5. TransformClsn twice in a tick: the scales multiply (0.5 then 0.5)
+[State -3, 5, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 5
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 8), 47.5 + Cond(Var(54), 0, 2 * 8)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 5, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 5
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 5, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 5
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 5, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 5
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 5, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 5
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 5, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 5
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 5, changed]
+type = TransformClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 5
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 8]
+scale = 0.5
+ignorehitpause = 1
+
+[State -3, 5, changed]
+type = TransformClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 5
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 8]
+scale = 0.5
+ignorehitpause = 1
+
+[State -3, 5, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 5
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 5 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 5, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 5
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 5 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+[State -3, 5, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 5
+triggerall = Var(54)
+trigger1 = Var(55) = 5
+value = 5 * 100000 + (floor((ClsnVar(clsn1, 0, front)) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+; 6. TransformClsn: the box of the blow enlarged (scale 2.5), the defender is out of reach without it
+[State -3, 6, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 6
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 75), 47.5 + Cond(Var(54), 0, 2 * 40)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 6, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 6
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 6, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 6
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 6, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 6
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 6, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 6
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 6, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 6
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 6, changed]
+type = TransformClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 6
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 8]
+scale = 2.5
+ignorehitpause = 1
+
+[State -3, 6, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 6
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 6 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 6, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 6
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 6 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+[State -3, 6, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 6
+triggerall = Var(54)
+trigger1 = Var(55) = 5
+value = 6 * 100000 + (floor((ClsnVar(clsn1, 0, front)) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+; 7. TransformClsn, by the attacker on the defender through redirectid: its hurt boxes shrunk (0.1)
+[State -3, 7, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 7
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 60), 47.5 + Cond(Var(54), 0, 2 * 20)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 7, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 7
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 7, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 7
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 7, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 7
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 7, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 7
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 7, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 7
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 7, changed]
+type = TransformClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 7
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 8]
+redirectid = EnemyNear, ID
+scale = 0.1
+ignorehitpause = 1
+
+[State -3, 7, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 7
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 7 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 7, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 7
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 7 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+; 8. TransformClsn, by the defender on itself: its hurt boxes enlarged (3), out of reach without it
+[State -3, 8, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 8
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 75), 47.5 + Cond(Var(54), 0, 2 * 40)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 8, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 8
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 8, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 8
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 8, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 8
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 8, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 8
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 8, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 8
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 8, changed]
+type = TransformClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 8
+triggerall = !Var(54)
+trigger1 = Var(55) = [1, 8]
+scale = 3
+ignorehitpause = 1
+
+[State -3, 8, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 8
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 8 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 8, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 8
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 8 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+; 9. TransformClsn, by the defender on the attacker through redirectid: the box of the blow shrunk (0.2)
+[State -3, 9, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 9
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 0), 47.5 + Cond(Var(54), 0, 2 * 0)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 9, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 9
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 9, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 9
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 9, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 9
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 9, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 9
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 9, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 9
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 9, changed]
+type = TransformClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 9
+triggerall = !Var(54)
+trigger1 = Var(55) = [1, 8]
+redirectid = EnemyNear, ID
+scale = 0.2
+ignorehitpause = 1
+
+[State -3, 9, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 9
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 9 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 9, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 9
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 9 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+; 10. TransformClsn: the box of the blow turned by 35 degrees
+[State -3, 10, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 10
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 0), 47.5 + Cond(Var(54), 0, 2 * 0)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 10, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 10
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 10, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 10
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 10, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 10
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 10, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 10
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 10, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 10
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 10, changed]
+type = TransformClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 10
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 8]
+angle = 35
+ignorehitpause = 1
+
+[State -3, 10, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 10
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 10 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 10, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 10
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 10 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+[State -3, 10, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 10
+triggerall = Var(54)
+trigger1 = Var(55) = 5
+value = 10 * 100000 + (floor((ClsnVar(clsn1, 0, front)) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+; 11. TransformClsn: the box of the blow turned by -35 degrees
+[State -3, 11, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 11
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 0), 47.5 + Cond(Var(54), 0, 2 * 0)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 11, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 11
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 11, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 11
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 11, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 11
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 11, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 11
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 11, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 11
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 11, changed]
+type = TransformClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 11
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 8]
+angle = -35
+ignorehitpause = 1
+
+[State -3, 11, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 11
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 11 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 11, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 11
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 11 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+[State -3, 11, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 11
+triggerall = Var(54)
+trigger1 = Var(55) = 5
+value = 11 * 100000 + (floor((ClsnVar(clsn1, 0, front)) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+; 12. TransformClsn: the box of the blow turned by 80 degrees
+[State -3, 12, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 12
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 0), 47.5 + Cond(Var(54), 0, 2 * 0)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 12, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 12
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 12, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 12
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 12, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 12
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 12, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 12
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 12, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 12
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 12, changed]
+type = TransformClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 12
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 8]
+angle = 80
+ignorehitpause = 1
+
+[State -3, 12, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 12
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 12 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 12, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 12
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 12 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+[State -3, 12, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 12
+triggerall = Var(54)
+trigger1 = Var(55) = 5
+value = 12 * 100000 + (floor((ClsnVar(clsn1, 0, front)) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+; 13. TransformClsn: the box of the blow turned by -80 degrees
+[State -3, 13, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 13
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 0), 47.5 + Cond(Var(54), 0, 2 * 0)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 13, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 13
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 13, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 13
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 13, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 13
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 13, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 13
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 13, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 13
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 13, changed]
+type = TransformClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 13
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 8]
+angle = -80
+ignorehitpause = 1
+
+[State -3, 13, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 13
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 13 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 13, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 13
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 13 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+[State -3, 13, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 13
+triggerall = Var(54)
+trigger1 = Var(55) = 5
+value = 13 * 100000 + (floor((ClsnVar(clsn1, 0, front)) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+; 14. TransformClsn: the box of the blow turned by 15 degrees
+[State -3, 14, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 14
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 0), 47.5 + Cond(Var(54), 0, 2 * 0)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 14, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 14
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 14, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 14
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 14, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 14
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 14, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 14
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 14, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 14
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 14, changed]
+type = TransformClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 14
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 8]
+angle = 15
+ignorehitpause = 1
+
+[State -3, 14, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 14
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 14 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 14, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 14
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 14 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+[State -3, 14, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 14
+triggerall = Var(54)
+trigger1 = Var(55) = 5
+value = 14 * 100000 + (floor((ClsnVar(clsn1, 0, front)) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+; 15. TransformClsn: the box of the blow turned by -15 degrees
+[State -3, 15, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 15
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 0), 47.5 + Cond(Var(54), 0, 2 * 0)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 15, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 15
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 15, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 15
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 15, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 15
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 15, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 15
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 15, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 15
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 15, changed]
+type = TransformClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 15
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 8]
+angle = -15
+ignorehitpause = 1
+
+[State -3, 15, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 15
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 15 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 15, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 15
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 15 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+[State -3, 15, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 15
+triggerall = Var(54)
+trigger1 = Var(55) = 5
+value = 15 * 100000 + (floor((ClsnVar(clsn1, 0, front)) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+; 16. TransformClsn: the box of the blow turned by 180 degrees
+[State -3, 16, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 16
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 0), 47.5 + Cond(Var(54), 0, 2 * 0)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 16, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 16
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 16, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 16
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 16, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 16
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 16, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 16
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 16, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 16
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 16, changed]
+type = TransformClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 16
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 8]
+angle = 180
+ignorehitpause = 1
+
+[State -3, 16, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 16
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 16 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 16, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 16
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 16 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+[State -3, 16, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 16
+triggerall = Var(54)
+trigger1 = Var(55) = 5
+value = 16 * 100000 + (floor((ClsnVar(clsn1, 0, front)) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+; 17. TransformClsn: two angles in a tick add (20 and 20)
+[State -3, 17, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 17
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 0), 47.5 + Cond(Var(54), 0, 2 * 0)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 17, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 17
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 17, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 17
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 17, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 17
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 17, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 17
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 17, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 17
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 17, changed]
+type = TransformClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 17
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 8]
+angle = 20
+ignorehitpause = 1
+
+[State -3, 17, changed]
+type = TransformClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 17
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 8]
+angle = 20
+ignorehitpause = 1
+
+[State -3, 17, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 17
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 17 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 17, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 17
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 17 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+[State -3, 17, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 17
+triggerall = Var(54)
+trigger1 = Var(55) = 5
+value = 17 * 100000 + (floor((ClsnVar(clsn1, 0, front)) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+; 18. TransformClsn: the hurt boxes of the defender turned by 90 degrees, by the attacker through redirectid
+[State -3, 18, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 18
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 60), 47.5 + Cond(Var(54), 0, 2 * 20)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 18, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 18
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 18, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 18
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 18, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 18
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 18, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 18
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 18, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 18
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 18, changed]
+type = TransformClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 18
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 8]
+redirectid = EnemyNear, ID
+angle = 90
+ignorehitpause = 1
+
+[State -3, 18, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 18
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 18 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 18, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 18
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 18 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+; 19. TransformClsn: scale and angle given together
+[State -3, 19, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 19
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 0), 47.5 + Cond(Var(54), 0, 2 * 0)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 19, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 19
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 19, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 19
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 19, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 19
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 19, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 19
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 19, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 19
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 19, changed]
+type = TransformClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 19
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 8]
+scale = 1.5, 1
+angle = -35
+ignorehitpause = 1
+
+[State -3, 19, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 19
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 19 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 19, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 19
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 19 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+[State -3, 19, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 19
+triggerall = Var(54)
+trigger1 = Var(55) = 5
+value = 19 * 100000 + (floor((ClsnVar(clsn1, 0, front)) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+; 20. TransformClsn lasts a tick: ClsnVar of each box, read every tick, scaled on the third one only
+[State -3, 20, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 20
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 0), 47.5 + Cond(Var(54), 0, 2 * 0)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 20, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 20
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 20, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 20
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 20, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 20
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 20, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 20
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 20, one tick]
+type = TransformClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 20
+triggerall = Var(54)
+trigger1 = Var(55) = 3
+scale = 0.5
+ignorehitpause = 1
+
+[State -3, 20, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 20
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 20 * 100000 + (floor((ClsnVar(clsn2, 0, front)) * 10 + 0.5) * 1000 + floor(((EnemyNear, ClsnVar(clsn2, 0, front))) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, 20, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 20
+triggerall = !Var(54)
+trigger1 = Var(55) = 1
+value = 20 * 100000 + (floor((ClsnVar(clsn2, 0, front)) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, 20, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 20
+triggerall = Var(54)
+trigger1 = Var(55) = 2
+value = 20 * 100000 + (floor((ClsnVar(clsn2, 0, front)) * 10 + 0.5) * 1000 + floor(((EnemyNear, ClsnVar(clsn2, 0, front))) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, 20, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 20
+triggerall = !Var(54)
+trigger1 = Var(55) = 2
+value = 20 * 100000 + (floor((ClsnVar(clsn2, 0, front)) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, 20, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 20
+triggerall = Var(54)
+trigger1 = Var(55) = 3
+value = 20 * 100000 + (floor((ClsnVar(clsn2, 0, front)) * 10 + 0.5) * 1000 + floor(((EnemyNear, ClsnVar(clsn2, 0, front))) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, 20, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 20
+triggerall = !Var(54)
+trigger1 = Var(55) = 3
+value = 20 * 100000 + (floor((ClsnVar(clsn2, 0, front)) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, 20, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 20
+triggerall = Var(54)
+trigger1 = Var(55) = 4
+value = 20 * 100000 + (floor((ClsnVar(clsn2, 0, front)) * 10 + 0.5) * 1000 + floor(((EnemyNear, ClsnVar(clsn2, 0, front))) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, 20, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 20
+triggerall = !Var(54)
+trigger1 = Var(55) = 4
+value = 20 * 100000 + (floor((ClsnVar(clsn2, 0, front)) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, 20, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 20
+triggerall = Var(54)
+trigger1 = Var(55) = 5
+value = 20 * 100000 + (floor((ClsnVar(clsn2, 0, front)) * 10 + 0.5) * 1000 + floor(((EnemyNear, ClsnVar(clsn2, 0, front))) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, 20, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 20
+triggerall = !Var(54)
+trigger1 = Var(55) = 5
+value = 20 * 100000 + (floor((ClsnVar(clsn2, 0, front)) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+; 21. OverrideClsn: the defender takes off its hurt boxes (index -1, all zero)
+[State -3, 21, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 21
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 0), 47.5 + Cond(Var(54), 0, 2 * 0)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 21, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 21
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 21, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 21
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 21, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 21
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 21, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 21
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 21, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 21
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 21, changed]
+type = OverrideClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 21
+triggerall = !Var(54)
+trigger1 = Var(55) = [1, 8]
+group = clsn2
+index = -1
+rect = 0, 0, 0, 0
+ignorehitpause = 1
+
+[State -3, 21, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 21
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 21 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 21, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 21
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 21 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+[State -3, 21, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 21
+triggerall = Var(54)
+trigger1 = Var(55) = 5
+value = 21 * 100000 + (ClsnOverlap(Clsn1, 56 + (TeamSide = 1), Clsn2)) - Score
+ignorehitpause = 1
+
+; 22. OverrideClsn, by the attacker through redirectid: the hurt boxes of the defender taken off
+[State -3, 22, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 22
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 0), 47.5 + Cond(Var(54), 0, 2 * 0)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 22, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 22
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 22, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 22
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 22, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 22
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 22, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 22
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 22, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 22
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 22, changed]
+type = OverrideClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 22
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 8]
+redirectid = EnemyNear, ID
+group = clsn2
+index = -1
+rect = 0, 0, 0, 0
+ignorehitpause = 1
+
+[State -3, 22, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 22
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 22 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 22, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 22
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 22 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+; 23. OverrideClsn: the first hurt box (index 0) taken off
+[State -3, 23, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 23
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 0), 47.5 + Cond(Var(54), 0, 2 * 0)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 23, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 23
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 23, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 23
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 23, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 23
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 23, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 23
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 23, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 23
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 23, changed]
+type = OverrideClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 23
+triggerall = !Var(54)
+trigger1 = Var(55) = [1, 8]
+group = clsn2
+index = 0
+rect = 0, 0, 0, 0
+ignorehitpause = 1
+
+[State -3, 23, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 23
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 23 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 23, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 23
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 23 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+; 24. OverrideClsn: the second hurt box (index 1) taken off
+[State -3, 24, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 24
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 0), 47.5 + Cond(Var(54), 0, 2 * 0)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 24, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 24
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 24, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 24
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 24, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 24
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 24, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 24
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 24, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 24
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 24, changed]
+type = OverrideClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 24
+triggerall = !Var(54)
+trigger1 = Var(55) = [1, 8]
+group = clsn2
+index = 1
+rect = 0, 0, 0, 0
+ignorehitpause = 1
+
+[State -3, 24, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 24
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 24 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 24, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 24
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 24 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+; 25. OverrideClsn: every hurt box moved far away (index -1)
+[State -3, 25, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 25
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 0), 47.5 + Cond(Var(54), 0, 2 * 0)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 25, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 25
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 25, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 25
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 25, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 25
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 25, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 25
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 25, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 25
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 25, changed]
+type = OverrideClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 25
+triggerall = !Var(54)
+trigger1 = Var(55) = [1, 8]
+group = clsn2
+index = -1
+rect = 3000, -300, 3100, 0
+ignorehitpause = 1
+
+[State -3, 25, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 25
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 25 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 25, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 25
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 25 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+; 26. OverrideClsn: every hurt box made as large as the screen (index -1), out of reach without it
+[State -3, 26, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 26
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 75), 47.5 + Cond(Var(54), 0, 2 * 40)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 26, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 26
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 26, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 26
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 26, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 26
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 26, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 26
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 26, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 26
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 26, changed]
+type = OverrideClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 26
+triggerall = !Var(54)
+trigger1 = Var(55) = [1, 8]
+group = clsn2
+index = -1
+rect = -3000, -3000, 3000, 3000
+ignorehitpause = 1
+
+[State -3, 26, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 26
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 26 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 26, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 26
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 26 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+; 27. OverrideClsn: a hurt box added after the last (index 9), out of reach without it
+[State -3, 27, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 27
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 75), 47.5 + Cond(Var(54), 0, 2 * 40)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 27, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 27
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 27, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 27
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 27, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 27
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 27, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 27
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 27, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 27
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 27, changed]
+type = OverrideClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 27
+triggerall = !Var(54)
+trigger1 = Var(55) = [1, 8]
+group = clsn2
+index = 9
+rect = -3000, -3000, 3000, 3000
+ignorehitpause = 1
+
+[State -3, 27, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 27
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 27 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 27, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 27
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 27 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+; 28. OverrideClsn: the first hurt box replaced (index 0), out of reach without it
+[State -3, 28, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 28
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 75), 47.5 + Cond(Var(54), 0, 2 * 40)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 28, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 28
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 28, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 28
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 28, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 28
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 28, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 28
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 28, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 28
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 28, changed]
+type = OverrideClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 28
+triggerall = !Var(54)
+trigger1 = Var(55) = [1, 8]
+group = clsn2
+index = 0
+rect = -3000, -3000, 3000, 3000
+ignorehitpause = 1
+
+[State -3, 28, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 28
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 28 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 28, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 28
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 28 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+; 29. OverrideClsn: hurt box added by the attacker through redirectid, out of reach without it
+[State -3, 29, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 29
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 75), 47.5 + Cond(Var(54), 0, 2 * 40)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 29, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 29
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 29, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 29
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 29, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 29
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 29, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 29
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 29, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 29
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 29, changed]
+type = OverrideClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 29
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 8]
+redirectid = EnemyNear, ID
+group = clsn2
+index = 5
+rect = -3000, -3000, 3000, 3000
+ignorehitpause = 1
+
+[State -3, 29, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 29
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 29 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 29, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 29
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 29 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+; 30. OverrideClsn: a box of the blow where the animation has none (the blow lands during the first element)
+[State -3, 30, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 30
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 0), 47.5 + Cond(Var(54), 0, 2 * 0)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 30, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 30
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 30, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 30
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 30, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 30
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 30, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 30
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 30, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 30
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 30, changed]
+type = OverrideClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 30
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 8]
+group = clsn1
+index = 0
+rect = Cond(TeamSide = 1, 66, 55), Cond(TeamSide = 1, -336, -314), Cond(TeamSide = 1, 194, 203), Cond(TeamSide = 1, -292, -243)
+ignorehitpause = 1
+
+[State -3, 30, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 30
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 30 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 30, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 30
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 30 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+[State -3, 30, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 30
+triggerall = Var(54)
+trigger1 = Var(55) = 2
+value = 30 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+; 31. OverrideClsn: the box of the blow taken off
+[State -3, 31, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 31
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 0), 47.5 + Cond(Var(54), 0, 2 * 0)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 31, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 31
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 31, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 31
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 31, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 31
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 31, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 31
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 31, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 31
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 31, changed]
+type = OverrideClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 31
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 8]
+group = clsn1
+index = -1
+rect = 0, 0, 0, 0
+ignorehitpause = 1
+
+[State -3, 31, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 31
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 31 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 31, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 31
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 31 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+; 32. OverrideClsn: the box of the blow made huge, out of reach without it
+[State -3, 32, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 32
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 75), 47.5 + Cond(Var(54), 0, 2 * 40)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 32, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 32
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 32, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 32
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 32, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 32
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 32, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 32
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 32, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 32
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 32, changed]
+type = OverrideClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 32
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 8]
+group = clsn1
+index = -1
+rect = -3000, -3000, 3000, 3000
+ignorehitpause = 1
+
+[State -3, 32, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 32
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 32 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 32, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 32
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 32 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+; 33. OverrideClsn: the box of the blow replaced by the attacker's, through redirectid, on the defender's own blow box list (none armed): nothing lands
+[State -3, 33, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 33
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 75), 47.5 + Cond(Var(54), 0, 2 * 40)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 33, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 33
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 33, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 33
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 33, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 33
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 33, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 33
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 33, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 33
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 33, changed]
+type = OverrideClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 33
+triggerall = !Var(54)
+trigger1 = Var(55) = [1, 8]
+group = clsn1
+index = 0
+rect = -3000, -3000, 3000, 3000
+ignorehitpause = 1
+
+[State -3, 33, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 33
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 33 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 33, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 33
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 33 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+; 34. OverrideClsn: group none clears the overrides made before in the tick
+[State -3, 34, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 34
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 0), 47.5 + Cond(Var(54), 0, 2 * 0)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 34, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 34
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 34, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 34
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 34, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 34
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 34, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 34
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 34, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 34
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 34, changed]
+type = OverrideClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 34
+triggerall = !Var(54)
+trigger1 = Var(55) = [1, 8]
+group = clsn2
+index = -1
+rect = 0, 0, 0, 0
+ignorehitpause = 1
+
+[State -3, 34, changed]
+type = OverrideClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 34
+triggerall = !Var(54)
+trigger1 = Var(55) = [1, 8]
+group = none
+ignorehitpause = 1
+
+[State -3, 34, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 34
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 34 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 34, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 34
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 34 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+; 35. OverrideClsn: a second override of the same box wins (taken off, then made huge), out of reach without it
+[State -3, 35, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 35
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 75), 47.5 + Cond(Var(54), 0, 2 * 40)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 35, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 35
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 35, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 35
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 35, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 35
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 35, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 35
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 35, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 35
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 35, changed]
+type = OverrideClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 35
+triggerall = !Var(54)
+trigger1 = Var(55) = [1, 8]
+group = clsn2
+index = -1
+rect = 0, 0, 0, 0
+ignorehitpause = 1
+
+[State -3, 35, changed]
+type = OverrideClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 35
+triggerall = !Var(54)
+trigger1 = Var(55) = [1, 8]
+group = clsn2
+index = 0
+rect = -3000, -3000, 3000, 3000
+ignorehitpause = 1
+
+[State -3, 35, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 35
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 35 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 35, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 35
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 35 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+; 36. OverrideClsn: the rectangle given reversed (x1 > x2, y1 > y2) is put in order
+[State -3, 36, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 36
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 75), 47.5 + Cond(Var(54), 0, 2 * 40)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 36, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 36
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 36, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 36
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 36, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 36
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 36, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 36
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 36, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 36
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 36, changed]
+type = OverrideClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 36
+triggerall = !Var(54)
+trigger1 = Var(55) = [1, 8]
+group = clsn2
+index = -1
+rect = 3000, 3000, -3000, -3000
+ignorehitpause = 1
+
+[State -3, 36, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 36
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 36 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 36, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 36
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 36 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+; 37. OverrideClsn with a rectangle given by the other in its own lengths (redirectid): the box only touches the blow if they are converted
+[State -3, 37, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 37
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 75), 47.5 + Cond(Var(54), 0, 2 * 40)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 37, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 37
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 37, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 37
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 37, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 37
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 37, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 37
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 37, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 37
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 37, changed]
+type = OverrideClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 37
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 8]
+redirectid = EnemyNear, ID
+group = clsn2
+index = -1
+rect = -240, -600, -120, 0
+ignorehitpause = 1
+
+[State -3, 37, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 37
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 37 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 37, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 37
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 37 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+; 38. OverrideClsn then TransformClsn: the scale applies to the box given
+[State -3, 38, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 38
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 60), 47.5 + Cond(Var(54), 0, 2 * 20)) - CameraPos X
+y = Cond(TeamSide = 1, -170, 0)
+ignorehitpause = 1
+
+[State -3, 38, attacks]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 38
+triggerall = Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 38, the other]
+type = StateTypeSet
+triggerall = !IsHelper
+triggerall = Var(57) = 38
+triggerall = !Var(54)
+trigger1 = Var(55) = 0
+movetype = A
+ignorehitpause = 1
+
+[State -3, 38, the blow]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 38
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+value = 200
+elem = 1
+ignorehitpause = 1
+
+[State -3, 38, the HitDef]
+type = HitDef
+triggerall = !IsHelper
+triggerall = Var(57) = 38
+triggerall = Var(54)
+trigger1 = Var(55) = 1
+damage = 40, 6
+attr = S, NA
+hitflag = MAF
+guardflag = MA
+pausetime = 0, 0
+sparkno = -1
+ground.type = High
+ground.hittime = 4
+ground.velocity = -2, 0
+ignorehitpause = 1
+
+[State -3, 38, the blow ends]
+type = ChangeAnim
+triggerall = !IsHelper
+triggerall = Var(57) = 38
+triggerall = Var(54)
+trigger1 = Var(55) = 9
+value = 0
+ignorehitpause = 1
+
+[State -3, 38, changed]
+type = OverrideClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 38
+triggerall = !Var(54)
+trigger1 = Var(55) = [1, 8]
+group = clsn2
+index = -1
+rect = -400, -600, -300, 0
+ignorehitpause = 1
+
+[State -3, 38, changed]
+type = TransformClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 38
+triggerall = !Var(54)
+trigger1 = Var(55) = [1, 8]
+scale = 0.25
+ignorehitpause = 1
+
+[State -3, 38, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 38
+triggerall = Var(54)
+trigger1 = Var(55) = 12
+value = 38 * 100000 + ((EnemyNear, LifeMax) - (EnemyNear, Life)) - Score
+ignorehitpause = 1
+
+[State -3, 38, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 38
+triggerall = !Var(54)
+trigger1 = Var(55) = 12
+value = 38 * 100000 + (LifeMax - Life) - Score
+ignorehitpause = 1
+
+; 39. OverrideClsn on the size box (group size, index -1): read by ClsnOverlap, ClsnVar, P2BodyDist, and the push of the two fighters
+[State -3, 39, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 39
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 10), 47.5 + Cond(Var(54), 0, 2 * 10)) - CameraPos X
+y = 0
+ignorehitpause = 1
+
+[State -3, 39, changed]
+type = OverrideClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 39
+trigger1 = Var(55) = [1, 8]
+group = size
+index = -1
+rect = -200, -300, 200, 0
+ignorehitpause = 1
+
+[State -3, 39, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 39
+trigger1 = Var(55) = 1
+value = 39 * 100000 + (ClsnOverlap(Size, 56 + (TeamSide = 1), Size) * 100000 + floor((P2BodyDist X) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, 39, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 39
+trigger1 = Var(55) = 3
+value = 39 * 100000 + (ClsnOverlap(Size, 56 + (TeamSide = 1), Size) * 100000 + floor((P2BodyDist X) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, 39, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 39
+trigger1 = Var(55) = 5
+value = 39 * 100000 + (ClsnOverlap(Size, 56 + (TeamSide = 1), Size) * 100000 + floor((P2BodyDist X) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, 39, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 39
+trigger1 = Var(55) = 7
+value = 39 * 100000 + (ClsnOverlap(Size, 56 + (TeamSide = 1), Size) * 100000 + floor((P2BodyDist X) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, 39, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 39
+trigger1 = Var(55) = 4
+value = 39 * 100000 + (floor((ClsnVar(size, 0, front)) * 10 + 0.5) * 10000 + floor((ClsnVar(size, 0, back)) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+; 40. OverrideClsn on the size box of one fighter only: the push and P2BodyDist
+[State -3, 40, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 40
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 10), 47.5 + Cond(Var(54), 0, 2 * 10)) - CameraPos X
+y = 0
+ignorehitpause = 1
+
+[State -3, 40, changed]
+type = OverrideClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 40
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 8]
+group = size
+index = -1
+rect = -200, -300, 200, 0
+ignorehitpause = 1
+
+[State -3, 40, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 40
+trigger1 = Var(55) = 1
+value = 40 * 100000 + (ClsnOverlap(Size, 56 + (TeamSide = 1), Size) * 100000 + floor((P2BodyDist X) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, 40, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 40
+trigger1 = Var(55) = 3
+value = 40 * 100000 + (ClsnOverlap(Size, 56 + (TeamSide = 1), Size) * 100000 + floor((P2BodyDist X) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, 40, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 40
+trigger1 = Var(55) = 5
+value = 40 * 100000 + (ClsnOverlap(Size, 56 + (TeamSide = 1), Size) * 100000 + floor((P2BodyDist X) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, 40, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 40
+trigger1 = Var(55) = 7
+value = 40 * 100000 + (ClsnOverlap(Size, 56 + (TeamSide = 1), Size) * 100000 + floor((P2BodyDist X) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, 40, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 40
+trigger1 = Var(55) = 4
+value = 40 * 100000 + (floor((ClsnVar(size, 0, front)) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+; 41. OverrideClsn on the size box of the other through redirectid
+[State -3, 41, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 41
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 10), 47.5 + Cond(Var(54), 0, 2 * 10)) - CameraPos X
+y = 0
+ignorehitpause = 1
+
+[State -3, 41, changed]
+type = OverrideClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 41
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 8]
+redirectid = EnemyNear, ID
+group = size
+index = -1
+rect = -200, -300, 200, 0
+ignorehitpause = 1
+
+[State -3, 41, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 41
+trigger1 = Var(55) = 1
+value = 41 * 100000 + (ClsnOverlap(Size, 56 + (TeamSide = 1), Size) * 100000 + floor((P2BodyDist X) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, 41, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 41
+trigger1 = Var(55) = 3
+value = 41 * 100000 + (ClsnOverlap(Size, 56 + (TeamSide = 1), Size) * 100000 + floor((P2BodyDist X) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, 41, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 41
+trigger1 = Var(55) = 5
+value = 41 * 100000 + (ClsnOverlap(Size, 56 + (TeamSide = 1), Size) * 100000 + floor((P2BodyDist X) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, 41, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 41
+trigger1 = Var(55) = 7
+value = 41 * 100000 + (ClsnOverlap(Size, 56 + (TeamSide = 1), Size) * 100000 + floor((P2BodyDist X) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, 41, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 41
+trigger1 = Var(55) = 4
+value = 41 * 100000 + (floor((ClsnVar(size, 0, front)) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+; 42. OverrideClsn: size box taken off (index -1, zero) and one added past the last (index 3)
+[State -3, 42, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 42
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 10), 47.5 + Cond(Var(54), 0, 2 * 10)) - CameraPos X
+y = 0
+ignorehitpause = 1
+
+[State -3, 42, changed]
+type = OverrideClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 42
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 8]
+group = size
+index = -1
+rect = 0, 0, 0, 0
+ignorehitpause = 1
+
+[State -3, 42, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 42
+trigger1 = Var(55) = 1
+value = 42 * 100000 + (ClsnOverlap(Size, 56 + (TeamSide = 1), Size) * 100000 + floor((P2BodyDist X) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, 42, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 42
+trigger1 = Var(55) = 3
+value = 42 * 100000 + (ClsnOverlap(Size, 56 + (TeamSide = 1), Size) * 100000 + floor((P2BodyDist X) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, 42, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 42
+trigger1 = Var(55) = 5
+value = 42 * 100000 + (ClsnOverlap(Size, 56 + (TeamSide = 1), Size) * 100000 + floor((P2BodyDist X) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, 42, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 42
+trigger1 = Var(55) = 7
+value = 42 * 100000 + (ClsnOverlap(Size, 56 + (TeamSide = 1), Size) * 100000 + floor((P2BodyDist X) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, 42, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 42
+trigger1 = Var(55) = 4
+value = 42 * 100000 + (floor((ClsnVar(size, 0, front)) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+; 43. TransformClsn on the size box and the hurt box: ClsnVar of each, ClsnOverlap of the boxes
+[State -3, 43, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 43
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 10), 47.5 + Cond(Var(54), 0, 2 * 10)) - CameraPos X
+y = 0
+ignorehitpause = 1
+
+[State -3, 43, changed]
+type = TransformClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 43
+trigger1 = Var(55) = [1, 8]
+scale = 0.5, 2
+ignorehitpause = 1
+
+[State -3, 43, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 43
+trigger1 = Var(55) = 3
+value = 43 * 100000 + (floor((ClsnVar(size, 0, front)) * 10 + 0.5) * 1000 + floor((ClsnVar(size, 0, top)) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, 43, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 43
+trigger1 = Var(55) = 4
+value = 43 * 100000 + (floor((ClsnVar(clsn2, 0, front)) * 10 + 0.5) * 1000 + floor((ClsnVar(clsn2, 1, top)) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, 43, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 43
+trigger1 = Var(55) = 5
+value = 43 * 100000 + (ClsnOverlap(Clsn2, 56 + (TeamSide = 1), Clsn2) * 10 + ClsnOverlap(Size, 56 + (TeamSide = 1), Size)) - Score
+ignorehitpause = 1
+
+; 44. OverrideClsn on a hurt box, read by ClsnVar and ClsnOverlap in the same tick, by both fighters and from the other's view
+[State -3, 44, place]
+type = PosSet
+triggerall = !IsHelper
+triggerall = Var(57) = 44
+trigger1 = Var(55) = 0
+x = Cond(TeamSide = 1, -95 - Cond(Var(54), 0, 4 * 10), 47.5 + Cond(Var(54), 0, 2 * 10)) - CameraPos X
+y = 0
+ignorehitpause = 1
+
+[State -3, 44, changed]
+type = OverrideClsn
+triggerall = !IsHelper
+triggerall = Var(57) = 44
+triggerall = Var(54)
+trigger1 = Var(55) = [1, 8]
+redirectid = EnemyNear, ID
+group = clsn2
+index = 1
+rect = -50, -100, 50, -20
+ignorehitpause = 1
+
+[State -3, 44, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 44
+trigger1 = Var(55) = 3
+value = 44 * 100000 + (floor(((EnemyNear, ClsnVar(clsn2, 1, front))) * 10 + 0.5) * 1000 + floor(((EnemyNear, ClsnVar(clsn2, 1, top))) * 10 + 0.5)) - Score
+ignorehitpause = 1
+
+[State -3, 44, read]
+type = ScoreAdd
+triggerall = !IsHelper
+triggerall = Var(57) = 44
+trigger1 = Var(55) = 4
+value = 44 * 100000 + (ClsnOverlap(Clsn2, 56 + (TeamSide = 1), Clsn2) * 10 + (EnemyNear, ClsnOverlap(Clsn2, 56 + (TeamSide = 1), Clsn2))) - Score
+ignorehitpause = 1
+
+;--- the last tick of a scenario: each fighter is as before
+
+[State -3, back]
+type = VarRangeSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+first = 10
+last = 20
+value = 0
+ignorehitpause = 1
+
+[State -3, back]
+type = MapReset
+triggerall = !IsHelper
+trigger1 = Var(59)
+ignorehitpause = 1
+
+[State -3, back]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = Var(59)
+lifemax = Const(Data.Life)
+ignorehitpause = 1
+
+[State -3, back]
+type = LifeSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = LifeMax
+ignorehitpause = 1
+
+[State -3, back]
+type = RedLifeSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = LifeMax
+ignorehitpause = 1
+
+[State -3, back]
+type = PowerSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = 0
+ignorehitpause = 1
+
+[State -3, back]
+type = DizzySet
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = 0
+ignorehitpause = 1
+
+[State -3, back]
+type = GuardBreakSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = 0
+ignorehitpause = 1
+
+[State -3, back]
+type = DizzyPointsSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = DizzyPointsMax
+ignorehitpause = 1
+
+[State -3, back]
+type = GuardPointsSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = GuardPointsMax
+ignorehitpause = 1
+
+[State -3, back]
+type = AttackMulSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = 1
+ignorehitpause = 1
+
+[State -3, back]
+type = DefenceMulSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = 1
+multype = 1
+onhit = 0
+ignorehitpause = 1
+
+[State -3, back]
+type = AngleSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = 0
+ignorehitpause = 1
+
+[State -3, back]
+type = SprPriority
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = 0
+layerno = 0
+ignorehitpause = 1
+
+[State -3, back]
+type = GetHitVarSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+xvel = 0
+fall.xvel = 0
+fall.yvel = 0
+fall.envshake.time = 0
+fall = 0
+ignorehitpause = 1
+
+[State -3, back]
+type = TargetDrop
+triggerall = !IsHelper
+trigger1 = Var(59)
+ignorehitpause = 1
+
+[State -3, back]
+type = RemoveExplod
+triggerall = !IsHelper
+trigger1 = Var(59)
+ignorehitpause = 1
+
+[State -3, back]
+type = RemoveText
+triggerall = !IsHelper
+trigger1 = Var(59)
+ignorehitpause = 1
+
+[State -3, back]
+type = MoveHitReset
+triggerall = !IsHelper
+trigger1 = Var(59)
+ignorehitpause = 1
+
+[State -3, back]
+type = Turn
+triggerall = !IsHelper
+trigger1 = Var(59)
+trigger1 = Facing != Cond(TeamSide = 1, 1, -1)
+ignorehitpause = 1
+
+[State -3, back]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+x = Cond(TeamSide = 1, -280, 140) - CameraPos X
+y = 0
+ignorehitpause = 1
+
+[State -3, back]
+type = VelSet
+triggerall = !IsHelper
+trigger1 = Var(59)
+x = 0
+y = 0
+ignorehitpause = 1
+
+[State -3, back]
+type = ChangeAnim
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = 0
+ignorehitpause = 1
+
+[State -3, back]
+type = SelfState
+triggerall = !IsHelper
+trigger1 = Var(59)
+value = 9900
+ctrl = 1
+ignorehitpause = 1
+
+; Where both stand between two controllers: nothing happens there.
+[Statedef 9900]
+type = S
+movetype = I
+physics = N
+
+[State 9900, nothing]
+type = Null
+trigger1 = 0
+ignorehitpause = 1
+
+; The state a HitOverride leads to.
+[Statedef 9910]
+type = S
+movetype = I
+physics = N
+
+[State 9910, nothing]
+type = Null
+trigger1 = 0
+ignorehitpause = 1
+
+; The state its enemy is given.
+[Statedef 9920]
+type = S
+movetype = I
+physics = N
+
+[State 9920, nothing]
+type = Null
+trigger1 = 0
+ignorehitpause = 1
+
+[State 9920, a fighter in a state of the other does not run its own -3: it comes back here]
+type = SelfState
+trigger1 = Time = 2
+value = 9900
+ctrl = 1
+ignorehitpause = 1
+
+; The state asked for by ChangeState and SelfState.
+[Statedef 9930]
+type = S
+movetype = I
+physics = N
+
+[State 9930, nothing]
+type = Null
+trigger1 = 0
+ignorehitpause = 1
+
+[State 9930, a fighter in a state of the other does not run its own -3: it comes back here]
+type = SelfState
+trigger1 = Time = 2
+value = 9900
+ctrl = 1
+ignorehitpause = 1
+
+
+
