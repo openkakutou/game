@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.106.0] - 2027-01-01
+
+### Fixed
+
+- The camera of a fight counts as Ikemen GO v1.0.0's does, to the last bit, and so do the edges of the screen that stop a fighter: a character that reads its distance to them no longer finds one more or one less. Of the 97,427 recorded ticks, 97,419 have the same camera (85,263 before).
+- On a stage in depth (`topscale`), a round's first tick has the edges and the zoom of Ikemen GO v1.0.0, and a camera a character freezes still takes its ground.
+- The engine 2.156.0: a `Helper` whose state does not exist is made, and one of a negative state starts in state 0.
+
 ## [0.105.0] - 2027-01-01
 
 ### Fixed
@@ -1407,7 +1415,8 @@ Fights follow the last stable release of Ikemen GO, v1.0.0, no longer a developm
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.105.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.106.0...HEAD
+[0.106.0]: https://github.com/openkakutou/game/compare/v0.105.0...v0.106.0
 [0.105.0]: https://github.com/openkakutou/game/compare/v0.104.0...v0.105.0
 [0.104.0]: https://github.com/openkakutou/game/compare/v0.103.0...v0.104.0
 [0.103.0]: https://github.com/openkakutou/game/compare/v0.102.0...v0.103.0
