@@ -131,7 +131,7 @@ func TestMatch_AThreeDBodyIsDrawnAtTheScaleOfItsSprites(t *testing.T) {
 // What shows the same pose from the same side shares one picture; a turned body needs its own.
 func TestMatch_AThreeDBodyIsPicturedOnceForAPoseAndASide(t *testing.T) {
 	v, f := mannequinFlow(t)
-	f.Match.FighterContext(1).Drawn.FromOpponent = true
+	f.Match.FighterContext(1).Drawn.Source = evaluator.AnimSource{Anim: 1}
 	f.Match.State.Fighters[1].Facing = match.FacingRight
 	var l List
 	v.Match(&l, f)

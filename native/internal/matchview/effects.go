@@ -18,7 +18,7 @@ func (v *View) drawCasts(f *game.Flow) {
 	defer func() { v.proj.depth = standing{} }()
 	for _, c := range v.casts {
 		v.proj.depth = standing{}
-		k := Key{m.SheetOf(c.Owner), c.Group, c.Image}
+		k := Key{m.SheetOf(c.SpriteOwner), c.Group, c.Image}
 		if c.Posed.Model != nil {
 			k, _ = v.body(m, c.Owner, c.Posed)
 		} else if _, found := v.size(k); !found {
@@ -239,24 +239,32 @@ func (v *View) drawClsn(m *game.Match) {
 		facing := m.FighterState(i).Facing
 		x, y := fighterAt(m, i, v.groundY, float32(v.camX))
 		v.stand(game.StageDepth{Scale: 1, Field: m.DepthOf(i).Field}, x, y)
-		// Boxes are written in the space of the animation's character and
-		// scaled by its size.xscale and size.yscale (ClsnScale).
-		ratio, xscale, yscale := m.FighterContext(i).ClsnScale()
-		scale := [2]float64{ratio * xscale, ratio * yscale}
-		for _, b := range fr.Clsn2 {
-			v.outline(game.ClsnView(b, facing, float64(x), float64(y), scale), clsn2Colour)
+		ctx := m.FighterContext(i)
+		v.clsnShapes = game.ClsnBoxes(v.clsnShapes[:0], ctx, fr.Clsn2, 2, facing, float64(x), float64(y))
+		for _, s := range v.clsnShapes {
+			v.outline(s, clsn2Colour)
 		}
-		for _, b := range fr.Clsn1 {
-			v.outline(game.ClsnView(b, facing, float64(x), float64(y), scale), clsn1Colour)
+		v.clsnShapes = game.ClsnBoxes(v.clsnShapes[:0], ctx, fr.Clsn1, 1, facing, float64(x), float64(y))
+		for _, s := range v.clsnShapes {
+			v.outline(s, clsn1Colour)
 		}
 	}
 }
 
-// outline adds the border of rect, inside it.
-func (v *View) outline(rect game.ViewRect, c [4]float32) {
-	x, y, wd, ht := float32(rect.X), float32(rect.Y), float32(rect.W), float32(rect.H)
-	v.fill(x, y, wd, clsnLine, c)
-	v.fill(x, y+ht-clsnLine, wd, clsnLine, c)
-	v.fill(x, y+clsnLine, clsnLine, ht-2*clsnLine, c)
-	v.fill(x+wd-clsnLine, y+clsnLine, clsnLine, ht-2*clsnLine, c)
+// outline adds the border of the box s, inside it, turned as the box is.
+func (v *View) outline(s game.ClsnShape, c [4]float32) {
+	x, y, wd, ht := float32(s.Rect.X), float32(s.Rect.Y), float32(s.Rect.W), float32(s.Rect.H)
+	v.edge(s, x, y, wd, clsnLine, c)
+	v.edge(s, x, y+ht-clsnLine, wd, clsnLine, c)
+	v.edge(s, x, y+clsnLine, clsnLine, ht-2*clsnLine, c)
+	v.edge(s, x+wd-clsnLine, y+clsnLine, clsnLine, ht-2*clsnLine, c)
+}
+
+// edge adds the rectangle x, y, wd by ht, a side of the border of the box s, turned around the box's centre when the box is.
+func (v *View) edge(s game.ClsnShape, x, y, wd, ht float32, c [4]float32) {
+	side := box(x, y, x+wd, y+ht)
+	if s.Angle != 0 {
+		side = turned(side, float32(s.Centre[0]), float32(s.Centre[1]), float32(s.Angle))
+	}
+	v.rect(side, c)
 }

@@ -59,7 +59,7 @@ func TestDrawOrder_EachKindCarriesTheElementTimeIkemenGODrawsIt(t *testing.T) {
 func TestDrawScale_AFighterInAnotherCharactersAnimationIsDrawnAtItsOwnSize(t *testing.T) {
 	own := sizeScales(t, "xscale = 0.5\nyscale = 0.6\n")
 	other := sizeScales(t, "xscale = 2\nyscale = 3\n")
-	ctx := &evaluator.Context{Consts: own, AnimFromOpponent: true, StateOwner: -1, StateOwnerCharacter: evaluator.OwnerCharacter{Consts: other}}
+	ctx := &evaluator.Context{Consts: own, AnimSource: evaluator.AnimSource{Anim: 2}, AnimCharacter: evaluator.AnimCharacter{Consts: other}}
 	if got := DrawScale(ctx); !near2(got, [2]float64{0.5, 0.6}) {
 		t.Errorf("DrawScale = %v, want its own 0.5 by 0.6", got)
 	}
@@ -67,7 +67,7 @@ func TestDrawScale_AFighterInAnotherCharactersAnimationIsDrawnAtItsOwnSize(t *te
 	if got := AnimOffsetFix(ctx); !near2(got, [2]float64{4, 5}) {
 		t.Errorf("AnimOffsetFix = %v, want 4 by 5", got)
 	}
-	ctx.AnimFromOpponent = false
+	ctx.AnimSource = evaluator.AnimSource{}
 	if got := AnimOffsetFix(ctx); got != [2]float64{1, 1} {
 		t.Errorf("AnimOffsetFix of its own animation = %v, want 1 by 1", got)
 	}
@@ -78,7 +78,7 @@ func TestDrawScale_AFighterInAnotherCharactersAnimationIsDrawnAtItsOwnSize(t *te
 func TestDrawScale_TheRatioOfTheFighterItselfNotOfItsAnimation(t *testing.T) {
 	wide := evaluator.DefaultConstantsAt(640, 480)
 	narrow := evaluator.DefaultConstantsAt(320, 240)
-	ctx := &evaluator.Context{Consts: narrow, AnimFromOpponent: true, StateOwner: -1, StateOwnerCharacter: evaluator.OwnerCharacter{Consts: wide}}
+	ctx := &evaluator.Context{Consts: narrow, AnimSource: evaluator.AnimSource{Anim: 2}, AnimCharacter: evaluator.AnimCharacter{Consts: wide}}
 	if got := DrawScale(ctx); !near2(got, [2]float64{1, 1}) {
 		t.Errorf("DrawScale = %v, want the 320-wide ratio, 1", got)
 	}

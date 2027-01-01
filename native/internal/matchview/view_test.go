@@ -674,6 +674,40 @@ func TestMatch_TheClsnViewOutlinesEveryBoxWhenAskedFor(t *testing.T) {
 	}
 }
 
+// The boxes outlined are the boxes tested: a TransformClsn turns them, an OverrideClsn takes them away.
+func TestMatch_TheClsnViewFollowsTransformClsnAndOverrideClsn(t *testing.T) {
+	v, f, _ := kfmFlow(t, 60)
+	f.ClsnDisplay = true
+	blueEdges := func() (flat, slanted int) {
+		var l List
+		v.Match(&l, f)
+		for _, op := range l.Ops {
+			if op.Kind != OpRect || op.Colour != [4]float32{0, 0, 1, 1} {
+				continue
+			}
+			if op.Quad[0][1] == op.Quad[1][1] {
+				flat++
+			} else {
+				slanted++
+			}
+		}
+		return flat, slanted
+	}
+	boxes := func(slot int) int {
+		fr, _ := f.Match.AnimFrame(f.Match.Anim[slot])
+		return 4 * len(fr.Clsn2)
+	}
+	f.Match.FighterContext(0).ClsnChanges.Angle = 30
+	if flat, slanted := blueEdges(); flat != boxes(1) || slanted != boxes(0) {
+		t.Errorf("turned by 30 degrees: %d flat and %d slanted edges, want %d and %d", flat, slanted, boxes(1), boxes(0))
+	}
+	f.Match.FighterContext(0).ClsnChanges.Angle = 0
+	f.Match.FighterContext(0).ClsnChanges.Overrides = []evaluator.ClsnOverride{{Group: 2, Index: -1}}
+	if flat, slanted := blueEdges(); flat != boxes(1) || slanted != 0 {
+		t.Errorf("boxes taken away: %d flat and %d slanted edges, want %d and 0", flat, slanted, boxes(1))
+	}
+}
+
 // With the stage's shadow on, each fighter casts a shadow drawn before any
 // fighter, as two passes (what is behind darkens, the colour is subtracted)
 // only when the stage asks for the second.
@@ -864,7 +898,7 @@ func TestMatch_AGhostInAdd1DarkensWhatIsBehindItByHalf(t *testing.T) {
 // ops name its own sheet, whatever animation owner the frame comes from.
 func TestMatch_AThrownFighterIsDrawnWithItsOwnSprites(t *testing.T) {
 	v, f, _ := kfmFlow(t, 60)
-	f.Match.FighterContext(1).Drawn = evaluator.DrawnAnim{No: 0, Time: 19, FromOpponent: true}
+	f.Match.FighterContext(1).Drawn = evaluator.DrawnAnim{No: 0, Time: 19, Source: evaluator.AnimSource{Anim: 1}}
 	var l List
 	v.Match(&l, f)
 	own, others := 0, 0
@@ -883,11 +917,52 @@ func TestMatch_AThrownFighterIsDrawnWithItsOwnSprites(t *testing.T) {
 	}
 }
 
+// With spriteplayerno a fighter is drawn with the sprites of the player it names, its own animation: the ops on its
+// side name that player's sheet.
+func TestMatch_AFighterWithAnotherPlayersSpritesIsDrawnWithThem(t *testing.T) {
+	v, f, _ := kfmFlow(t, 60)
+	f.Match.FighterContext(1).Drawn = evaluator.DrawnAnim{No: 0, Time: 19, Source: evaluator.AnimSource{Sprites: 1}}
+	var l List
+	v.Match(&l, f)
+	own, others := 0, 0
+	for _, op := range l.Ops {
+		if op.Kind != OpSprite || op.Shade != ShadeTexture || op.Sprite.Group != 0 || op.Quad[0][0] <= 160 {
+			continue
+		}
+		if op.Sprite.Sheet == 1 {
+			own++
+		} else {
+			others++
+		}
+	}
+	if others == 0 || own != 0 {
+		t.Errorf("%d ops of player 2's own sheet and %d of player 1's on player 2's side, want player 1's only", own, others)
+	}
+}
+
+// The shadow of a fighter drawn with another player's sprites is cast from those sprites.
+func TestMatch_AFighterWithAnotherPlayersSpritesCastsItsShadowFromThem(t *testing.T) {
+	v, f, _ := kfmFlow(t, 60)
+	f.Match.Stage().Shadow.Intensity, f.Match.Stage().Shadow.XScale, f.Match.Stage().Shadow.YScale, f.Match.Stage().Shadow.YDelta = 96, 1, 0.3, 1
+	f.Match.FighterContext(1).Drawn = evaluator.DrawnAnim{No: 0, Time: 19, Source: evaluator.AnimSource{Sprites: 1}}
+	var l List
+	v.Match(&l, f)
+	shadows := map[int]int{}
+	for _, op := range l.Ops {
+		if op.Kind == OpSprite && op.Shade == ShadeAddPass && op.Blend == game.BlendNormal && op.Sprite.Sheet >= 0 {
+			shadows[op.Sprite.Sheet]++
+		}
+	}
+	if shadows[0] != 2 || shadows[1] != 0 {
+		t.Errorf("shadows by sheet = %v, want both from player 1's sprites", shadows)
+	}
+}
+
 // The shadow of a thrown fighter is cast from its own sprites too.
 func TestMatch_AThrownFightersShadowIsCastFromItsOwnSprites(t *testing.T) {
 	v, f, _ := kfmFlow(t, 60)
 	f.Match.Stage().Shadow.Intensity, f.Match.Stage().Shadow.XScale, f.Match.Stage().Shadow.YScale, f.Match.Stage().Shadow.YDelta = 96, 1, 0.3, 1
-	f.Match.FighterContext(1).Drawn = evaluator.DrawnAnim{No: 0, Time: 19, FromOpponent: true}
+	f.Match.FighterContext(1).Drawn = evaluator.DrawnAnim{No: 0, Time: 19, Source: evaluator.AnimSource{Anim: 1}}
 	var l List
 	v.Match(&l, f)
 	shadows := map[int]int{}

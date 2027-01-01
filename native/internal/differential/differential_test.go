@@ -18,6 +18,7 @@ import (
 	"testing/fstest"
 
 	enginediff "github.com/openkakutou/engine/v2/differential"
+	"github.com/openkakutou/engine/v2/hitdetect"
 	"github.com/openkakutou/engine/v2/input"
 
 	"github.com/openkakutou/game/native/internal/game"
@@ -790,5 +791,44 @@ func TestReference_TheGoEffectsAreTheGames(t *testing.T) {
 		if !bytes.Equal(kept, shipped) {
 			t.Errorf("%s is not the game's: copy common/gofx to %s/common/gofx", name, referenceDir)
 		}
+	}
+}
+
+// A match whose characters change no box is shown the boxes as before: on every tick of the recorded kfm-mirror the boxes
+// drawn are those of the frame, at the size of its character, turned by nothing.
+func TestClsnBoxes_OfARecordedMatchAreTheFramesBoxesUnturned(t *testing.T) {
+	m, err := enginediff.LoadMatch(filepath.Join(matchesDir, "kfm-mirror"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	drawn := 0
+	err = play(m, os.DirFS(referenceDir), func(tick int, _ [2]input.TickInput, match *game.Match) {
+		for slot := range 2 {
+			fr, ok := match.AnimFrame(match.Anim[slot])
+			if !ok {
+				continue
+			}
+			facing := match.FighterState(slot).Facing
+			ratio, xscale, yscale := match.FighterContext(slot).ClsnScale()
+			scale := [2]float64{ratio * xscale, ratio * yscale}
+			shapes := game.ClsnBoxes(nil, match.FighterContext(slot), fr.Clsn2, 2, facing, 160, 200)
+			if len(shapes) != len(fr.Clsn2) {
+				t.Fatalf("tick %d, slot %d: %d boxes drawn, want the frame's %d", tick, slot, len(shapes), len(fr.Clsn2))
+			}
+			for i, b := range fr.Clsn2 {
+				edges := hitdetect.Edges{Left: float64(b.Left), Top: float64(b.Top), Right: float64(b.Right), Bottom: float64(b.Bottom)}
+				want := game.ClsnShape{Rect: game.ClsnView(edges, facing, 160, 200, scale), Centre: [2]float64{160, 200}}
+				if shapes[i] != want {
+					t.Fatalf("tick %d, slot %d, box %d: %+v, want %+v", tick, slot, i, shapes[i], want)
+				}
+				drawn++
+			}
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if drawn == 0 {
+		t.Fatal("no box was drawn, the comparison proves nothing")
 	}
 }

@@ -31,7 +31,7 @@ func throwKfm(t *testing.T) *Match {
 		if err := m.Step([2]input.TickInput{in, {}}); err != nil {
 			t.Fatalf("tick %d: %v", n+1, err)
 		}
-		if m.runtimes[match.SideP2].Context.AnimFromOpponent {
+		if !m.runtimes[match.SideP2].Context.AnimIsOwn() {
 			return m
 		}
 	}

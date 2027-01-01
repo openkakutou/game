@@ -137,7 +137,7 @@ func TestMatch_AnimOwnerFollowsChangeAnim2(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.runtimes[1].Context.AnimFromOpponent = true
+	m.runtimes[1].Context.AnimSource = evaluator.AnimSource{Anim: 1}
 	m.syncAnim()
 	if m.Anim[0].Owner != 0 || m.Anim[1].Owner != 0 {
 		t.Errorf("animations = %+v, want P1 owning both", m.Anim)

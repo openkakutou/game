@@ -170,11 +170,8 @@ func (m *Match) DrawnAnim(slot int) Anim {
 // drawnAnim is the animation the fighter or helper of ctx, on slot's side, is
 // drawn with.
 func (m *Match) drawnAnim(slot int, ctx *evaluator.Context) Anim {
-	owner := slot
-	if ctx.Drawn.FromOpponent {
-		owner = m.opponentSlot(slot)
-	}
-	return Anim{No: ctx.Drawn.No, Time: ctx.Drawn.Time, Owner: owner, Sprites: ctx.SpriteRemaps}
+	source := ctx.Drawn.Source
+	return Anim{No: ctx.Drawn.No, Time: ctx.Drawn.Time, Owner: source.AnimSlot(slot), SpriteOwner: source.SpriteSlot(slot), Sprites: ctx.SpriteRemaps}
 }
 
 // Posed is a character's 3D model in a pose: the slot of the character whose model it is, the clip and the tick of the

@@ -60,18 +60,18 @@ func (v *View) drawPass(f *game.Flow, pass game.DrawPass) {
 			c := &m.Helpers(d.Slot)[d.Index].Context
 			at := angleDrawn(d.Pos, c.Facing, c)
 			at.tint = m.HelperTint(d.Slot, d.Index)
-			at.remaps = m.HelperRemaps(d.Slot, d.Index)
+			at.remaps = m.HelperDrawnRemaps(d.Slot, d.Index, d.SpriteOwner)
 			at.offsetFix = d.OffsetFix
 			at.trans, at.alpha = d.Trans, d.TransAlpha
 			if !d.Hidden {
-				v.drawOwnAnim(m, d.Slot, game.Anim{No: d.Anim, Time: d.AnimTime, Owner: d.AnimOwner, Sprites: d.Sprites}, at, v.groundY, camX)
+				v.drawOwnAnim(m, d.Slot, game.Anim{No: d.Anim, Time: d.AnimTime, Owner: d.AnimOwner, SpriteOwner: d.SpriteOwner, Sprites: d.Sprites}, at, v.groundY, camX)
 			}
 		case game.DrawProjectile:
 			at := unscaled(d.Pos, d.Facing, d.Scale)
 			at.angle = d.Angle
 			at.tint = m.ProjectileTint(d.Slot)
 			at.remaps = m.FighterRemaps(d.Slot)
-			v.drawOwnAnim(m, d.Slot, game.Anim{No: d.Anim, Time: d.AnimTime, Owner: d.Slot}, at, v.groundY, camX)
+			v.drawOwnAnim(m, d.Slot, game.Anim{No: d.Anim, Time: d.AnimTime, Owner: d.Slot, SpriteOwner: d.Slot}, at, v.groundY, camX)
 		case game.DrawExplod:
 			v.drawExplod(m, d, m.Explods(d.Slot)[d.Index])
 		case game.DrawSpark:
@@ -109,8 +109,8 @@ func (v *View) standDrawn(m *game.Match, d game.Drawn) {
 }
 
 // drawOwnAnim adds the animation anim (its frames are the animations of
-// anim.Owner's character, a helper's ChangeAnim2 the opponent's) at a world
-// position and facing, with the sprites of the fighter in slot.
+// anim.Owner's character) at a world position and facing, with the sprites of
+// anim.SpriteOwner; slot is the fighter it belongs to.
 func (v *View) drawOwnAnim(m *game.Match, slot int, anim game.Anim, at placed, groundY, camX float32) {
 	if m.Fighter(slot) == nil {
 		return
@@ -119,7 +119,7 @@ func (v *View) drawOwnAnim(m *game.Match, slot int, anim game.Anim, at placed, g
 	if !ok {
 		return
 	}
-	k, size, found := v.shown(m, slot, anim.Owner, fr, at.facing)
+	k, size, found := v.shown(m, slot, anim, fr, at.facing)
 	if !found {
 		return
 	}

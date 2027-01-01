@@ -11,12 +11,14 @@ import (
 const maxAfterImageLength = 60
 
 // Anim is a fighter's animation as drawn: its number, the ticks elapsed in
-// it (engine Context.AnimElapsed) and the slot whose animations and sprites
-// it is drawn from -- the fighter's own, or its opponent's when it shows
-// the thrower's (ChangeAnim2 in a custom state).
+// it (engine Context.AnimElapsed) and the slots whose animations (Owner) and
+// sprites (SpriteOwner) it is drawn from -- the fighter's own, or another
+// player's (ChangeAnim, ChangeAnim2).
 type Anim struct {
 	No, Time int
 	Owner    int
+	// SpriteOwner is the slot whose sprites draw it (and whose palette, see Match.drawnRemaps): the fighter's own unless spriteplayerno names another.
+	SpriteOwner int
 	// Sprites are the sprites shown in place of those it names (RemapSprite), nil for none.
 	Sprites *evaluator.SpriteRemaps
 }

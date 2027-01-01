@@ -205,6 +205,20 @@ func TestTraining_FighterNotHitForOneSecondGetsItsLifeBack(t *testing.T) {
 	}
 }
 
+// data/training.zss:31 refills with lifeSet{value: lifeMax}, the life max the fighter has now (v1.0.0).
+func TestTraining_RefillsToTheLifeMaxNowNotTheOneTheRoundStartedWith(t *testing.T) {
+	m := trainingMatch(t, true)
+	m.runtimes[0].Context.LifeMax = 3 * DefaultHealth // as ModifyPlayer lifemax sets it
+	setHealth(m, 0, 0)
+	stepN(t, m, 1)
+	if got := m.State.Fighters[0].Health; got != 3*DefaultHealth {
+		t.Errorf("health = %d, want the life max now, %d", got, 3*DefaultHealth)
+	}
+	if got := m.runtimes[0].Context.Health; got != 3*DefaultHealth {
+		t.Errorf("runtime health = %d, want %d", got, 3*DefaultHealth)
+	}
+}
+
 func TestTraining_AHitRestartsTheOneSecondWait(t *testing.T) {
 	m := trainingMatch(t, true)
 	setHealth(m, 1, 600)

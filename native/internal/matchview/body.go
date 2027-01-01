@@ -22,22 +22,22 @@ type Body struct {
 	posed         game.Posed
 }
 
-// shown is the sprite the fighter of slot shows for the frame fr of an animation of owner's character, facing facing:
-// its own sprite of that number, or the picture of the owner's model in the frame's pose. It reports false when there is
-// nothing to show.
-func (v *View) shown(m *game.Match, slot, owner int, fr game.ShownFrame, facing match.Facing) (Key, Size, bool) {
+// shown is the sprite the fighter of slot shows for the frame fr of the animation anim, facing facing: the sprite of that
+// number of anim.SpriteOwner's sheet, or the picture of the animation owner's model in the frame's pose. It reports false
+// when there is nothing to show.
+func (v *View) shown(m *game.Match, slot int, anim game.Anim, fr game.ShownFrame, facing match.Facing) (Key, Size, bool) {
 	if fr.Pose != nil {
-		posed, found := m.Posed(owner, fr.Frame, facing)
+		posed, found := m.Posed(anim.Owner, fr.Frame, facing)
 		if !found {
 			return Key{}, Size{}, false
 		}
 		k, size := v.body(m, slot, posed)
 		return k, size, true
 	}
-	if fr.IsBlank() || m.Fighter(slot) == nil {
+	if fr.IsBlank() || m.Fighter(anim.SpriteOwner) == nil {
 		return Key{}, Size{}, false
 	}
-	k := Key{m.SheetOf(slot), fr.Group, fr.Image}
+	k := Key{m.SheetOf(anim.SpriteOwner), fr.Group, fr.Image}
 	size, found := v.size(k)
 	return k, size, found && size.HasAxis
 }

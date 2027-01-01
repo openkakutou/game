@@ -1,0 +1,27 @@
+; brakk with probe-borrow.cns: see it
+
+[Info]
+name = "Brakk"
+displayname = "Brakk"
+versiondate = 12,30,2026
+mugenversion = 1.0
+ikemenversion = 1.0
+author = "OpenKakutou"
+pal.defaults = 1,2
+localcoord = 1280,960
+
+[Files]
+cmd = brakk.cmd
+cns = brakk.cns
+st = brakk.cns
+st1 = probe-borrow.cns
+stcommon = common1.cns
+sprite = brakk.sff
+anim = brakk.air
+sound = brakk.snd
+
+[Palette Keymap]
+x = 1
+y = 2
+a = 1
+b = 2

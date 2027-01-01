@@ -9,7 +9,8 @@ import (
 // drawFighter adds the fighter d stands for: its sprite or the picture of its 3D body, a
 // placeholder when it has nothing to show, or nothing for a blank frame. The
 // frame is the animation owner's (a thrown fighter shows its thrower's), the
-// sprite and its axis the fighter's own, drawn at its own size (Ikemen GO
+// sprite and its axis the sprite owner's (the fighter's own unless spriteplayerno
+// names another), drawn at the fighter's own size (Ikemen GO
 // changeAnimEx, char.go:5005-5044, cueDraw, 13508-13567).
 func (v *View) drawFighter(f *game.Flow, d game.Drawn) {
 	if d.Hidden {
@@ -20,19 +21,19 @@ func (v *View) drawFighter(f *game.Flow, d game.Drawn) {
 	camX := float32(v.camX)
 	fs := m.FighterState(i)
 	sx, sy := fighterAt(m, i, v.groundY, camX)
-	anim := game.Anim{No: d.Anim, Time: d.AnimTime, Owner: d.AnimOwner, Sprites: d.Sprites}
+	anim := game.Anim{No: d.Anim, Time: d.AnimTime, Owner: d.AnimOwner, SpriteOwner: d.SpriteOwner, Sprites: d.Sprites}
 	fr, hasFrame := m.AnimFrame(anim)
 	var k Key
 	var size Size
 	hasSprite := false
 	if hasFrame {
-		k, size, hasSprite = v.shown(m, i, d.AnimOwner, fr, fs.Facing)
+		k, size, hasSprite = v.shown(m, i, anim, fr, fs.Facing)
 	}
 	switch fighterDrawn(hasFrame && !game.ShowsBody(fr.Frame), hasSprite) {
 	case drawSprite:
 		at := angleDrawn(d.Pos, fs.Facing, m.FighterContext(i))
 		p := fr.Place(size.byHeader(), fs.Facing, at.scale, at.angle, d.OffsetFix)
-		v.looked(k, m.FighterRemaps(i), sx, sy, p, lookOf(d.Trans, d.TransAlpha, fr, m.FighterTint(i)))
+		v.looked(k, m.FighterDrawnRemaps(i, d.SpriteOwner), sx, sy, p, lookOf(d.Trans, d.TransAlpha, fr, m.FighterTint(i)))
 	case drawPlaceholder: // no sprite available: a placeholder body keeps the fighter visible
 		v.drawPlaceholder(i, sx, sy)
 	}
@@ -61,8 +62,8 @@ func (v *View) drawPlaceholder(slot int, x, y float32) {
 // sprite's shape.
 func (v *View) drawGhost(m *game.Match, d game.Drawn) {
 	g := m.GhostOf(d)
-	// A ghost of a thrown fighter is drawn from the thrower's animation and the
-	// fighter's own sprites, as the fighter is, at the element the fighter showed.
+	// A ghost is drawn from the animation and the sprites the fighter showed, at the
+	// element it showed.
 	if m.Fighter(d.Slot) == nil {
 		return
 	}
@@ -70,7 +71,7 @@ func (v *View) drawGhost(m *game.Match, d game.Drawn) {
 	if !ok {
 		return
 	}
-	k, size, found := v.shown(m, d.Slot, g.Anim.Owner, fr, g.Facing)
+	k, size, found := v.shown(m, d.Slot, g.Anim, fr, g.Facing)
 	if !found {
 		return
 	}
@@ -189,7 +190,7 @@ func (v *View) drawExplod(m *game.Match, d game.Drawn, e engine.Explod) {
 		at.scale[1] /= scl
 		v.drawEffect(SheetCommon, m.CommonAnimations(), d.Anim, d.AnimTime, at, groundY, explodX)
 	default:
-		v.drawOwnAnim(m, slot, game.Anim{No: d.Anim, Time: d.AnimTime, Owner: slot}, at, groundY, explodX)
+		v.drawOwnAnim(m, slot, game.Anim{No: d.Anim, Time: d.AnimTime, Owner: slot, SpriteOwner: slot}, at, groundY, explodX)
 	}
 	v.proj = kept
 }

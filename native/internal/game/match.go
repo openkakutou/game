@@ -408,12 +408,8 @@ type Match struct {
 	// member over that percentage of its life is a clutch win.
 	ClutchThreshold int
 	// LifeMax is each fighter's life, its character's [Data] life (Ikemen GO
-	// lifeMax): the life a round starts with and the bars' full length.
+	// lifeMax): the life a round starts with. The bars' full length is LifeMaxOf.
 	LifeMax [2]int
-	// PowerMax is each fighter's power cap, its character's [Data] power
-	// (Ikemen GO powerMax, engine Context.PowerMax): the power bars' full
-	// length.
-	PowerMax [2]int
 	// Sparks are the hit sparks being shown.
 	Sparks Sparks
 	// Zoom is the effect of the Zoom controller on the picture.
@@ -482,10 +478,10 @@ type Match struct {
 	trainingTicks int
 	// inSuperPause is that a SuperPause held the tick shown (see Brightness).
 	inSuperPause bool
-	// Training life tracking, per side: the full life, the life seen last
-	// tick, and the ticks it has stayed the same.
-	maxHealth, lastHealth, quiet [2]int
-	cues                         []Cue // PlaySnd events not yet drained
+	// Training life tracking, per side: the life seen last tick, and the
+	// ticks it has stayed the same.
+	lastHealth, quiet [2]int
+	cues              []Cue // PlaySnd events not yet drained
 	// voices are the fighters' sounds that may still play, voiceGains how loud each is, lastVoice the ID of the last.
 	voices       []voice
 	voiceGains   []VoiceGain
@@ -570,9 +566,6 @@ func NewMatch(p1, p2 *Fighter, st *stage.Stage, setup Setup) (*Match, error) {
 	if err := m.reset(1); err != nil {
 		return nil, err
 	}
-	for i := range m.runtimes {
-		m.PowerMax[i] = m.runtimes[i].Context.PowerMax()
-	}
 	m.startPalRemaps()
 	m.applyStart()
 	m.trackLife()
@@ -608,32 +601,33 @@ func (m *Match) ResetPositions() error {
 	return nil
 }
 
-// trackLife takes the fighters' life now as their full life, for training.
+// trackLife takes the fighters' life now as the life to watch for a hit, for training.
 func (m *Match) trackLife() {
 	for i := range m.State.Fighters {
-		m.maxHealth[i] = m.State.Fighters[i].Health
-		m.lastHealth[i] = m.maxHealth[i]
+		m.lastHealth[i] = m.State.Fighters[i].Health
 		m.quiet[i] = 0
 	}
 }
 
 // refillLife is a training tick's life rule: a fighter at zero life, or short
 // of life and not hit for TrainingRefillTicks (its life unchanged), gets its
-// full life back, in the state and in the state machine's context.
+// full life back, in the state and in the state machine's context. Full is the life max the fighter has now, as
+// lifeSet{value: lifeMax} of v1.0.0's data/training.zss:31 gives, not the one the round started with.
 func (m *Match) refillLife() {
 	for i := range m.State.Fighters {
 		health := m.State.Fighters[i].Health
+		full := m.LifeMaxOf(i)
 		if health != m.lastHealth[i] {
 			m.lastHealth[i], m.quiet[i] = health, 0
 		} else {
 			m.quiet[i]++
 		}
-		if health > 0 && (health >= m.maxHealth[i] || m.quiet[i] < TrainingRefillTicks) {
+		if health > 0 && (health >= full || m.quiet[i] < TrainingRefillTicks) {
 			continue
 		}
-		m.State.Fighters[i].Health = m.maxHealth[i]
-		m.runtimes[i].Context.Health = m.maxHealth[i]
-		m.lastHealth[i], m.quiet[i] = m.maxHealth[i], 0
+		m.State.Fighters[i].Health = full
+		m.runtimes[i].Context.Health = full
+		m.lastHealth[i], m.quiet[i] = full, 0
 	}
 }
 
@@ -792,7 +786,7 @@ func (m *Match) roundError(err error) error {
 func (m *Match) applyStart() {
 	for i, start := range m.Setup.Start {
 		if start.Life > 0 {
-			life := min(start.Life, m.LifeMax[i]) // Clamp(ocd.life, 0, lifeMax), system.go:4419
+			life := min(start.Life, m.StartingLifeMaxOf(i)) // Clamp(ocd.life, 0, lifeMax), system.go:4419
 			m.fighterState(i).Health = life
 			m.runtime(i).Context.Health = life
 		}
@@ -812,7 +806,7 @@ func (m *Match) applyStart() {
 	}
 	for slot := 2; slot < match.MaxPlayers; slot++ {
 		if m.Setup.MateLife[slot] > 0 && m.Present(slot) {
-			life := min(m.Setup.MateLife[slot], m.LifeMaxOf(slot))
+			life := min(m.Setup.MateLife[slot], m.StartingLifeMaxOf(slot))
 			m.fighterState(slot).Health = life
 			m.runtime(slot).Context.Health = life
 		}
@@ -859,11 +853,8 @@ func (m *Match) syncAnim() {
 			continue
 		}
 		ctx := &m.runtime(slot).Context
-		owner := slot
-		if ctx.AnimFromOpponent {
-			owner = m.opponentSlot(slot)
-		}
-		m.Anim[slot] = Anim{No: ctx.Anim, Time: ctx.AnimElapsed, Owner: owner, Sprites: ctx.SpriteRemaps}
+		source := ctx.AnimSource
+		m.Anim[slot] = Anim{No: ctx.Anim, Time: ctx.AnimElapsed, Owner: source.AnimSlot(slot), SpriteOwner: source.SpriteSlot(slot), Sprites: ctx.SpriteRemaps}
 	}
 }
 
@@ -953,7 +944,8 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 			// not count (v1.0.0, char.go:12641-12642, 12935, 13004).
 			leavesHitPause := inHitPause[slot] && ctx.HitPauseTime == 0
 			scale, angle := AngleDrawn(ctx, st.Facing)
-			m.AfterImages[slot].Record(Ghost{Anim: m.DrawnAnim(slot), Position: movedBy(drawnPosition(ctx), drawingOffset(ctx)), Scale: scale, Angle: angle, OffsetFix: AnimOffsetFix(ctx), Facing: st.Facing, Priority: ctx.SprPriority - 2, Remaps: ctx.PalRemaps, Undarkened: ctx.UndarkenedTime > 0}, held[slot] || leavesHitPause)
+			drawn := m.DrawnAnim(slot)
+			m.AfterImages[slot].Record(Ghost{Anim: drawn, Position: movedBy(drawnPosition(ctx), drawingOffset(ctx)), Scale: scale, Angle: angle, OffsetFix: AnimOffsetFix(ctx), Facing: st.Facing, Priority: ctx.SprPriority - 2, Remaps: m.drawnRemaps(slot, ctx.PalRemaps, drawn.SpriteOwner, takesOwnersPalette), Undarkened: ctx.UndarkenedTime > 0}, held[slot] || leavesHitPause)
 		}
 	}
 	m.Sparks.Add(events, sources)
@@ -1244,7 +1236,7 @@ func DrawScale(ctx *evaluator.Context) [2]float64 {
 // airOffsetFix, char.go:13556-13567), where the sprite itself is drawn at the
 // fighter's own size. 1 by 1 for a fighter in its own animation.
 func AnimOffsetFix(ctx *evaluator.Context) [2]float64 {
-	if !ctx.AnimFromOpponent {
+	if ctx.AnimIsOwn() {
 		return [2]float64{1, 1}
 	}
 	own := DrawScale(ctx)

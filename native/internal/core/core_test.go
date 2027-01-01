@@ -132,11 +132,11 @@ func TestSnapshot_ShowsTheMatchTheFlowPlays(t *testing.T) {
 // carries the character's life and power caps.
 func TestSnapshot_CarriesEachFightersLifeAndPowerMaxima(t *testing.T) {
 	c, _ := matchOn(t, "stages/close.def")
-	c.flow.flow.Match.LifeMax[1], c.flow.flow.Match.PowerMax[1] = 1200, 5000
+	c.flow.flow.Match.LifeMax[1] = 1200
 	f := frame(t, c, `{}`)
 	p1, p2 := fighterOf(t, f, 0), fighterOf(t, f, 1)
-	if p1["lifeMax"] != 1000.0 || p1["powerMax"] != 3000.0 || p2["lifeMax"] != 1200.0 || p2["powerMax"] != 5000.0 {
-		t.Errorf("maxima = %v/%v, %v/%v; want 1000/3000, 1200/5000", p1["lifeMax"], p1["powerMax"], p2["lifeMax"], p2["powerMax"])
+	if p1["lifeMax"] != 1000.0 || p1["powerMax"] != 3000.0 || p2["lifeMax"] != 1200.0 || p2["powerMax"] != 3000.0 {
+		t.Errorf("maxima = %v/%v, %v/%v; want 1000/3000, 1200/3000", p1["lifeMax"], p1["powerMax"], p2["lifeMax"], p2["powerMax"])
 	}
 }
 

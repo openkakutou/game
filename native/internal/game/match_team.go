@@ -161,7 +161,6 @@ func (m *Match) syncTeam() {
 		}
 		if slot < 2 {
 			m.LifeMax[slot] = ts.LifeMax[slot]
-			m.PowerMax[slot] = rt.Context.PowerMax()
 		}
 		m.fighterAnims[slot] = animationsOf(m.Fighter(slot))
 	}
@@ -308,10 +307,8 @@ func (m *Match) Shown(side int) int {
 	return side
 }
 
-// opponentSlot is the fighter that shows its animations when slot's own is
-// its opponent's (ChangeAnim2): the first of the other side in the fight.
-// shortcut: the engine's own P2 is not exposed, the thrower of a team match
-// may be another member than this one.
+// opponentSlot is the first fighter of the side against slot's that is in the
+// fight.
 func (m *Match) opponentSlot(slot int) int {
 	side := 1 - SideOfSlot(slot)
 	for s := side; s < match.MaxPlayers; s += 2 {
@@ -330,21 +327,29 @@ func (m *Match) fighterState(slot int) *match.FighterState {
 	return &m.State.Fighters[slot]
 }
 
-// LifeMaxOf is the life the fighter in slot starts a round with, its bar's
-// full length; LifeMax holds the first member of each side's.
-func (m *Match) LifeMaxOf(slot int) int {
+// StartingLifeMaxOf is the life max the fighter in slot starts a round with (v1.0.0, system.go:4300); LifeMax holds
+// the first member of each side's.
+func (m *Match) StartingLifeMaxOf(slot int) int {
 	if m.team != nil && slot >= len(m.LifeMax) {
 		return m.team.Match.State.LifeMax[slot]
 	}
 	return m.LifeMax[slot]
 }
 
-// PowerMaxOf is the power cap of the fighter in slot; PowerMax holds the first
-// member of each side's.
-func (m *Match) PowerMaxOf(slot int) int {
-	if slot < len(m.PowerMax) {
-		return m.PowerMax[slot]
+// LifeMaxOf is the life max the fighter in slot has now, the length of its bar (v1.0.0, fightscreen.go:546, 673-674):
+// the one it started the round with, until ModifyPlayer lifemax changes it. The change lasts: v1.0.0 keeps it in the
+// next rounds (testdata/differential/probe-max).
+func (m *Match) LifeMaxOf(slot int) int {
+	now := m.runtime(slot).Context.LifeMax
+	if now > 0 {
+		return now
 	}
+	return m.StartingLifeMaxOf(slot)
+}
+
+// PowerMaxOf is the power cap the fighter in slot has now, the length of its bar (v1.0.0, fightscreen.go:1000): its
+// [Data] power, until ModifyPlayer powermax changes it.
+func (m *Match) PowerMaxOf(slot int) int {
 	return m.runtime(slot).Context.PowerMax()
 }
 

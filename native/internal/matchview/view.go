@@ -175,6 +175,8 @@ type View struct {
 	// what the match draws in order (Match.DrawOrder).
 	casts []game.Cast
 	order []game.Drawn
+	// clsnShapes is the buffer of the boxes of one group of a fighter (game.ClsnBoxes).
+	clsnShapes []game.ClsnShape
 
 	// The frame being composed: the list, the projection every quad goes
 	// through, the match's camera in view pixels and the fighters' ground line.

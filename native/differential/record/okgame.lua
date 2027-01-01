@@ -138,6 +138,8 @@ local shown = false
 local function turn()
 	if not shown then
 		shown = true
+		-- OK_BOXES shows the hit and hurt boxes (video.sh -boxes).
+		if os.getenv('OK_BOXES') == '1' then toggleClsnDisplay(true) end
 		loadDebugStatus('okgameDrawn')
 		toggleDebugDisplay(true)
 	end

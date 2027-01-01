@@ -1,0 +1,214 @@
+; The largest life and the largest power changed during a round (ModifyPlayer lifemax and powermax), and what the next
+; round starts with: Ikemen GO v1.0.0 plays it, and the game must. Var(56) is the tick of the fight, 1 when it starts. In the
+; first round player 1 acts from tick 10, player 2 from tick 70, on itself then on the other; player 1 then beats player 2. In the
+; second round both only ask for more life and more power than they may have, before player 1 wins again. The score holds
+; LifeMax * 10000 + PowerMax at all times; the life and the power are in the trace. NAME-probe-max.def adds this file.
+
+[Statedef -3]
+
+[State -3, no intro]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = RoundState < 2
+trigger1 = StateNo = 191
+value = 0
+ignorehitpause = 1
+
+[State -3, before the fight]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = RoundState < 2
+v = 56
+value = 0
+ignorehitpause = 1
+
+[State -3, the tick of the fight]
+type = VarAdd
+triggerall = !IsHelper
+trigger1 = RoundState = 2
+v = 56
+value = 1
+ignorehitpause = 1
+
+[State -3, stands still]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = Var(56) = 1
+value = 9400
+ignorehitpause = 1
+
+[State -3, a larger life]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = RoundNo = 1 && Var(56) = 10 + (PlayerNo - 1) * 60
+lifemax = 1500 - PlayerNo * 50
+ignorehitpause = 1
+
+[State -3, fills it]
+type = LifeAdd
+triggerall = !IsHelper
+trigger1 = RoundNo = 1 && Var(56) = 14 + (PlayerNo - 1) * 60
+value = 900
+ignorehitpause = 1
+
+[State -3, a smaller one, under its life]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = RoundNo = 1 && Var(56) = 18 + (PlayerNo - 1) * 60
+lifemax = 600
+ignorehitpause = 1
+
+[State -3, asks for more]
+type = LifeSet
+triggerall = !IsHelper
+trigger1 = RoundNo = 1 && Var(56) = 22 + (PlayerNo - 1) * 60
+value = 1000
+ignorehitpause = 1
+
+[State -3, the other's life]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = RoundNo = 1 && Var(56) = 26 + (PlayerNo - 1) * 60
+lifemax = 1200 + PlayerNo * 10
+redirectid = EnemyNear, ID
+ignorehitpause = 1
+
+[State -3, fills it, the other]
+type = LifeSet
+triggerall = !IsHelper
+trigger1 = RoundNo = 1 && Var(56) = 28 + (PlayerNo - 1) * 60
+value = 1300
+redirectid = EnemyNear, ID
+ignorehitpause = 1
+
+[State -3, a larger power]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = RoundNo = 1 && Var(56) = 30 + (PlayerNo - 1) * 60
+powermax = 5000 + PlayerNo * 100
+ignorehitpause = 1
+
+[State -3, a power]
+type = PowerSet
+triggerall = !IsHelper
+trigger1 = RoundNo = 1 && Var(56) = 32 + (PlayerNo - 1) * 60
+value = 4500
+ignorehitpause = 1
+
+[State -3, asks for more power]
+type = PowerAdd
+triggerall = !IsHelper
+trigger1 = RoundNo = 1 && Var(56) = 34 + (PlayerNo - 1) * 60
+value = 1000
+ignorehitpause = 1
+
+[State -3, a smaller power, under what it has]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = RoundNo = 1 && Var(56) = 38 + (PlayerNo - 1) * 60
+powermax = 2000
+ignorehitpause = 1
+
+[State -3, asks for more power again]
+type = PowerSet
+triggerall = !IsHelper
+trigger1 = RoundNo = 1 && Var(56) = 42 + (PlayerNo - 1) * 60
+value = 3000
+ignorehitpause = 1
+
+[State -3, the other's power]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = RoundNo = 1 && Var(56) = 46 + (PlayerNo - 1) * 60
+powermax = 4000 + PlayerNo * 100
+redirectid = EnemyNear, ID
+ignorehitpause = 1
+
+[State -3, fills it, the power of the other]
+type = PowerSet
+triggerall = !IsHelper
+trigger1 = RoundNo = 1 && Var(56) = 48 + (PlayerNo - 1) * 60
+value = 6000
+redirectid = EnemyNear, ID
+ignorehitpause = 1
+
+[State -3, beats the other]
+type = LifeSet
+triggerall = !IsHelper
+trigger1 = RoundNo = 1 && PlayerNo = 1 && Var(56) = 138
+value = 100
+redirectid = EnemyNear, ID
+ignorehitpause = 1
+
+[State -3, at the end of the time]
+type = RoundTimeSet
+triggerall = !IsHelper
+trigger1 = RoundNo = 1 && PlayerNo = 1 && Var(56) = 140
+value = 0
+ignorehitpause = 1
+
+[State -3, 2nd round, one life more]
+type = LifeAdd
+triggerall = !IsHelper
+trigger1 = RoundNo = 2 && Var(56) = 10
+value = 1
+ignorehitpause = 1
+
+[State -3, 2nd round, more life than it may]
+type = LifeSet
+triggerall = !IsHelper
+trigger1 = RoundNo = 2 && Var(56) = 20
+value = 1400
+ignorehitpause = 1
+
+[State -3, 2nd round, one power more]
+type = PowerAdd
+triggerall = !IsHelper
+trigger1 = RoundNo = 2 && Var(56) = 30
+value = 1
+ignorehitpause = 1
+
+[State -3, 2nd round, more power than it may]
+type = PowerSet
+triggerall = !IsHelper
+trigger1 = RoundNo = 2 && Var(56) = 40
+value = 9000
+ignorehitpause = 1
+
+[State -3, 2nd round, beats the other]
+type = LifeSet
+triggerall = !IsHelper
+trigger1 = RoundNo = 2 && PlayerNo = 1 && Var(56) = 58
+value = 100
+redirectid = EnemyNear, ID
+ignorehitpause = 1
+
+[State -3, 2nd round, at the end of the time]
+type = RoundTimeSet
+triggerall = !IsHelper
+trigger1 = RoundNo = 2 && PlayerNo = 1 && Var(56) = 60
+value = 0
+ignorehitpause = 1
+
+[State -3, stands for the end]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = RoundState = 3 && StateNo = 9400
+value = 0
+ctrl = 1
+ignorehitpause = 1
+
+[State -3, what is read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = 1
+value = LifeMax * 10000 + PowerMax - Score
+ignorehitpause = 1
+
+[Statedef 9400]
+type = S
+movetype = I
+physics = N
+anim = 0
+ctrl = 0
+velset = 0, 0

@@ -30,8 +30,8 @@ func TestMatch_EachFighterHasItsOwnPowerMax(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.PowerMax != [2]int{5000, 3000} {
-		t.Errorf("PowerMax = %v, want [5000 3000]", m.PowerMax)
+	if got := [2]int{m.PowerMaxOf(0), m.PowerMaxOf(1)}; got != [2]int{5000, 3000} {
+		t.Errorf("PowerMaxOf = %v, want [5000 3000]", got)
 	}
 }
 
@@ -133,5 +133,28 @@ func TestTeamMatch_StartPowerIsTheTeams(t *testing.T) {
 	}
 	if got := [2]int{m.FighterState(0).Power, m.FighterState(2).Power}; got != [2]int{1500, 1500} {
 		t.Errorf("power = %v, want 1500 for both members", got)
+	}
+}
+
+// fightscreen.go:1000: the power bar fills against the powerMax the character has now. The character runs
+// ModifyPlayer powermax in its own states (bytecode.go:14603-14640).
+func TestMatch_PowerMaxOfIsTheMaxNow(t *testing.T) {
+	const raises = `
+[Statedef -2]
+[State -2, raise]
+type = ModifyPlayer
+trigger1 = 1
+powermax = 5000
+`
+	m, err := NewMatch(kfmWith(t, "", raises), kfmWith(t, "", ""), wideStage(), Setup{Rounds: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stepN(t, m, 2)
+	if got := m.PowerMaxOf(0); got != 5000 {
+		t.Errorf("PowerMaxOf(0) = %d, want the 5000 ModifyPlayer gave it", got)
+	}
+	if got := m.PowerMaxOf(1); got != 3000 {
+		t.Errorf("PowerMaxOf(1) of a fighter that changed nothing = %d, want 3000", got)
 	}
 }

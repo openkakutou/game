@@ -189,6 +189,20 @@ cases where the source and a reading of it do not agree: a change of one tick in
 changed in the tick it is armed, the values that the `HitDef` fills in and a change does not, a touched `hitonce` blow, and
 `ProjClsnOverlap` on a fighter whose boxes were changed. All seven play as Ikemen GO v1.0.0 does on every frame.
 
+The `probe-borrow.cns` file (`NAME-probe-borrow.def`) shows the animation or the sprites of the other fighter
+(`ChangeAnim` with `animplayerno`, `spriteplayerno`, `readplayerid`): one, the other, both, by the id, then while the other or
+the one that borrows changes its palette, with an `elem` read before the `value`, a player that is not there, and two helpers,
+without and with `ownpal`. Player 1 acts from tick 160, player 2 from tick 460, 30 ticks each time, and what is read goes in the
+life of the one that acts. Two matches play it, for the colours depend on the number of palettes of the two characters
+(decision 214): `probe-borrow` has Kakou (26) and Kagé (10), `probe-borrow-even` Brakk and Kagé (10 each). Both read the same
+as Ikemen GO v1.0.0 on every frame; the two colours that differ in the pictures of the first are in backlog item 215.
+
+The `probe-max.cns` file (`NAME-probe-max.def`) changes the largest life and the largest power during a round (`ModifyPlayer`
+with `lifemax` and `powermax`), on itself and on the other, larger then smaller than what the fighter has, and asks for more than
+it may have after each change. The score holds `LifeMax * 10000 + PowerMax` at all times. Player 1 wins the first round at the
+end of the time, and a second round shows that the changes stay.
+Its last tick is the one Ikemen GO plays once the match is over, as in `kfm-ko`.
+
 The `probe-side.cns` file (`NAME-probe-side.def`) changes the side of a fighter during the match and reads who it sees
 then: eleven scenarios take turns, each from a tick of its own and each putting the sides, the places, the life, the
 power, the state and the facing back at its end. Kakou acts on Kagé, who walks, jumps over Kakou and walks on: Kakou makes
@@ -381,6 +395,13 @@ Ikemen GO names 999 screenshots at most. To see a whole fight, name the ticks to
 
 ```
 differential/video/video.sh -w /tmp/ikemen-work -pictures -at 1449,1600,3400,4000 testdata/differential/fight-kage-brakk
+```
+
+With `-boxes` both programs show their hit and hurt boxes, to check those a `TransformClsn` or an `OverrideClsn` changed
+(Ikemen GO fills them and shows the size box too, the game draws their outline):
+
+```
+differential/video/video.sh -w /tmp/ikemen-work -pictures -boxes -at 526,606,766,846 testdata/differential/probe-boxes
 ```
 
 With `-pictures` both programs draw the lifebar of `testdata/pictures/lifebar` (with the lines of the match's `faces.txt` in its

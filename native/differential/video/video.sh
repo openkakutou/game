@@ -5,6 +5,7 @@
 #   differential/video/video.sh -w WORKDIR [-r RELEASE] [-pictures] MATCHDIR -out video.mp4
 #   differential/video/video.sh -w WORKDIR -pictures MATCHDIR           the images alone, in WORKDIR/frames
 #   differential/video/video.sh -w WORKDIR -pictures -at N,N... MATCHDIR    those of these ticks, however far
+#   differential/video/video.sh ... -boxes ...                          both with their hit and hurt boxes shown
 #
 # RELEASE is a release of Ikemen GO by its tag: "v1.0.0", the reference and the
 # default, another stable one, or "nightly".
@@ -20,7 +21,7 @@
 set -euo pipefail
 
 usage() {
-	echo "usage: $0 -w WORKDIR [-r RELEASE] [-pictures [-at TICK,TICK...]] MATCHDIR -out VIDEO.mp4" >&2
+	echo "usage: $0 -w WORKDIR [-r RELEASE] [-pictures [-at TICK,TICK...]] [-boxes] MATCHDIR -out VIDEO.mp4" >&2
 	exit 2
 }
 
@@ -29,12 +30,14 @@ release="v1.0.0"
 out=""
 pictures=""
 at=""
+boxes=""
 args=()
 while [ $# -gt 0 ]; do
 	case "$1" in
 	-w) work="${2:-}"; shift 2 || usage ;;
 	-r) release="${2:-}"; shift 2 || usage ;;
 	-pictures) pictures=1; shift ;;
+	-boxes) boxes=1; shift ;;
 	-at) at="${2:-}"; shift 2 || usage ;;
 	-out) out="${2:-}"; shift 2 || usage ;;
 	*) args+=("$1"); shift ;;
@@ -93,7 +96,7 @@ if [ -n "$pictures" ]; then
 	cp "$native/../common/gofx/"* "$ikemen/data/gofx/"
 	lifebar_args=(-fight "$fight")
 fi
-run_ikemen "$work/ikemen.stdout" 900 -e OK_SHOTS=1 -e OK_SHOTS_AT="$at"
+run_ikemen "$work/ikemen.stdout" 900 -e OK_SHOTS=1 -e OK_SHOTS_AT="$at" -e OK_BOXES="$boxes"
 grep -q '^OKSHOT ' "$work/ikemen.stdout" || { echo "Ikemen GO shot no image, see $work/ikemen.stdout" >&2; exit 1; }
 
 # Game side: the game plays the same match as a replay, one image per tick,
@@ -126,13 +129,13 @@ docker run --rm --user "$(id -u):$(id -g)" \
 	-e HOME=/tmp -e GOMODCACHE=/w/gocache/go-mod -e GOCACHE=/w/gocache/go-build \
 	-e LIBGL_ALWAYS_SOFTWARE=1 -e DISPLAY=:99 \
 	"${mounts[@]}" -v "$work":/w -w "$source_dir" \
-	-e AT="$at" -e FIGHT="$fight" -e WIDTH="${ikemen_size[0]}" -e HEIGHT="${ikemen_size[1]}" "$video_image" bash -c '
+	-e AT="$at" -e BOXES="$boxes" -e FIGHT="$fight" -e WIDTH="${ikemen_size[0]}" -e HEIGHT="${ikemen_size[1]}" "$video_image" bash -c '
 		set -euo pipefail
 		go build -o /w/openkakutou ./cmd/openkakutou
 		Xvfb :99 -screen 0 1280x720x24 >/dev/null 2>&1 &
 		sleep 1
 		timeout 1800 /w/openkakutou -content /w/content -fight "$FIGHT" -width "$WIDTH" -height "$HEIGHT" \
-			-nosound -nojoy -replay /w/game.replay -shots /w/okshots ${AT:+-shotticks "$AT"}' >"$work/okgame.stdout"
+			-nosound -nojoy -replay /w/game.replay -shots /w/okshots ${AT:+-shotticks "$AT"} ${BOXES:+-clsn}' >"$work/okgame.stdout"
 grep -q '^OKSHOT ' "$work/okgame.stdout" || { echo "the game shot no image, see $work/okgame.stdout" >&2; exit 1; }
 
 # These ticks alone: the pictures of both under the number of the tick.

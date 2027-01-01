@@ -52,8 +52,8 @@ const (
 // (see DrawnAnim and ShownTime): a fighter's, a helper's and a projectile's are
 // the tick before their step, an explod's is its own. Sprites are the
 // ones shown in place of those (Anim.Sprites). AnimOwner is the slot whose animations
-// give the frames (a thrown fighter's or a helper's ChangeAnim2: the
-// opponent's) where Slot's sprites draw them; OffsetFix is what the frames'
+// give the frames and SpriteOwner the slot whose sprites draw them (and whose palette, Match.drawnRemaps)
+// (the engine's AnimSource); OffsetFix is what the frames'
 // AIR offsets are multiplied by then (AnimOffsetFix).
 type Drawn struct {
 	Kind        DrawKind
@@ -65,6 +65,7 @@ type Drawn struct {
 	Anim        int
 	AnimTime    int
 	AnimOwner   int
+	SpriteOwner int
 	Sprites     *evaluator.SpriteRemaps
 	OffsetFix   [2]float64
 	// Angle is the turn of a projectile's sprite, in degrees counter-clockwise.
@@ -132,7 +133,7 @@ func (m *Match) DrawOrder(dst []Drawn) []Drawn {
 				angle = -angle
 			}
 			add(Drawn{Kind: DrawProjectile, Angle: angle, Pass: passOf(p.LayerNo, false), Slot: slot, Index: i, priority: p.SprPriority,
-				Pos: CommonPosition(p.Position, p.LocalScl()), Facing: p.Facing, Scale: p.DrawScale(), Anim: p.Anim, AnimTime: ShownTime(p.AnimTime), AnimOwner: slot, OffsetFix: [2]float64{1, 1}})
+				Pos: CommonPosition(p.Position, p.LocalScl()), Facing: p.Facing, Scale: p.DrawScale(), Anim: p.Anim, AnimTime: ShownTime(p.AnimTime), AnimOwner: slot, SpriteOwner: slot, OffsetFix: [2]float64{1, 1}})
 		}
 	}
 	for _, c := range m.charsInRunOrder() {
@@ -142,7 +143,7 @@ func (m *Match) DrawOrder(dst []Drawn) []Drawn {
 			d.Kind = DrawFighter
 			d.Index = 0
 			shown := m.DrawnAnim(c.slot)
-			d.Anim, d.AnimTime, d.AnimOwner, d.Sprites = shown.No, shown.Time, shown.Owner, shown.Sprites
+			d.Anim, d.AnimTime, d.AnimOwner, d.SpriteOwner, d.Sprites = shown.No, shown.Time, shown.Owner, shown.SpriteOwner, shown.Sprites
 			d.OffsetFix = AnimOffsetFix(c.ctx)
 			d.Trans, d.TransAlpha, d.Hidden = c.ctx.Trans, c.ctx.TransAlpha, c.ctx.Asserted.Has("invisible")
 		} else {
@@ -150,7 +151,7 @@ func (m *Match) DrawOrder(dst []Drawn) []Drawn {
 			d.Kind = DrawHelper
 			d.Pos, d.Facing, d.Scale = movedBy(drawnPosition(ctx), shakenOffset(ctx)), ctx.Facing, DrawScale(ctx)
 			shown := m.drawnAnim(c.slot, ctx)
-			d.Anim, d.AnimTime, d.AnimOwner, d.Sprites = shown.No, shown.Time, shown.Owner, shown.Sprites
+			d.Anim, d.AnimTime, d.AnimOwner, d.SpriteOwner, d.Sprites = shown.No, shown.Time, shown.Owner, shown.SpriteOwner, shown.Sprites
 			d.OffsetFix = AnimOffsetFix(ctx)
 			d.Trans, d.TransAlpha, d.Hidden = ctx.Trans, ctx.TransAlpha, ctx.Asserted.Has("invisible")
 		}
@@ -160,7 +161,7 @@ func (m *Match) DrawOrder(dst []Drawn) []Drawn {
 		d := Drawn{Pass: e.pass, Kind: e.kind, Slot: e.slot, Index: e.index, priority: e.priority}
 		if e.kind == DrawExplod {
 			x := m.Explods(e.slot)[e.index]
-			d.Anim, d.AnimTime, d.AnimOwner, d.OffsetFix = x.Anim, x.AnimTime, e.slot, [2]float64{1, 1}
+			d.Anim, d.AnimTime, d.AnimOwner, d.SpriteOwner, d.OffsetFix = x.Anim, x.AnimTime, e.slot, e.slot, [2]float64{1, 1}
 		}
 		add(d)
 	}

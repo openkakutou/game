@@ -26,11 +26,11 @@ const (
 // builds draw the list Match.Casts gives, in its order, and compute nothing.
 type Cast struct {
 	Kind CastKind
-	// Owner is the slot whose sprites draw it (the fighter itself, whatever
-	// animation it shows); its
-	// sheet is Match.SheetOf(Owner).
-	Owner        int
-	Group, Image int
+	// Owner is the slot of the fighter that casts it, whatever animation it
+	// shows; SpriteOwner is the slot whose sprites draw it, its own unless
+	// spriteplayerno names another: its sheet is Match.SheetOf(SpriteOwner).
+	Owner, SpriteOwner int
+	Group, Image       int
 	// Posed is the 3D body that casts it, whose picture takes the sprite's place; its Model is nil for a sprite.
 	Posed Posed
 	// Helper says a helper casts it, not a fighter.
@@ -291,7 +291,7 @@ func (m *Match) casters(slot int) []caster {
 	m.casterBuf = m.casterBuf[:0]
 	ctx := m.FighterContext(slot)
 	fighter := caster{slot: slot, ctx: ctx, anim: m.DrawnAnim(slot), pos: drawnPosition(ctx), facing: m.FighterState(slot).Facing}
-	fighter.tint, fighter.remaps = m.FighterTint(slot), m.FighterRemaps(slot)
+	fighter.tint, fighter.remaps = m.FighterTint(slot), m.FighterDrawnRemaps(slot, fighter.anim.SpriteOwner)
 	fighter.shadowDrop = match.ToCommon(m.program(slot).Constants.Lookup("size.shadowoffset").Float(), ctx.Scl())
 	fighter.fillFrom(ctx)
 	m.casterBuf = append(m.casterBuf, fighter)
@@ -299,7 +299,7 @@ func (m *Match) casters(slot int) []caster {
 	for i := range helpers {
 		hc := &helpers[i].Context
 		c := caster{slot: slot, ctx: hc, anim: m.drawnAnim(slot, hc), pos: drawnPosition(hc), facing: hc.Facing, helper: true}
-		c.tint, c.remaps = m.HelperTint(slot, i), m.HelperRemaps(slot, i)
+		c.tint, c.remaps = m.HelperTint(slot, i), m.HelperDrawnRemaps(slot, i, c.anim.SpriteOwner)
 		// The helper's own size.shadowoffset, its player's unless the Helper
 		// controller gave one.
 		c.shadowDrop = match.ToCommon(hc.Consts.Lookup("size.shadowoffset").Float(), hc.Scl())
@@ -323,7 +323,7 @@ func (c *caster) fillFrom(ctx *evaluator.Context) {
 // projectileCaster is the body of the projectile p of slot, drawn at its own
 // size with the sprites of its thrower (char.go:3240-3385).
 func (m *Match) projectileCaster(slot int, p *engine.Projectile) caster {
-	c := caster{slot: slot, anim: Anim{No: p.Anim, Time: ShownTime(p.AnimTime), Owner: slot}, pos: CommonPosition(p.Position, p.LocalScl()), facing: p.Facing}
+	c := caster{slot: slot, anim: Anim{No: p.Anim, Time: ShownTime(p.AnimTime), Owner: slot, SpriteOwner: slot}, pos: CommonPosition(p.Position, p.LocalScl()), facing: p.Facing}
 	c.scale, c.offsetFix, c.priority = p.DrawScale(), [2]float64{1, 1}, p.SprPriority
 	c.tint, c.remaps = m.ProjectileTint(slot), m.FighterRemaps(slot)
 	c.own, c.shadowColour = true, p.Shadow
@@ -336,7 +336,7 @@ func (m *Match) projectileCaster(slot int, p *engine.Projectile) caster {
 // puts it.
 func (m *Match) explodCaster(slot int, e engine.Explod, priority int) caster {
 	scl := e.LocalScl()
-	c := caster{slot: slot, anim: Anim{No: e.Anim, Time: e.AnimTime, Owner: slot}, facing: e.Facing}
+	c := caster{slot: slot, anim: Anim{No: e.Anim, Time: e.AnimTime, Owner: slot, SpriteOwner: slot}, facing: e.Facing}
 	c.pos = CommonPosition(e.PlacedAt(m.EngineCamera()), scl)
 	c.scale, c.angle = [2]float64{e.Scale[0] * scl, e.Scale[1] * scl}, e.DrawnAngle()
 	c.offsetFix, c.priority = [2]float64{1, 1}, priority
@@ -360,9 +360,9 @@ func (m *Match) castOf(dst []Cast, c caster) []Cast {
 		}
 		shadowMod, reflectMod = c.ctx.Shadow, c.ctx.Reflection
 	}
-	// The frame is the animation owner's, the sprite the fighter's own (a thrown
-	// fighter, a ChangeAnim2).
-	sprites := m.Fighter(c.slot)
+	// The frame is the animation owner's, the sprite the sprite owner's (a thrown
+	// fighter, a ChangeAnim2, is drawn with its own).
+	sprites := m.Fighter(c.anim.SpriteOwner)
 	fr, ok := m.AnimFrame(c.anim)
 	if sprites == nil || !ok || !ShowsBody(fr.Frame) {
 		return dst
@@ -383,7 +383,7 @@ func (m *Match) castOf(dst []Cast, c caster) []Cast {
 	body := SpriteCorners(fr, size, c.facing, c.scale, c.angle, bx, by, c.offsetFix)
 	unit := StageScale(m.stage, FighterSpace)
 	above := c.ground - by // the height over the ground: the draw offset is not part of it
-	base := Cast{Owner: c.slot, Group: fr.Group, Image: fr.Image, Posed: posed, Helper: c.helper, Effect: c.explod, priority: c.priority}
+	base := Cast{Owner: c.slot, SpriteOwner: c.anim.SpriteOwner, Group: fr.Group, Image: fr.Image, Posed: posed, Helper: c.helper, Effect: c.explod, priority: c.priority}
 
 	if img := m.stage.Reflection; img.Intensity > 0 && c.reflection {
 		intensity := img.Intensity

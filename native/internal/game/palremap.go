@@ -39,6 +39,8 @@ type SheetPalettes struct {
 	// spritePalette is the palette of a sprite; a sprite not in it keeps its own.
 	spritePalette map[[2]int]int
 	tables        []remapTable
+	// length is the length of the palette list of Ikemen GO, which is not that of numbers: see the readers.
+	length int
 }
 
 type remapTable struct {
@@ -81,6 +83,7 @@ func (f *Fighter) readV1Palettes(s *SheetPalettes, r io.ReaderAt) {
 			s.add(1, n, 256)
 		}
 	}
+	s.length = len(s.numbers)
 	table, err := sff.ParseV1(r)
 	if err == nil {
 		for i, e := range table.Sprites {
@@ -88,10 +91,36 @@ func (f *Fighter) readV1Palettes(s *SheetPalettes, r io.ReaderAt) {
 				s.spritePalette[[2]int{e.Group, e.Image}] = 0
 			}
 		}
+		s.length = embeddedPalettesV1(table) + f.actCount()
 	}
 	s.base = identity(len(s.numbers))
 	s.drawn = identity(len(s.numbers))
 	s.drawn[0] = s.index[[2]int{1, f.selectedNumberV1()}]
+}
+
+// embeddedPalettesV1 is the number of palettes the sheet holds: one for each sprite that does not share that of
+// another, which is NewPal in v1.0.0 (image.go:1081-1089). Sprites with the same owner share one, and the table says
+// it without reading a pixel.
+func embeddedPalettesV1(table *sff.V1SpriteTable) int {
+	owners := map[int]bool{}
+	for i := range table.Sprites {
+		owner := table.PaletteOwner(i)
+		if owner >= 0 {
+			owners[owner] = true
+		}
+	}
+	return len(owners)
+}
+
+// actCount is the number of .act files the fighter has.
+func (f *Fighter) actCount() int {
+	count := 0
+	for _, act := range f.Acts {
+		if act != nil {
+			count++
+		}
+	}
+	return count
 }
 
 func (f *Fighter) readV2Palettes(s *SheetPalettes, table *sff.V2SpriteTable) {
@@ -104,11 +133,18 @@ func (f *Fighter) readV2Palettes(s *SheetPalettes, table *sff.V2SpriteTable) {
 		}
 		paletteOf[i] = s.add(p.Group, p.Number, depth)
 	}
-	// An .act whose number the sheet has no palette for is a palette of its own.
+	// Every entry of the header is in the list of v1.0.0, a repeated (group, number) too (image.go:2121), and an .act
+	// whose number the sheet has no palette for is a palette of its own, one it has overwritten (char.go:4462-4492).
+	s.length = len(table.Palettes)
 	for n := 1; n <= PaletteMax; n++ {
-		if f.Acts[n-1] != nil {
-			s.add(1, n, 256)
+		if f.Acts[n-1] == nil {
+			continue
 		}
+		_, inSheet := s.index[[2]int{1, n}]
+		if !inSheet {
+			s.length++
+		}
+		s.add(1, n, 256)
 	}
 	s.drawn = identity(len(s.numbers))
 	selected, selectedFound := s.index[[2]int{1, f.selectedNumberV2(table)}]
