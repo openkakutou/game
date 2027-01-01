@@ -1,0 +1,27 @@
+; kage with probe-side.cns: see it; the half localcoord is for the lengths
+
+[Info]
+name = "Kage"
+displayname = "Kage"
+versiondate = 12,30,2026
+mugenversion = 1.0
+ikemenversion = 1.0
+author = "OpenKakutou"
+pal.defaults = 1,2
+localcoord = 640,480
+
+[Files]
+cmd = kage.cmd
+cns = kage.cns
+st = kage.cns
+st1 = probe-side.cns
+stcommon = common1.cns
+sprite = kage.sff
+anim = kage.air
+sound = kage.snd
+
+[Palette Keymap]
+x = 1
+y = 2
+a = 1
+b = 2

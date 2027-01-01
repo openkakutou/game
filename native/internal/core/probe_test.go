@@ -11,7 +11,7 @@ import (
 )
 
 // actionFileNames are the files LoadFighter reads beside a character's own.
-var actionFileNames = []string{"functions.zss", "action.zss", "dizzy.zss", "guardbreak.zss", "score.zss", "common.const"}
+var actionFileNames = []string{"functions.zss", "action.zss", "dizzy.zss", "guardbreak.zss", "score.zss", "tag.zss", "common.const"}
 
 // probeChar mounts the fixture fighter's animations, sprites, commands and
 // states under chars/x/ and a def made of the given [Files] lines, and the
@@ -80,8 +80,8 @@ func TestMissingFiles_ListsTheActionFilesWhenTheyAreNotMounted(t *testing.T) {
 		delete(c.files, "chars/x/"+name)
 	}
 	want := []string{
-		"chars/x/action.zss", "chars/x/common.const", "chars/x/dizzy.zss", "chars/x/functions.zss", "chars/x/guardbreak.zss", "chars/x/score.zss",
-		"common/action.zss", "common/common.const", "common/dizzy.zss", "common/functions.zss", "common/guardbreak.zss", "common/score.zss",
+		"chars/x/action.zss", "chars/x/common.const", "chars/x/dizzy.zss", "chars/x/functions.zss", "chars/x/guardbreak.zss", "chars/x/score.zss", "chars/x/tag.zss",
+		"common/action.zss", "common/common.const", "common/dizzy.zss", "common/functions.zss", "common/guardbreak.zss", "common/score.zss", "common/tag.zss",
 	}
 	if got := missingOf(t, c, "chars/x/x.def"); !reflect.DeepEqual(got, want) {
 		t.Errorf("files = %v, want %v", got, want)

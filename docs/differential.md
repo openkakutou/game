@@ -170,6 +170,19 @@ of the other, moves it to the other side, slows it and stops it, while a stop th
 alone (`sounds.txt`, `ikemen-sound.txt`); then each gives the other a trail, a turn, a transparency, an offset, a colour, dust, a
 text and a shadow, with a value of its own (`pictures/`).
 
+The `probe-side.cns` file (`NAME-probe-side.def`) changes the side of a fighter during the match and reads who it sees
+then: eleven scenarios take turns, each from a tick of its own and each putting the sides, the places, the life, the
+power, the state and the facing back at its end. Kakou acts on Kagé, who walks, jumps over Kakou and walks on: Kakou makes
+Kagé neutral (1), makes itself neutral (2), both (3), sends Kagé to its own side (4); a punch of Kakou close to a neutral
+Kagé (5), to a Kagé on its side (6) and guarding (7); a ball of Kakou meeting a neutral Kagé (8); Kagé walking into Kakou
+when it is neutral (9), when both are (10), and on its side (11). Each reads `NumEnemy`, `Enemy`, `EnemyNear`, `P2`,
+`P2Dist X`, `P2BodyDist X`, `TeamSide`, `Facing`, the contacts of its blows and `NumProj`, and in the first three the helper
+of each reads the same with its own eyes. A neutral fighter has no score and the power cannot change once a round is ending,
+so what is read goes in the life of the one that reads (its largest life is raised): `(1500 + A) * 3000 + 1500 + B` for the
+two values A and B read on the tick, written in the header of the file. In v1.0.0 a round ends ten ticks after a side
+has only neutral fighters, so no neutral window lasts more than eight ticks; the recording has 534 ticks for 620 lines of the script, which `p2life`
+tells `record.sh`.
+
 The `probe-stage.cns` file (`NAME-probe-stage.def`) reads every key of `StageVar`, then `StageConst` and `StageTime`, on
 `stages/reads.def`, which gives each key a value of its own. `probe-stage` plays two short rounds with a pause in the
 first: the stage's clock and its moving background stand still in the pause and go on in the second round (`resetbg = 0`).

@@ -81,7 +81,8 @@ type Fighter struct {
 // LoadFighter is the loader of every fighter of a match that is neither Tag
 // nor Turns (LoadTagFighter and LoadTurnsFighter do not combine with the
 // action files): its program also holds Ikemen GO's functions.zss, action.zss,
-// score.zss, dizzy.zss and guardbreak.zss of the common/ folder, so the engine reports the
+// score.zss, dizzy.zss, guardbreak.zss and tag.zss of the common/ folder (tag.zss: v1.0.0 loads its Statedef -4 for every
+// character, and it decides when a fighter turns in any mode), so the engine reports the
 // lifebar's action messages ("First attack", "Counter hit"...) as LifebarAction events, which
 // Match turns into Messages, gives the points of the hits, the combos and the wins
 // (Match.Scores), and plays a dizziness and a broken guard. It loads a character from its .def, a name in fsys, including its parsed .cmd
@@ -96,7 +97,7 @@ func LoadFighter(fsys fs.FS, defName string, searchDirs ...string) (*Fighter, er
 
 // actionFiles are the files of the action loader that a content may lack: the
 // fighter then shows no message and gives no points but those of its own states, which is no fault of the character.
-var actionFiles = []string{"functions.zss", "action.zss", "dizzy.zss", "guardbreak.zss", "score.zss", "common.cmd", "common.const"}
+var actionFiles = []string{"functions.zss", "action.zss", "dizzy.zss", "guardbreak.zss", "score.zss", "tag.zss", "common.cmd", "common.const"}
 
 // loadActionProgram is the engine's action loader, its missing files without
 // the optional ones (actionFiles).
@@ -112,7 +113,7 @@ func LoadTagFighter(fsys fs.FS, defName string, searchDirs ...string) (*Fighter,
 }
 
 // LoadTurnsFighter is LoadFighter for a fighter of a match with a Turns side:
-// its program also holds the engine's Turns common data (system.zss, dizzy.zss,
+// its program also holds the engine's Turns common data (system.zss, tag.zss, dizzy.zss,
 // guardbreak.zss, common.const).
 func LoadTurnsFighter(fsys fs.FS, defName string, searchDirs ...string) (*Fighter, error) {
 	return loadFighterWith(engine.LoadTurnsFighterProgramFS, fsys, defName, searchDirs...)
@@ -1109,10 +1110,7 @@ func (m *Match) RoundTimeLeftAndElapsed() (left, elapsed int) {
 // settleRound takes the runner's round result after a tick: the KO slow
 // motion, and at the end of the round the wins and the match's outcome.
 func (m *Match) settleRound(decided round.RoundResult, over bool) {
-	// The engine decides again until over.hittime has passed: the last decision is the round's.
-	if decided.Outcome != round.OutcomeNone {
-		m.LastRound = decided
-	}
+	m.noteLastRound(decided)
 	m.noteWinKind(decided)
 	m.noteRoundWin(decided, over)
 	if over {
@@ -1120,6 +1118,10 @@ func (m *Match) settleRound(decided round.RoundResult, over bool) {
 		m.Over, m.Winner = m.outcomeOf(m.Progress())
 	}
 }
+
+// noteLastRound keeps the decision the engine holds now, which it takes again until over.hittime has passed: the last one is
+// the round's, and none once the round goes back to the fight (the outro is for a decided round, v1.0.0, fightscreen.go:3498).
+func (m *Match) noteLastRound(decided round.RoundResult) { m.LastRound = decided }
 
 // Progress counts the rounds of the match played so far, as its engine runner keeps them: the game has no count of
 // its own, and a training session, which has no rounds, stays at the start.

@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A recorded match where a fighter becomes neutral or goes to the other side, `probe-side`, the same as Ikemen GO v1.0.0 on its 534 frames.
+
+### Changed
+
+- Engine 2.147.0. `tag.zss` is loaded for the fighters of every mode, as Ikemen GO does.
+
+### Fixed
+
+- A fighter that becomes neutral, or goes to the other side, no longer stops the match, and a round decided goes back to the fight when its reason is gone in time.
+- A fighter held or thrown gets out with the commands its opponent defines, and a computer draws its command among them, as in Ikemen GO.
+- The first attack is no longer given to player 1 when nobody has hit, and a "perfect" is no longer given to a winner that has lost life.
+
 ## [0.101.0] - 2026-12-31
 
 ### Changed

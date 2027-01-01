@@ -61,7 +61,7 @@ func sessionMounts(t *testing.T) [][2]string {
 	}
 	add(content, "")
 	add(kfmDir, "chars/kfm/")
-	for _, name := range []string{"common1.cns.zss", "common.snd", "fightfx.air", "fightfx.sff", "functions.zss", "action.zss", "dizzy.zss", "guardbreak.zss", "score.zss", "common.cmd", "common.const"} {
+	for _, name := range []string{"common1.cns.zss", "common.snd", "fightfx.air", "fightfx.sff", "functions.zss", "action.zss", "dizzy.zss", "guardbreak.zss", "score.zss", "tag.zss", "common.cmd", "common.const"} {
 		abs, err := filepath.Abs(filepath.Join(commonDir, name))
 		if err != nil {
 			t.Fatal(err)
@@ -319,7 +319,7 @@ func teamSessionMounts(t *testing.T) [][2]string {
 		}
 		return p
 	}
-	for _, name := range []string{"system.zss", "tag.zss", "common.cmd", "common.const"} {
+	for _, name := range []string{"system.zss", "common.cmd", "common.const"} {
 		mounts = append(mounts, [2]string{"common/" + name, abs(commonDir, name)})
 	}
 	return append(mounts, fullLifebarMount(t))

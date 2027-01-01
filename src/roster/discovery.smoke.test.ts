@@ -127,7 +127,7 @@ describe("discoverRoster probing (real game core smoke check)", () => {
     };
     // The loader also reads the common commands of every character, and the
     // files of the lifebar's action messages, of the points and of a dizziness and a broken guard (functions.zss,
-    // action.zss, score.zss, dizzy.zss, guardbreak.zss, common.const).
+    // action.zss, score.zss, tag.zss, dizzy.zss, guardbreak.zss, common.const).
     const probed = [
       "chars/fighter/action.zss",
       "chars/fighter/common.cmd",
@@ -138,6 +138,7 @@ describe("discoverRoster probing (real game core smoke check)", () => {
       "chars/fighter/functions.zss",
       "chars/fighter/guardbreak.zss",
       "chars/fighter/score.zss",
+      "chars/fighter/tag.zss",
       "common/action.zss",
       "common/common.cmd",
       "common/common.const",
@@ -147,6 +148,7 @@ describe("discoverRoster probing (real game core smoke check)", () => {
       "common/functions.zss",
       "common/guardbreak.zss",
       "common/score.zss",
+      "common/tag.zss",
     ];
 
     const result = await discoverRoster([rosterEntry("fighter", def)], {

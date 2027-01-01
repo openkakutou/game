@@ -1,0 +1,1206 @@
+; A fighter changes its side, or its enemy does, and reads who it sees: Ikemen GO v1.0.0 plays it, and the game must.
+; Scenarios take turns, each from a tick of its own (the table below), each putting the sides, the places, the life, the power,
+; the state and the facing back at its end. In v1.0.0 a round ends when a side has only neutral fighters, ten ticks after: no
+; neutral window here lasts longer. The fighter that was player 1 at tick 142 acts, the other one walks, jumps over it and walks.
+; A neutral fighter has no score and the round state blocks the power, so what is read goes in the life of the one that reads
+; (its largest life is raised and stays so): its own life on the ticks where nothing is read, else (1500 + A) * 3000 + 1500 + B for two
+; readings A and B, with 0 for a value v1.0.0 has not. On the ticks k = 2 * j, 2 * j + 10 and
+; 2 * j + 20 of a scenario the fighter reads the pair j: 0 NumEnemy and TeamSide * 10 + Facing + 1; 1 P2Dist X and
+; P2BodyDist X; 2 (Enemy, Power) and (EnemyNear, Pos X); 3 (P2, StateNo) and (P2, Pos X); 4 the contacts of its blows
+; (MoveContact + 2 * MoveHit + 4 * MoveGuarded) and NumProj. In the scenarios 1 to 3 its helper reads the same with its own
+; eyes on the odd ticks, in the life of its player. A place is given from the camera, as PosSet reads it: the place on the
+; stage minus CameraPos X. NAME-probe-side.def adds this file to a character.
+
+; scenarios: 1: tick 160, 24 ticks; 2: tick 190, 24 ticks; 3: tick 220, 24 ticks; 4: tick 250, 24 ticks; 5: tick 280, 24 ticks; 6: tick 310, 24 ticks; 7: tick 340, 24 ticks; 8: tick 370, 32 ticks; 9: tick 410, 24 ticks; 10: tick 440, 24 ticks; 11: tick 470, 24 ticks
+
+[Statedef -3]
+
+[State -3, no intro]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = RoundState < 2
+trigger2 = StateNo = 191
+value = 0
+ignorehitpause = 1
+
+[State -3, the helper that reads]
+type = Helper
+triggerall = !IsHelper
+trigger1 = NumHelper(990) = 0
+id = 990
+stateno = 9990
+postype = p1
+ownpal = 1
+ignorehitpause = 1
+
+[State -3, a life that holds what is read]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = GameTime = 144
+lifemax = 10000000
+ignorehitpause = 1
+
+[State -3, the side]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = 142
+v = 50
+value = TeamSide
+ignorehitpause = 1
+
+[State -3, the other fighter]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = 142
+v = 51
+value = (EnemyNear, ID)
+ignorehitpause = 1
+
+[State -3, the facing]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = 142
+v = 52
+value = Facing
+ignorehitpause = 1
+
+[State -3, the place]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = 142
+v = 53
+value = Pos X + CameraPos X
+ignorehitpause = 1
+
+[State -3, the life]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = 142
+v = 54
+value = Life
+ignorehitpause = 1
+
+[State -3, the power]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = 143
+v = 55
+value = Power
+ignorehitpause = 1
+
+[State -3, no scenario]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = 1
+v = 56
+value = 0
+ignorehitpause = 1
+
+; 1. P1 makes P2 neutral for 7 ticks; P2 walks past P1.
+[State -3, 1, which one]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = [160, 183]
+v = 56
+value = 1
+ignorehitpause = 1
+
+[State -3, 1, which tick]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = [160, 183]
+v = 57
+value = GameTime - 160
+ignorehitpause = 1
+
+; 2. P1 makes itself neutral for 7 ticks; P2 walks past P1.
+[State -3, 2, which one]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = [190, 213]
+v = 56
+value = 2
+ignorehitpause = 1
+
+[State -3, 2, which tick]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = [190, 213]
+v = 57
+value = GameTime - 190
+ignorehitpause = 1
+
+; 3. both neutral for 7 ticks; P2 walks past P1.
+[State -3, 3, which one]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = [220, 243]
+v = 56
+value = 3
+ignorehitpause = 1
+
+[State -3, 3, which tick]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = [220, 243]
+v = 57
+value = GameTime - 220
+ignorehitpause = 1
+
+; 4. P1 sends P2 to its side for 7 ticks; P2 walks past P1.
+[State -3, 4, which one]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = [250, 273]
+v = 56
+value = 4
+ignorehitpause = 1
+
+[State -3, 4, which tick]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = [250, 273]
+v = 57
+value = GameTime - 250
+ignorehitpause = 1
+
+; 5. punch of P1 close to a neutral P2 for 7 ticks.
+[State -3, 5, which one]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = [280, 303]
+v = 56
+value = 5
+ignorehitpause = 1
+
+[State -3, 5, which tick]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = [280, 303]
+v = 57
+value = GameTime - 280
+ignorehitpause = 1
+
+; 6. the same punch on P2 on its side.
+[State -3, 6, which one]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = [310, 333]
+v = 56
+value = 6
+ignorehitpause = 1
+
+[State -3, 6, which tick]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = [310, 333]
+v = 57
+value = GameTime - 310
+ignorehitpause = 1
+
+; 7. the same punch on P2 on its side, guarding.
+[State -3, 7, which one]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = [340, 363]
+v = 56
+value = 7
+ignorehitpause = 1
+
+[State -3, 7, which tick]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = [340, 363]
+v = 57
+value = GameTime - 340
+ignorehitpause = 1
+
+; 8. ball of P1 on a P2 neutral for 8 ticks around its contact.
+[State -3, 8, which one]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = [370, 401]
+v = 56
+value = 8
+ignorehitpause = 1
+
+[State -3, 8, which tick]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = [370, 401]
+v = 57
+value = GameTime - 370
+ignorehitpause = 1
+
+; 9. P2 neutral for 7 ticks walks into P1.
+[State -3, 9, which one]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = [410, 433]
+v = 56
+value = 9
+ignorehitpause = 1
+
+[State -3, 9, which tick]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = [410, 433]
+v = 57
+value = GameTime - 410
+ignorehitpause = 1
+
+; 10. both neutral for 7 ticks, P2 walks into P1.
+[State -3, 10, which one]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = [440, 463]
+v = 56
+value = 10
+ignorehitpause = 1
+
+[State -3, 10, which tick]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = [440, 463]
+v = 57
+value = GameTime - 440
+ignorehitpause = 1
+
+; 11. P2 on its side walks into P1.
+[State -3, 11, which one]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = [470, 493]
+v = 56
+value = 11
+ignorehitpause = 1
+
+[State -3, 11, which tick]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = GameTime = [470, 493]
+v = 57
+value = GameTime - 470
+ignorehitpause = 1
+
+;--- reading
+[State -3, read 0]
+type = LifeSet
+triggerall = !IsHelper
+trigger1 = Var(56) > 0 && (Var(57) = 0 || Var(57) = 10 || Var(57) = 20)
+value = (1500 + (NumEnemy)) * 3000 + 1500 + (TeamSide * 10 + Facing + 1)
+ignorehitpause = 1
+
+[State -3, read 1]
+type = LifeSet
+triggerall = !IsHelper
+trigger1 = Var(56) > 0 && (Var(57) = 2 || Var(57) = 12 || Var(57) = 22)
+value = (1500 + (P2Dist X)) * 3000 + 1500 + (P2BodyDist X)
+ignorehitpause = 1
+
+[State -3, read 2]
+type = LifeSet
+triggerall = !IsHelper
+trigger1 = Var(56) > 0 && (Var(57) = 4 || Var(57) = 14)
+value = (1500 + (Enemy, Power)) * 3000 + 1500 + (EnemyNear, Pos X)
+ignorehitpause = 1
+
+[State -3, read 3]
+type = LifeSet
+triggerall = !IsHelper
+trigger1 = Var(56) > 0 && (Var(57) = 6 || Var(57) = 16)
+value = (1500 + ((P2, StateNo))) * 3000 + 1500 + ((P2, Pos X))
+ignorehitpause = 1
+
+[State -3, read 4]
+type = LifeSet
+triggerall = !IsHelper
+trigger1 = Var(56) > 0 && (Var(57) = 8 || Var(57) = 18)
+value = (1500 + (MoveContact + 2 * MoveHit + 4 * MoveGuarded)) * 3000 + 1500 + (NumProj)
+ignorehitpause = 1
+
+;--- acting
+; 1. P1 makes P2 neutral for 7 ticks; P2 walks past P1.
+[State -3, 1, walks]
+type = PosAdd
+triggerall = !IsHelper
+trigger1 = Var(50) = 2 && Var(56) = 1 && (Var(57) = [1, 3] || Var(57) = [5, 6])
+x = 56
+ignorehitpause = 1
+
+[State -3, 1, jumps over P1]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = Var(50) = 2 && Var(56) = 1 && Var(57) = 4
+x = -220 - CameraPos X
+ignorehitpause = 1
+
+[State -3, 1, P2 neutral]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = Var(50) = 1 && Var(56) = 1 && Var(57) = 0
+redirectid = Var(51)
+teamside = 0
+ignorehitpause = 1
+
+; 1. put back: the sides on tick 8, all the rest on the last one
+[State -3, 1, side back]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = Var(56) = 1 && Var(57) = 8
+teamside = Var(50)
+ignorehitpause = 1
+
+[State -3, 1, place back]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 1 && Var(57) = 23
+x = Var(53) - CameraPos X
+y = 0
+ignorehitpause = 1
+
+[State -3, 1, still]
+type = VelSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 1 && Var(57) = 23
+x = 0
+y = 0
+ignorehitpause = 1
+
+[State -3, 1, life back]
+type = LifeSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 1 && Var(57) = 23
+value = Var(54)
+ignorehitpause = 1
+
+[State -3, 1, power back]
+type = PowerSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 1 && Var(57) = 23
+value = Var(55)
+ignorehitpause = 1
+
+[State -3, 1, state back]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = Var(56) = 1 && Var(57) = 23 && StateNo != 0
+value = 0
+ctrl = 1
+ignorehitpause = 1
+
+[State -3, 1, facing back]
+type = Turn
+triggerall = !IsHelper
+trigger1 = Var(56) = 1 && Var(57) = 23 && Facing != Var(52)
+ignorehitpause = 1
+
+; 2. P1 makes itself neutral for 7 ticks; P2 walks past P1.
+[State -3, 2, walks]
+type = PosAdd
+triggerall = !IsHelper
+trigger1 = Var(50) = 2 && Var(56) = 2 && (Var(57) = [1, 3] || Var(57) = [5, 6])
+x = 56
+ignorehitpause = 1
+
+[State -3, 2, jumps over P1]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = Var(50) = 2 && Var(56) = 2 && Var(57) = 4
+x = -220 - CameraPos X
+ignorehitpause = 1
+
+[State -3, 2, itself neutral]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = Var(50) = 1 && Var(56) = 2 && Var(57) = 0
+teamside = 0
+ignorehitpause = 1
+
+; 2. put back: the sides on tick 8, all the rest on the last one
+[State -3, 2, side back]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = Var(56) = 2 && Var(57) = 8
+teamside = Var(50)
+ignorehitpause = 1
+
+[State -3, 2, place back]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 2 && Var(57) = 23
+x = Var(53) - CameraPos X
+y = 0
+ignorehitpause = 1
+
+[State -3, 2, still]
+type = VelSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 2 && Var(57) = 23
+x = 0
+y = 0
+ignorehitpause = 1
+
+[State -3, 2, life back]
+type = LifeSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 2 && Var(57) = 23
+value = Var(54)
+ignorehitpause = 1
+
+[State -3, 2, power back]
+type = PowerSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 2 && Var(57) = 23
+value = Var(55)
+ignorehitpause = 1
+
+[State -3, 2, state back]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = Var(56) = 2 && Var(57) = 23 && StateNo != 0
+value = 0
+ctrl = 1
+ignorehitpause = 1
+
+[State -3, 2, facing back]
+type = Turn
+triggerall = !IsHelper
+trigger1 = Var(56) = 2 && Var(57) = 23 && Facing != Var(52)
+ignorehitpause = 1
+
+; 3. both neutral for 7 ticks; P2 walks past P1.
+[State -3, 3, walks]
+type = PosAdd
+triggerall = !IsHelper
+trigger1 = Var(50) = 2 && Var(56) = 3 && (Var(57) = [1, 3] || Var(57) = [5, 6])
+x = 56
+ignorehitpause = 1
+
+[State -3, 3, jumps over P1]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = Var(50) = 2 && Var(56) = 3 && Var(57) = 4
+x = -220 - CameraPos X
+ignorehitpause = 1
+
+[State -3, 3, itself neutral]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = Var(50) = 1 && Var(56) = 3 && Var(57) = 0
+teamside = 0
+ignorehitpause = 1
+
+[State -3, 3, P2 neutral]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = Var(50) = 1 && Var(56) = 3 && Var(57) = 0
+redirectid = Var(51)
+teamside = 0
+ignorehitpause = 1
+
+; 3. put back: the sides on tick 8, all the rest on the last one
+[State -3, 3, side back]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = Var(56) = 3 && Var(57) = 8
+teamside = Var(50)
+ignorehitpause = 1
+
+[State -3, 3, place back]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 3 && Var(57) = 23
+x = Var(53) - CameraPos X
+y = 0
+ignorehitpause = 1
+
+[State -3, 3, still]
+type = VelSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 3 && Var(57) = 23
+x = 0
+y = 0
+ignorehitpause = 1
+
+[State -3, 3, life back]
+type = LifeSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 3 && Var(57) = 23
+value = Var(54)
+ignorehitpause = 1
+
+[State -3, 3, power back]
+type = PowerSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 3 && Var(57) = 23
+value = Var(55)
+ignorehitpause = 1
+
+[State -3, 3, state back]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = Var(56) = 3 && Var(57) = 23 && StateNo != 0
+value = 0
+ctrl = 1
+ignorehitpause = 1
+
+[State -3, 3, facing back]
+type = Turn
+triggerall = !IsHelper
+trigger1 = Var(56) = 3 && Var(57) = 23 && Facing != Var(52)
+ignorehitpause = 1
+
+; 4. P1 sends P2 to its side for 7 ticks; P2 walks past P1.
+[State -3, 4, walks]
+type = PosAdd
+triggerall = !IsHelper
+trigger1 = Var(50) = 2 && Var(56) = 4 && (Var(57) = [1, 3] || Var(57) = [5, 6])
+x = 56
+ignorehitpause = 1
+
+[State -3, 4, jumps over P1]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = Var(50) = 2 && Var(56) = 4 && Var(57) = 4
+x = -220 - CameraPos X
+ignorehitpause = 1
+
+[State -3, 4, P2 to the side of P1]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = Var(50) = 1 && Var(56) = 4 && Var(57) = 0
+redirectid = Var(51)
+teamside = 1
+ignorehitpause = 1
+
+[State -3, 4, P2 back]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = Var(50) = 1 && Var(56) = 4 && Var(57) = 7
+redirectid = Var(51)
+teamside = 2
+ignorehitpause = 1
+
+; 4. put back: the sides on tick 8, all the rest on the last one
+[State -3, 4, side back]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = Var(56) = 4 && Var(57) = 8
+teamside = Var(50)
+ignorehitpause = 1
+
+[State -3, 4, place back]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 4 && Var(57) = 23
+x = Var(53) - CameraPos X
+y = 0
+ignorehitpause = 1
+
+[State -3, 4, still]
+type = VelSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 4 && Var(57) = 23
+x = 0
+y = 0
+ignorehitpause = 1
+
+[State -3, 4, life back]
+type = LifeSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 4 && Var(57) = 23
+value = Var(54)
+ignorehitpause = 1
+
+[State -3, 4, power back]
+type = PowerSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 4 && Var(57) = 23
+value = Var(55)
+ignorehitpause = 1
+
+[State -3, 4, state back]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = Var(56) = 4 && Var(57) = 23 && StateNo != 0
+value = 0
+ctrl = 1
+ignorehitpause = 1
+
+[State -3, 4, facing back]
+type = Turn
+triggerall = !IsHelper
+trigger1 = Var(56) = 4 && Var(57) = 23 && Facing != Var(52)
+ignorehitpause = 1
+
+; 5. punch of P1 close to a neutral P2 for 7 ticks.
+[State -3, 5, P2 close]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = Var(50) = 2 && Var(56) = 5 && Var(57) = 0
+x = -50 - CameraPos X
+ignorehitpause = 1
+
+[State -3, 5, P2 neutral]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = Var(50) = 1 && Var(56) = 5 && Var(57) = 0
+redirectid = Var(51)
+teamside = 0
+ignorehitpause = 1
+
+[State -3, 5, punch]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = Var(50) = 1 && Var(56) = 5 && Var(57) = 1
+value = 200
+ignorehitpause = 1
+
+; 5. put back: the sides on tick 8, all the rest on the last one
+[State -3, 5, side back]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = Var(56) = 5 && Var(57) = 8
+teamside = Var(50)
+ignorehitpause = 1
+
+[State -3, 5, place back]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 5 && Var(57) = 23
+x = Var(53) - CameraPos X
+y = 0
+ignorehitpause = 1
+
+[State -3, 5, still]
+type = VelSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 5 && Var(57) = 23
+x = 0
+y = 0
+ignorehitpause = 1
+
+[State -3, 5, life back]
+type = LifeSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 5 && Var(57) = 23
+value = Var(54)
+ignorehitpause = 1
+
+[State -3, 5, power back]
+type = PowerSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 5 && Var(57) = 23
+value = Var(55)
+ignorehitpause = 1
+
+[State -3, 5, state back]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = Var(56) = 5 && Var(57) = 23 && StateNo != 0
+value = 0
+ctrl = 1
+ignorehitpause = 1
+
+[State -3, 5, facing back]
+type = Turn
+triggerall = !IsHelper
+trigger1 = Var(56) = 5 && Var(57) = 23 && Facing != Var(52)
+ignorehitpause = 1
+
+; 6. the same punch on P2 on its side.
+[State -3, 6, P2 close]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = Var(50) = 2 && Var(56) = 6 && Var(57) = 0
+x = -50 - CameraPos X
+ignorehitpause = 1
+
+[State -3, 6, punch]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = Var(50) = 1 && Var(56) = 6 && Var(57) = 1
+value = 200
+ignorehitpause = 1
+
+; 6. put back: the sides on tick 8, all the rest on the last one
+[State -3, 6, side back]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = Var(56) = 6 && Var(57) = 8
+teamside = Var(50)
+ignorehitpause = 1
+
+[State -3, 6, place back]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 6 && Var(57) = 23
+x = Var(53) - CameraPos X
+y = 0
+ignorehitpause = 1
+
+[State -3, 6, still]
+type = VelSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 6 && Var(57) = 23
+x = 0
+y = 0
+ignorehitpause = 1
+
+[State -3, 6, life back]
+type = LifeSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 6 && Var(57) = 23
+value = Var(54)
+ignorehitpause = 1
+
+[State -3, 6, power back]
+type = PowerSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 6 && Var(57) = 23
+value = Var(55)
+ignorehitpause = 1
+
+[State -3, 6, state back]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = Var(56) = 6 && Var(57) = 23 && StateNo != 0
+value = 0
+ctrl = 1
+ignorehitpause = 1
+
+[State -3, 6, facing back]
+type = Turn
+triggerall = !IsHelper
+trigger1 = Var(56) = 6 && Var(57) = 23 && Facing != Var(52)
+ignorehitpause = 1
+
+; 7. the same punch on P2 on its side, guarding.
+[State -3, 7, P2 close]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = Var(50) = 2 && Var(56) = 7 && Var(57) = 0
+x = -50 - CameraPos X
+ignorehitpause = 1
+
+[State -3, 7, P2 guards]
+type = AssertSpecial
+triggerall = !IsHelper
+trigger1 = Var(50) = 2 && Var(56) = 7 && Var(57) = [0, 20]
+flag = autoguard
+ignorehitpause = 1
+
+[State -3, 7, punch]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = Var(50) = 1 && Var(56) = 7 && Var(57) = 1
+value = 200
+ignorehitpause = 1
+
+; 7. put back: the sides on tick 8, all the rest on the last one
+[State -3, 7, side back]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = Var(56) = 7 && Var(57) = 8
+teamside = Var(50)
+ignorehitpause = 1
+
+[State -3, 7, place back]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 7 && Var(57) = 23
+x = Var(53) - CameraPos X
+y = 0
+ignorehitpause = 1
+
+[State -3, 7, still]
+type = VelSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 7 && Var(57) = 23
+x = 0
+y = 0
+ignorehitpause = 1
+
+[State -3, 7, life back]
+type = LifeSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 7 && Var(57) = 23
+value = Var(54)
+ignorehitpause = 1
+
+[State -3, 7, power back]
+type = PowerSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 7 && Var(57) = 23
+value = Var(55)
+ignorehitpause = 1
+
+[State -3, 7, state back]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = Var(56) = 7 && Var(57) = 23 && StateNo != 0
+value = 0
+ctrl = 1
+ignorehitpause = 1
+
+[State -3, 7, facing back]
+type = Turn
+triggerall = !IsHelper
+trigger1 = Var(56) = 7 && Var(57) = 23 && Facing != Var(52)
+ignorehitpause = 1
+
+; 8. ball of P1 on a P2 neutral for 8 ticks around its contact.
+[State -3, 8, P2 close]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = Var(50) = 2 && Var(56) = 8 && Var(57) = 0
+x = 28 - CameraPos X
+ignorehitpause = 1
+
+[State -3, 8, ball]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = Var(50) = 1 && Var(56) = 8 && Var(57) = 1
+value = 1000
+ignorehitpause = 1
+
+[State -3, 8, P2 neutral]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = Var(50) = 1 && Var(56) = 8 && Var(57) = 12
+redirectid = Var(51)
+teamside = 0
+ignorehitpause = 1
+
+; 8. put back: the sides on tick 20, all the rest on the last one
+[State -3, 8, side back]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = Var(56) = 8 && Var(57) = 20
+teamside = Var(50)
+ignorehitpause = 1
+
+[State -3, 8, place back]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 8 && Var(57) = 31
+x = Var(53) - CameraPos X
+y = 0
+ignorehitpause = 1
+
+[State -3, 8, still]
+type = VelSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 8 && Var(57) = 31
+x = 0
+y = 0
+ignorehitpause = 1
+
+[State -3, 8, life back]
+type = LifeSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 8 && Var(57) = 31
+value = Var(54)
+ignorehitpause = 1
+
+[State -3, 8, power back]
+type = PowerSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 8 && Var(57) = 31
+value = Var(55)
+ignorehitpause = 1
+
+[State -3, 8, state back]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = Var(56) = 8 && Var(57) = 31 && StateNo != 0
+value = 0
+ctrl = 1
+ignorehitpause = 1
+
+[State -3, 8, facing back]
+type = Turn
+triggerall = !IsHelper
+trigger1 = Var(56) = 8 && Var(57) = 31 && Facing != Var(52)
+ignorehitpause = 1
+
+; 9. P2 neutral for 7 ticks walks into P1.
+[State -3, 9, P2 close]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = Var(50) = 2 && Var(56) = 9 && Var(57) = 0
+x = -80 - CameraPos X
+ignorehitpause = 1
+
+[State -3, 9, P2 walks into P1]
+type = PosAdd
+triggerall = !IsHelper
+trigger1 = Var(50) = 2 && Var(56) = 9 && Var(57) = [1, 6]
+x = 8
+ignorehitpause = 1
+
+[State -3, 9, P2 neutral]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = Var(50) = 1 && Var(56) = 9 && Var(57) = 0
+redirectid = Var(51)
+teamside = 0
+ignorehitpause = 1
+
+; 9. put back: the sides on tick 8, all the rest on the last one
+[State -3, 9, side back]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = Var(56) = 9 && Var(57) = 8
+teamside = Var(50)
+ignorehitpause = 1
+
+[State -3, 9, place back]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 9 && Var(57) = 23
+x = Var(53) - CameraPos X
+y = 0
+ignorehitpause = 1
+
+[State -3, 9, still]
+type = VelSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 9 && Var(57) = 23
+x = 0
+y = 0
+ignorehitpause = 1
+
+[State -3, 9, life back]
+type = LifeSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 9 && Var(57) = 23
+value = Var(54)
+ignorehitpause = 1
+
+[State -3, 9, power back]
+type = PowerSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 9 && Var(57) = 23
+value = Var(55)
+ignorehitpause = 1
+
+[State -3, 9, state back]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = Var(56) = 9 && Var(57) = 23 && StateNo != 0
+value = 0
+ctrl = 1
+ignorehitpause = 1
+
+[State -3, 9, facing back]
+type = Turn
+triggerall = !IsHelper
+trigger1 = Var(56) = 9 && Var(57) = 23 && Facing != Var(52)
+ignorehitpause = 1
+
+; 10. both neutral for 7 ticks, P2 walks into P1.
+[State -3, 10, P2 close]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = Var(50) = 2 && Var(56) = 10 && Var(57) = 0
+x = -80 - CameraPos X
+ignorehitpause = 1
+
+[State -3, 10, P2 walks into P1]
+type = PosAdd
+triggerall = !IsHelper
+trigger1 = Var(50) = 2 && Var(56) = 10 && Var(57) = [1, 6]
+x = 8
+ignorehitpause = 1
+
+[State -3, 10, P2 neutral]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = Var(50) = 1 && Var(56) = 10 && Var(57) = 0
+redirectid = Var(51)
+teamside = 0
+ignorehitpause = 1
+
+[State -3, 10, itself neutral]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = Var(50) = 1 && Var(56) = 10 && Var(57) = 0
+teamside = 0
+ignorehitpause = 1
+
+; 10. put back: the sides on tick 8, all the rest on the last one
+[State -3, 10, side back]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = Var(56) = 10 && Var(57) = 8
+teamside = Var(50)
+ignorehitpause = 1
+
+[State -3, 10, place back]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 10 && Var(57) = 23
+x = Var(53) - CameraPos X
+y = 0
+ignorehitpause = 1
+
+[State -3, 10, still]
+type = VelSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 10 && Var(57) = 23
+x = 0
+y = 0
+ignorehitpause = 1
+
+[State -3, 10, life back]
+type = LifeSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 10 && Var(57) = 23
+value = Var(54)
+ignorehitpause = 1
+
+[State -3, 10, power back]
+type = PowerSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 10 && Var(57) = 23
+value = Var(55)
+ignorehitpause = 1
+
+[State -3, 10, state back]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = Var(56) = 10 && Var(57) = 23 && StateNo != 0
+value = 0
+ctrl = 1
+ignorehitpause = 1
+
+[State -3, 10, facing back]
+type = Turn
+triggerall = !IsHelper
+trigger1 = Var(56) = 10 && Var(57) = 23 && Facing != Var(52)
+ignorehitpause = 1
+
+; 11. P2 on its side walks into P1.
+[State -3, 11, P2 close]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = Var(50) = 2 && Var(56) = 11 && Var(57) = 0
+x = -80 - CameraPos X
+ignorehitpause = 1
+
+[State -3, 11, P2 walks into P1]
+type = PosAdd
+triggerall = !IsHelper
+trigger1 = Var(50) = 2 && Var(56) = 11 && Var(57) = [1, 6]
+x = 8
+ignorehitpause = 1
+
+; 11. put back: the sides on tick 8, all the rest on the last one
+[State -3, 11, side back]
+type = ModifyPlayer
+triggerall = !IsHelper
+trigger1 = Var(56) = 11 && Var(57) = 8
+teamside = Var(50)
+ignorehitpause = 1
+
+[State -3, 11, place back]
+type = PosSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 11 && Var(57) = 23
+x = Var(53) - CameraPos X
+y = 0
+ignorehitpause = 1
+
+[State -3, 11, still]
+type = VelSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 11 && Var(57) = 23
+x = 0
+y = 0
+ignorehitpause = 1
+
+[State -3, 11, life back]
+type = LifeSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 11 && Var(57) = 23
+value = Var(54)
+ignorehitpause = 1
+
+[State -3, 11, power back]
+type = PowerSet
+triggerall = !IsHelper
+trigger1 = Var(56) = 11 && Var(57) = 23
+value = Var(55)
+ignorehitpause = 1
+
+[State -3, 11, state back]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = Var(56) = 11 && Var(57) = 23 && StateNo != 0
+value = 0
+ctrl = 1
+ignorehitpause = 1
+
+[State -3, 11, facing back]
+type = Turn
+triggerall = !IsHelper
+trigger1 = Var(56) = 11 && Var(57) = 23 && Facing != Var(52)
+ignorehitpause = 1
+
+[Statedef 9990]
+type = S
+movetype = I
+physics = N
+anim = 0
+
+[State 9990, unseen]
+type = AssertSpecial
+trigger1 = 1
+flag = Invisible
+ignorehitpause = 1
+
+[State 9990, not hit]
+type = NotHitBy
+trigger1 = 1
+value = SCA, AA, AT, AP
+time = 1
+ignorehitpause = 1
+
+; Its eyes read on the odd ticks, in the life of its player, in the scenarios 1 to 3.
+[State 9990, read 0]
+type = LifeSet
+redirectid = Root, ID
+trigger1 = (Root, Var(56)) = [1, 3] && ((Root, Var(57)) = 1 || (Root, Var(57)) = 11 || (Root, Var(57)) = 21)
+value = (1500 + (NumEnemy)) * 3000 + 1500 + (TeamSide * 10 + Facing + 1)
+ignorehitpause = 1
+
+[State 9990, read 1]
+type = LifeSet
+redirectid = Root, ID
+trigger1 = (Root, Var(56)) = [1, 3] && ((Root, Var(57)) = 3 || (Root, Var(57)) = 13)
+value = (1500 + (P2Dist X)) * 3000 + 1500 + (P2BodyDist X)
+ignorehitpause = 1
+
+[State 9990, read 2]
+type = LifeSet
+redirectid = Root, ID
+trigger1 = (Root, Var(56)) = [1, 3] && ((Root, Var(57)) = 5 || (Root, Var(57)) = 15)
+value = (1500 + (Enemy, Power)) * 3000 + 1500 + (EnemyNear, Pos X)
+ignorehitpause = 1
+
+[State 9990, read 3]
+type = LifeSet
+redirectid = Root, ID
+trigger1 = (Root, Var(56)) = [1, 3] && ((Root, Var(57)) = 7 || (Root, Var(57)) = 17)
+value = (1500 + ((P2, StateNo))) * 3000 + 1500 + ((P2, Pos X))
+ignorehitpause = 1
+
+[State 9990, read 4]
+type = LifeSet
+redirectid = Root, ID
+trigger1 = (Root, Var(56)) = [1, 3] && ((Root, Var(57)) = 9 || (Root, Var(57)) = 19)
+value = (1500 + (MoveContact + 2 * MoveHit + 4 * MoveGuarded)) * 3000 + 1500 + (NumProj)
+ignorehitpause = 1
+

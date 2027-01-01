@@ -170,6 +170,11 @@ func snapshot(tick int, m *game.Match) Frame {
 		frame.P[side] = enginediff.FighterOf(*m.FighterContext(side))
 		frame.Combo[side] = m.ComboCount(side)
 		frame.Wins[side] = len(m.Wins[side])
+		if m.FighterContext(side).Side < 0 {
+			// The recorder reads the score and the rounds won of the fighter: one that belongs to no side has none (v1.0.0,
+			// char.go:8889-8892 and 6109-6113). Its combo is the ComboCount trigger's, 0 for it already.
+			frame.Score[side], frame.Wins[side] = 0, 0
+		}
 	}
 	return frame
 }

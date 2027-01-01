@@ -27,3 +27,17 @@ func TestRoundBanner_FollowsTheRound(t *testing.T) {
 		}
 	}
 }
+
+// A round decided and taken back goes on: its banner is not the KO any more (the outro is only for a decided round,
+// v1.0.0, fightscreen.go:3498).
+func TestNoteLastRound_ADecisionTakenBackClearsTheLastRound(t *testing.T) {
+	m := &Match{}
+	m.noteLastRound(round.RoundResult{Outcome: round.OutcomeKO, Winner: 0})
+	if m.LastRound.Outcome != round.OutcomeKO {
+		t.Fatalf("LastRound after a KO = %v, want a KO", m.LastRound.Outcome)
+	}
+	m.noteLastRound(round.RoundResult{})
+	if m.LastRound.Outcome != round.OutcomeNone {
+		t.Errorf("LastRound after the decision was taken back = %v, want none", m.LastRound.Outcome)
+	}
+}
