@@ -1,0 +1,124 @@
+; A projectile that touches while the one that threw it lies down gives the thrower's attack the kind of its stance, even when
+; the thrower armed none (v1.0.0, char.go:12542-12545). That attack touches nothing: it asks for no kind of box (p2clsncheck -1,
+; char.go:789, 833), and nobody is pushed otherwise either. Nobody arms a HitDef here. At tick 160 player 1 throws, lies down,
+; then stands close with an attack box on the other; at tick 320 player 2 does, and ends inside the other, who is pushed. The
+; score holds HitDefAttr = S, AA (1) + HitDefAttr = SCA, AA (2) + NumProj (10) + the move type is A (100). NAME-probe-unarmed.def
+; adds this file to a character.
+
+[Statedef -3]
+
+[State -3, no intro]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = RoundState < 2
+trigger1 = StateNo = 191
+value = 0
+ignorehitpause = 1
+
+[State -3, stands still]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = GameTime = 145
+trigger2 = StateNo = 0 && GameTime > 145
+value = 9400
+ignorehitpause = 1
+
+[State -3, which throw]
+type = VarSet
+triggerall = !IsHelper
+trigger1 = 1
+v = 55
+value = (GameTime >= 160) + (GameTime >= 320)
+ignorehitpause = 1
+
+[State -3, throws]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = GameTime = 160 && PlayerNo = 1
+trigger2 = GameTime = 320 && PlayerNo = 2
+value = 9401
+ignorehitpause = 1
+
+[State -3, what is read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = 1
+value = (HitDefAttr = S, AA) + (HitDefAttr = SCA, AA) * 2 + NumProj * 10 + (MoveType = A) * 100 - Score
+ignorehitpause = 1
+
+[Statedef 9400]
+type = S
+movetype = I
+physics = N
+anim = 0
+ctrl = 0
+velset = 0, 0
+
+; throws, and arms no attack
+[Statedef 9401]
+type = S
+movetype = A
+physics = N
+anim = 0
+ctrl = 0
+velset = 0, 0
+
+[State 9401, throws]
+type = Projectile
+trigger1 = Time = 1
+projid = 5
+projanim = 1100
+projscale = .5, .5
+projhitanim = 7001
+projremanim = 7001
+offset = 200, -272
+velocity = 16
+projremovetime = 110
+attr = S, SP
+damage = 40, 4
+guardflag =
+hitflag = MAF
+pausetime = 0, 8
+sparkno = -1
+ground.type = High
+ground.slidetime = 5
+ground.hittime = 10
+ground.velocity = -4
+
+[State 9401, lies down]
+type = ChangeState
+trigger1 = Time = 6
+value = 9402
+
+; lies down
+[Statedef 9402]
+type = L
+movetype = A
+physics = N
+anim = 0
+ctrl = 0
+hitdefpersist = 1
+
+[State 9402, stands up]
+type = ChangeState
+trigger1 = Time = 75
+value = 9404
+
+; stands close, in an animation that has an attack box
+[Statedef 9404]
+type = S
+movetype = A
+physics = N
+anim = 200
+ctrl = 0
+hitdefpersist = 1
+
+[State 9404, close]
+type = PosAdd
+trigger1 = Time = 0
+x = P2BodyDist x + Cond(PlayerNo = 1, -20, 60)
+
+[State 9404, end]
+type = ChangeState
+trigger1 = Time = 50
+value = 9400

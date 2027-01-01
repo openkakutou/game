@@ -99,7 +99,11 @@ func (l *StageLayers) StepMatch(m *Match) {
 	l.st = m.stage
 	l.order()
 	l.states = m.background.States()
-	l.place(ViewCamX(m), camera.Y*ViewW/FighterSpace, camera.Scale)
+	zoom := camera.Scale
+	if Unzoomed(zoom) {
+		zoom = 1
+	}
+	l.place(ViewCamX(m), camera.Y*ViewW/FighterSpace, zoom)
 }
 
 // Step places every element for the tick, with the match's camera: x and y in

@@ -51,9 +51,10 @@ func (s standing) corner(x, y float32) (float32, float32) {
 	return float32(px), float32(py)
 }
 
-// zoomAbout scales what follows by scale about x, y; a scale of 1 is no zoom.
+// zoomAbout scales what follows by scale about x, y; a scale of 1 is no zoom, nor is the one the camera's
+// rounding leaves (game.Unzoomed).
 func (p *projection) zoomAbout(scale, x, y float32) {
-	if scale == 1 {
+	if game.Unzoomed(float64(scale)) {
 		p.zoom = 0
 		return
 	}

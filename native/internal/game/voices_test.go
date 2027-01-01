@@ -14,7 +14,7 @@ import (
 
 // heardFrom is a match on a 320-wide screen centred on 0, its fighters at x on each side.
 func heardFrom(x0, x1 float64) *Match {
-	m := &Match{cam: StageCamera{halfWidth: 160, field: 1}, camState: CameraState{Scale: 1}}
+	m := &Match{cam: StageCamera{halfWidth: 160, field: 1, baseScale: 1}, camState: CameraState{Scale: 1}}
 	sounds := []character.SoundGroup{{Sounds: []character.Sound{snd(0, 0, 22050, 1, []int16{1}, "")}}}
 	for side := range m.members {
 		m.members[side] = []*Fighter{{Char: &character.Character{Sounds: sounds}}}
@@ -82,7 +82,7 @@ func TestVoices_TheSideFollowsTheFighterAndTheCamera(t *testing.T) {
 // The width seen is the view's over the zoom and the stage's own scale (camera.go:246-273).
 func TestVoices_AStageDrawnSmallerShowsMoreOfItself(t *testing.T) {
 	m := heardFrom(160, 0)
-	m.cam.field = 0.5
+	m.cam.field, m.cam.baseScale, m.camState.Scale = 0.5, 0.5, 0.5
 	cue := playing(m, 0, evaluator.SoundEvent{Channel: -1, Mix: full(evaluator.SoundMix{})})
 	wantGain(t, "half way to the edge", VoiceGain{Left: cue.Left, Right: cue.Right}, 0.85, 1.15)
 }

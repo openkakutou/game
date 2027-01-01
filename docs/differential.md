@@ -127,8 +127,8 @@ again.
 The `probe-match-*` folders do the same with `probe-match.cns` (`NAME-probe-match.def`) for `DecisiveRound`, `Defence`,
 `DefenceMul`, `FightTime`, `IsAsserted`, `LayerNo`, `SprPriority`, `StageBackEdgeDist`, `StageFrontEdgeDist`, `StageTime`,
 `TimeElapsed` and `TimeTotal`. This file also asserts three flags by turns, which it reads before and after.
-`probe-match-throws` has no time limit; 34 of its 1088 frames read a distance one lower or higher, positions being added
-up in float32 in Ikemen GO (engine backlog 143).
+`probe-match-throws` has no time limit; it stops a fighter at the edge of the screen, whose last bits its distances read: the
+camera has to count in float32 as Ikemen GO's (decision 215).
 
 The `probe-hit.cns` file (`NAME-probe-hit.def`) reads `AnimElemVar`, `HitByAttr` and `MoveHitVar`, and on the tick after a
 contact what lasts that tick only. `probe-hit-decoy` plays it with the keys of `kage-decoy`, where a `HitOverride` catches
@@ -213,6 +213,13 @@ The `probe-lying.cns` file (`NAME-probe-lying.def`) throws a projectile, then li
 projectile does not hit while its thrower lies, and the armed attack loses the kind of its stance on the tick of the touch.
 Kakou throws three times: the projectile hits once he stands again, goes through, then goes through before he hits with the
 attack he kept. The score holds what `HitDefAttr` reads and the number of projectiles.
+
+The `probe-unarmed.cns` file (`NAME-probe-unarmed.def`) does it with no attack armed at all. In the source that touch gives the
+thrower an attack of its stance alone; the recording shows that it hits nobody, and that the other is pushed as before.
+
+The `probe-helper-empty.cns` file (`NAME-probe-helper-empty.def`) makes a helper in a state that does not exist, which is made,
+counted and stays there until a `ChangeState` sends it elsewhere, then one in state -5, which starts in state 0. The score holds
+the number of helpers and their states.
 
 The `probe-borrow-stop.cns` file (`NAME-probe-borrow-stop.def`) changes what a fighter borrows while a hit holds it: Kakou
 hits four times and, in the pause that holds both of them, changes the animation or the sprites it shows (the other's, or

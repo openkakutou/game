@@ -90,11 +90,12 @@ func TestStageDepth_Place(t *testing.T) {
 }
 
 // The screen's edges hold more of the field when it is drawn smaller
-// (system.go:2871-2872), and CameraZoom tells both scales (bytecode.go:2541).
+// (camera.go:246, system.go:2906-2907), and CameraZoom tells both scales (bytecode.go:2191).
 func TestStageCamera_TheFieldScaleWidensTheScreen(t *testing.T) {
 	st := layersStage(t, layersHead+"[Scaling]\ntopz = 0\nbotz = 50\ntopscale = .8\nbotscale = .8\n")
 	cam := NewStageCamera(st, 50, 1, 320)
-	if got := cam.Screen(cam.Start(CameraState{})); got != [2]float64{-200 + cam.screenLeft, 200 - cam.screenRight} {
+	stepped := cam.Step(cam.Start(CameraState{}), CameraTargets{Leftest: -10, Rightest: 10, HasX: true}, true)
+	if got := cam.Screen(stepped); got != [2]float64{float64(-200 + cam.screenLeft), float64(200 - cam.screenRight)} {
 		t.Errorf("edges %v, want 200 each way less the margins", got)
 	}
 }

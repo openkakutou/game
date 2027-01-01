@@ -104,7 +104,7 @@ func (m *Match) stageCamera() StageCamera {
 	st.Scaling.TopScale = m.camTopScale
 	k := FighterScale(&st)
 	cam := NewStageCamera(&st, CameraTension(&st), k, mugenLocalWidth)
-	cam.ground = m.GroundLine(k, cam.shift)
+	cam.zoff = cameraZoff(&st, float32(k), cam.aspect, m.groundSet)
 	cam.stageEdges = cam.edgesWithin(m.limits)
 	cam.tensionFollow = cam.verticalFollow < 0 || m.byTension
 	return cam

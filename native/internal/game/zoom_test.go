@@ -112,8 +112,7 @@ func TestMatch_SkippingTheIntrosEndsTheScreenEffects(t *testing.T) {
 		if err := m.Step(in); err != nil {
 			t.Fatal(err)
 		}
-		camera := CameraState{Scale: 1}
-		zoomed := m.Zoom.drawn(zoomCamera(), camera) != camera
+		zoomed := m.Zoom.drawn(zoomCamera(), CameraState{Scale: 1}) != CameraView{Scale: 1}
 		if skipped := m.introsSkipped(); skipped {
 			if zoomed || m.Shake.Time != 0 {
 				t.Errorf("tick %d, the skip: zoomed %v, shake of %d ticks; want neither", tick, zoomed, m.Shake.Time)

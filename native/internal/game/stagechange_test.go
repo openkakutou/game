@@ -122,8 +122,8 @@ func TestChangeStage_AGroundOfZeroIsTheTop(t *testing.T) {
 	m := changedMatch(t, func(st *stage.Stage) { st.BGdef.ZOffset, st.BGdef.ResolvedZOffset = 200, 200 })
 	before := m.GroundLine(1, 0)
 	change(m, "stageinfo.zoffset", []float64{0})
-	if got := m.GroundLine(1, 0); before != 200 || got != 0 || m.cam.ground != m.cam.shift {
-		t.Errorf("ground from %v to %v, the camera's %v, want 200, 0 and its shift %v", before, got, m.cam.ground, m.cam.shift)
+	if got := m.GroundLine(1, 0); before != 200 || got != 0 || m.cam.zoff != 0 {
+		t.Errorf("ground from %v to %v, the camera's %v, want 200, 0 and 0", before, got, m.cam.zoff)
 	}
 }
 

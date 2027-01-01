@@ -1,0 +1,86 @@
+; A helper whose first state does not exist (v1.0.0, char.go:6936-6939, 6636-6647). Player 1 makes one of id 77 in state 12345
+; at tick 160, one of id 78 in a state that exists at tick 200, and sends the first to a real state at tick 260; at tick 290 it
+; makes one of id 79 in state -5, which starts in state 0. The score holds NumHelper + 10 * NumHelper(77) + 100 * the state of
+; helper 77 + 2000000 * (the state of helper 79 + 10). NAME-probe-helper-empty.def adds this file to a character.
+
+[Statedef -3]
+
+[State -3, no intro]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = RoundState < 2
+trigger1 = StateNo = 191
+value = 0
+ignorehitpause = 1
+
+[State -3, stands still]
+type = ChangeState
+triggerall = !IsHelper
+trigger1 = GameTime = 145
+trigger2 = StateNo = 0 && GameTime > 145
+value = 9400
+ignorehitpause = 1
+
+[State -3, a helper in a missing state]
+type = Helper
+triggerall = !IsHelper && PlayerNo = 1
+trigger1 = GameTime = 160
+id = 77
+name = "lost"
+stateno = 12345
+pos = 60, 0
+postype = p1
+
+[State -3, a helper in a real state]
+type = Helper
+triggerall = !IsHelper && PlayerNo = 1
+trigger1 = GameTime = 200
+id = 78
+name = "found"
+stateno = 9410
+pos = 90, 0
+postype = p1
+
+[State -3, a helper in a negative state]
+type = Helper
+triggerall = !IsHelper && PlayerNo = 1
+trigger1 = GameTime = 290
+id = 79
+name = "below"
+stateno = -5
+pos = 30, 0
+postype = p1
+
+[State -3, the lost one is found]
+type = ChangeState
+triggerall = !IsHelper && PlayerNo = 1
+trigger1 = GameTime = 260 && NumHelper(77)
+redirectid = Helper(77), ID
+value = 9410
+
+[State -3, what is read]
+type = ScoreAdd
+triggerall = !IsHelper
+trigger1 = 1
+value = NumHelper + 10 * NumHelper(77) + 100 * Cond(NumHelper(77), Helper(77), StateNo, 0) + 2000000 * Cond(NumHelper(79), Helper(79), StateNo + 10, 0) - Score
+ignorehitpause = 1
+
+[Statedef 9400]
+type = S
+movetype = I
+physics = N
+anim = 0
+ctrl = 0
+velset = 0, 0
+
+; a helper stands, then goes
+[Statedef 9410]
+type = S
+movetype = I
+physics = N
+anim = 0
+ctrl = 0
+
+[State 9410, goes]
+type = DestroySelf
+trigger1 = Time = 60

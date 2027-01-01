@@ -177,13 +177,13 @@ func (m *Match) gainOf(v *voice) VoiceGain {
 	if x, there := m.soundPlace(v.place); there {
 		v.x = x
 	}
-	width := 2 * m.cam.halfWidth / (m.camState.Scale * m.cam.field)
+	width := 2 * float64(m.cam.halfWidth) / float64(m.camState.Scale)
 	fromRight := 0.5
 	if width > 0 {
 		if v.mix.AbsPan {
 			fromRight = 0.5 - v.mix.Pan/width
 		} else {
-			fromRight = 0.5 + (m.camState.X-v.x-v.mix.Pan)/width
+			fromRight = 0.5 + (float64(m.camState.X)-v.x-v.mix.Pan)/width
 		}
 	}
 	volume := float64(v.mix.Volume) / 256

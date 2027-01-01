@@ -43,16 +43,22 @@ func setY(m *Match, slot int, y float64) {
 
 func near(a, b float64) bool { return math.Abs(a-b) < 1e-6 }
 
+// near32 is a float32 result of the camera against the value worked out by hand, within what a float32
+// holds of it: a few units of its last place.
+func near32(got float32, want float64) bool {
+	return math.Abs(float64(got)-want) <= 1e-6*math.Max(1, math.Abs(want))
+}
+
 // followX is the camera's x after one step from x at zoom 1 with the
 // fighters' extremes given.
-func followX(c StageCamera, x, leftest, rightest float64, snap bool) float64 {
+func followX(c StageCamera, x, leftest, rightest float32, snap bool) float32 {
 	s := CameraState{X: x, Scale: 1}
 	return c.Step(s, CameraTargets{Leftest: leftest, Rightest: rightest, HasX: true}, snap).X
 }
 
 // followY is the camera's state after one step from s with the highest
 // fighter's height, if there is one.
-func followY(c StageCamera, s CameraState, highest float64, found, snap bool) CameraState {
+func followY(c StageCamera, s CameraState, highest float32, found, snap bool) CameraState {
 	if s.Scale == 0 {
 		s.Scale = 1
 	}
@@ -116,7 +122,7 @@ func TestStageCamera_StartsAtStartXAndHoldsWhenFightersStayCentred(t *testing.T)
 		t.Fatalf("start = %v", c.Start(CameraState{}).X)
 	}
 	// p1startx/p2startx -280/280 stage units = -70/70 game px.
-	if x := followX(c, 0, -70, 70, true); !near(x, 0) {
+	if x := followX(c, 0, -70, 70, true); !near32(x, 0) {
 		t.Fatalf("x = %v, want 0", x)
 	}
 }
@@ -124,7 +130,7 @@ func TestStageCamera_StartsAtStartXAndHoldsWhenFightersStayCentred(t *testing.T)
 func TestStageCamera_SnapKeepsTheLeadingFighterATensionFromTheEdge(t *testing.T) {
 	c := NewStageCamera(trainingStage(), trainingTension, 0.25, 320)
 	// tension 400*0.25 = 100: rightest 240 pulls the right edge to 340.
-	if x := followX(c, 0, 100, 240, true); !near(x, 170) {
+	if x := followX(c, 0, 100, 240, true); !near32(x, 170) {
 		t.Fatalf("x = %v, want 170", x)
 	}
 }
@@ -132,7 +138,7 @@ func TestStageCamera_SnapKeepsTheLeadingFighterATensionFromTheEdge(t *testing.T)
 func TestStageCamera_SmoothedStepEasesTowardTheTarget(t *testing.T) {
 	c := NewStageCamera(trainingStage(), trainingTension, 0.25, 320)
 	// Three easing passes of camera.go's tension smoothing, by hand.
-	if x := followX(c, 0, 100, 240, false); !near(x, (-136.89475+185.95775)/2) {
+	if x := followX(c, 0, 100, 240, false); !near32(x, (-136.89475+185.95775)/2) {
 		t.Fatalf("x = %v, want 24.5315", x)
 	}
 }
@@ -140,10 +146,10 @@ func TestStageCamera_SmoothedStepEasesTowardTheTarget(t *testing.T) {
 func TestStageCamera_StopsAtTheStageBound(t *testing.T) {
 	c := NewStageCamera(trainingStage(), trainingTension, 0.25, 320)
 	// boundright 1420*0.25 = 355, widened by halfWidth/zoomout - halfWidth = 160.
-	if x := followX(c, 0, 600, 700, true); !near(x, 515) {
+	if x := followX(c, 0, 600, 700, true); !near32(x, 515) {
 		t.Fatalf("x = %v, want 515", x)
 	}
-	if x := followX(c, 0, -700, -600, true); !near(x, -515) {
+	if x := followX(c, 0, -700, -600, true); !near32(x, -515) {
 		t.Fatalf("x = %v, want -515", x)
 	}
 }
@@ -219,9 +225,10 @@ func follow(v float64) *float64 { return &v }
 // up.
 func TestStageCamera_SnapsToTheHighestFighterTimesVerticalFollow(t *testing.T) {
 	for _, c := range []struct {
-		name                string
-		st                  *stage.Stage
-		highest, wantHeight float64
+		name       string
+		st         *stage.Stage
+		highest    float32
+		wantHeight float64
 	}{
 		{"a stage without verticalfollow follows at 0.2", verticalStage(nil, 0, -150, 0), -100, -20},
 		{"verticalfollow 0 holds the camera", verticalStage(follow(0), 0, -150, 0), -100, 0},
@@ -234,7 +241,7 @@ func TestStageCamera_SnapsToTheHighestFighterTimesVerticalFollow(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			cam := NewStageCamera(c.st, 50, 1, 320)
 			got := followY(cam, CameraState{}, c.highest, true, true)
-			if !near(got.Y, c.wantHeight) {
+			if !near32(got.Y, c.wantHeight) {
 				t.Fatalf("y = %v, want %v", got.Y, c.wantHeight)
 			}
 		})
@@ -250,11 +257,11 @@ func TestStageCamera_AStageInAnotherLocalcoordScalesItsHeightValues(t *testing.T
 	st.BGdef.ZoomOut, st.BGdef.ZoomIn = 1, 1 // the height alone, not scaled by a zoom
 	cam := NewStageCamera(st, 50, 0.25, 320)
 	// highest -80: (-80 + 40*0.25) * .5 = -35, bounded at -100*0.25 = -25.
-	if got := followY(cam, CameraState{}, -80, true, true); !near(got.Y, -25) {
+	if got := followY(cam, CameraState{}, -80, true, true); !near32(got.Y, -25) {
 		t.Fatalf("y = %v, want -25", got.Y)
 	}
 	// highest -40: (-40 + 10) * .5 = -15, inside the bounds.
-	if got := followY(cam, CameraState{}, -40, true, true); !near(got.Y, -15) {
+	if got := followY(cam, CameraState{}, -40, true, true); !near32(got.Y, -15) {
 		t.Fatalf("y = %v, want -15", got.Y)
 	}
 }
@@ -265,14 +272,14 @@ func TestStageCamera_EasesTowardTheTargetInThreePasses(t *testing.T) {
 	near5 := NewStageCamera(verticalStage(nil, 0, -150, 0), 50, 1, 320)
 	// target -20: free -3, -5.55, -7.7175, the camera on it each pass.
 	got := followY(near5, CameraState{}, -100, true, false)
-	if !near(got.Y, -7.7175) || !near(got.Free, -7.7175) {
+	if !near32(got.Y, -7.7175) || !near32(got.Free, -7.7175) {
 		t.Fatalf("near the target: y %v free %v, want -7.7175", got.Y, got.Free)
 	}
 	far := NewStageCamera(verticalStage(follow(.95), 0, -500, 0), 50, 1, 320)
 	// target -380: the free value -57, -105.45, -146.6325 pulls the camera in
 	// steps of 0.5 + (gap * .95 / 10): -5.8675, -15.7803, -28.66379...
 	got = followY(far, CameraState{}, -400, true, false)
-	if !near(got.Y, -28.6637929375) || !near(got.Free, -146.6325) {
+	if !near32(got.Y, -28.6637929375) || !near32(got.Free, -146.6325) {
 		t.Fatalf("far from the target: y %v free %v, want -28.6637929375, -146.6325", got.Y, got.Free)
 	}
 }
@@ -285,7 +292,7 @@ func TestStageCamera_TheFreeValueLandsWithinAScreenPixelOfItsTarget(t *testing.T
 	cam := NewStageCamera(verticalStage(nil, 0, -150, 0), 50, 1, 320)
 	// target -20. From 0.7 away the three passes leave 0.7*.85^3 = 0.43 of it.
 	got := followY(cam, CameraState{Y: -19.3, Free: -19.3, Highest: -100}, 0, false, false)
-	if !near(got.Free, -20+0.7*0.614125) {
+	if !near32(got.Free, -20+0.7*0.614125) {
 		t.Fatalf("free = %v, want -19.5702125 (not yet within a pixel)", got.Free)
 	}
 	// From 0.45 away the second pass leaves 0.325, which is within a pixel.
@@ -300,7 +307,7 @@ func TestStageCamera_TheFreeValueLandsWithinAScreenPixelOfItsTarget(t *testing.T
 func TestStageCamera_KeepsTheLastHighestWhenNoFighterIsFollowed(t *testing.T) {
 	cam := NewStageCamera(verticalStage(nil, 0, -150, 0), 50, 1, 320)
 	got := followY(cam, CameraState{Highest: -100}, 0, false, true)
-	if !near(got.Y, -20) || got.Highest != -100 {
+	if !near32(got.Y, -20) || got.Highest != -100 {
 		t.Fatalf("y %v highest %v, want -20 and -100", got.Y, got.Highest)
 	}
 	got = followY(cam, got, -50, true, true)
@@ -494,7 +501,7 @@ func TestMatch_RoundStartLeavesTheSnapToTheFirstFollow(t *testing.T) {
 	setY(m, 0, 0)
 	m.followCamera()
 	// highest 0: target 0, free -25.5, -21.675, -18.42375, the camera on it.
-	if got := m.CameraY(); !near(got, -18.42375) {
+	if got := m.CameraY(); !near32(float32(got), -18.42375) {
 		t.Fatalf("second follow: y %v, want it eased to -18.42375", got)
 	}
 }
@@ -613,12 +620,12 @@ func TestStageCamera_TensionLowFollowsFromTheFirstTickWithTheGroundNotSetYet(t *
 // 321.6, a zoom of 320 / 321.6, Ikemen GO's cameraZoom 0.99503.
 func TestStageCamera_ZoomsOutAsFastAsTheFightersLeaveTheTensionZone(t *testing.T) {
 	cam := NewStageCamera(subwayStage(), 60, 1, 320)
-	s := CameraState{Scale: 1, Y: -24, Free: 110, Ground: cam.ground - cam.shift}
+	s := CameraState{Scale: 1, Y: -24, Free: 110, Ground: cam.zoff}
 	targets := CameraTargets{Leftest: -100.8, Rightest: 100.8, LeftVel: -2.2, RightVel: 2.2, HasX: true}
 
 	got := cam.Step(s, targets, false)
 
-	if math.Abs(got.Scale-320/321.6) > 1e-9 {
+	if math.Abs(float64(got.Scale)-320/321.6) > 1e-6 {
 		t.Fatalf("scale %v, want %v", got.Scale, 320/321.6)
 	}
 	if got.X != 0 {
@@ -631,12 +638,12 @@ func TestStageCamera_ZoomsOutAsFastAsTheFightersLeaveTheTensionZone(t *testing.T
 // times the zoom.
 func TestStageCamera_StaysAtZoomOutWithTheFightersAtTheScreenEdges(t *testing.T) {
 	cam := NewStageCamera(subwayStage(), 60, 1, 320)
-	s := CameraState{Scale: 0.8, Y: -19.2, Free: 160, Ground: cam.ground - cam.shift}
+	s := CameraState{Scale: 0.8, Y: -19.2, Free: 160, Ground: cam.zoff}
 	targets := CameraTargets{Leftest: -185, Rightest: 185, HasX: true, HasY: true}
 
 	got := cam.Step(s, targets, false)
 
-	if got.Scale != 0.8 || got.X != 0 || !near(got.Y, -19.2) {
+	if got.Scale != 0.8 || got.X != 0 || !near32(got.Y, -19.2) {
 		t.Fatalf("x %v y %v scale %v, want 0, -19.2 and 0.8", got.X, got.Y, got.Scale)
 	}
 	if edges := cam.Screen(got); !near(edges[0], -185) || !near(edges[1], 185) {
@@ -661,7 +668,7 @@ func TestStageCamera_ZoomInStopsAtZoomIn(t *testing.T) {
 	st.BGdef.ZoomIn, st.BGdef.ZoomOut = 0.8, 0.4
 	cam := NewStageCamera(st, 50, 1, 320)
 	got := cam.Step(CameraState{Scale: 1}, CameraTargets{Leftest: -10, Rightest: 10, HasX: true}, true)
-	if !near(got.Scale, 0.8) {
+	if !near32(got.Scale, 0.8) {
 		t.Fatalf("scale = %v, want 0.8", got.Scale)
 	}
 }
@@ -675,10 +682,22 @@ func TestZoomPoint_ScalesAboutThePivotAndLeavesNoZoomExact(t *testing.T) {
 	}
 }
 
+// Ikemen GO's camera leaves a stage that does not zoom at 0.9999995 after a walk: drawn, that is no zoom, but
+// 0.99 is one.
+func TestUnzoomed_IsAScaleOfOneButForTheCamerasRounding(t *testing.T) {
+	drifted := float64(float32(0.9999995231628418))
+	if !Unzoomed(1) || !Unzoomed(drifted) || Unzoomed(0.99) || Unzoomed(1.01) {
+		t.Errorf("unzoomed: 1 %v, %v %v, 0.99 %v, 1.01 %v, want true, true, false, false", Unzoomed(1), drifted, Unzoomed(drifted), Unzoomed(0.99), Unzoomed(1.01))
+	}
+	if got := ZoomPoint(100, 160, drifted); got != 100 {
+		t.Errorf("100 scaled by %v about 160 = %v, want it left at 100", drifted, got)
+	}
+}
+
 // ViewCamY is the height the picture is placed with before the zoom scales it
-// about the ground line: Ikemen GO's Pos[1] over the scale (system.go:2855).
+// about the ground line: Ikemen GO's Pos[1] over the scale (camera.go:291, system.go:932).
 func TestViewCamY_IsTheCameraHeightBeforeTheZoom(t *testing.T) {
-	m := &Match{camState: CameraState{Y: -16, Scale: 0.8}}
+	m := &Match{cam: StageCamera{baseScale: 1}, camState: CameraState{Y: -16, Scale: 0.8}}
 	if got := ViewCamY(m); !near(got, -20) {
 		t.Fatalf("view camera height = %v, want -20", got)
 	}
@@ -710,7 +729,7 @@ func TestStageCamera_YScrollSpeedDampsTheHeightsMove(t *testing.T) {
 
 	got := followY(cam, CameraState{}, -100, true, false)
 
-	if !near(got.Y, -3.85875) {
+	if !near32(got.Y, -3.85875) {
 		t.Fatalf("y = %v, want -3.85875", got.Y)
 	}
 }
@@ -725,9 +744,9 @@ func TestStageCamera_LowestCapKeepsTheZoomFromGoingInOnFightersFarAbove(t *testi
 		st := subwayStage()
 		st.BGdef.ZoomOut, st.BGdef.ZoomIn, st.BGdef.LowestCap = 0.5, 1.5, capped
 		cam := NewStageCamera(st, 60, 1, 320)
-		s := CameraState{Scale: 1, Ground: cam.ground - cam.shift}
+		s := CameraState{Scale: 1, Ground: cam.zoff}
 		targets := CameraTargets{Leftest: -10, Rightest: 10, Highest: -700, Lowest: -700, HasX: true, HasY: true}
-		return cam.Step(s, targets, true).Scale
+		return float64(cam.Step(s, targets, true).Scale)
 	}
 
 	if got := zoomIn(true); !near(got, 240.0/220) {
@@ -777,7 +796,7 @@ func TestMatch_ACameraWithoutZoomRoundsItsXToAQuarter(t *testing.T) {
 
 			m.followCamera()
 
-			if got := m.CameraX(); math.Abs(got-c.want) > 1e-9 {
+			if got := m.CameraX(); math.Abs(got-c.want) > 5e-5 {
 				t.Fatalf("x = %v, want %v", got, c.want)
 			}
 		})
@@ -821,7 +840,7 @@ func TestStageCamera_StartsAtItsStartZoomAndZoomsInFromIt(t *testing.T) {
 
 	got := cam.Step(s, bothAt70, false)
 
-	if math.Abs(got.Scale-0.9145105677570563) > 1e-9 || got.X != 0 {
+	if math.Abs(float64(got.Scale)-0.9145105677570563) > 1e-6 || got.X != 0 {
 		t.Fatalf("scale %v x %v, want 0.91451 and 0", got.Scale, got.X)
 	}
 }
@@ -836,7 +855,7 @@ func TestStageCamera_ZoomInSpeedGoesHalfWayToTheNewScale(t *testing.T) {
 
 	got := cam.Step(cam.Start(CameraState{}), bothAt70, false)
 
-	if math.Abs(got.Scale-0.9072552838785283) > 1e-9 {
+	if math.Abs(float64(got.Scale)-0.9072552838785283) > 1e-6 {
 		t.Fatalf("scale %v, want 0.90726", got.Scale)
 	}
 }
@@ -869,7 +888,7 @@ func TestStageCamera_TensionVelScalesTheEdgesEasing(t *testing.T) {
 
 	got := cam.Step(cam.Start(CameraState{}), bothAt70, false)
 
-	if math.Abs(got.Scale-320/(2*172.418)) > 1e-9 {
+	if math.Abs(float64(got.Scale)-320/(2*172.418)) > 1e-6 {
 		t.Fatalf("scale %v, want %v", got.Scale, 320/(2*172.418))
 	}
 }
@@ -884,7 +903,7 @@ func TestStageCamera_BoundHighZoomDeltaMovesTheTopBoundWithTheZoom(t *testing.T)
 	st.BGdef.ZoomOut = 0.5
 	cam := NewStageCamera(st, 50, 1, 320)
 
-	if got := cam.boundY(-400, 0.8, 200); !near(got, -200) {
+	if got := cam.boundY(-400, 0.8, 200); !near32(got, -200) {
 		t.Fatalf("bounded height %v, want -200", got)
 	}
 }
@@ -899,7 +918,7 @@ func TestStageCamera_VerticalFollowZoomDeltaAddsToTheFollow(t *testing.T) {
 
 	got := cam.Step(CameraState{Scale: 1}, CameraTargets{Leftest: -10, Rightest: 10, Highest: -100, Lowest: -100, HasX: true, HasY: true}, true)
 
-	if !near(got.Y, -28) {
+	if !near32(got.Y, -28) {
 		t.Fatalf("y = %v, want -28", got.Y)
 	}
 }
@@ -920,7 +939,7 @@ func TestStageCamera_AutoCenterAimsAtTheMiddleOfTheFighters(t *testing.T) {
 
 			got := cam.Step(CameraState{Scale: 1}, CameraTargets{Leftest: 100, Rightest: 150, HasX: true}, true)
 
-			if !near(got.X, c.want) {
+			if !near32(got.X, c.want) {
 				t.Fatalf("x = %v, want %v", got.X, c.want)
 			}
 		})
@@ -955,14 +974,14 @@ func TestMatch_TheEngineSeesTheCameraWithItsGroundAndAspectCorrection(t *testing
 	m.camState = CameraState{X: 30, Y: -8, Scale: 0.8}
 
 	before := m.EngineCamera()
-	m.camState.Ground = m.cam.ground - m.cam.shift
+	m.camState.Ground = m.cam.zoff
 	after := m.EngineCamera()
 
 	if before.GroundLevel != 60 || after.GroundLevel != 210 {
 		t.Errorf("ground level %v then %v, want 60 then 210", before.GroundLevel, after.GroundLevel)
 	}
-	if after.Pos != [2]float64{30, -8} || after.Zoom != 0.8 || after.YCorrection != -60 {
-		t.Errorf("camera %+v, want pos 30,-8 zoom 0.8 correction -60", after)
+	if after.Pos != [2]float64{30, -8} || after.Zoom != float64(float32(0.8)) || after.YCorrection != -60 {
+		t.Errorf("camera %+v, want pos 30,-8 zoom 0.8 (as a float32, Ikemen GO's) correction -60", after)
 	}
 }
 
@@ -983,7 +1002,7 @@ func TestStageCamera_ViewLimitsAreTheBoundsHalfAViewFarther(t *testing.T) {
 		st.CameraBounds.Left, st.CameraBounds.Right = -100, 120
 		c.change(st)
 		got := NewStageCamera(st, 50, 1, 320).viewLimits
-		if !near(got[0], c.want[0]) || !near(got[1], c.want[1]) {
+		if !near32(got[0], c.want[0]) || !near32(got[1], c.want[1]) {
 			t.Errorf("%s: limits %v, want %v", name, got, c.want)
 		}
 	}
@@ -1008,5 +1027,128 @@ func TestMatch_TheCameraFollowsAHelperThatAsksForIt(t *testing.T) {
 
 	if got.Leftest != 10 || got.Rightest != 200 || got.Highest != -90 {
 		t.Errorf("targets = %+v, want leftest 10, rightest 200 and highest -90", got)
+	}
+}
+
+// Ikemen GO's zoom of a stage that does not zoom slides to 0.9999995 (1 - 2^-21) as its camera walks, and the
+// edges follow in float32: from the recorded camera of probe-match-throws at tick 840 (x -81.5, zoom
+// 0.9999995231628418), the left edge is -81.5 less 160 / zoom (160.00007629394531) plus the margin 15, the right
+// edge that left edge less the margin plus 320 / zoom (320.00015258789062). A float64 count lands 3.6e-11 off.
+func TestStageCamera_ScreenCountsTheEdgesInFloat32(t *testing.T) {
+	cam := NewStageCamera(&stage.Stage{}, 50, 1, 320)
+	s := CameraState{X: -81.5, Scale: float32(0.9999995231628418)}
+
+	got := cam.Screen(s)
+
+	if want := [2]float64{-226.5000762939453125, 63.5000762939453125}; got != want {
+		t.Errorf("edges %v, want %v", got, want)
+	}
+}
+
+// The edges of the view the camera keeps to count as the fighters' own within 0.0001 (system.go:2821-2826,
+// 2912-2917): a fighter stopped by the screen stands on the stage's edge, not a hair from it.
+func TestStageCamera_ScreenTakesTheStagesEdgeWithin0_0001(t *testing.T) {
+	cam := NewStageCamera(&stage.Stage{}, 50, 1, 320)
+	for _, c := range []struct {
+		name string
+		x    float32
+		edge int
+		want float64
+	}{
+		{"a left edge 0.00005 from the stage's", -14.99995, 0, -160},
+		{"a right edge 0.00005 from the stage's", 14.99995, 1, 160},
+		{"a left edge 0.0002 from the stage's", -14.9998, 0, -159.9998},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got := cam.Screen(CameraState{X: c.x, Scale: 1})
+
+			if !near32(float32(got[c.edge]), c.want) || (c.want == -160 || c.want == 160) != (got[c.edge] == c.want) {
+				t.Errorf("edges %v, want edge %d at %v, exactly only when the stage's", got, c.edge, c.want)
+			}
+		})
+	}
+}
+
+// Ikemen GO keeps its camera's scale with the stage's base scale (topscale) in it (Camera.Update, camera.go:246),
+// and takes it out at each tick (system.go:2799): a stage in depth steps as the flat one from the same zoom, and
+// what it keeps is that scale times the base.
+func TestStageCamera_AStageInDepthStepsAsTheFlatOneWithItsBaseScaleInTheScale(t *testing.T) {
+	flat := NewStageCamera(zoomingStage(), 50, 1, 320)
+	depth := zoomingStage()
+	depth.Scaling.TopScale = 0.8
+	deep := NewStageCamera(depth, 50, 1, 320)
+	from := flat.Start(CameraState{})
+	fromDeep := deep.Start(CameraState{})
+	fromDeep.Scale = 0.8 * from.Scale
+
+	want := flat.Step(from, bothAt70, false)
+	got := deep.Step(fromDeep, bothAt70, false)
+
+	if !near32(got.Scale, float64(0.8*want.Scale)) || got.X != want.X {
+		t.Errorf("scale %v x %v, want %v (0.8 times the flat %v) and %v", got.Scale, got.X, 0.8*want.Scale, want.Scale, want.X)
+	}
+}
+
+// Camera.Init gives the camera its startzoom without the base scale (camera.go:184, 195): the first tick's
+// edges and zoom are those of the startzoom alone, the first step takes the base out of it, and the next tick
+// has it (system.go:2799, camera.go:246).
+func TestStageCamera_TheFirstTickOfAStageInDepthHasTheStartZoomAlone(t *testing.T) {
+	st := layersStage(t, layersHead+"[Scaling]\ntopz = 0\nbotz = 50\ntopscale = .8\nbotscale = .8\n")
+	cam := NewStageCamera(st, 50, 1, 320)
+	start := cam.Start(CameraState{})
+
+	first := cam.Screen(start)
+	next := cam.Step(start, CameraTargets{Leftest: -10, Rightest: 10, HasX: true}, true)
+
+	if start.Scale != 1 || first != [2]float64{float64(-160 + cam.screenLeft), float64(160 - cam.screenRight)} {
+		t.Errorf("tick 1: scale %v edges %v, want 1 and 160 each way less the margins", start.Scale, first)
+	}
+	if next.Scale != 0.8 {
+		t.Errorf("tick 2: scale %v, want the base scale 0.8 times the zoom 1", next.Scale)
+	}
+}
+
+// camera.go:286-288: a frozen camera skips only its action; the x still loses its precision to a quarter and
+// Update sets the ground and the scale (system.go:2901-2905).
+func TestMatch_AFrozenCameraStillRoundsItsXAndTakesItsGround(t *testing.T) {
+	m := heightMatch(verticalStage(nil, 0, -150, 0), [2]float64{0, 0})
+	m.cam.zoff = 200
+	m.camState.X = 33.3
+	m.camSnap = true
+	m.runtimes[1].Context.Asserted.Set("camerafreeze", true)
+
+	m.followCamera()
+
+	if m.camState.X != 33.25 || m.camState.Ground != 200 || !m.camSnap {
+		t.Errorf("x %v ground %v snap %v, want 33.25, 200 and the snap pending", m.camState.X, m.camState.Ground, m.camSnap)
+	}
+}
+
+// The camera counts the stage's alignment in float32 (aspectCorrection) and the drawing in float64
+// (StageGroundShift): one cannot change without the other.
+func TestAspectCorrection_IsTheStageGroundShiftNegated(t *testing.T) {
+	for _, overdraw := range []int{0, 10, 60} {
+		st := trainingStage()
+		st.BGdef.OverdrawLow = overdraw
+		got := float64(aspectCorrection(st, 0.25, cameraViewHeight))
+		if want := -StageGroundShift(st, 0.25, cameraViewHeight); math.Abs(got-want) > 1e-4 {
+			t.Errorf("overdrawlow %d: aspect %v, want %v", overdraw, got, want)
+		}
+	}
+}
+
+// probe-stage-changes, tick 1531: a topscale written during a tick leaves the action the zoom of the tick's start, taken out
+// with the base scale of then (system.go:2799), and the new base scale goes in at its end (camera.go:246): 0.87
+// over 1, times 0.9, and not the product of a division by the new base.
+func TestStageCamera_TheBaseScaleOfTheTicksStartDividesAndTheNewOneMultiplies(t *testing.T) {
+	cam := StageCamera{baseScale: 0.9, zoomIn: 1, zoomOut: 1}
+
+	got := cam.Hold(CameraState{Scale: 0.87, Base: 1})
+
+	if want := float32(0.9) * float32(0.87); got.Scale != want || got.Base != 0.9 {
+		t.Errorf("scale %v base %v, want %v and 0.9", got.Scale, got.Base, want)
+	}
+	if start := cam.Start(CameraState{}); start.Base != 0.9 {
+		t.Errorf("start base %v, want the base scale 0.9 the first step divides the startzoom by", start.Base)
 	}
 }

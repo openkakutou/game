@@ -475,8 +475,8 @@ func TestStageCamera_StepGivesIkemenGOsCameraHeightOnEveryRecordedFrame(t *testi
 		}
 		highest := min(heights.P[0].Y, heights.P[1].Y)
 		lowest := max(heights.P[0].Y, heights.P[1].Y)
-		state = cam.Step(state, game.CameraTargets{Highest: highest, Lowest: lowest, HasY: true}, i == 0)
-		if math.Abs(state.Y-want.Camera.Y) > floatTolerance {
+		state = cam.Step(state, game.CameraTargets{Highest: float32(highest), Lowest: float32(lowest), HasY: true}, i == 0)
+		if math.Abs(float64(state.Y)-want.Camera.Y) > floatTolerance {
 			t.Fatalf("tick %d: camera y %v, Ikemen GO %v", want.Tick, state.Y, want.Camera.Y)
 		}
 		if want.Camera.Y != 0 {
@@ -485,6 +485,49 @@ func TestStageCamera_StepGivesIkemenGOsCameraHeightOnEveryRecordedFrame(t *testi
 	}
 	if len(recorded) != 1015 || raised != 86 {
 		t.Fatalf("%d frames, %d with the camera off 0, want 1015 and 86: the comparison proves nothing", len(recorded), raised)
+	}
+}
+
+// TestStageCamera_FollowGivesIkemenGOsCameraToTheLastBitWhileItsZoomDrifts replays ticks 736 to 800 of
+// probe-match-throws, where the camera of a stage that does not zoom walks left after the fighter Kfm
+// (whose body is 37 wide, the camera following the position it had the tick before) and Ikemen GO's
+// zoom slides from 1 to 0.9999995 under float32 rounding: its x, height and zoom, equal as float32
+// on every tick.
+func TestStageCamera_FollowGivesIkemenGOsCameraToTheLastBitWhileItsZoomDrifts(t *testing.T) {
+	const first, last, bodyWidth = 736, 800, 37
+	m, err := enginediff.LoadMatch(filepath.Join(matchesDir, "probe-match-throws"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := game.LoadStage(os.DirFS(referenceDir), m.Stage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cam := game.NewStageCamera(st, game.CameraTension(st), game.FighterScale(st), game.FighterSpace)
+	byTick := map[int]Frame{}
+	for _, f := range recordedTrace(t, "probe-match-throws") {
+		byTick[f.Tick] = f
+	}
+	// The ground a step has set, then the camera where the recording has it the tick before.
+	state := cam.Follow(cam.Start(game.CameraState{}), game.CameraTargets{}, true)
+	before := byTick[first-1].Camera
+	state.X, state.Y, state.Scale, state.Free = float32(before.X), float32(before.Y), float32(before.Zoom), 0
+
+	drifted := 0
+	for tick := first; tick <= last; tick++ {
+		want := byTick[tick].Camera
+		leftest := float32(byTick[tick-1].P[1].X)
+		targets := game.CameraTargets{Leftest: leftest, Rightest: leftest + bodyWidth, HasX: true, HasY: true}
+		state = cam.Follow(state, targets, false)
+		if state.X != float32(want.X) || state.Y != float32(want.Y) || state.Scale != float32(want.Zoom) {
+			t.Fatalf("tick %d: camera x %v y %v zoom %v, Ikemen GO %v %v %v", tick, state.X, state.Y, state.Scale, float32(want.X), float32(want.Y), float32(want.Zoom))
+		}
+		if state.Scale != 1 {
+			drifted++
+		}
+	}
+	if drifted != 43 {
+		t.Fatalf("the zoom is off 1 on %d ticks, want 43: the comparison proves nothing", drifted)
 	}
 }
 

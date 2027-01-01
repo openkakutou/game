@@ -461,7 +461,7 @@ type Match struct {
 	starting [match.MaxPlayers]match.FighterState
 	// cam is the match's own camera, in stage units: Ikemen GO's camera is
 	// part of the simulation and sets the screen edges the fighters stay
-	// between (system.go:2871-2881). camState is where it stands.
+	// between (system.go:2815-2826, 2906-2917). camState is where it stands.
 	cam      StageCamera
 	camState CameraState
 	// camFrames are where the camera stands on the frames of the last tick still to draw: in the
@@ -896,8 +896,8 @@ func (m *Match) StepSlots(in [match.MaxPlayers]input.TickInput) error {
 	held := m.heldByPause()
 	inHitPause := m.inHitPause()
 	m.inSuperPause = m.State.SuperTime > 0
-	cfg := engine.TickConfig{Bounds: &m.Bounds, Limits: &m.limits, Screen: m.Screen(), Camera: m.EngineCamera(), FollowCamera: m.followTargets, ViewLimits: m.cam.viewLimits, Tick: m.tick, ComboWindow: engine.DefaultComboWindow, HomeSide: m.Setup.HomeSide, MatchNo: m.Setup.Run.Matches + 1, Asserted: m.assertedFlags(), Ikemen100Bugs: m.Setup.Ikemen100Bugs}
-	cfg.MatchInfo = evaluator.MatchInfo{StageEdges: m.cam.stageEdges, StageTime: m.stageTicks, TimeTotal: m.Setup.Run.Ticks, Stage: m.stageInfo, Background: background{m.background}, ChangeStage: m.changeStage,
+	cfg := engine.TickConfig{Bounds: &m.Bounds, Limits: &m.limits, Screen: m.Screen(), Camera: m.EngineCamera(), FollowCamera: m.followTargets, ViewLimits: wide(m.cam.viewLimits), Tick: m.tick, ComboWindow: engine.DefaultComboWindow, HomeSide: m.Setup.HomeSide, MatchNo: m.Setup.Run.Matches + 1, Asserted: m.assertedFlags(), Ikemen100Bugs: m.Setup.Ikemen100Bugs}
+	cfg.MatchInfo = evaluator.MatchInfo{StageEdges: wide(m.cam.stageEdges), StageTime: m.stageTicks, TimeTotal: m.Setup.Run.Ticks, Stage: m.stageInfo, Background: background{m.background}, ChangeStage: m.changeStage,
 		Zoom: m.Zoom.state(), Shake: m.Shake.state(), Host: hostReads{m}}
 	if !stageFrozen {
 		// The stage moves before the characters (v1.0.0, system.go): they read and change the tick it shows.
@@ -1323,7 +1323,7 @@ func (m *Match) Ghosts(slot int, dst []GhostDraw) []GhostDraw {
 }
 
 // HoldFrame is a frame the KO slow motion holds: nothing steps, but Ikemen GO's
-// camera acts on every displayed frame (system.go:2950, 4174), as the engine made it do when it
+// camera acts on every displayed frame (system.go:2894, 4174), as the engine made it do when it
 // played the tick.
 // shortcut: the fighters are not drawn between two ticks as Ikemen GO's interPos is
 // (char.go:13004-13016).
@@ -1351,10 +1351,10 @@ func (m *Match) nextCameraFrame() {
 // step has set zoff (camera.go:276-284).
 func (m *Match) EngineCamera() evaluator.Camera {
 	return evaluator.Camera{
-		Pos:         [2]float64{m.camState.X, m.camState.Y},
-		Zoom:        m.camState.Scale * m.cam.field,
-		GroundLevel: m.cam.shift + m.camState.Ground,
-		YCorrection: -m.cam.shift,
+		Pos:         [2]float64{float64(m.camState.X), float64(m.camState.Y)},
+		Zoom:        float64(m.camState.Scale),
+		GroundLevel: float64(m.camState.Ground - m.cam.aspect),
+		YCorrection: float64(m.cam.aspect),
 	}
 }
 
@@ -1366,7 +1366,7 @@ func (m *Match) followCamera() { m.moveCamera(m.cameraTargets()) }
 // followTargets is the engine's TickConfig.FollowCamera: the camera follows
 // what the fighters give it this tick, in the common space, and the edges it
 // ends at are the ones the fighters are clamped with (Ikemen GO moves its
-// camera before it clamps, system.go:2958-2972).
+// camera before it clamps, system.go:2894-2918).
 func (m *Match) followTargets(targets [match.MaxPlayers]engine.CameraTarget) [2]float64 {
 	m.moveCamera(m.targetsOf(targets))
 	m.camFrames = append(m.camFrames, m.camState)
@@ -1378,13 +1378,10 @@ func (m *Match) followTargets(targets [match.MaxPlayers]engine.CameraTarget) [2]
 // the snap still pending (camera.go:346-348).
 func (m *Match) moveCamera(targets CameraTargets) {
 	if m.cameraFrozen() {
+		m.camState = m.cam.Hold(m.camState)
 		return
 	}
-	m.camState = m.cam.Step(m.camState, targets, m.camSnap)
-	if !m.cam.Zooms() {
-		// Ikemen GO lowers the precision of x to prevent errors (system.go:2957-2960).
-		m.camState.X = math.Ceil(m.camState.X*4-0.5) / 4
-	}
+	m.camState = m.cam.Follow(m.camState, targets, m.camSnap)
 	m.camSnap = false
 }
 
@@ -1404,45 +1401,15 @@ func (m *Match) cameraTargets() CameraTargets {
 			continue
 		}
 		runtime := m.runtime(i)
-		targets[i] = cameraTargetOf(&runtime.Context)
+		targets[i] = engine.CameraTargetOf(&runtime.Context)
 		for h := range runtime.Helpers {
 			helper := &runtime.Helpers[h].Context
 			if helper.MoveCamera[0] || helper.MoveCamera[1] {
-				targets[i].Helpers = append(targets[i].Helpers, cameraTargetOf(helper))
+				targets[i].Helpers = append(targets[i].Helpers, engine.CameraTargetOf(helper))
 			}
 		}
 	}
 	return m.targetsOf(targets)
-}
-
-// cameraTargetOf is what one fighter or helper gives the camera. The camera
-// follows the body, not the point: the Width edges in front of and behind it
-// count (char.go:12826-12835).
-func cameraTargetOf(ctx *evaluator.Context) engine.CameraTarget {
-	scl := ctx.Scl()
-	edgeLeft, edgeRight := -ctx.Body.Edge[1], ctx.Body.Edge[0]
-	if ctx.Facing == match.FacingLeft {
-		edgeLeft, edgeRight = -edgeRight, -edgeLeft
-	}
-	return engine.CameraTarget{
-		Present:    true,
-		InterPos:   CommonPosition(ctx.InterPos, scl),
-		Left:       match.ToCommon(ctx.InterPos.X+edgeLeft, scl),
-		Right:      match.ToCommon(ctx.InterPos.X+edgeRight, scl),
-		MoveCamera: ctx.MoveCamera,
-		VelX:       match.ToCommon(cameraVelocity(ctx), scl),
-	}
-}
-
-// cameraVelocity is the velocity along the screen (the engine's is absolute)
-// that the camera's edges keep up with: 0 for one that cannot move (Ikemen GO char.go:12836-12852).
-// shortcut: a fighter held by a pause or a hit pause or a PosFreeze cannot
-// move; a bound one is not given its target's velocity.
-func cameraVelocity(ctx *evaluator.Context) float64 {
-	if ctx.PosFreeze || ctx.HitPauseTime > 0 {
-		return 0
-	}
-	return ctx.Velocity.X
 }
 
 // targetsOf is what the fighters the camera follows give it (CameraTargets.add).
@@ -1472,16 +1439,17 @@ func (t *CameraTargets) add(target engine.CameraTarget) {
 		return
 	}
 	if target.MoveCamera[0] {
-		if !t.HasX || target.Left < t.Leftest {
-			t.Leftest, t.LeftVel = target.Left, target.VelX
+		left, right, velocity := float32(target.Left), float32(target.Right), float32(target.VelX)
+		if !t.HasX || left < t.Leftest {
+			t.Leftest, t.LeftVel = left, velocity
 		}
-		if !t.HasX || target.Right > t.Rightest {
-			t.Rightest, t.RightVel = target.Right, target.VelX
+		if !t.HasX || right > t.Rightest {
+			t.Rightest, t.RightVel = right, velocity
 		}
 		t.HasX = true
 	}
 	if target.MoveCamera[1] {
-		height := -target.InterPos.Y
+		height := float32(-target.InterPos.Y)
 		if !t.HasY {
 			t.Highest, t.Lowest, t.HasY = height, height, true
 		}
@@ -1544,23 +1512,26 @@ func (m *Match) clock() *round.Clock {
 }
 
 // CameraX is the match camera's position, in stage units.
-func (m *Match) CameraX() float64 { return m.camState.X }
+func (m *Match) CameraX() float64 { return float64(m.camState.X) }
 
 // CameraY is the match camera's height, in stage units, down positive as
 // Ikemen GO's cameraPosY: negative while the camera follows a fighter up. It
 // is already times the zoom.
-func (m *Match) CameraY() float64 { return m.camState.Y }
+func (m *Match) CameraY() float64 { return float64(m.camState.Y) }
 
-// CameraZoom is the match camera's scale, as Ikemen GO's cameraZoom: 1
-// unless the stage zooms, below 1 zoomed out.
-func (m *Match) CameraZoom() float64 { return m.camState.Scale }
+// CameraZoom is the match camera's zoom without the stage's base scale (topscale), what is drawn:
+// 1 unless the stage zooms, below 1 zoomed out. Ikemen GO's cameraZoom is the scale with it (EngineCamera).
+func (m *Match) CameraZoom() float64 { return float64(m.cam.zoom(m.camState)) }
+
+// wide is a pair of the camera's numbers as the engine takes them.
+func wide(v [2]float32) [2]float64 { return [2]float64{float64(v[0]), float64(v[1])} }
 
 // DrawnCamera is the camera the match is drawn with: the match's own, as a Zoom changes it.
-func (m *Match) DrawnCamera() CameraState { return m.Zoom.drawn(m.cam, m.camState) }
+func (m *Match) DrawnCamera() CameraView { return m.Zoom.drawn(m.cam, m.camState) }
 
 // Screen is the left and right edges the fighters stay between: the
 // camera's view at its zoom less the stage's margins (Ikemen GO sys.xmin,
-// sys.xmax, system.go:2871-2876), as of the last tick.
+// sys.xmax, system.go:2815-2826, 2906-2917), as of the last tick.
 func (m *Match) Screen() [2]float64 { return m.cam.Screen(m.camState) }
 
 // FighterScale is how many fighter units a stage unit is: 320 over the

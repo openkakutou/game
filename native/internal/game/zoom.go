@@ -100,20 +100,22 @@ func within(value, low, high float64) float64 {
 }
 
 // drawn is camera s as the effect has it drawn on the stage of c (ZoomEffect.apply).
-func (z *Zoom) drawn(c StageCamera, s CameraState) CameraState {
+func (z *Zoom) drawn(c StageCamera, state CameraState) CameraView {
+	s := CameraView{X: float64(state.X), Y: float64(state.Y), Scale: float64(c.zoom(state))}
 	if !z.active {
 		return s
 	}
+	half := float64(c.halfWidth)
 	x := s.X + z.pos[0]/s.Scale
 	scale := z.scale * s.Scale
 	if !z.freeOfView && !z.freeOfTheBounds {
-		room := c.halfWidth/s.Scale - c.halfWidth/scale
+		room := half/s.Scale - half/scale
 		x = within(x, s.X-room, s.X+room)
 	}
 	s.Y += z.pos[1] / s.Scale
 	s.Scale = scale / c.field
 	if !z.freeOfTheBounds {
-		s.Scale = max(c.minScale, s.Scale)
+		s.Scale = max(float64(c.minScale), s.Scale)
 		x = c.boundX(s.Scale, x)
 	}
 	s.X = x

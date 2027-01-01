@@ -1,0 +1,2 @@
+# no key is pressed: probe-unarmed.cns plays alone
+480 - -

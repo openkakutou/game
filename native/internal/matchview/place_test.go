@@ -39,6 +39,15 @@ func TestProjection_AZoomOfOneLeavesThePointsAlone(t *testing.T) {
 	}
 }
 
+// The scale Ikemen GO's camera drifts to on a stage that does not zoom (0.9999995) does not shift a sprite.
+func TestProjection_TheCamerasRoundingOfOneLeavesThePointsAlone(t *testing.T) {
+	p := projection{}
+	p.zoomAbout(float32(0.9999995231628418), 160, 200)
+	if got := p.quad(box(1, 2, 3, 4)); got != box(1, 2, 3, 4) {
+		t.Errorf("quad = %v, want it unchanged", got)
+	}
+}
+
 func TestTurned_TurnsCounterClockwiseOnScreen(t *testing.T) {
 	got := turned(box(0, 0, 10, 0), 0, 0, 90)
 	// The right-hand corner (10, 0) goes up (y points down): (0, -10).
