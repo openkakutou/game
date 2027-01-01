@@ -7,18 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.102.0] - 2027-01-01
+
 ### Added
 
 - A recorded match where a fighter becomes neutral or goes to the other side, `probe-side`, the same as Ikemen GO v1.0.0 on its 534 frames.
 
 ### Changed
 
-- Engine 2.147.0. `tag.zss` is loaded for the fighters of every mode, as Ikemen GO does.
+- Engine 2.149.0. `tag.zss` is loaded for the fighters of every mode, as Ikemen GO does.
 
 ### Fixed
 
 - A fighter that becomes neutral, or goes to the other side, no longer stops the match, and a round decided goes back to the fight when its reason is gone in time.
 - A fighter held or thrown gets out with the commands its opponent defines, and a computer draws its command among them, as in Ikemen GO.
+- A change of state written with `continue = 1` runs the new state before the rest of the old one, as in Ikemen GO v1.0.0, and the keys that change partner (`d` and `w` by default) are read in every mode.
+- A projectile thrown or changed for another fighter, a sound stopped for everyone, and a fighter moved while another one holds it follow the rules of Ikemen GO v1.0.0.
 - The first attack is no longer given to player 1 when nobody has hit, and a "perfect" is no longer given to a winner that has lost life.
 
 ## [0.101.0] - 2026-12-31
@@ -1360,7 +1364,8 @@ Fights follow the last stable release of Ikemen GO, v1.0.0, no longer a developm
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.101.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.102.0...HEAD
+[0.102.0]: https://github.com/openkakutou/game/compare/v0.101.0...v0.102.0
 [0.101.0]: https://github.com/openkakutou/game/compare/v0.100.0...v0.101.0
 [0.100.0]: https://github.com/openkakutou/game/compare/v0.99.0...v0.100.0
 [0.99.0]: https://github.com/openkakutou/game/compare/v0.98.0...v0.99.0
