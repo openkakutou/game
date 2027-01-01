@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.104.0] - 2027-01-01
+
+### Changed
+
+- Engine 2.154.0.
+- A replay recorded with an earlier version is refused: the rules of the fight changed (`ReplayFormat` 28).
+
+### Fixed
+
+- A fighter or a helper that shows the sprites of another character draws them at the scale of that character's `localcoord`, with the frame at its place, for the body and for the shadow, in a hit pause too, as Ikemen GO v1.0.0 does. The pictures of two recorded matches, `probe-borrow-sizes` and `probe-borrow-stop`, hold it.
+- A 3D body that borrows sprites keeps the size of its own model.
+- A fighter that is hit plays its own state when the attack says so (`p2getp1state = 0`), and a state the character does not have is entered empty, as in Ikemen GO v1.0.0: an attack armed just before still hits. A recorded match, `probe-given`, holds it.
+- An attack that has hit is over at the end of the same tick, no more one tick later, and a projectile thrown by a fighter that lies down goes through the other, as in Ikemen GO v1.0.0. A recorded match, `probe-lying`, holds it.
+- A hit spark drawn with the attacker's own sprites keeps its size while the attacker shows the animation of another character.
+
 ## [0.103.0] - 2027-01-01
 
 ### Added
@@ -1385,7 +1400,8 @@ Fights follow the last stable release of Ikemen GO, v1.0.0, no longer a developm
 
 - The character roster discovery/selection screen: characters configured in a deployable roster manifest are validated and displayed with their name and a portrait; a character that fails to load shows a clear error card instead of crashing or being silently dropped. Player 1 and Player 2 each pick a character independently, including picking the same character for a mirror match, and can't continue until both have picked.
 
-[Unreleased]: https://github.com/openkakutou/game/compare/v0.103.0...HEAD
+[Unreleased]: https://github.com/openkakutou/game/compare/v0.104.0...HEAD
+[0.104.0]: https://github.com/openkakutou/game/compare/v0.103.0...v0.104.0
 [0.103.0]: https://github.com/openkakutou/game/compare/v0.102.0...v0.103.0
 [0.102.0]: https://github.com/openkakutou/game/compare/v0.101.0...v0.102.0
 [0.101.0]: https://github.com/openkakutou/game/compare/v0.100.0...v0.101.0
